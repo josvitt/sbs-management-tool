@@ -22,7 +22,10 @@ func readDoc(t *testing.T, name string) string {
 
 func TestUpdateProtocolListsExactlyTheNamesAnUpdateNeverTouches(t *testing.T) {
 	doc := readDoc(t, "UPDATE-PROTOCOL.md")
-	sec := doc[strings.Index(doc, "## 5."):strings.Index(doc, "## 6.")]
+	sec := doc[strings.Index(doc, "## 5."):]
+	if end := strings.Index(sec[1:], "\n## "); end >= 0 {
+		sec = sec[:end+1]
+	}
 	start := strings.Index(sec, "```") + 3
 	start += strings.Index(sec[start:], "\n")
 	block := sec[start : start+strings.Index(sec[start:], "```")]

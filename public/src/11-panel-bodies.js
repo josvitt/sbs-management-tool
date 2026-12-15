@@ -258,7 +258,9 @@
     return {
       name: String(name || r.index), ifIndex: r.index,
       fields: {
-        Description: dv(r.rlifPresentDescr), Alias: dv(r.rlifPresentAlias),
+        // The switch's own descr is only the port's long name. The description
+        // an admin typed (ifAlias) is the editable field under these.
+        'Full name': dv(r.rlifPresentDescr),
         'MAC address': dv(r.rlifPresentPhysAddress), MTU: dv(r.rlifPresentMtu),
         // The speed as Every port writes it, and only with a link: a port
         // with no link reports the speed it would run at, which read as a fact.
@@ -361,6 +363,13 @@
     if (key === 'qos') { paintQosPanel(s, body, p); return; }
     if (key === 'dhcp') { paintDhcpPanel(s, body, p); return; }
     if (key === 'dos') { paintDosPanel(s, body, p); return; }
+    if (DOS_FILTERS[key]) { paintDosFilterPanel(s, body, p, key); return; }
+    if (key === 'gvrp') { paintGvrpPanel(s, body, p); return; }
+    if (VLAN_GROUP_PAGES[key]) { paintVlanGroupPanel(s, body, p, key); return; }
+    if (key === 'fhs') { paintFhsPanel(s, body, p); return; }
+    if (key === 'fhspol') { paintFhsPoliciesPanel(s, body, p); return; }
+    if (key === 'fhsbind') { paintFhsBindingsPanel(s, body, p); return; }
+    if (key === 'fhsstats') { paintFhsStatsPanel(s, body, p); return; }
     if (key === 'rmon') { paintRmonPanel(s, body, p); return; }
     if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
     if (key === 'swlog') { paintSwitchLogPanel(s, body, p); return; }
@@ -368,6 +377,8 @@
     if (key === 'signins') { paintSigninsPanel(s, body, p); return; }
     if (key === 'conns') { paintConnectionsPanel(s, body, p); return; }
     if (key === 'nbchecks') { paintNeighbourChecksPanel(s, body, p); return; }
+    if (key === 'stackmgmt') { paintStackPanel(s, body, p); return; }
+    if (key === 'locate') { paintLocatePanel(s, body); return; }
     if (key === 'acldenies') { paintAclDeniesPanel(s, body, p); return; }
     if (key === 'access') { paintAccessPanel(s, body, p); return; }
     if (key === 'qdrops') { paintQueueDropsPanel(s, body, p); return; }
@@ -376,7 +387,16 @@
     if (key === 'poedetail') { paintPoeDetailPanel(s, body, p); return; }
     if (key === 'poemain') { paintPoeMainPanel(s, body, p); return; }
     if (key === 'medpolicy') { paintMedPolicyPanel(s, body, p); return; }
-    if (key === 'sfp') { paintSfpPanel(s, body, p); return; }
+    if (key === 'portutil') { paintPortUtilPanel(s, body, p); return; }
+    if (key === 'ifstats') { paintIfStatsPanel(s, body, p); return; }
+    if (key === 'etherlike') { paintEtherlikePanel(s, body, p); return; }
+    if (key === 'gvrpstats') { paintGvrpStatsPanel(s, body, p); return; }
+    if (key === 'eapstats') { paintEapStatsPanel(s, body, p); return; }
+    if (key === 'rmonstats') { paintRmonStatsPanel(s, body, p); return; }
+    if (key === 'sflowstats') { paintSflowStatsPanel(s, body, p); return; }
+    if (key === 'bufstats') { paintBufStatsPanel(s, body, p); return; }
+    if (key === 'singlepol') { paintPolicerStatsPanel(s, body, p, 'single'); return; }
+    if (key === 'aggpol') { paintPolicerStatsPanel(s, body, p, 'aggregate'); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);
@@ -408,8 +428,8 @@
 
     switch (key) {
       case 'frontpanel': paintFrontPanel(s, body); return;
-      // One panel for the physical box: supplies, fans, sensors, the stack
-      // and the identifiable hardware. They are all answers to "what is in
+      // One panel for the physical box: supplies, fans, sensors, the SFP
+      // modules, the stack and the identifiable hardware. They are all answers to "what is in
       // this switch and is it healthy", and as five panels they were five
       // mostly-empty boxes.
       case 'hardware': {
@@ -475,19 +495,65 @@
           mountInto(body, s, p, 'sensors', ['Sensor', 'Reading', 'Status'],
             keyedRowsFrom(h.sensors.map((r, i) => {
               const type = enumWord(String(cellText(r.entPhySensorType) || ''));
-              return [{ v: (type === 'celsius' ? 'Temperature ' : 'Sensor ') + (i + 1) },
+              // On a stack the server marks each sensor's unit; number them within it.
+              const unit = r.unit ? dv(r.unit) : '';
+              const n = unit ? h.sensors.slice(0, i + 1).filter((x) => x.unit && dv(x.unit) === unit).length : i + 1;
+              const kind = type === 'celsius' ? 'temperature' : 'sensor';
+              return [{ v: (unit ? 'Unit ' + unit + ' ' + kind : sentenceCase(kind)) + ' ' + n },
                 { v: String(cellText(r.entPhySensorValue)) + (UNIT[type] || '') },
                 { pill: true, v: camelWords(enumWord(String(cellText(r.entPhySensorOperStatus) || ''))) }];
             }), h.sensors, (r) => r.index));
         }
+        // The SFP modules plugged in, with their readings (39-drops.js).
+        paintSfpSection(s, body, p, section);
         // A single unit is not a stack, and saying so tells nobody
-        // anything they cannot see from the model number.
+        // anything they cannot see from the model number. A stack lists its
+        // units with each one's role and health (the server's stackUnits),
+        // then the stacking ports and where each one goes.
         if (h.stack.length > 1) {
-          section('Stack units', h.stack.length + ' units');
-          mountInto(body, s, p, 'stack', ['Unit', 'Model', 'Software', 'MAC'],
-            keyedRowsFrom(cellsOf(h.stack, [
-              { key: 'index' }, { key: 'rlPhdStackProductID' },
-              { key: 'rlPhdStackSofrwareVer' }, { key: 'rlPhdStackMacAddr' }]), h.stack, (r) => r.index));
+          const units = h.stackUnits || [];
+          const topo = h.stackTopology ? ', ' + h.stackTopology : '';
+          section('Stack units', h.stack.length + ' units' + topo);
+          if (units.length) {
+            const temp = (u) => {
+              const t = Number(dv(u.tempC, NaN));
+              return Number.isFinite(t) ? t + ' \u00b0C' : '';
+            };
+            // The role says when the unit takes another number at the next reboot.
+            const role = (u) => {
+              const next = u.unitAfterReboot ? String(dv(u.unitAfterReboot)) : '';
+              return String(dv(u.role) || '') + (next === 'auto' ? ', auto-numbered after reboot'
+                : next && next !== String(dv(u.unit)) ? ', unit ' + next + ' after reboot' : '');
+            };
+            const soft = (u) => dv(u.software) + (u.boot ? ' (boot ' + dv(u.boot) + ')' : '');
+            const fan = (u) => {
+              const rpm = Number(dv(u.fanRpm, NaN));
+              return Number.isFinite(rpm) && rpm > 0 ? rpm + ' rpm' : '';
+            };
+            // The serials are in Inventory, one row a unit.
+            mountInto(body, s, p, 'stack', ['Unit', 'Role', 'Model', 'Software', 'Ports up', 'Temperature', 'Fan', 'Up for'],
+              keyedRowsFrom(units.map((u) => [
+                { v: String(dv(u.unit)) }, { pill: true, v: role(u) },
+                { v: dv(u.model) }, { v: soft(u) },
+                { v: dv(u.portsUp) + ' of ' + dv(u.ports) }, { v: temp(u) }, { v: fan(u) },
+                { v: u.uptime ? (upWords(u.uptime.value) || '') : '' }]), units, (r) => r.index));
+          } else {
+            mountInto(body, s, p, 'stack', ['Unit', 'Model', 'Software', 'MAC'],
+              keyedRowsFrom(cellsOf(h.stack, [
+                { key: 'index' }, { key: 'rlPhdStackProductID' },
+                { key: 'rlPhdStackSofrwareVer' }, { key: 'rlPhdStackMacAddr' }]), h.stack, (r) => r.index));
+          }
+          // Only the ports set up for stacking: the ones that can stack but
+          // are ordinary ports are picked on Administration > Stack Management.
+          const links = (h.stackLinks || []).filter((l) => l.stacking !== false);
+          if (links.length) {
+            section('Stacking ports', links.filter((l) => dv(l.state) === 'active').length + ' in use');
+            mountInto(body, s, p, 'stackLinks', ['Port', 'State', 'Speed', 'Goes to'],
+              keyedRowsFrom(links.map((l) => [
+                { v: dv(l.port) }, { pill: true, v: sentenceCase(String(dv(l.state) || '')) },
+                { v: dv(l.speed) === 'auto' ? '' : dv(l.speed) },
+                { v: l.neighbourPort ? 'Unit ' + dv(l.neighbourUnit) + ', ' + dv(l.neighbourPort) : '' }]), links, (r) => r.index));
+          }
         }
 
         if (!s._ktReconcile && !body.children.length) {
@@ -753,6 +819,7 @@
       case 'aaa': {
         buildDot1xGlobal(s, body, h, p);
         buildAaaServers(s, body, h, p);
+        buildAaaAccounting(s, body, h, p);
         if (!s._ktReconcile && !body.children.length) {
           body.appendChild(el('div', 'empty-state', 'The switch reported no 802.1X or AAA server settings.'));
         }
@@ -1023,9 +1090,9 @@
           }
           const facts = el('div', 'stp-facts');
           const pairs = [
-            ['Mode', stpModeWords(s, MODE_LABEL[mode] || mode) + (detect.disagrees && detect.reportedVersion
+            ['STP operation mode', stpModeWords(s, MODE_LABEL[mode] || mode) + (detect.disagrees && detect.reportedVersion
               ? '  ·  the switch reports "' + detect.reportedVersion + '"' : '')],
-            ['This bridge', (sc('dot1dStpPriority') ? sc('dot1dStpPriority') + '  ' : '') + (sc('dot1dBaseBridgeAddress') || '')]
+            ['Bridge ID', (sc('dot1dStpPriority') ? sc('dot1dStpPriority') + '  ' : '') + (sc('dot1dBaseBridgeAddress') || '')]
           ];
           if (mode === 'mstp') {
             pairs.push(['MST region', sc('rldot1sMstpConfigurationName')],
@@ -1033,9 +1100,9 @@
               ['Max hops', sc('rldot1sMstpDesignatedMaxHopes')]);
           }
           if (!perInstance) {
-            pairs.push(['Root bridge', sc('dot1dStpDesignatedRoot')], ['Root port', sc('dot1dStpRootPort')],
-              ['Cost to root', sc('dot1dStpRootCost')], ['Topology changes', sc('dot1dStpTopChanges')],
-              ['Last change', sc('dot1dStpTimeSinceTopologyChange')],
+            pairs.push(['Root bridge ID', sc('dot1dStpDesignatedRoot')], ['Root port', sc('dot1dStpRootPort')],
+              ['Root path cost', sc('dot1dStpRootCost')], ['Topology changes counts', sc('dot1dStpTopChanges')],
+              ['Last topology change', sc('dot1dStpTimeSinceTopologyChange')],
               ['Timers in force', [sc('dot1dStpHelloTime') && 'hello ' + sc('dot1dStpHelloTime'),
                 sc('dot1dStpMaxAge') && 'max age ' + sc('dot1dStpMaxAge'),
                 sc('dot1dStpForwardDelay') && 'forward delay ' + sc('dot1dStpForwardDelay')].filter(Boolean).join('  ·  ')]);
@@ -1078,12 +1145,12 @@
             const tc = pick('rlBrgPvstOperVlanTopChanges', 'rldot1sMstpInstanceTopChanges');
             const ts = pick('rlBrgPvstOperVlanTimeSinceTopologyChange', 'rldot1sMstpInstanceTimeSinceTopologyChange');
             live(k + ':facts', wrap, 'stp-instance-facts', (kv) => kvRows(kv, [
-              ['Root ID', pick('rlBrgPvstOperVlanDesignatedRoot', 'rldot1sMstpInstanceDesignatedRoot')],
+              ['Root bridge ID', pick('rlBrgPvstOperVlanDesignatedRoot', 'rldot1sMstpInstanceDesignatedRoot')],
               ['Root port', amRoot ? '' : dv(inst.rootPort)],
-              ['Path cost', amRoot ? '' : pick('rlBrgPvstOperVlanRootCost', 'rldot1sMstpInstanceRootCost')],
-              ['Bridge priority', pick('rlBrgPvstOperVlanPriority', 'rldot1sMstpInstancePriority')],
+              ['Root path cost', amRoot ? '' : pick('rlBrgPvstOperVlanRootCost', 'rldot1sMstpInstanceRootCost')],
+              ['Priority', pick('rlBrgPvstOperVlanPriority', 'rldot1sMstpInstancePriority')],
               ['Timers', [hello && 'hello ' + hello, maxAge && 'max age ' + maxAge, fwd && 'forward delay ' + fwd].filter(Boolean).join('  ·  ')],
-              ['Topology changes', tc !== '' && tc !== undefined ? tc + (ts ? '  ·  last ' + ts : '') : undefined]
+              ['Topology changes counts', tc !== '' && tc !== undefined ? tc + (ts ? '  ·  last ' + ts : '') : undefined]
             ]));
             const { all, active, phantom } = instPorts(id);
             if (active.length) {
@@ -1228,14 +1295,14 @@
       const sec = formSection('Identity');
       sec.body.classList.add('acl-stack');
       const defs = [
-        ['name', 'System name', SYS_EDIT_OIDS.name, cur('sysName')],
-        ['location', 'Location', SYS_EDIT_OIDS.location, cur('sysLocation')],
-        ['contact', 'Contact', SYS_EDIT_OIDS.contact, cur('sysContact')]
+        ['sysName', 'System name', SYS_EDIT_OIDS.name, cur('sysName')],
+        ['sysLocation', 'Location', SYS_EDIT_OIDS.location, cur('sysLocation')],
+        ['sysContact', 'Contact', SYS_EDIT_OIDS.contact, cur('sysContact')]
       ];
       const inputs = {};
       for (const [key, label, oid, value] of defs) {
         const inp = textInput(value);
-        inputs[key] = { inp, oid, current: value, label };
+        inputs[key] = { inp, oid, current: value, label, key };
         sec.body.appendChild(field(label, inp));
       }
       form.appendChild(sec.sec);
@@ -1243,7 +1310,7 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const changes = Object.values(inputs).filter((f) => f.inp.value !== f.current)
-          .map((f) => ({ label: f.label, oid: f.oid, value: f.inp.value }));
+          .map((f) => ({ label: f.label, oid: f.oid, value: f.inp.value, key: f.key }));
         if (!changes.length) { close(); return; }
         runButtonAction(ev.currentTarget, {
           failLabel: 'Save identity', spinLabel: 'Saving\u2026',
@@ -1261,7 +1328,14 @@
           },
           ok: (r) => r && r.ok,
           error: (r) => { const e = (r && r.error) || 'failed'; msg.appendChild(el('div', 'sw-err', 'Save identity failed: ' + e)); return e; },
-          onApplied: () => markConfigDirty(s),
+          onApplied: () => {
+            markConfigDirty(s);
+            // The switch took them: the plate and the tab say so now.
+            const took = {};
+            for (const ch of changes) took[ch.key] = ch.value;
+            adoptIdentity(s, took);
+            toast('Saved. The switch is now ' + (s.sysName || s.host) + '.', 'ok');
+          },
           settle: () => {
             const panel = s.panels && s.panels.find((p) => p.kind === 'builtin' && p.key === 'summary');
             return Promise.resolve(panel ? refreshPanel(s, panel) : startHealth(s)).then(() => close());
@@ -1270,7 +1344,7 @@
       });
       form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
-      inputs.name.inp.focus();
+      inputs.sysName.inp.focus();
     } }], []);
   }
 

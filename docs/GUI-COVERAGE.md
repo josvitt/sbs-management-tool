@@ -17,63 +17,68 @@ Snooping/Relay's card. Energy saving (EEE) has no page of its own on the
 switch; the app shows it with Green Ethernet. Jumbo frames are on the
 switch's Port Settings page, and on the app's.
 
+Live readings stay under Watch, not under the switch's Status and
+Statistics chapter: its counter pages are Watch > Statistics, one page
+each with the switch's name for it. Queue Statistics stays on Watch >
+Drops and hardware.
+
 <!-- gui-menu -->
 - Getting Started | **not in the app**
 - Dashboard | Watch > Health
 - Configuration Wizards | **not in the app**
 - Search | **not in the app**
 - Status and Statistics | **not in the app**
-  - System Summary | Watch > Health (Hardware card) and the switch plate
-  - CPU Utilization | Watch > Health (readings)
-  - Port Utilization | **not in the app**
-  - Interface | Port Management > Port Settings (port detail counters)
-  - Etherlike | Port Management > Port Settings (port detail counters)
-  - GVRP | **not in the app**
-  - 802.1x EAP | **not in the app**
-  - ACL | Access Control (Packets denied)
-  - Hardware Resource Utilization | Watch > Drops and hardware (Hardware tables)
-  - Health and Power | Watch > Health (Hardware card)
+  - System Summary | Watch > Health (Health and Power) and the switch plate
+  - CPU Utilization | Watch > Health (the CPU and CPU input rate readings)
+  - Port Utilization | Watch > Statistics > Port Utilization
+  - Interface | Watch > Statistics > Interface; port detail counters
+  - Etherlike | Watch > Statistics > Etherlike; port detail counters
+  - GVRP | Watch > Statistics > GVRP
+  - 802.1x EAP | Watch > Statistics > 802.1x EAP
+  - ACL | Access Control > IPv4-Based ACL (Packets denied)
+  - Hardware Resource Utilization | Watch > Drops and hardware (Hardware Resource Utilization)
+  - Health and Power | Watch > Health (Health and Power)
   - SPAN & RSPAN | Maintain > Diagnostics > SPAN & RSPAN (local SPAN sessions)
     - RSPAN VLAN | **not in the app**
     - Session Destinations | Maintain > Diagnostics > SPAN & RSPAN
     - Session Sources | Maintain > Diagnostics > SPAN & RSPAN
   - Diagnostics | **not in the app**
     - Copper Test | Port detail, Diagnostics tab (cable test)
-    - Optical Module Status | Watch > Drops and hardware (SFP modules)
+    - Optical Module Status | Watch > Health (Health and Power, Optical Module Status)
     - Tech-Support Information | Maintain > Configuration > Backup and tech-support
   - Onboard Packet Capture | Maintain > Diagnostics > Onboard Packet Capture
     - Capture Point Settings | Maintain > Diagnostics > Onboard Packet Capture
     - Buffer File Operation | Maintain > Diagnostics > Onboard Packet Capture
-    - Buffer Statistics | **not in the app**
+    - Buffer Statistics | Watch > Statistics > Buffer Statistics
   - RMON | Maintain > Diagnostics > RMON
-    - Statistics | **not in the app**
+    - Statistics | Watch > Statistics > RMON Statistics
     - History | Maintain > Diagnostics > RMON
     - Events | Maintain > Diagnostics > RMON
     - Alarms | Maintain > Diagnostics > RMON
   - sFlow | Maintain > Diagnostics > sFlow
     - sFlow Receivers | Maintain > Diagnostics > sFlow
     - sFlow Interface Settings | Maintain > Diagnostics > sFlow
-    - sFlow Statistics | **not in the app**
-  - View Log | Watch > Events and logs (Switch log)
-    - RAM Memory | Watch > Events and logs (Switch log)
-    - Flash Memory | Watch > Events and logs (Switch log, Unexpected restarts)
+    - sFlow Statistics | Watch > Statistics > sFlow Statistics
+  - View Log | Watch > Events and logs (View Log)
+    - RAM Memory | Watch > Events and logs (View Log)
+    - Flash Memory | Watch > Events and logs (View Log, Unexpected restarts)
 - Administration | **not in the app**
   - System Settings | The switch plate (name, location, contact)
   - IOS Configuration Conversion | **not in the app**
   - Console Settings | **not in the app**
-  - Stack Management | **not in the app**
+  - Stack Management | Administration > Stack Management
   - Bluetooth Settings | **not in the app**
   - User Accounts | Administration > User Accounts
   - Idle Session Timeout | Administration > User Accounts (Idle Session Timeout and passwords)
   - Time Settings | Administration > Time Settings
-    - System Time | Administration > Time Settings
-    - SNTP Unicast | Administration > Time Settings
-    - SNTP Multicast/Anycast | **not in the app**
-    - SNTP Authentication | **not in the app**
+    - System Time | Administration > Time Settings > System Time
+    - SNTP Unicast | Administration > Time Settings > SNTP Unicast
+    - SNTP Multicast/Anycast | Administration > Time Settings > SNTP Multicast/Anycast
+    - SNTP Authentication | Administration > Time Settings > SNTP Authentication
     - Time Range | **not in the app**
     - Recurring Range | **not in the app**
   - System Log | Watch > Events and logs
-    - Log Settings | Watch > Events and logs
+    - Log Settings | Watch > Events and logs (View Log)
     - Remote Log Servers | Watch > Events and logs
   - File Management | Maintain > File Management
     - Firmware Operations | Maintain > File Management > Firmware Operations
@@ -81,29 +86,29 @@ switch's Port Settings page, and on the app's.
     - File Directory | Maintain > File Management > File Directory
     - DHCP Auto Update | Maintain > File Management > DHCP Auto Update
   - Cisco Business Dashboard Settings | **not in the app**
-  - PNP | Maintain > File Management > DHCP Auto Update (shown only)
-    - PNP Settings | Maintain > File Management > DHCP Auto Update (shown only)
-    - PNP Session | **not in the app**
+  - PNP | Administration > PNP
+    - PNP Settings | Administration > PNP > PNP Settings (every setting)
+    - PNP Session | Administration > PNP > PNP Settings (shown: what it is doing now and when it next looks)
   - Reboot | Maintain > Reboot
-  - Hardware Resources | Watch > Drops and hardware (Hardware tables, shown only)
+  - Hardware Resources | Watch > Drops and hardware (Hardware Resource Utilization, shown only)
   - Discovery - Bonjour | **not in the app**
   - Discovery - LLDP | Administration > Discovery - LLDP
-    - Properties | Administration > Discovery - LLDP (Properties)
+    - Properties | Administration > Discovery - LLDP > Properties
     - Port Settings | Port detail, Discovery tab
-    - LLDP MED Network Policy | Administration > Discovery - LLDP (LLDP MED Network Policy)
+    - LLDP MED Network Policy | Administration > Discovery - LLDP > LLDP MED Network Policy
     - LLDP MED Port Settings | **not in the app**
     - LLDP Port Status | **not in the app**
     - LLDP Local Information | **not in the app**
-    - LLDP Neighbor Information | Administration > Discovery - LLDP (LLDP and CDP Neighbor Information)
-    - LLDP Statistics | Administration > Discovery - LLDP (Neighbour checks)
+    - LLDP Neighbor Information | Administration > Discovery - LLDP > LLDP Neighbor Information
+    - LLDP Statistics | Administration > Discovery - LLDP > LLDP Statistics (Neighbour checks)
     - LLDP Overloading | **not in the app**
   - Discovery - CDP | Administration > Discovery - CDP
-    - Properties | Administration > Discovery - CDP (Properties)
+    - Properties | Administration > Discovery - CDP > Properties
     - Interface Settings | **not in the app**
     - CDP Local Information | **not in the app**
-    - CDP Neighbor Information | Administration > Discovery - CDP (LLDP and CDP Neighbor Information)
+    - CDP Neighbor Information | Administration > Discovery - CDP > CDP Neighbor Information
     - CDP Statistics | **not in the app**
-  - Locate Device | **not in the app**
+  - Locate Device | Maintain > Diagnostics > Locate Device (flash a unit's lights)
   - Ping | Maintain > Diagnostics > Ping
   - Traceroute | Maintain > Diagnostics > Traceroute
 - Port Management | **not in the app**
@@ -111,19 +116,19 @@ switch's Port Settings page, and on the app's.
   - Error Recovery Settings | Port Management > Error Recovery Settings
   - Loopback Detection Settings | Port Management > Loopback Detection Settings
   - Link Aggregation | Port Management > Link Aggregation
-    - LAG Management | Port Management > Link Aggregation
-    - LAG Settings | Port Management > Link Aggregation
-    - LACP | Port Management > Link Aggregation
+    - LAG Management | Port Management > Link Aggregation > LAG Management
+    - LAG Settings | Port Management > Link Aggregation > LAG Management
+    - LACP | Port Management > Link Aggregation > LAG Management
   - UDLD | Port Management > UDLD; port detail, Port tab
-    - UDLD Global Settings | Port Management > UDLD
+    - UDLD Global Settings | Port Management > UDLD > UDLD Global Settings
     - UDLD Interface Settings | Port detail, Port tab
     - UDLD Neighbors | **not in the app**
   - PoE | Port Management > PoE
-    - Properties | Port Management > PoE
-    - Settings | Port Management > PoE (Settings)
-    - Statistics | Watch > Drops and hardware (PoE on every port)
+    - Properties | Port Management > PoE > Properties
+    - Settings | Port Management > PoE > Settings
+    - Statistics | Watch > Health (PoE Statistics, under the front panel)
   - Green Ethernet | Port Management > Green Ethernet
-    - Properties | Port Management > Green Ethernet
+    - Properties | Port Management > Green Ethernet > Properties
     - Port Settings | Port detail, Green Ethernet tab
 - Smartport | **not in the app**
   - Properties | **not in the app**
@@ -138,18 +143,18 @@ switch's Port Settings page, and on the app's.
     - VLAN Mapping | **not in the app**
     - Protocol Handling | **not in the app**
   - Private VLAN Settings | **not in the app**
-  - GVRP Settings | **not in the app**
-  - VLAN Groups | **not in the app**
-    - MAC-Based Groups | **not in the app**
-    - MAC-Based Groups to VLAN | **not in the app**
-    - Subnet-Based Groups | **not in the app**
-    - Subnet-Based Groups to VLAN | **not in the app**
-    - Protocol-Based Groups | **not in the app**
-    - Protocol-Based Groups to VLAN | **not in the app**
+  - GVRP Settings | VLAN Management > GVRP Settings
+  - VLAN Groups | VLAN Management > VLAN Groups
+    - MAC-Based Groups | VLAN Management > VLAN Groups > MAC-Based Groups
+    - MAC-Based Groups to VLAN | VLAN Management > VLAN Groups > MAC-Based Groups to VLAN
+    - Subnet-Based Groups | VLAN Management > VLAN Groups > Subnet-Based Groups
+    - Subnet-Based Groups to VLAN | VLAN Management > VLAN Groups > Subnet-Based Groups to VLAN
+    - Protocol-Based Groups | VLAN Management > VLAN Groups > Protocol-Based Groups
+    - Protocol-Based Groups to VLAN | VLAN Management > VLAN Groups > Protocol-Based Groups to VLAN
   - Voice VLAN | VLAN Management > Voice VLAN
-    - Properties | VLAN Management > Voice VLAN
+    - Properties | VLAN Management > Voice VLAN > Properties
     - Auto Voice VLAN | **not in the app**
-    - Telephony OUI | VLAN Management > Voice VLAN
+    - Telephony OUI | VLAN Management > Voice VLAN > Properties
     - Telephony OUI Interface | Port detail
   - Auto-Surveillance VLAN | **not in the app**
     - ASV General Settings | **not in the app**
@@ -161,16 +166,16 @@ switch's Port Settings page, and on the app's.
     - CPE VLAN to VLAN | **not in the app**
     - Port Multicast VLAN Membership | **not in the app**
 - Spanning Tree | Spanning Tree
-  - STP Status & Global Settings | Spanning Tree
-  - STP Interface Settings | Spanning Tree (Ports)
-  - RSTP Interface Settings | Spanning Tree (Ports)
+  - STP Status & Global Settings | Spanning Tree > STP Status & Global Settings
+  - STP Interface Settings | Spanning Tree > STP Interface Settings
+  - RSTP Interface Settings | Spanning Tree > STP Interface Settings
   - MSTP | **not in the app**
     - MSTP Properties | **not in the app**
     - MSTP Instance Settings | **not in the app**
     - MSTP Interface Settings | **not in the app**
     - VLAN to MSTP Instance | **not in the app**
-  - PVST | **not in the app**
-    - PVST VLAN Settings | **not in the app**
+  - PVST | Spanning Tree > PVST
+    - PVST VLAN Settings | Spanning Tree > PVST > PVST VLAN Settings
     - PVST Interface Settings | **not in the app**
     - PVST Inconsistent Ports | **not in the app**
 - MAC Address Tables | MAC Address Tables
@@ -182,15 +187,15 @@ switch's Port Settings page, and on the app's.
   - Properties | **not in the app**
   - MAC Group Address | **not in the app**
   - IP Multicast Group Address | **not in the app**
-  - IPv4 Multicast Configuration | Multicast
-    - IGMP Snooping | Multicast
+  - IPv4 Multicast Configuration | Multicast > IPv4 Multicast Configuration
+    - IGMP Snooping | Multicast > IPv4 Multicast Configuration > IGMP Snooping
     - IGMP Interface Settings | **not in the app**
-    - IGMP VLAN Settings | Multicast
+    - IGMP VLAN Settings | Multicast > IPv4 Multicast Configuration > IGMP Snooping (By VLAN)
     - IGMP Proxy | **not in the app**
-  - IPv6 Multicast Configuration | Multicast
-    - MLD Snooping | Multicast
+  - IPv6 Multicast Configuration | Multicast > IPv6 Multicast Configuration
+    - MLD Snooping | Multicast > IPv6 Multicast Configuration > MLD Snooping
     - MLD Interface Settings | **not in the app**
-    - MLD VLAN Settings | Multicast
+    - MLD VLAN Settings | Multicast > IPv6 Multicast Configuration > MLD Snooping (By VLAN)
     - MLD Proxy | **not in the app**
   - IGMP/MLD Snooping IP Multicast Group | Multicast (Groups)
   - Multicast Router Port | **not in the app**
@@ -246,17 +251,17 @@ switch's Port Settings page, and on the app's.
     - Route Map Binding | **not in the app**
     - Policy Based Routes | **not in the app**
   - DNS | General IP Configuration > DNS
-    - DNS Settings | General IP Configuration > DNS
-    - Search List | General IP Configuration > DNS
-    - Host Mapping | General IP Configuration > DNS
+    - DNS Settings | General IP Configuration > DNS > DNS Settings
+    - Search List | General IP Configuration > DNS > Search List
+    - Host Mapping | General IP Configuration > DNS > Host Mapping
   - IPDT | **not in the app**
     - IP Device Tracking Mapping | **not in the app**
     - IP Device Tracking Settings | **not in the app**
 - Security | **not in the app**
   - General | **not in the app**
     - FIPS Properties | **not in the app**
-  - TACACS+ Client | Security > 802.1X Authentication (sign-in servers)
-  - RADIUS Client | Security > 802.1X Authentication (sign-in servers)
+  - TACACS+ Client | Security > 802.1X Authentication (sign-in servers, accounting)
+  - RADIUS Client | Security > 802.1X Authentication (sign-in servers, accounting)
   - RADIUS Server | **not in the app**
     - RADIUS Server Global Settings | **not in the app**
     - RADIUS Server Keys | **not in the app**
@@ -273,18 +278,18 @@ switch's Port Settings page, and on the app's.
     - Key Chain Settings | **not in the app**
     - Key Settings | **not in the app**
   - Mgmt Access Method | Security > Mgmt Access Method
-    - Access Profiles | Security > Mgmt Access Method
-    - Profile Rules | Security > Mgmt Access Method
+    - Access Profiles | Security > Mgmt Access Method > Access Profiles
+    - Profile Rules | Security > Mgmt Access Method > Profile Rules
   - Management Access Authentication | Security > Management Access Authentication
   - Secure Sensitive Data Management | **not in the app**
     - Properties | **not in the app**
     - SSD Rules | **not in the app**
   - SSL Server | Security > SSL Server
-    - SSL Server Authentication Settings | Security > SSL Server
+    - SSL Server Authentication Settings | Security > SSL Server > SSL Server Authentication Settings
   - SSH Server | Security > SSH Server
-    - SSH User Authentication | Security > SSH Server
-    - SSH Server Authentication | Security > SSH Server
-    - SSH Server Algorithm | Security > SSH Server
+    - SSH User Authentication | Security > SSH Server > SSH User Authentication
+    - SSH Server Authentication | **not in the app**
+    - SSH Server Algorithm | Security > SSH Server > SSH Server Algorithm
   - SSH Client | **not in the app**
     - SSH User Authentication | **not in the app**
     - SSH Server Authentication | **not in the app**
@@ -293,26 +298,26 @@ switch's Port Settings page, and on the app's.
   - TCP/UDP Services | Security > TCP/UDP Services
   - Storm Control | Security > Port Security; port detail, Security tab; Watch > Drops and hardware
     - Storm Control Settings | Security > Port Security; port detail, Security tab
-    - Storm Control Statistics | Watch > Drops and hardware (Storm control drops)
+    - Storm Control Statistics | Watch > Drops and hardware (Storm Control Statistics)
   - Port Security | Security > Port Security
   - 802.1X Authentication | Security > 802.1X Authentication
-    - Properties | Security > 802.1X Authentication
-    - Port Authentication | Security > 802.1X Authentication
+    - Properties | Security > 802.1X Authentication > Properties
+    - Port Authentication | Security > 802.1X Authentication > Port Authentication
     - Host and Session Authentication | Port detail, Security tab (802.1X)
     - Supplicant Credentials | **not in the app**
-    - MAC-Based Authentication Settings | Security > 802.1X Authentication
+    - MAC-Based Authentication Settings | Security > 802.1X Authentication > Properties
     - Authenticated Hosts | Security > Who is signed in
     - Locked Clients | **not in the app**
     - Web Authentication Customization | **not in the app**
     - Authenticated Sessions | Security > Who is signed in
   - Denial of Service Prevention | Security > Denial of Service Prevention
-    - Security Suite Settings | Security > Denial of Service Prevention
-    - SYN Protection | Security > Denial of Service Prevention
-    - Martian Addresses | Security > Denial of Service Prevention
-    - SYN Filtering | **not in the app**
-    - SYN Rate Protection | **not in the app**
-    - ICMP Filtering | **not in the app**
-    - IP Fragments Filtering | **not in the app**
+    - Security Suite Settings | Security > Denial of Service Prevention > Security Suite Settings
+    - SYN Protection | Security > Denial of Service Prevention > Security Suite Settings
+    - Martian Addresses | Security > Denial of Service Prevention > Martian Addresses
+    - SYN Filtering | Security > Denial of Service Prevention > SYN Filtering
+    - SYN Rate Protection | Security > Denial of Service Prevention > SYN Rate Protection
+    - ICMP Filtering | Security > Denial of Service Prevention > ICMP Filtering
+    - IP Fragments Filtering | Security > Denial of Service Prevention > IP Fragments Filtering
   - IP Source Guard | IPv4 Configuration > DHCP Snooping/Relay (for now)
     - Properties | IPv4 Configuration > DHCP Snooping/Relay (for now)
     - Interface Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
@@ -323,66 +328,66 @@ switch's Port Settings page, and on the app's.
     - ARP Access Control | IPv4 Configuration > DHCP Snooping/Relay (for now)
     - ARP Access Control Rules | **not in the app**
     - VLAN Settings | IPv4 Configuration > DHCP Snooping/Relay (for now)
-  - IPv6 First Hop Security | **not in the app**
-    - FHS Settings | **not in the app**
-    - RA Guard Settings | **not in the app**
-    - DHCPv6 Guard Settings | **not in the app**
-    - ND Inspection Settings | **not in the app**
-    - Neighbor Binding Settings | **not in the app**
-    - IPv6 Source Guard Settings | **not in the app**
-    - Policy Attachment (VLAN) | **not in the app**
-    - Policy Attachment (Port) | **not in the app**
-    - Neighbor Binding Table | **not in the app**
-    - Neighbor Prefix Table | **not in the app**
+  - IPv6 First Hop Security | Security > IPv6 First Hop Security
+    - FHS Settings | Security > IPv6 First Hop Security > FHS Settings
+    - RA Guard Settings | Security > IPv6 First Hop Security > FHS Settings
+    - DHCPv6 Guard Settings | Security > IPv6 First Hop Security > FHS Settings
+    - ND Inspection Settings | Security > IPv6 First Hop Security > FHS Settings
+    - Neighbor Binding Settings | Security > IPv6 First Hop Security > FHS Settings
+    - IPv6 Source Guard Settings | Security > IPv6 First Hop Security > FHS Settings
+    - Policy Attachment (VLAN) | Security > IPv6 First Hop Security > FHS Settings (Policies; shown, not yet changed)
+    - Policy Attachment (Port) | Security > IPv6 First Hop Security > FHS Settings (Policies; shown, not yet changed)
+    - Neighbor Binding Table | Security > IPv6 First Hop Security > Neighbor Binding Table
+    - Neighbor Prefix Table | Security > IPv6 First Hop Security > Neighbor Binding Table
     - FHS Status | **not in the app**
-    - FHS Statistics | **not in the app**
+    - FHS Statistics | Security > IPv6 First Hop Security > FHS Statistics
   - Certificate Settings | **not in the app**
     - CA Certificate Settings | **not in the app**
     - CA Certificate Revocation List | **not in the app**
 - Access Control | Access Control
-  - MAC-Based ACL | Access Control
-  - MAC-Based ACE | Access Control
-  - IPv4-Based ACL | Access Control
-  - IPv4-Based ACE | Access Control
-  - IPv6-Based ACL | Access Control
-  - IPv6-Based ACE | Access Control
-  - ACL Binding (VLAN) | Access Control
-  - ACL Binding (Port) | Access Control
+  - MAC-Based ACL | Access Control > MAC-Based ACL
+  - MAC-Based ACE | Access Control > MAC-Based ACL (Open a list)
+  - IPv4-Based ACL | Access Control > IPv4-Based ACL
+  - IPv4-Based ACE | Access Control > IPv4-Based ACL (Open a list)
+  - IPv6-Based ACL | Access Control > IPv6-Based ACL
+  - IPv6-Based ACE | Access Control > IPv6-Based ACL (Open a list)
+  - ACL Binding (VLAN) | Access Control (VLAN Settings (Use on a port or VLAN))
+  - ACL Binding (Port) | Access Control (port detail (Use on a port or VLAN))
   - IPv4 per Interface ACL | **not in the app**
 - Quality of Service | Quality of Service
   - General | Quality of Service
-    - QoS Properties | Quality of Service
-    - Queue | Quality of Service
-    - CoS/802.1p to Queue | Quality of Service
-    - DSCP to Queue | Quality of Service
+    - QoS Properties | Quality of Service > General > QoS Properties
+    - Queue | Quality of Service > General > QoS Properties
+    - CoS/802.1p to Queue | Quality of Service > General > CoS/802.1p to Queue
+    - DSCP to Queue | Quality of Service > General > DSCP to Queue
     - Bandwidth | **not in the app**
     - Egress Shaping Per Queue | **not in the app**
-    - VLAN Ingress Rate Limit | **not in the app**
-    - iSCSI | **not in the app**
-    - TCP Congestion Avoidance | **not in the app**
-  - QoS Basic Mode | Quality of Service
-    - Global Settings | Quality of Service
-    - Interface Settings | Quality of Service (Ports)
-  - QoS Advanced Mode | **not in the app**
-    - Global Settings | **not in the app**
-    - Out of Profile DSCP Mapping | **not in the app**
-    - Class Mapping | **not in the app**
-    - Aggregate Policer | **not in the app**
-    - Policy Table | **not in the app**
-    - Policy Class Maps | **not in the app**
-    - Policy Binding | **not in the app**
-  - QoS Statistics | **not in the app**
-    - Single Policer Statistics | **not in the app**
-    - Aggregate Policer Statistics | **not in the app**
-    - Queue Statistics | Watch > Drops and hardware (Queue drops)
+    - VLAN Ingress Rate Limit | Quality of Service > General > VLAN Ingress Rate Limit
+    - iSCSI | Quality of Service > General > iSCSI
+    - TCP Congestion Avoidance | Quality of Service > General > QoS Properties (TCP congestion avoidance)
+  - QoS Basic Mode | Quality of Service > QoS Basic Mode
+    - Global Settings | Quality of Service > QoS Basic Mode > Global Settings
+    - Interface Settings | Quality of Service > QoS Basic Mode > Interface Settings
+  - QoS Advanced Mode | Quality of Service > QoS Advanced Mode
+    - Global Settings | Quality of Service > QoS Advanced Mode > Global Settings
+    - Out of Profile DSCP Mapping | Quality of Service > QoS Advanced Mode > Global Settings (Out of profile DSCP)
+    - Class Mapping | Quality of Service > QoS Advanced Mode > Class Mapping
+    - Aggregate Policer | Quality of Service > QoS Advanced Mode > Aggregate Policer
+    - Policy Table | Quality of Service > QoS Advanced Mode > Policy Table
+    - Policy Class Maps | Quality of Service > QoS Advanced Mode > Policy Class Maps
+    - Policy Binding | Quality of Service > QoS Advanced Mode > Policy Binding
+  - QoS Statistics | Watch > Statistics > QoS Statistics
+    - Single Policer Statistics | Watch > Statistics > QoS Statistics
+    - Aggregate Policer Statistics | Watch > Statistics > QoS Statistics
+    - Queue Statistics | Watch > Drops and hardware (Queue Statistics)
 - SNMP | SNMP
-  - Engine ID | SNMP
-  - Views | SNMP
-  - Groups | SNMP
-  - Users | SNMP
-  - Communities | SNMP
-  - Trap Settings | SNMP
-  - Notification Recipients SNMPv1,2 | SNMP
-  - Notification Recipients SNMPv3 | SNMP
+  - Engine ID | **not in the app**
+  - Views | SNMP > Groups (each group's views)
+  - Groups | SNMP > Groups
+  - Users | SNMP > Users
+  - Communities | SNMP > Communities
+  - Trap Settings | SNMP > Notification Recipients SNMPv1,2 (traps for failed sign-ins)
+  - Notification Recipients SNMPv1,2 | SNMP > Notification Recipients SNMPv1,2
+  - Notification Recipients SNMPv3 | SNMP > Notification Recipients SNMPv1,2 (the same list)
   - Notification Filter | **not in the app**
 <!-- /gui-menu -->

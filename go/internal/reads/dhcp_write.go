@@ -198,7 +198,6 @@ func clearPort(ifx any, allOk bool) (int, error) {
 	return CheckIfIndex(ifx, false)
 }
 
-// EncodePortList is switch-phonepower.js encodePortList.
 func EncodePortList(ports []any) ([]byte, error) {
 	seen := map[float64]bool{}
 	var list []float64

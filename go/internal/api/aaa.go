@@ -13,7 +13,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// ---- RADIUS and TACACS+ servers (routes/aaa.js, aaa.js) ----
+// ---- RADIUS and TACACS+ servers ----
 
 const (
 	aaaRadius = "1.3.6.1.4.1.9.6.1.101.80.8.1"
@@ -25,7 +25,7 @@ var (
 	aaaUsage = map[string]int{"login": 1, "802.1x": 2, "all": 3, "wireless": 4}
 )
 
-// aaaOctets is aaa.js ipv4Octets: the four numbers of a dotted IPv4
+// aaaOctets is the four numbers of a dotted IPv4
 // address, or nil.
 func aaaOctets(ip any) []int {
 	m := aaaIPv4.FindStringSubmatch(strings.TrimSpace(reads.String(ip)))
@@ -42,7 +42,7 @@ func aaaOctets(ip any) []int {
 	return o
 }
 
-// aaaNum is aaa.js num: a form number, or false when it was left blank or
+// aaaNum is a form number, or false when it was left blank or
 // is not a finite number.
 func aaaNum(v any) (float64, bool) {
 	if v == nil || v == "" {
@@ -53,7 +53,7 @@ func aaaNum(v any) (float64, bool) {
 }
 
 // aaaPort is Number(v) || fallback as an OID component; ok false where
-// the text would not be one whole number (Node then answers).
+// the text would not be one whole number (refused with a 400).
 func aaaPort(v any, fallback int) (string, bool) {
 	n := reads.Number(v)
 	if math.IsNaN(n) || n == 0 {
@@ -158,7 +158,7 @@ func aaaPlan(b map[string]any, radius bool) ([]any, bool, error) {
 }
 
 // aaaRun maps the varbinds as /api/snmp/set does and sends them in one SET.
-// pass: a varbind only Node maps; the request goes to Node as it came.
+// pass: a varbind the app does not write; the request is refused with a 400.
 func (s *Server) aaaRun(t map[string]any, list []any) (bool, error) {
 	vbs := make([]snmpx.SetVB, 0, len(list))
 	var late error

@@ -77,7 +77,7 @@ switch family, so it knows how these models behave over SNMP and the CLI
 
 - A replay of a real C1300-24MGP-4X with private details removed
   (`test/fixtures/live/`), usable for realistic screens and data.
-- Supported models and their quirks: `products.js`, docs/SWITCH-NOTES.md.
+- Supported models and their quirks: `public/mib/products.json`, docs/SWITCH-NOTES.md.
 - No customers, testimonials or usage figures exist; do not invent them.
 
 ## Product Principles

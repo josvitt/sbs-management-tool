@@ -13,6 +13,7 @@ var (
 	tcamT        = V + ".204.1.1.1"
 	resourceT    = V + ".204.2.1.1"
 	componentsT  = V + ".243.1.1"
+	ifXEntry     = "1.3.6.1.2.1.31.1.1.1"
 	aclDeny      = V + ".88.42.1"
 	aclDenyOther = V + ".88.43.0"
 	tcamPool     = map[int]string{1: "router", 2: "iscsi", 3: "voip", 4: "misc"}
@@ -128,18 +129,39 @@ type sfpModule struct {
 	vendor, kind, serial any
 }
 
+// readModules is the optical modules in rlComponentMapperTable (index unit,
+// type, n; type 5 is a module, n its ifIndex). The table also lists the
+// switch's chips, flash and software, whose model and serial columns are
+// mostly empty, so only the vendor column is walked; the model (5) and
+// serial (10) are then read for the module rows alone.
 func (r *R) readModules() ([]sfpModule, error) {
-	rows, err := r.WalkColumns(componentsT, []int{4, 5, 10})
+	rows, err := r.WalkColumns(componentsT, []int{4})
 	if err != nil {
 		return nil, err
 	}
-	var out []sfpModule
+	var keys []string
+	vendor := map[string]any{}
 	for _, w := range rows {
-		t, ifIndex := At(w.Index, 1), At(w.Index, 2)
-		if t != 5 || ifIndex <= 0 {
-			continue
+		if At(w.Index, 1) == 5 && At(w.Index, 2) > 0 {
+			keys = append(keys, w.Key)
+			vendor[w.Key] = w.Cols[4]
 		}
-		out = append(out, sfpModule{ifIndex, moduleText(w.Cols[4]), moduleText(w.Cols[5]), moduleText(w.Cols[10])})
+	}
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	got, err := r.GetRows(componentsT, []int{5, 10}, keys)
+	if err != nil {
+		return nil, err
+	}
+	cols := map[string]map[int]any{}
+	for _, g := range got {
+		cols[g.Key] = g.Cols
+	}
+	out := make([]sfpModule, 0, len(keys))
+	for _, k := range keys {
+		c := cols[k]
+		out = append(out, sfpModule{At(Ints(k), 2), moduleText(vendor[k]), moduleText(c[5]), moduleText(c[10])})
 	}
 	return out, nil
 }
@@ -181,6 +203,22 @@ func (r *R) readSfp() (L, error) {
 		b := blank(m.ifIndex)
 		b["module"] = M{"vendor": m.vendor, "kind": m.kind, "serial": m.serial}
 		set(m.ifIndex, b)
+	}
+	// Each module's port by its ifName (te1/0/1). The page cannot always name
+	// it: a port in use for stacking is not in rlifPresentTable, so not in
+	// the page's port list (SWITCH-NOTES, Stacks), yet takes a module.
+	if len(modules) > 0 {
+		var ks []string
+		for _, m := range modules {
+			ks = append(ks, strconv.Itoa(m.ifIndex))
+		}
+		for _, w := range noErr(r.GetRows(ifXEntry, []int{1}, ks)) {
+			if e := by[At(w.Index, 0)]; e != nil {
+				if t := moduleText(w.Cols[1]); t != nil {
+					e.m["port"] = t
+				}
+			}
+		}
 	}
 	for _, w := range noErr(r.WalkColumns(phyGet, []int{3, 4, 5})) {
 		put(w.Index[0], At(w.Index, 1), w.Cols)

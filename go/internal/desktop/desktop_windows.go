@@ -118,9 +118,15 @@ func Start(appDir string, open bool) int {
 	env := os.Environ()
 	if starter.Answers(starter.AnswerURL(env)) {
 		if open {
-			OpenBrowser(service.DashboardURL(env))
+			OpenBrowser(service.DashboardURL(appDir, env))
 		}
 		return 0
+	}
+	// Private before the program is copied into it and run (-tray-run
+	// says any warning in its log).
+	if err := service.PrivateFolder(appDir, func(string) {}); err != nil {
+		ShowMessage(err.Error(), true)
+		return 1
 	}
 	exe, err := selfPath()
 	if err != nil {
@@ -132,7 +138,7 @@ func Start(appDir string, open bool) int {
 		if err := service.CopyProgram(exe, run); err != nil {
 			// In use: the app is starting already.
 			if open && service.Answers(env, 30*time.Second) {
-				OpenBrowser(service.DashboardURL(env))
+				OpenBrowser(service.DashboardURL(appDir, env))
 				return 0
 			}
 			ShowMessage("Could not copy the program to\n"+run+"\n("+err.Error()+").\n\n"+
@@ -183,7 +189,7 @@ func Run(appDir string, open bool) int {
 			windows.CloseHandle(lock)
 		}
 		if open && service.Answers(os.Environ(), 30*time.Second) {
-			OpenBrowser(service.DashboardURL(os.Environ()))
+			OpenBrowser(service.DashboardURL(appDir, os.Environ()))
 		}
 		return 0
 	}
@@ -203,6 +209,11 @@ func Run(appDir string, open bool) int {
 		a.out = f
 	}
 	a.log("Started in the notification area, " + appDir)
+	if err := service.PrivateFolder(appDir, a.log); err != nil {
+		a.log(err.Error())
+		ShowMessage(err.Error(), true)
+		return 1
+	}
 	a.startHost()
 	go a.watchAnswer()
 	err = RunTray(Title+" (starting)", a.menu, func(t *Tray) {
@@ -224,7 +235,7 @@ func Run(appDir string, open bool) int {
 	return a.code
 }
 
-func (a *app) url() string { return service.DashboardURL(a.env) }
+func (a *app) url() string { return service.DashboardURL(a.dir, a.env) }
 
 func (a *app) log(m string) {
 	a.mu.Lock()
@@ -486,6 +497,9 @@ func (a *app) installService() {
 	case err == nil && code == 0:
 		a.log("The service is installed; the tray ends")
 		_ = setAutostart(a.dir, false)
+		// The install kept a copy of the dashboard key for this user
+		// (the folder is closed to them now): open the dashboard with it.
+		OpenBrowser(a.url())
 		a.quitTray()
 		return
 	case errors.Is(err, errCancelled):

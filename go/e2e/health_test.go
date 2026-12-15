@@ -21,6 +21,15 @@ func TestHealthShowsTheSwitch(t *testing.T) {
 	p.GetByText("Expected: time synchronized").ToBeVisible()
 }
 
+// PoE sits right under the front panel, titled after the switch's PoE > Statistics page.
+func TestHealthShowsPoEUnderTheFrontPanel(t *testing.T) {
+	p := open(t)
+	p.GetByRole("heading", Name(R(`^PoE Statistics$`)), Level(3)).ToBeVisible()
+	p.Locator("#card-b_frontpanel + #card-b_poedetail").ToBeVisible()
+	p.Locator("#card-b_poedetail").GetByRole("row", Name(RI(`^gi1\/0\/1 .*Delivering power`))).ToBeVisible()
+	p.GetByText("PoE on every port").ToHaveCount(0)
+}
+
 func TestHealthDrawsEveryPortInsideThePanel(t *testing.T) {
 	p := open(t)
 	ports := p.GetByRole("button", Name(R(`^(gi|tw|te)1/0/\d+, `)))
@@ -55,7 +64,7 @@ func TestHealthEditChecks(t *testing.T) {
 
 	// A two-tap button: the first tap asks, the second does it.
 	dialog.GetByRole("button", Name("Put back the usual checks")).Click()
-	dialog.GetByRole("button", Name("Tap again: every check goes back to its usual preset")).Click()
+	dialog.GetByRole("button", Name("Tap again to put them back")).Click()
 	dialog.GetByText("6 checks").ToBeVisible()
 	dialog.GetByText("12 checks").ToBeVisible()
 }

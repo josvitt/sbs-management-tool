@@ -135,13 +135,10 @@ jobs:
         shell: bash
         run: cd go && go run ./cmd/check-bundle ../dist/sbs-management-tool-v*.tar.gz
       # The single-file download, alone in a folder: double-clicked, it
-      # serves the page it carries and takes in an update of itself. Then a
-      # folder install (the bundle unpacked) taking the update that makes
-      # it the single program.
-      - name: Check the single .exe and a folder install becoming it
+      # serves the page it carries and takes in an update of itself.
+      - name: Check the single .exe
         shell: bash
         run: |
           SBS_SINGLE_EXE="$GITHUB_WORKSPACE/dist/sbs-management-tool.exe" \
-          SBS_BUNDLE="$(ls "$GITHUB_WORKSPACE"/dist/sbs-management-tool-v*.tar.gz)" \
-          go test -count=1 -v -run 'SingleExe|FolderInstall' ./internal/wincheck
+          go test -count=1 -v -run 'SingleExe' ./internal/wincheck
         working-directory: go

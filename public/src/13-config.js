@@ -86,9 +86,31 @@
 
     if (s.cfgBusy) { out.appendChild(el('div', 'card-sub', s.cfgBusy)); return; }
     if (s.cfgError) {
-      const err = el('div', 'panel-err', s.cfgError);
-      err.style.whiteSpace = 'pre-wrap';   // the failure lists what was tried
+      // Say what it means first; what the switch said is one tap away.
+      const saveFailed = /^Could not save/.test(s.cfgError);
+      const err = el('div', 'panel-err', saveFailed ? 'The switch did not save the configuration. Its changes are still unsaved.'
+        : 'The app could not fetch the configurations, so it cannot show which lines changed.');
+      err.setAttribute('role', 'alert');
       out.appendChild(err);
+      if (!saveFailed) out.appendChild(el('div', 'card-sub', 'The switch sends each file to this app over TFTP. That needs SNMP write access, and UDP port 69 on this computer open to the switch (a firewall is the usual cause). Fetch again once that is sorted.'));
+      const more = el('details', 'update-last');
+      more.appendChild(el('summary', '', 'What the switch said'));
+      const raw = el('pre', '', s.cfgError);
+      raw.style.whiteSpace = 'pre-wrap';   // the failure lists what was tried
+      more.appendChild(raw);
+      out.appendChild(more);
+      // The save does not need the files: offer it here, since this page
+      // has no unsaved bar of its own.
+      if (switchSaysUnsaved(s)) {
+        const bar = el('div', 'cfg-sync');
+        bar.appendChild(el('div', 'card-sub', 'The switch reports unsaved changes. You can still save them without seeing the lines: a restart would lose them otherwise.'));
+        const go = el('button', 'btn', 'Save running to startup');
+        go.type = 'button'; go.style.width = 'auto';
+        go.title = 'Copies running-config over startup-config on the switch';
+        withConfirm(go, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
+        bar.appendChild(go);
+        out.appendChild(bar);
+      }
     }
     // The config changed on the switch since this diff was fetched. Rather than
     // auto-pull both configs over TFTP (a heavy switch copy op) on every change,
@@ -181,6 +203,19 @@
           'kept, encrypted, the first time the app pulls it and each time it changes after that ' +
           '(the background check pulls it when the switch reports unsaved changes or a save, after ' +
           'a reboot, and after a change made from this app; fetching it here counts too).'));
+        // Nothing to look at yet, so offer the one thing that makes a version.
+        const now = el('button', 'btn', 'Store a version now');
+        now.type = 'button'; now.style.width = 'auto'; now.style.marginTop = '10px';
+        now.title = 'Fetches the running configuration and keeps it as the first version';
+        now.addEventListener('click', () => {
+          s.cfgHist = Object.assign(s.cfgHist || {}, { busy: 'Fetching the configuration from the switch\u2026', error: null });
+          repaintConfig(s);
+          fetchConfigs(s).then(() => {
+            if (s.cfgError) { s.cfgHist.busy = null; s.cfgHist.error = 'Could not fetch the configuration: ' + s.cfgError; s.cfgError = null; repaintConfig(s); return; }
+            loadConfigHistory(s);
+          });
+        });
+        host.appendChild(now);
       }
       return;
     }
@@ -476,7 +511,7 @@
     if (!s.target) return;
     s.cfgBusy = 'Fetching ' + kind + '-config\u2026';
     s.cfgError = null;
-    repaintPanel(s, 'summary');
+    repaintPanel(s, 'summary'); repaintPanel(s, 'backup');
     appLog('info', 'Backing up configuration', { host: s.host, kind });
     fetch('/api/config/fetch', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -499,7 +534,7 @@
       })
       .catch((e) => {
         s.cfgBusy = null; s.cfgError = e.message;
-        repaintPanel(s, 'summary');
+        repaintPanel(s, 'summary'); repaintPanel(s, 'backup');
       });
   }
 
@@ -536,6 +571,10 @@
   }
 
   function repaintConfig(s) {
+    // The download buttons on Backup and tech-support wait on the same
+    // fetch (s.cfgBusy), so they follow it too, or they stay greyed out
+    // after a fetch that ended while another page was open.
+    repaintPanel(s, 'backup');
     if (!s.cfgBody) return;
     clear(s.cfgBody);
     s.cfgStatus.textContent = s.target ? s.host : '';

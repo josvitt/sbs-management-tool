@@ -91,7 +91,7 @@
       // InconsistentValue on delete usually means the VLAN is still in use
       // (member ports, or an IPv4 SVI). Make that actionable.
       let msg = e.message;
-      if (/InconsistentValue/i.test(msg)) msg = 'the switch refused it - the VLAN may still have member ports or an IPv4 interface. Remove those first (remove its address in IP addressing / unassign ports), then delete.';
+      if (/InconsistentValue/i.test(msg)) msg = 'the switch refused it - the VLAN may still have member ports or an IPv4 address. Remove those first (its address on IPv4 Interface, its ports on Port VLAN Membership), then delete.';
       out = { ok: false, error: msg };
     }
     if (ownsBusy) s.writeBusy = false;
@@ -147,10 +147,20 @@
     return null;
   }
 
-  // Edit a VLAN: rename and ACL binding (no direction). Its IPv4 address is
-  // set in the IPv4 Addressing panel.
-  function openVlanEditor(s, vlan) {
+  // "Open <page>" under a hint that names another page, so the page a
+  // sentence sends the reader to is one tap away. Closes the popout it is in.
+  function openPageLink(s, key, close) {
+    const go = el('button', 'link-btn', 'Open ' + pageName(key)); go.type = 'button';
+    go.addEventListener('click', () => { if (close) close(); showPage(s, key); });
+    return go;
+  }
+
+  // Edit a VLAN: rename, its ports, and ACL binding (no direction). Its ports
+  // are set on Port VLAN Membership and its IPv4 address on IPv4 Interface,
+  // as on the switch's own pages; the editor says so and opens them.
+  function openVlanEditor(s, vlan, startTab) {
     const tabs = [];
+    const portsOf = (t) => { t = String(t == null ? '' : t).trim(); return !t || /^\(none\)$/i.test(t) ? 'None' : t; };
 
     // ---- General tab: rename ----
     tabs.push({ label: 'General', fill: (pane) => {
@@ -176,16 +186,31 @@
       pane.appendChild(form);
     } });
 
+    // ---- Ports tab: which ports carry the VLAN, and where to change that ----
+    tabs.push({ label: 'Ports', fill: (pane, close) => {
+      const dl = el('dl', 'port-detail-grid');
+      dl.appendChild(el('dt', '', 'Untagged ports')); dl.appendChild(el('dd', '', portsOf(vlan.untagged)));
+      dl.appendChild(el('dt', '', 'Tagged ports')); dl.appendChild(el('dd', '', portsOf(vlan.tagged)));
+      pane.appendChild(dl);
+      pane.appendChild(el('div', 'card-sub', 'A port joins VLAN ' + vlan.id + ' from the port\u2019s side: make it an access port in this VLAN, or a trunk that carries it. Port VLAN Membership lists every port; pick one there, or several at once.'));
+      pane.appendChild(openPageLink(s, 'vlanports', close));
+    } });
+
     // ---- ACL tab: bind an ACL to the VLAN (default action only, no direction) ----
-    tabs.push({ label: 'ACL', fill: async (pane) => {
+    tabs.push({ label: 'ACL', fill: async (pane, close) => {
       pane.appendChild(el('div', 'card-sub', 'Reading ACL binding\u2026'));
       const ifx = await vlanSviIfIndex(s, vlan.id);
       clear(pane);
       if (ifx != null) buildIfAclBinding(s, { ifIndex: ifx }, pane, { ifType: IFTYPE_VLAN, noDirection: true });
-      else pane.appendChild(el('div', 'card-sub', 'This VLAN has no L3 interface yet. Add an IPv4 address to it in IP addressing first, then an ACL can be bound to it.'));
+      else {
+        pane.appendChild(el('div', 'card-sub', 'An ACL can be bound to this VLAN once it has an IPv4 address. Give it one on IPv4 Interface (Configure, IPv4 Configuration).'));
+        pane.appendChild(openPageLink(s, 'ipv4', close));
+      }
     } });
 
-    openTabbedPopout(s, 'VLAN ' + vlan.id + (vlan.name ? ' \u00b7 ' + vlan.name : ''), tabs, []);
+    const out = openTabbedPopout(s, 'VLAN ' + vlan.id + (vlan.name ? ' \u00b7 ' + vlan.name : ''), tabs, []);
+    const at = tabs.findIndex((t) => t.label === startTab);
+    if (at > 0) out.showTab(at);
   }
 
   // Refresh only the tables the VLAN view needs (the VLAN table, and the
@@ -218,7 +243,7 @@
       sec.body.appendChild(field('VLAN id', idIn));
       const nameIn = el('input'); nameIn.type = 'text'; nameIn.maxLength = 32; nameIn.placeholder = 'optional';
       sec.body.appendChild(field('Name', nameIn));
-      sec.body.appendChild(el('div', 'card-sub', 'After the VLAN is created, its editor opens so you can bind an ACL. Give it an IPv4 address in IP addressing.'));
+      sec.body.appendChild(el('div', 'card-sub', 'After the VLAN is created, its editor opens: from there you add its ports, give it an IPv4 address and bind an ACL.'));
       form.appendChild(sec.sec);
       const { actions, apply } = applyActions('Create VLAN');
       const msg = el('div', 'port-detail-msg');
@@ -236,7 +261,7 @@
           onApplied: () => {
             markConfigDirty(s); s._vlanFlash = id;
             close();
-            setTimeout(() => openVlanEditor(s, { id, name: nm }), 250);
+            setTimeout(() => openVlanEditor(s, { id, name: nm }, 'Ports'), 250);
           },
           settle: () => new Promise((res) => setTimeout(() => refreshVlanPanels(s).then(res, res), 1200))
         });
@@ -289,7 +314,7 @@
     if (info.id === 1) { td.appendChild(el('span', 'card-sub', '\u2014')); return; }
     const paint = () => {
       clear(td);
-      // Two-tap confirm: first tap arms ("Confirm?"), second deletes. The title
+      // Two-tap confirm: first tap arms ("Tap again to delete"), second deletes. The title
       // carries the warning about ports losing the VLAN.
       td.appendChild(actGroup([actBtnConfirm('Delete', () => {
         clear(td); td.appendChild(el('span', 'card-sub', 'Deleting\u2026'));
@@ -337,7 +362,7 @@
     const ports = (t) => { t = String(t == null ? '' : t).trim(); return !t || /^\(none\)$/i.test(t) ? 'None' : t; };
     const nameOf = (t) => { t = String(t == null ? '' : t).trim(); return !t || /^\(unnamed\)$/i.test(t) ? '—' : t; };
 
-    const cols = ['VLAN', 'Name', 'Untagged ports', 'Tagged ports']
+    const cols = ['VLAN ID', 'VLAN name', 'Untagged ports', 'Tagged ports']
       .concat(anySvi ? ['Interface', 'IPv4'] : [])
       .concat(s.target ? [''] : []);
     // VLANs that just changed should flash (one-shot).
@@ -349,7 +374,7 @@
     const krows = h.vlans.map((r) => {
       const vid = Number(r.index);
       const svi = sviByVlan.get(String(r.index)) || null;
-      const open = s.target ? () => openVlanEditor(s, { id: vid, name: dv(r.name), svi }) : null;
+      const open = s.target ? () => openVlanEditor(s, { id: vid, name: dv(r.name), svi, untagged: dv(r.untagged), tagged: dv(r.tagged) }) : null;
       let cells = [
         { v: String(r.index), click: open ? { open } : undefined },
         { v: nameOf(dv(r.name)) }, { v: ports(dv(r.untagged)), mono: true }, { v: ports(dv(r.tagged)), mono: true }
@@ -445,18 +470,35 @@
       (opvid != null ? ', VLAN ' + opvid : '') + (ocos != null ? ', CoS ' + ocos : '') + (odscp != null ? ', DSCP ' + odscp : '');
     if (!s._ktReconcile) { p._voiceNote = el('div', 'card-sub voice-now', ''); body.appendChild(p._voiceNote); }
     if (p._voiceNote) { p._voiceNote.textContent = running ? sentenceCase(running) + '.' : ''; p._voiceNote.hidden = !running; }
+    // The switch's Properties page: Voice VLAN Settings (ID, CoS/802.1p
+    // and DSCP, the last two as lists of their values), then Dynamic Voice
+    // VLAN Settings as its radio buttons. The MIB's one mode holds both of
+    // its choices: 1 and 2 are Auto Voice VLAN, immediate or by trigger.
+    const span = (n) => Array.from({ length: n }, (_, k) => ({ label: String(k), value: String(k) }));
+    const vcos = scn('vlanVoiceAutoAdminVpt'), vdscp = scn('vlanVoiceAutoAdminDscp');
+    sub('Voice VLAN Settings', '');
     const vRows = [
-      settingRow('mode', 'Mode', 'How phones find the voice VLAN: told by the switch (automatic) or known by their maker (OUI).',
-        s.target ? { cellNode: selectSet([0, 1, 2, 3].map((v) => ({ label: VOICE_MODE[v], value: String(v) })), adm == null ? '' : String(adm),
-          (v, btn) => setVoiceMode(Number(v), btn), 'Voice VLAN mode'), sig: 'vm:' + adm } : { v: VOICE_MODE[adm] || 'Not reported' }),
-      settingRow('vid', 'VLAN', 'The VLAN phones put their calls on.',
-        s.target ? { cellNode: numberSet(vid, 1, 4094, setScalar(VOICE.adminVid, 'Set the voice VLAN'), 'Voice VLAN'), sig: 'vv:' + vid } : { v: vid == null ? 'Not reported' : String(vid) }),
-      settingRow('cos', 'CoS', 'The 802.1p priority, 0 to 7, the switch tells phones to mark calls with.',
-        s.target ? { cellNode: numberSet(scn('vlanVoiceAutoAdminVpt'), 0, 7, setScalar(VOICE.autoVpt, 'Set the voice CoS'), 'Voice CoS'), sig: 'vc:' + scn('vlanVoiceAutoAdminVpt') } : { v: String(scn('vlanVoiceAutoAdminVpt')) }),
-      settingRow('dscp', 'DSCP', 'The IP priority, 0 to 63, for the same calls.',
-        s.target ? { cellNode: numberSet(scn('vlanVoiceAutoAdminDscp'), 0, 63, setScalar(VOICE.autoDscp, 'Set the voice DSCP'), 'Voice DSCP'), sig: 'vd:' + scn('vlanVoiceAutoAdminDscp') } : { v: String(scn('vlanVoiceAutoAdminDscp')) })
+      settingRow('vid', 'Voice VLAN ID', 'The VLAN phones put their calls on, 1 to 4094.',
+        s.target ? { cellNode: numberSet(vid, 1, 4094, setScalar(VOICE.adminVid, 'Set the voice VLAN'), 'Voice VLAN ID'), sig: 'vv:' + vid } : { v: vid == null ? 'Not reported' : String(vid) }),
+      settingRow('cos', 'CoS/802.1p', 'The priority the switch tells phones to mark calls with. The switch\u2019s default is 5.',
+        s.target ? { cellNode: selectSet(span(8), vcos == null ? '' : String(vcos), (v, btn) => setScalar(VOICE.autoVpt, 'Set the voice CoS')(Number(v), btn), 'CoS/802.1p'), sig: 'vc:' + vcos } : { v: String(vcos) }),
+      settingRow('dscp', 'DSCP', 'The IP priority for the same calls. The switch\u2019s default is 46.',
+        s.target ? { cellNode: selectSet(span(64), vdscp == null ? '' : String(vdscp), (v, btn) => setScalar(VOICE.autoDscp, 'Set the voice DSCP')(Number(v), btn), 'DSCP'), sig: 'vd:' + vdscp } : { v: String(vdscp) })
     ];
     mountSettings(body, s, p, 'voice:set', vRows);
+    sub('Dynamic Voice VLAN Settings', '');
+    const dyn = adm === 1 || adm === 2 ? 'auto' : (adm === 3 ? 'oui' : (adm === 0 ? 'off' : ''));
+    const dRows = [
+      settingRow('mode', 'Dynamic voice VLAN', 'How phones find the voice VLAN: told by the switch (Auto Voice VLAN) or known by their maker (Telephony OUI).',
+        s.target ? { cellNode: choiceSet([{ label: 'Enable Auto Voice VLAN', value: 'auto' }, { label: 'Enable Telephony OUI', value: 'oui' }, { label: 'Disable', value: 'off' }], dyn,
+          (v, btn) => setVoiceMode(v === 'auto' ? (adm === 2 ? 2 : 1) : (v === 'oui' ? 3 : 0), btn), 'Dynamic voice VLAN'), sig: 'vm:' + adm } : { v: VOICE_MODE[adm] || 'Not reported' })
+    ];
+    if (dyn === 'auto') {
+      dRows.push(settingRow('activation', 'Auto voice VLAN activation', 'Immediate starts it now; by trigger waits until a phone asks for it.',
+        s.target ? { cellNode: choiceSet([{ label: 'Immediate', value: '1' }, { label: 'By external Voice VLAN trigger', value: '2' }], String(adm),
+          (v, btn) => setVoiceMode(Number(v), btn), 'Auto voice VLAN activation'), sig: 'va:' + adm } : { v: VOICE_MODE[adm] }));
+    }
+    mountSettings(body, s, p, 'voice:dyn', dRows);
 
     // ---- where the voice VLAN settings come from (read-only) ----
     const locals = (h.voiceLocalSrc || []);
@@ -478,7 +520,19 @@
     p._voiceOuiShown = ouiMode;
     if (!ouiMode) return;
     const ouis = (h.voiceOUI || []);
-    sub('Phone makers (OUI)', 'A phone whose MAC address starts with one of these goes on the voice VLAN.',
+    sub('Telephony OUI', '');
+    if (s.target) {
+      const remark = scn('vlanVoiceOUIBasedAdminRemark');
+      mountSettings(body, s, p, 'voice:oui', [
+        settingRow('ouicos', 'CoS/802.1p', 'The priority calls from these phones get.',
+          { cellNode: selectSet(span(8), String(scn('vlanVoiceOUIBasedAdminPriority')), (v, btn) => setScalar(VOICE.ouiPriority, 'Set the OUI CoS')(Number(v), btn), 'Telephony OUI CoS/802.1p'), sig: 'oc:' + scn('vlanVoiceOUIBasedAdminPriority') }),
+        settingRow('ouiremark', 'Remark CoS/802.1p', 'Replace whatever priority the phone marks with the one above.',
+          toggleCell(remark === 1, (btn) => voiceWrite(btn, 'Remark CoS/802.1p', () => snmpSetResult(s, { oid: VOICE.ouiRemark + '.0', type: 'Integer', value: remark === 1 ? 2 : 1 })), { label: 'Remark CoS/802.1p' })),
+        settingRow('ouiage', 'Auto membership aging time', 'Minutes without traffic before a port leaves the voice VLAN, 1 minute to 30 days.',
+          { cellNode: numberSet(scn('vlanVoiceOUIBasedAgingTimeout'), 1, 43200, setScalar(VOICE.ouiAging, 'Set the aging time'), 'Aging, minutes', 'min'), sig: 'oa:' + scn('vlanVoiceOUIBasedAgingTimeout') })
+      ]);
+    }
+    sub('Telephony OUI Table', 'A phone whose MAC address starts with one of these goes on the voice VLAN.',
       s.target ? headBtn('+ Add OUI', () => openVoiceOuiForm(s)) : null);
     if (ouis.length) {
       const orows = ouis.map((r) => {
@@ -491,17 +545,6 @@
         }
         return { key: 'oui:' + (r.index || prefix), cells: cells };
       });
-      mountInto(body, s, p, 'voiceOUI', ['OUI', 'Description'].concat(s.target ? [''] : []), orows);
+      mountInto(body, s, p, 'voiceOUI', ['Telephony OUI', 'Description'].concat(s.target ? [''] : []), orows);
     } else if (!s._ktReconcile) { body.appendChild(el('div', 'card-sub', 'No phone maker is listed.')); }
-    if (s.target) {
-      const remark = scn('vlanVoiceOUIBasedAdminRemark');
-      mountSettings(body, s, p, 'voice:oui', [
-        settingRow('ouicos', 'CoS for these phones', 'The 802.1p priority, 0 to 7, their calls get.',
-          { cellNode: numberSet(scn('vlanVoiceOUIBasedAdminPriority'), 0, 7, setScalar(VOICE.ouiPriority, 'Set the OUI CoS'), 'OUI CoS'), sig: 'oc:' + scn('vlanVoiceOUIBasedAdminPriority') }),
-        settingRow('ouiremark', 'Rewrite their CoS', 'Replace whatever priority the phone marks with the one above.',
-          toggleCell(remark === 1, (btn) => voiceWrite(btn, 'Rewrite CoS', () => snmpSetResult(s, { oid: VOICE.ouiRemark + '.0', type: 'Integer', value: remark === 1 ? 2 : 1 })), { label: 'Rewrite CoS' })),
-        settingRow('ouiage', 'Forget a phone after', 'Minutes without traffic before a port leaves the voice VLAN.',
-          { cellNode: numberSet(scn('vlanVoiceOUIBasedAgingTimeout'), 1, 43200, setScalar(VOICE.ouiAging, 'Set the aging time'), 'Aging, minutes', 'min'), sig: 'oa:' + scn('vlanVoiceOUIBasedAgingTimeout') })
-      ]);
-    }
   }

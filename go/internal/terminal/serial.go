@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -12,14 +13,13 @@ import (
 	"go.bug.st/serial/enumerator"
 )
 
-// ---- serial.js: the console port ----
+// ---- the console port ----
 //
 // A switch that will not answer on the network still answers on its
 // console port. A serial port is exclusive, so the handles this process
 // holds are tracked: a stale one is closed and the open tried again,
 // rather than blaming the cable.
 
-// BaudRates is serial.js BAUD_RATES.
 var BaudRates = []int{115200, 9600, 19200, 38400, 57600, 230400}
 
 var (
@@ -36,7 +36,7 @@ type PortInfo struct {
 	SerialNumber *string `json:"serialNumber"`
 }
 
-// ListPorts is serial.js listPorts: the ports the machine can see. A list
+// ListPorts is the ports the machine can see. A list
 // that cannot be read is said so, with no ports.
 func ListPorts() map[string]any {
 	list, err := enumerator.GetDetailedPortsList()
@@ -141,7 +141,23 @@ func modeOf(opts map[string]any, baud int) *serial.Mode {
 	return m
 }
 
-// Attach is serial.js attach: one port opened and bridged to the hooks.
+var (
+	comPortRe = regexp.MustCompile(`(?i)^(\\\\[.?]\\)?COM[0-9]{1,3}$`)
+	devPathRe = regexp.MustCompile(`^/dev/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`)
+)
+
+// isPortPath says whether path names a serial port on goos: COMn (or
+// \\.\COMn) on Windows, a device under /dev elsewhere. The path comes from
+// the page, and opening anything else, such as a \\server\share path that
+// makes Windows sign in to another machine, is not what the console is for.
+func isPortPath(goos, path string) bool {
+	if goos == "windows" {
+		return comPortRe.MatchString(path)
+	}
+	return devPathRe.MatchString(path) && !strings.Contains(path, "/../") && !strings.HasSuffix(path, "/..")
+}
+
+// Attach is one port opened and bridged to the hooks.
 func Attach(opts map[string]any, hooks Hooks) (*consolePort, error) {
 	path, _ := opts["path"].(string)
 	path = strings.TrimSpace(path)
@@ -151,6 +167,9 @@ func Attach(opts map[string]any, hooks Hooks) (*consolePort, error) {
 	}
 	if path == "" {
 		return nil, errors.New("No serial port given.")
+	}
+	if !isPortPath(runtime.GOOS, path) {
+		return nil, errors.New("Not a serial port: " + path + ". Choose a COM port (Windows) or a device under /dev.")
 	}
 	release(path)
 	mode := modeOf(opts, baud)

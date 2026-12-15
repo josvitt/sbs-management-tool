@@ -11,7 +11,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// ---- syslog-config.js: the switch's syslog collectors ----
+// ---- the switch's syslog collectors ----
 //
 // The firmware carries three collector tables, and which one a build takes
 // writes in varies, so all three are read and a write tries each in turn.
@@ -36,7 +36,6 @@ var SyslogTables = []SyslogTable{
 		Cols: map[string]int{"addressType": 2, "address": 3, "udpPort": 4, "rowStatus": 5}, order: []string{"addressType", "address", "udpPort", "rowStatus"}},
 }
 
-// SyslogSeverityNames is syslog-config.js SEVERITY_NAMES.
 var SyslogSeverityNames = []string{"emergency", "alert", "critical", "error", "warning", "notice", "info", "debug"}
 
 var (
@@ -45,7 +44,7 @@ var (
 	rowTail    = regexp.MustCompile(`^(\d+)\.(\d+)$`)
 )
 
-// decodeInetAddress is syslog-config.js decodeInetAddress: four bytes as an
+// decodeInetAddress is four bytes as an
 // IPv4 address, other bytes as text, and the shapes a formatter may give.
 func decodeInetAddress(v any) any {
 	switch x := v.(type) {
@@ -80,7 +79,7 @@ func utf8Text(b []byte) string {
 	return strings.ToValidUTF8(string(b), "�")
 }
 
-// syslogRows is syslog-config.js walkTable: the table's rows by index, in
+// syslogRows is the table's rows by index, in
 // the order they first appear.
 func (r *R) syslogRows(t SyslogTable) []M {
 	rows := []M{}
@@ -139,7 +138,7 @@ func hasAddress(row M) bool {
 	return !isStr || s != ""
 }
 
-// ReadSyslogCollectors is syslog-config.js readCollectors: every collector
+// ReadSyslogCollectors is every collector
 // table, and whether ourAddress is in one of them.
 func (r *R) ReadSyslogCollectors(ourAddress string) M {
 	collectors := L{}
@@ -169,7 +168,7 @@ func (r *R) ReadSyslogCollectors(ourAddress string) M {
 	return M{"collectors": collectors, "tablesSeen": tablesSeen, "configured": ours != nil, "matching": ours, "globalEnabled": global}
 }
 
-// syslogTryTable is syslog-config.js tryTable: a collector row in one table,
+// syslogTryTable is a collector row in one table,
 // by the three row-creation forms in turn.
 func (r *R) syslogTryTable(t SyslogTable, host, address string, port, severity int, portType int) (M, error) {
 	existing := r.syslogRows(t)
@@ -251,7 +250,7 @@ func (r *R) syslogTryTable(t SyslogTable, host, address string, port, severity i
 
 var wrongType = regexp.MustCompile(`(?i)WrongType`)
 
-// AddSyslogCollector is syslog-config.js addCollector: the switch pointed at
+// AddSyslogCollector is the switch pointed at
 // address:port, trying each collector table in turn, and logging turned on
 // when it is off.
 func (r *R) AddSyslogCollector(host, address string, port int, severity any) (M, error) {

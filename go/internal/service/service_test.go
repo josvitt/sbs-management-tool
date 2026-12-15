@@ -207,3 +207,23 @@ func TestInteractiveEndsWithTheStarter(t *testing.T) {
 		t.Fatal(code, runs(t, count), g.l)
 	}
 }
+
+// The starter's output is kept to about LogMax while it runs, not only
+// when the log is next opened.
+func TestStarterOutputStaysCapped(t *testing.T) {
+	app := t.TempDir()
+	l := &cappedLog{appDir: app}
+	line := []byte(strings.Repeat("x", 1023) + "\n")
+	for i := 0; i < int(3*LogMax)/len(line); i++ {
+		if n, err := l.Write(line); n != len(line) || err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	_ = l.Close()
+	file := filepath.Join(app, "daemon", LogName)
+	cur, _ := os.Stat(file)
+	old, _ := os.Stat(file + ".old")
+	if cur == nil || old == nil || cur.Size() > LogMax+int64(len(line)) || old.Size() > LogMax+int64(len(line)) {
+		t.Fatalf("log %v, old %v", cur, old)
+	}
+}

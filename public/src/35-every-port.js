@@ -120,8 +120,8 @@
       vlans: ['Mode', 'VLAN', 'Tagged VLANs'],
       poe: ['PoE', 'Drawing', 'Priority', 'Limit'],
       security: ['802.1X', 'Port lock', 'Storm control', 'DHCP snooping', 'ARP inspection'],
-      stp: ['Spanning tree', 'PortFast', 'BPDU guard', 'Cost', 'Role'],
-      qos: ['Trust', 'Rate limit in', 'Shaper out']
+      stp: ['STP', 'Edge port', 'Root guard', 'BPDU guard', 'BPDU handling', 'Port role', 'Path cost'],
+      qos: ['QoS state (trust)', 'Ingress rate limit', 'Egress shaping rate']
     }[view];
   }
   function epCells(s, view, x) {
@@ -164,15 +164,17 @@
           !x.trust ? wait : { v: x.trust.arp ? 'Trusted' : 'Not trusted' }];
       }
       case 'stp': {
-        if (x.stp === null) return [wait, wait, wait, wait, wait];
+        if (x.stp === null) return [wait, wait, wait, wait, wait, wait, wait];
         const r = x.stp;
-        if (!r) return [{ v: 'Not in the tree' }, none, none, none, none];
+        if (!r) return [{ v: 'Not in the tree' }, none, none, none, none, none, none];
         return [
           onOffCell(r.enabled !== false),
           { v: r.edge ? 'On' : (r.autoEdge ? 'Automatic' : 'Off') },
+          onOffCell(!!r.rootGuard),
           onOffCell(!!r.bpduGuard),
-          { v: r.cost == null ? '\u2014' : String(r.cost) + (r.adminCost ? '' : ' (auto)'), mono: true },
-          { v: x.st.up ? sentenceCase(STP_ROLE_WORDS[r.role] || r.role || '') || '\u2014' : 'No link' }];
+          { v: STP_BPDU_WORDS[r.bpduHandling] || '\u2014' },
+          { v: x.st.up ? sentenceCase(STP_ROLE_WORDS[r.role] || r.role || '') || '\u2014' : 'No link' },
+          { v: r.cost == null ? '\u2014' : String(r.cost) + (r.adminCost ? '' : ' (auto)'), mono: true }];
       }
       case 'qos': {
         if (x.qos === null) return [wait, wait, wait];
@@ -397,9 +399,8 @@
       const mode = selectInput([{ label: 'Access: one VLAN, untagged', value: 'access' }, { label: 'Trunk: several VLANs, tagged', value: 'trunk' }], 'access');
       const acc = selectInput(vOpts, vOpts.length ? vOpts[0].value : '');
       const nat = selectInput(vOpts, vOpts.length ? vOpts[0].value : '');
-      const tag = el('select'); tag.multiple = true; tag.size = Math.min(6, Math.max(3, vOpts.length));
-      for (const o of vOpts) { const op = el('option', '', o.label); op.value = o.value; tag.appendChild(op); }
-      const fAcc = field('VLAN', acc), fNat = field('Native VLAN (untagged)', nat), fTag = field('Tagged VLANs', tag);
+      const tag = checkPick(vOpts, [], 'Tagged VLANs');
+      const fAcc = field('VLAN', acc), fNat = field('Native VLAN (untagged)', nat), fTag = field('Tagged VLANs', tag.node);
       const sync = () => { const t = mode.value === 'trunk'; fAcc.style.display = t ? 'none' : ''; fNat.style.display = t ? '' : 'none'; fTag.style.display = t ? '' : 'none'; };
       mode.addEventListener('change', sync);
       sec.body.appendChild(field('Mode', mode));
@@ -407,20 +408,20 @@
       sync();
       const routed = ports.filter((x) => (x.detail.sw || {}).l2l3 === 'L3');
       note('Each port changes on its own: if the switch refuses one, that port goes back as it was and the others still change.' +
-        (routed.length ? ' ' + routed.map((x) => x.name).join(', ') + (routed.length === 1 ? ' is a routed port and is' : ' are routed ports and are') + ' left out: change those in IP and routing.' : ''));
+        (routed.length ? ' ' + routed.map((x) => x.name).join(', ') + (routed.length === 1 ? ' is a routed port and is' : ' are routed ports and are') + ' left out: change those on IPv4 Interface.' : ''));
       withConfirm(apply, (e) => {
         const cfgOf = (x) => {
           const sw = x.detail.sw || {};
           const before = { mode: sw.mode, access: Number((sw.untagged || [])[0]), native: Number((sw.untagged || [])[0]), tagged: (sw.tagged || []).map(Number) };
           return mode.value === 'trunk'
-            ? { ifIndex: x.ifx, mode: 'trunk', native: Number(nat.value), tagged: Array.from(tag.selectedOptions).map((o) => Number(o.value)), wasRouted: false, before }
+            ? { ifIndex: x.ifx, mode: 'trunk', native: Number(nat.value), tagged: tag.values().map(Number), wasRouted: false, before }
             : { ifIndex: x.ifx, mode: 'access', access: Number(acc.value), wasRouted: false, before };
         };
         bulkRun(s, e.currentTarget, 'Change VLANs', ports, (x) => {
           if ((x.detail.sw || {}).l2l3 === 'L3') return Promise.resolve({ skip: true });
           return applySwitchportConfig(s, cfgOf(x)).then((r) => (r.ok ? { ok: true } : { ok: false, error: (r.restored ? 'put back as it was. ' : '') + (r.log || []).slice(-1)[0] }));
         }, () => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'portAccessVlan', 'portNativeVlan']), done);
-      }, { danger: true, confirmText: 'Tap again: the links may drop' });
+      }, { danger: true, confirmText: 'Tap again to change the VLANs', explain: 'The links on these ports may drop for a moment.' });
       return finish();
     }
 
@@ -487,7 +488,7 @@
           }
           return { ok: true };
         }, () => Promise.all([panelLoad(s, 'portfeatures'), panelLoad(s, 'security'), refreshTables(s, ['dot1xPortCfg', 'dot1xHostMode'])]), done);
-      }, { when: () => !!ctl.value || lock.value === '1', danger: true, confirmText: 'Tap again: devices may lose access' });
+      }, { when: () => !!ctl.value || lock.value === '1', danger: true, confirmText: 'Tap again to apply', explain: 'Devices on these ports may lose access.' });
       return finish();
     }
 
@@ -495,18 +496,25 @@
       const on = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
       const edge = leaveSelect([{ label: 'On', value: 'on' }, { label: 'Automatic', value: 'auto' }, { label: 'Off', value: 'off' }]);
       const guard = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
-      sec.body.appendChild(field('Spanning tree', on));
-      sec.body.appendChild(field('PortFast', edge));
+      sec.body.appendChild(field('STP', on));
+      sec.body.appendChild(field('Edge port', edge));
+      const rootGuard = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
+      const bpdu = leaveSelect(Object.keys(STP_BPDU_WORDS).map((k) => ({ label: STP_BPDU_WORDS[k], value: k })));
+      sec.body.appendChild(field('Root guard', rootGuard));
       sec.body.appendChild(field('BPDU guard', guard));
-      note('PortFast and BPDU guard are for ports with a computer, phone or printer on them. Leave both off on links to other switches.');
+      sec.body.appendChild(field('BPDU handling', bpdu));
+      note('An edge port (PortFast) and BPDU guard are for ports with a computer, phone or printer on them. Leave both off on links to other switches. ' +
+        'Root guard goes on ports toward switches that must never become the root. BPDU handling applies while STP is off on the port.');
       apply.addEventListener('click', (e) => {
-        if (!on.value && !edge.value && !guard.value) { nothing(); return; }
+        if (!on.value && !edge.value && !guard.value && !rootGuard.value && !bpdu.value) { nothing(); return; }
         bulkRun(s, e.currentTarget, 'Change spanning tree', ports, (x) => {
           if (!x.stp) return Promise.resolve({ skip: true });
           const b = { target: s.target, port: x.stp.port };
           if (on.value) b.enabled = on.value === '1';
           if (edge.value) { b.edge = edge.value === 'on'; b.autoEdge = edge.value === 'auto'; }
           if (guard.value) b.bpduGuard = guard.value === '1';
+          if (rootGuard.value) b.rootGuard = rootGuard.value === '1';
+          if (bpdu.value) b.bpduHandling = bpdu.value;
           return sidePost('/api/stp/port', b).then(bulkOk);
         }, () => panelLoad(s, 'stpsettings'), done);
       });
@@ -516,8 +524,8 @@
     if (key === 'qos') {
       const trust = leaveSelect([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }]);
       const limit = textInput('', 'leave as it is'); limit.size = 12;
-      sec.body.appendChild(field('Trust', trust));
-      sec.body.appendChild(field('Rate limit in (kb/s, 0 = off)', limit));
+      sec.body.appendChild(field('QoS state (trust)', trust));
+      sec.body.appendChild(field('Ingress rate limit (kb/s, 0 = off)', limit));
       note('The rate limit drops what comes in above the rate. Rates are 64 kb/s or more. Leave the box empty to leave each port\u2019s limit as it is.');
       apply.addEventListener('click', (e) => {
         const lv = limit.value.trim();

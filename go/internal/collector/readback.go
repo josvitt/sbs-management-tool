@@ -51,7 +51,7 @@ func (c *Collector) AfterWrite(host string, oids []string) {
 	rb.timer = time.AfterFunc(readbackDelay, func() { c.runReadBack(host) })
 }
 
-// healthCell is a value as the health tables keep it (health.js cell()).
+// healthCell is a value as the health tables keep it.
 func healthCell(d map[string]any) map[string]any {
 	if disp, ok := d["display"]; ok && disp != nil && reads.String(disp) != reads.String(d["value"]) {
 		return map[string]any{"value": d["value"], "display": disp}

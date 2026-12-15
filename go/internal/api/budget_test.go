@@ -20,11 +20,25 @@ import (
 // say why in the release notes. The history of each number is in the
 // release notes and in git (test/request-budget.test.js before 2.84.0).
 var budget = map[string]struct{ health, settings int64 }{
-	// C1300, 24 ports: the vendor interface table lists what exists.
-	"switch-253": {245, 330},
+	// C1300, 24 ports: the vendor interface table lists what exists. 2.105.0
+	// raised settings from 330: +10 for IPv6 first hop security, and the QoS
+	// read also takes the DSCP override and out of profile maps (64 rows
+	// each), iSCSI, TCP congestion avoidance, VLAN rate limits and the
+	// advanced mode tables (about 22 requests). The Watch > Statistics
+	// counters (reads/stats.go) raised it from 365: about 58 requests, by
+	// GET for the 28 ports and Po1 (interface, Etherlike, RMON, 802.1x EAP
+	// while 802.1x is on, sFlow), since each table spans all 424 ifIndexes.
+	"switch-253": {245, 425},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
-	"switch-254": {360, 210},
+	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
+	// The Watch > Statistics counters: +23 (802.1x is off here).
+	"switch-254": {360, 245},
+	// Two C1300 units as one stack: twice the ports, plus the stack's
+	// units, stacking ports and per-unit health (health/stack.go).
+	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
+	// (reads/vlanextras.go): +4.
+	"switch-stack": {170, 575},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

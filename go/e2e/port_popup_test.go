@@ -15,7 +15,7 @@ func TestPortPopupEveryTab(t *testing.T) {
 	popup := openPort3(p)
 	popup.ToBeVisible()
 	popup.GetByRole("definition").Filter(HasText("1 Gb/s")).ToBeVisible()
-	popup.GetByRole("button", Name("Apply"), Exact()).ToBeVisible()
+	popup.GetByRole("button", Name("Apply interface settings")).ToBeVisible()
 
 	// The tabs follow the switch web page's chapters.
 	for _, tab := range [][2]string{
@@ -24,7 +24,7 @@ func TestPortPopupEveryTab(t *testing.T) {
 		{"Green Ethernet", "Energy saving (EEE)"},
 		{"VLANs", "Access VLAN"},
 		{"Discovery", "What LLDP sends"},
-		{"Spanning tree", "Port priority"},
+		{"Spanning tree", "Edge port"},
 		{"Security", "Port control"},
 		{"QoS", "Queue shapers"},
 		{"ACL", "Input IPv4 or MAC ACL"},
@@ -90,7 +90,7 @@ func TestPortPopupShortELINRefused(t *testing.T) {
 
 func TestPortPopupConfigurePageOwnSettings(t *testing.T) {
 	p := open(t)
-	openSection(p, "Port Management", "PoE")
+	openSection(p, "Port Management", "PoE", "Settings")
 	p.GetByRole("row", Name(R(`^Pick gi1\/0\/3 `))).GetByText("gi1/0/3", Exact()).Click()
 	popup := p.GetByRole("dialog", Name("gi1/0/3"))
 	popup.GetByText("Power over Ethernet", Exact()).ToBeVisible()
@@ -155,7 +155,7 @@ func TestPortPopupNewPageShowsTheWriteInTheTable(t *testing.T) {
 	setPriority(p, "critical")
 	p.Eventually(10*time.Second, func() {
 		p.Reload()
-		openSection(p, "Port Management", "PoE")
+		openSection(p, "Port Management", "PoE", "Settings")
 		p.GetByRole("row", Name(R(`^Pick gi1\/0\/3 `))).GetByRole("cell", Name("Critical"), Exact()).Within(time.Second).ToBeVisible()
 	})
 }
