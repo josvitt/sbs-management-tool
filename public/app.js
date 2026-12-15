@@ -3887,6 +3887,37 @@
     }
   }
 
+  // A table wider than its page scrolls sideways in its .table-scroll box. A
+  // keyboard can scroll that box only if it can take focus, so a box that
+  // overflows becomes a named region in the Tab order (the arrow keys then
+  // scroll it), and a box that fits stays out of it. Every table builder
+  // makes the same box, so one watcher covers them all: it looks again after
+  // the page changes and when the window is resized.
+  function markScrollRegions() {
+    for (const box of document.querySelectorAll('.table-scroll')) {
+      const wide = box.offsetParent !== null && box.scrollWidth > box.clientWidth + 1;
+      if (wide && !box.hasAttribute('tabindex')) {
+        const card = box.closest('.card');
+        const head = (card && card.querySelector('h3, h2')) || document.querySelector('.main-col h2');
+        box.tabIndex = 0;
+        box.setAttribute('role', 'region');
+        box.setAttribute('aria-label', head ? head.textContent.trim() + ' table' : 'Table');
+      } else if (!wide && box.getAttribute('role') === 'region') {
+        box.removeAttribute('tabindex'); box.removeAttribute('role'); box.removeAttribute('aria-label');
+      }
+    }
+  }
+  let scrollRegionsQueued = false;
+  function queueScrollRegions() {
+    if (scrollRegionsQueued) return;
+    scrollRegionsQueued = true;
+    requestAnimationFrame(() => { scrollRegionsQueued = false; markScrollRegions(); });
+  }
+  if (typeof MutationObserver === 'function' && document.body) {
+    new MutationObserver(queueScrollRegions).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', queueScrollRegions);
+  }
+
   // Create a keyed, reconcilable table. Returns { node, reconcile(newRows) }.
   //   cols     : header labels (array)
   //   rows     : array of { key, cells:[...] }
@@ -9566,6 +9597,12 @@
     body.appendChild(out);
 
     if (s.cfgBusy) { out.appendChild(el('div', 'card-sub', s.cfgBusy)); return; }
+    // A save the switch confirmed, said where the person pressed Save.
+    if (s.cfgDone && !switchSaysUnsaved(s)) {
+      const done = el('div', 'card-sub', s.cfgDone);
+      done.setAttribute('role', 'status');
+      out.appendChild(done);
+    }
     if (s.cfgError) {
       // Say what it means first; what the switch said is one tap away.
       const saveFailed = /^Could not save/.test(s.cfgError);
@@ -9573,13 +9610,8 @@
         : 'The app could not fetch the configurations, so it cannot show which lines changed.');
       err.setAttribute('role', 'alert');
       out.appendChild(err);
-      if (!saveFailed) out.appendChild(el('div', 'card-sub', 'The switch sends each file to this app over TFTP. That needs SNMP write access, and UDP port 69 on this computer open to the switch (a firewall is the usual cause). Fetch again once that is sorted.'));
-      const more = el('details', 'update-last');
-      more.appendChild(el('summary', '', 'What the switch said'));
-      const raw = el('pre', '', s.cfgError);
-      raw.style.whiteSpace = 'pre-wrap';   // the failure lists what was tried
-      more.appendChild(raw);
-      out.appendChild(more);
+      if (!saveFailed) out.appendChild(el('div', 'card-sub', TFTP_HELP + ' Fetch again once that is sorted.'));
+      out.appendChild(switchSaid(s.cfgError));
       // The save does not need the files: offer it here, since this page
       // has no unsaved bar of its own.
       if (switchSaysUnsaved(s)) {
@@ -9630,7 +9662,7 @@
   }
 
   async function loadConfigHistory(s) {
-    s.cfgHist = Object.assign(s.cfgHist || {}, { busy: 'Loading stored versions\u2026', error: null });
+    s.cfgHist = Object.assign(s.cfgHist || {}, { busy: 'Loading stored versions\u2026', error: null, storeFailed: null });
     repaintConfig(s);
     try {
       const body = await getJson('/api/config/history?host=' + encodeURIComponent(s.host));
@@ -9672,27 +9704,50 @@
     repaintConfig(s);
   }
 
+  // Why a configuration copy fails, in the words both config pages use.
+  const TFTP_HELP = 'The switch sends each file to this app over TFTP. That needs SNMP write access, and UDP port 69 on this computer open to the switch (a firewall is the usual cause).';
+
+  /** The switch's own words for a failure, folded away under "What the switch said". */
+  function switchSaid(text) {
+    const more = el('details', 'update-last');
+    more.appendChild(el('summary', '', 'What the switch said'));
+    const raw = el('pre', '', text);
+    raw.style.whiteSpace = 'pre-wrap';   // the failure lists what was tried
+    more.appendChild(raw);
+    return more;
+  }
+
   function renderConfigHistory(host, s) {
     const h = s.cfgHist || {};
     if (h.busy) { host.appendChild(el('div', 'card-sub', h.busy)); return; }
     if (h.error) host.appendChild(el('div', 'panel-err', h.error));
     const versions = h.versions || [];
     if (!versions.length) {
-      if (!h.error) {
+      if (h.storeFailed) {
+        // The copy the button asked for did not arrive: say what that means,
+        // keep the switch's words one tap away, and offer the button again.
+        const err = el('div', 'panel-err', 'The switch did not send its configuration, so no version was stored.');
+        err.setAttribute('role', 'alert');
+        host.appendChild(err);
+        host.appendChild(el('div', 'card-sub', TFTP_HELP + ' Try again once that is sorted.'));
+        host.appendChild(switchSaid(h.storeFailed));
+      } else if (!h.error) {
         host.appendChild(el('div', 'card-sub',
           'No versions are stored for ' + s.host + ' yet. A copy of the running configuration is ' +
           'kept, encrypted, the first time the app pulls it and each time it changes after that ' +
           '(the background check pulls it when the switch reports unsaved changes or a save, after ' +
           'a reboot, and after a change made from this app; fetching it here counts too).'));
+      }
+      if (h.storeFailed || !h.error) {
         // Nothing to look at yet, so offer the one thing that makes a version.
-        const now = el('button', 'btn', 'Store a version now');
+        const now = el('button', 'btn', h.storeFailed ? 'Try again' : 'Store a version now');
         now.type = 'button'; now.style.width = 'auto'; now.style.marginTop = '10px';
         now.title = 'Fetches the running configuration and keeps it as the first version';
         now.addEventListener('click', () => {
-          s.cfgHist = Object.assign(s.cfgHist || {}, { busy: 'Fetching the configuration from the switch\u2026', error: null });
+          s.cfgHist = Object.assign(s.cfgHist || {}, { busy: 'Fetching the configuration from the switch\u2026', error: null, storeFailed: null });
           repaintConfig(s);
           fetchConfigs(s).then(() => {
-            if (s.cfgError) { s.cfgHist.busy = null; s.cfgHist.error = 'Could not fetch the configuration: ' + s.cfgError; s.cfgError = null; repaintConfig(s); return; }
+            if (s.cfgError) { s.cfgHist.busy = null; s.cfgHist.storeFailed = s.cfgError; s.cfgError = null; repaintConfig(s); return; }
             loadConfigHistory(s);
           });
         });
@@ -9812,6 +9867,7 @@
    */
   async function fetchConfigs(s, skipHealthReload) {
     if (!s.target) return;
+    s.cfgDone = null;
     // Pause background polling while fetching configs over TFTP (the config
     // check). If syncConfigs already set the flag, leave it for that caller
     // to clear; only this call owns it when it set it itself.
@@ -9886,7 +9942,7 @@
     // window stays put until there is an answer to show.
     s.cfgSaving = true;
     s.cfgBusy = 'Saving the running configuration to startup\u2026';
-    s.cfgError = null;
+    s.cfgError = null; s.cfgDone = null;
     repaintConfig(s);
     appLog('info', 'Saving running-config to startup', { host: s.host });
     // Optimistic badge: the user asked to save, so show "saved" at once rather
@@ -9960,6 +10016,12 @@
           s.health.scalars.rlRunningCDBequalToStartupCDB = { value: 1, display: 'true', oid: '1.3.6.1.4.1.9.6.1.101.1.13.0' };
         }
         repaintConfigBadge(s);
+        // The Unsaved changes page is where the save was pressed: it still
+        // reads "Saving..." until it is painted again, so paint it with the
+        // answer. A fetch error from before the save no longer applies.
+        s.cfgError = null;
+        s.cfgDone = 'Saved. Startup now matches running.';
+        repaintConfig(s);
         return;
       }
     } catch (e) {
