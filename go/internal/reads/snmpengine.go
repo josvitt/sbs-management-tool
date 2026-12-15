@@ -61,8 +61,10 @@ func (r *R) ReadSnmpEngine() (any, error) {
 		return nil
 	}
 	remote := L{}
-	rows, _ := r.WalkColumns(engRemote, []int{3})
-	for _, w := range rows {
+	// The whole entry, raw, as the read-out that proved it walked it
+	// (a walk from column 3 alone came back empty on .253).
+	vbs, _ := r.WalkRaw(engRemote, 600)
+	for _, w := range rowsOf(vbs, []string{engRemote + ".3"}, []int{3}) {
 		addr, ok := engineAddrOf(w.Index)
 		if !ok {
 			continue

@@ -2435,5 +2435,40 @@
    "issuer": "Example CA",
    "serial": "0a1b"
   }
+ },
+ "POST /api/snmp/engine/local": {
+  "body": {
+   "mode": "default"
+  }
+ },
+ "POST /api/snmp/engine/remote": {
+  "body": {
+   "address": "192.0.2.50",
+   "engineId": "80000009047362736c616231"
+  }
+ },
+ "POST /api/snmp/engine/remote/change": {
+  "before": [
+   {
+    "route": "POST /api/snmp/engine/remote",
+    "capture": {
+     "key": "key"
+    }
+   }
+  ],
+  "body": {
+   "engineId": "80000009047362736c616232"
+  }
+ },
+ "POST /api/snmp/engine/remote/delete": {
+  "before": [
+   {
+    "route": "POST /api/snmp/engine/remote",
+    "capture": {
+     "key": "key"
+    }
+   }
+  ],
+  "body": {}
  }
 }

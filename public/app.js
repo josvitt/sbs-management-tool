@@ -1658,6 +1658,7 @@
         mgmtauth: { title: 'Management Access Authentication', sections: ['Management Access Authentication'] },
         ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings'] },
         ssh: { title: 'SSH User Authentication', sections: ['SSH User Authentication'] },
+        sshsrvauth: { title: 'SSH Server Authentication', sections: ['SSH Server Authentication'] },
         sshalg: { title: 'SSH Server Algorithm', sections: ['SSH Server Algorithm'] } } },
     // SNMP, one reader (17-snmp-config.js), each part on the switch's page for it.
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true,
@@ -1667,6 +1668,8 @@
         snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification Recipients'] } } },
     // SNMP > Notification Filter, a reader of its own (49-snmp-filter.js).
     { key: 'snmpfilter', title: 'Notification Filter', page: 'snmpfilter', untitled: true, needs: () => true },
+    // SNMP > Engine ID, a reader of its own (49-snmp-engine.js).
+    { key: 'snmpengine', title: 'Engine ID', page: 'snmpengine', untitled: true, needs: () => true },
     // The switch-wide port defaults (28-port-features.js), one sub-heading
     // for each page of the switch's that holds them: LLDP and CDP here, the
     // rest under Port Management. Jumbo frames sit on Port Settings, as on
@@ -3249,6 +3252,7 @@
     qosbw: ['interfaces'],
     qosqshape: [],
     snmpfilter: [],
+    snmpengine: [],
     mcprops: [],
     mcrouter: ['interfaces'],
     mcfwdall: ['interfaces'],
@@ -8006,6 +8010,7 @@
     if (key === 'qosbw') { paintBandwidthPanel(s, body, p); return; }
     if (key === 'qosqshape') { paintQueueShapePanel(s, body, p); return; }
     if (key === 'snmpfilter') { paintSnmpFilterPanel(s, body, p); return; }
+    if (key === 'snmpengine') { paintSnmpEnginePanel(s, body, p); return; }
     if (key === 'mstpprops') { paintMstpPropsPanel(s, body, p); return; }
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }
@@ -12501,6 +12506,8 @@
     asv: { state: '_asv', url: '/api/asv/status', collected: 'asv', words: 'the Auto-Surveillance VLAN settings' },
     // No panel of its own: Notification Filter draws from it (49-snmp-filter.js).
     snmpfilters: { state: '_snmpFilters', url: '/api/snmp/filters', collected: 'snmpfilters', words: 'the notification filters' },
+    // Engine ID's reader (49-snmp-engine.js).
+    snmpengine: { state: '_snmpEngine', url: '/api/snmp/engine', collected: 'snmpengine', words: 'the engine ID' },
     // No panel of its own: the RIPv2, Access List, ARP Proxy, Policy Based Routing and IPDT pages draw from it.
     iprouting: { state: '_iprt', url: '/api/ip-routing/status', collected: 'iprouting', words: 'the IPv4 routing settings' },
     // No panel of its own: the Multicast pages beside IGMP and MLD Snooping draw from it (49-multicast.js).
@@ -21335,7 +21342,7 @@
         ['mgmtauth', 'Management Access Authentication'],
         { title: 'Secure Sensitive Data Management', kids: [['ssdprops', 'Properties'], ['ssdrules', 'SSD Rules']] },
         { title: 'SSL Server', kids: [['ssl', 'SSL Server Authentication Settings']] },
-        { title: 'SSH Server', kids: [['ssh', 'SSH User Authentication'], ['sshalg', 'SSH Server Algorithm']] },
+        { title: 'SSH Server', kids: [['ssh', 'SSH User Authentication'], ['sshsrvauth', 'SSH Server Authentication'], ['sshalg', 'SSH Server Algorithm']] },
         { title: 'SSH Client', kids: [['sshcauth', 'SSH User Authentication'], ['sshcserver', 'SSH Server Authentication'],
           ['sshcpw', 'Change User Password on SSH Server'], ['sshcalg', 'SSH Client Algorithm']] },
         ['tcpudp', 'TCP/UDP Services'],
@@ -21356,7 +21363,7 @@
         { title: 'QoS Basic Mode', kids: [['qosbasic', 'Global Settings'], ['qosports', 'Interface Settings']] },
         { title: 'QoS Advanced Mode', kids: [['qosadv', 'Global Settings'], ['qosclass', 'Class Mapping'], ['qospolicer', 'Aggregate Policer'],
           ['qospolicy', 'Policy Table'], ['qospolclass', 'Policy Class Maps'], ['qosbind', 'Policy Binding']] }] },
-      { title: 'SNMP', kids: [['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmpnotify', 'Notification Recipients SNMPv1,2'], ['snmpfilter', 'Notification Filter']] }] },
+      { title: 'SNMP', kids: [['snmpengine', 'Engine ID'], ['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmpnotify', 'Notification Recipients SNMPv1,2'], ['snmpfilter', 'Notification Filter']] }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
@@ -21514,6 +21521,7 @@
     mgmtauth: { title: 'Management Access Authentication' },
     ssl: { title: 'SSL Server Authentication Settings' },
     ssh: { title: 'SSH User Authentication' },
+    sshsrvauth: { title: 'SSH Server Authentication' },
     sshalg: { title: 'SSH Server Algorithm' },
     tcpudp: { title: 'TCP/UDP Services' },
     storm: { title: 'Storm Control Settings' },
@@ -21587,6 +21595,7 @@
     snmp: { title: 'Communities' },
     snmpnotify: { title: 'Notification Recipients SNMPv1,2' },
     snmpfilter: { title: 'Notification Filter' },
+    snmpengine: { title: 'Engine ID' },
     config: { title: 'Unsaved changes' },
     cfghist: { title: 'Versions' },
     cfgdl: { title: 'Backup and tech-support' },
@@ -22737,7 +22746,7 @@
       ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'home'], ['SFP light levels', 'home'], ['Transceiver temperature', 'home'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'idle'],
-      ['SSH keys', 'ssh'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
+      ['SSH keys', 'ssh'], ['SSH host keys', 'sshsrvauth'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
     for (const [t, pg] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, go: () => showPage(s, pg) });
@@ -24309,27 +24318,35 @@
     } };
   }
 
-  // The RSA host key: the switch's own (made automatically) or one made on
-  // request (v2.29). Making a new one, or going back to the switch's own,
-  // cannot be undone, so each asks twice; the app then reads the new key over
-  // SSH without signing in and trusts it, so its terminal keeps working.
-  const RSA_DEFAULT = ['rsa', 'rsa and dsa', 'all'];
-  function sshHostKeyRow(s, srv) {
-    const own = RSA_DEFAULT.includes(srv.defaultKeys);
-    const done = (r) => { if (r && r.after) toast('The switch now presents ' + r.after + '. The app trusts it; other SSH clients will warn once.', 'ok'); };
-    const run = (action, label) => (e) => panelWrite('access', e.currentTarget, s, '/api/access/ssh-host-key', { action }, label, done);
-    const warn = ' The old key cannot be brought back. PuTTY and other SSH clients will warn that the key changed the next time they connect; the app’s own terminal is updated for you. Save the switch’s config to keep it after a restart.';
+  // SSH Server Authentication: the switch's own host keys (RSA and DSA), as
+  // its GUI lists them, each the switch's own (Auto Generated) or one made
+  // on request (User Defined). Generate makes a new one; Delete drops one
+  // made on request, and the switch makes a new one of its own. Neither can
+  // bring an old key back, so each asks twice. After an RSA change the app
+  // reads the new key over SSH without signing in and trusts it, so its
+  // terminal keeps working (v2.29); the DSA key is never used by the app.
+  function sshHostKeyRows(s, srv, keys) {
+    const warn = ' The old key cannot be brought back. PuTTY and other SSH clients that use this key will warn that it changed the next time they connect' +
+      '. Save the switch’s config to keep it after a restart.';
     const off = srv.on === false;
-    return {
-      key: 'sshhostkey',
-      cells: [{ v: 'RSA host key' }, { v: own ? 'The switch’s own, made automatically' : 'Made on request' },
-        { cellNode: actGroup(off ? [] : [
-          actBtnConfirm('Make new', run('new', 'Make a new SSH host key'), 'danger', 'Give the switch’s SSH server a new RSA host key',
-            { label: 'Make a new host key', confirmText: 'Tap again to replace the key', explain: 'The switch makes a new RSA key, which takes a few seconds.' + warn }),
-          own ? null : actBtnConfirm('Use the switch’s own', run('default', 'Go back to the switch’s own SSH host key'), 'danger', 'Delete the key made on request',
-            { label: 'Use the switch’s own key', confirmText: 'Tap again to replace the key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn })
-        ]), sig: srv.defaultKeys + (off ? ':off' : '') }]
-    };
+    return keys.map((k) => {
+      const rsa = k.type === 'RSA';
+      const own = k.source === 'Auto Generated';
+      const done = (r) => { if (r && r.after) toast(rsa ? 'The switch now presents ' + r.after + '. The app trusts it; other SSH clients will warn once.' : 'The DSA key is now ' + r.after + '.', 'ok'); };
+      const run = (action, label) => (e) => panelWrite('access', e.currentTarget, s, rsa ? '/api/access/ssh-host-key' : '/api/access/ssh-dsa-key', { action }, label, done);
+      const extra = rsa ? ' The app’s own terminal is updated for you.' : '';
+      const acts = !s.target || (rsa && off) || !(rsa || k.type === 'DSA') ? [] : [
+        actBtnConfirm('Generate', run('new', 'Generate a new SSH ' + k.type + ' host key'), 'danger', 'Give the switch’s SSH server a new ' + k.type + ' host key',
+          { label: 'Generate a new ' + k.type + ' key', confirmText: 'Tap again to replace the key', explain: 'The switch makes a new ' + k.type + ' key, which takes a few seconds.' + warn + extra }),
+        own ? null : actBtnConfirm('Delete', run('default', 'Delete the SSH ' + k.type + ' host key made on request'), 'danger', 'Delete the key made on request',
+          { label: 'Delete the ' + k.type + ' key', confirmText: 'Tap again to delete the key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn + extra })
+      ];
+      return {
+        key: 'hostkey:' + k.type,
+        cells: [{ v: k.type }, { v: k.source || 'Not reported' }, { v: k.fingerprint || k.bubble || '', mono: true },
+          { cellNode: actGroup(acts), sig: [k.source, k.fingerprint, off, !!s.target].join('|') }]
+      };
+    });
   }
 
   // A user's SSH public key: the user name and the one line from the .pub file.
@@ -24502,8 +24519,19 @@
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No user has a key on the switch.'));
 
-    // ---- SSH server algorithms (v2.28) ----
+    // ---- SSH Server Authentication: the host keys ----
     const srv = ssh.server || {};
+    const hostKeys = ssh.hostKeys || [];
+    const hkShape = (hostKeys.length ? 'h' : '') + (srv.on === false ? ':off' : '');
+    if (s._ktReconcile && p._hkShape !== hkShape) { s._ktStructural = true; return; }
+    p._hkShape = hkShape;
+    sub('SSH Server Authentication', 'The keys the switch’s SSH server proves itself with. An SSH client remembers the fingerprint and warns if it changes.' +
+      (srv.on === false ? ' SSH is off.' : ''));
+    if (hostKeys.length) {
+      mountInto(body, s, p, 'access:hostkeys', ['Key Type', 'Key Source', 'Fingerprint', ''], sshHostKeyRows(s, srv, hostKeys));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list its host keys.'));
+
+    // ---- SSH server algorithms (v2.28) ----
     const algs = srv.algorithms || {};
     const algShape = SSH_KINDS.some(([k]) => algs[k]) ? 'a' : '';
     if (s._ktReconcile && p._saShape !== algShape) { s._ktStructural = true; return; }
@@ -24522,7 +24550,7 @@
       }
       sub('SSH Server Algorithm', 'What the switch’s SSH server offers' + (srv.on === false ? ' (SSH is off)' : srv.port && srv.port !== 22 ? ' on port ' + srv.port : '') +
         ', strongest first. ' + (anyOld ? 'Old ones, which current OpenSSH no longer uses, are marked.' : 'None of the old SHA-1 or DSA ones are offered.') +
-        (srv.defaultKeys && srv.defaultKeys !== 'none' ? ' The host keys are the ones the switch made itself.' : ''), tighten ? [tighten] : null);
+        '', tighten ? [tighten] : null);
       mountInto(body, s, p, 'access:sshalgs', ['Kind', 'Offered', ''], SSH_KINDS.map(([k, label]) => {
         const list = algs[k] || [];
         return {
@@ -24532,7 +24560,7 @@
             { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'SSH ' + label.toLowerCase(), [sshAlgorithmsTab(s, k, label, list, old)], []), null,
               'Choose which ' + label.toLowerCase() + ' algorithms the switch offers')]), sig: list.join() }]
         };
-      }).concat(srv.defaultKeys ? [sshHostKeyRow(s, srv)] : []));
+      }));
     }
   }
 
@@ -31055,6 +31083,100 @@
     if (!s._ktReconcile) { p._pxNone = el('div', 'card-sub', '0 results found.'); body.appendChild(p._pxNone); }
     if (p._pxNone) p._pxNone.hidden = list.length > 0;
   }
+
+  // =================================================================
+  // 49-snmp-engine.js: the switch's SNMP > Engine ID page: the local
+  // engine ID (the switch's own, none, or one typed in) and the remote
+  // engine IDs of the servers it sends SNMPv3 informs to. One card from a
+  // server-side reader (SERVER_PANELS `snmpengine`, reads/snmpengine.go).
+  // =================================================================
+
+  // data = { state: 'default'|'none'|'user', localId, engineId,
+  //          remote: [{ key, address, engineId }], v3Users }
+  const ENGINE_STATES = { default: 'Use Default', none: 'None', user: 'User Defined' };
+
+  function engineHexInput(value) {
+    const i = textInput(value || '', '800000090300AABBCCDDEEFF');
+    i.maxLength = 64; i.size = 40; i.spellcheck = false; i.autocomplete = 'off';
+    i.classList.add('mono');
+    return i;
+  }
+
+  function localEngineTab(s, d) {
+    return { label: 'Local Engine ID', fill: (pane) => {
+      const sec = formSection('Local Engine ID');
+      const id = engineHexInput(d.state === 'user' ? d.localId : '');
+      id.setAttribute('aria-label', 'User Defined engine ID');
+      const pick = radioPick([{ value: 'default', label: 'Use Default' }, { value: 'none', label: 'None' },
+        { value: 'user', label: 'User Defined', extra: id }], d.state || 'default', 'Local Engine ID');
+      sec.body.appendChild(field('Local Engine ID', pick.node));
+      sec.body.appendChild(el('div', 'card-sub', '10 to 64 hexadecimal characters. The default is made from the switch’s MAC address.' +
+        ' With None the switch has no engine ID, which SNMPv3 needs.'));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const mode = pick.value();
+        if (mode === d.state && mode !== 'user') { closePopoutOf(pane)(); return; }
+        panelWrite('snmpengine', e.currentTarget, s, '/api/snmp/engine/local', { mode, engineId: id.value.trim() }, 'Set the local engine ID', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'SNMPv3 users and SNMPv3 notification recipients are tied to the engine ID: after a change, ' +
+        (d.v3Users ? 'the switch’s ' + d.v3Users + ' SNMPv3 user' + (d.v3Users === 1 ? '' : 's') + ' must be made again.' : 'any made before must be made again.')));
+    } };
+  }
+
+  function remoteEngineTab(s, row) {
+    return { label: 'Remote Engine ID', fill: (pane) => {
+      const sec = formSection(row ? 'Remote engine ' + row.address : 'New remote engine ID');
+      const addr = textInput(row ? row.address : '', '192.0.2.20 or 2001:db8::20');
+      addr.maxLength = 39; addr.size = 30; addr.setAttribute('aria-label', 'Server IP Address');
+      if (row) addr.disabled = true;
+      sec.body.appendChild(field('Server IP Address', addr));
+      const id = engineHexInput(row ? row.engineId : '');
+      id.setAttribute('aria-label', 'Engine ID');
+      sec.body.appendChild(field('Engine ID', id));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions(row ? 'Apply' : 'Add');
+      apply.addEventListener('click', (e) => {
+        const engineId = id.value.trim();
+        if (row) {
+          if (engineId.toUpperCase() === row.engineId) { closePopoutOf(pane)(); return; }
+          panelWrite('snmpengine', e.currentTarget, s, '/api/snmp/engine/remote/change', { key: row.key, engineId }, 'Change the engine ID of ' + row.address, closePopoutOf(pane));
+          return;
+        }
+        panelWrite('snmpengine', e.currentTarget, s, '/api/snmp/engine/remote', { address: addr.value.trim(), engineId }, 'Add a remote engine ID', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'The engine ID of an SNMPv3 server the switch sends informs to, 10 to 64 hexadecimal characters. A global IPv4 or IPv6 address.'));
+    } };
+  }
+
+  function paintSnmpEnginePanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'snmpengine', 'the engine ID');
+    if (!d) return;
+    const word = ENGINE_STATES[d.state] || 'Not reported';
+    mountSettings(body, s, p, 'snmpengine:local', [
+      settingRow('local', 'Local Engine ID', word + (d.engineId && d.state !== 'none' ? ': ' + d.engineId : '') + '.',
+        s.target ? { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'Local Engine ID', [localEngineTab(s, d)], []), null, 'Change the local engine ID')]),
+          sig: [d.state, d.engineId, d.v3Users].join('|') } : { v: '' })
+    ]);
+    const list = d.remote || [];
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('Remote Engine ID Table', '', s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add remote engine ID', [remoteEngineTab(s, null)], []), 'Add a remote engine ID')] : []).node);
+    }
+    mountInto(body, s, p, 'snmpengine:remote', ['IP Address', 'Engine ID', ''], list.map((r) => ({
+      key: 're:' + r.key,
+      cells: [{ v: r.address, mono: true }, { v: r.engineId || '', mono: true },
+        { cellNode: actGroup([
+          actBtn('Edit', () => openTabbedPopout(s, 'Remote engine ' + r.address, [remoteEngineTab(s, r)], []), null, 'Change this server’s engine ID'),
+          actBtnConfirm('Delete', (e) => panelWrite('snmpengine', e.currentTarget, s, '/api/snmp/engine/remote/delete', { key: r.key }, 'Delete the engine ID of ' + r.address), 'danger', 'Delete this row')]),
+          sig: 're:' + JSON.stringify(r) }]
+    })));
+    if (!s._ktReconcile) { p._reNone = el('div', 'card-sub', 'No remote engine ID yet.'); body.appendChild(p._reNone); }
+    if (p._reNone) p._reNone.hidden = list.length > 0;
+  }
+  SHARES_READER.snmpengine = ['snmpengine']; KEYED_PANELS.add('snmpengine');
 
   // =================================================================
   // 49-snmp-filter.js: the switch's SNMP > Notification Filter page: which

@@ -158,7 +158,8 @@ func (r *R) AddRemoteEngine(b map[string]any) (M, error) {
 // SetRemoteEngine changes a remote server's engine ID (the GUI's Edit).
 func (r *R) SetRemoteEngine(b map[string]any) (M, error) {
 	key := jsTrim(strOr(b["key"]))
-	if r.remoteEngineAt(key) == nil {
+	was := r.remoteEngineAt(key)
+	if was == nil {
 		return nil, Fail("There is no such remote engine ID row.")
 	}
 	id, err := engineIDOf(b["engineId"])
@@ -166,8 +167,22 @@ func (r *R) SetRemoteEngine(b map[string]any) (M, error) {
 		return nil, err
 	}
 	want := strings.ToUpper(hex.EncodeToString(id))
-	t, err := r.TryForms([]Form{{"ID", [][]SetVBAlias{{OCT(engRemote+".3."+key, id)}}}},
-		func() (bool, error) { return r.remoteEngineAt(key) == want, nil }, nil, false)
+	if was == want {
+		return M{"key": key, "engineId": want, "ok": true, "via": "unchanged", "refused": L{}}, nil
+	}
+	oldID, _ := hex.DecodeString(was.(string))
+	// .253 refuses a new ID on an existing row ("SNMP IP to engine id
+	// mapping already exists", 15 Dec 2026): the row is made again. If the
+	// new row is refused, the old one is put back.
+	t, err := r.TryForms([]Form{{"destroy, then ID and createAndGo", [][]SetVBAlias{
+		{I(engRemote+".4."+key, RowDestroy)},
+		{OCT(engRemote+".3."+key, id), I(engRemote+".4."+key, RowCreateAndGo)}}}},
+		func() (bool, error) { return r.remoteEngineAt(key) == want, nil },
+		func() {
+			if r.remoteEngineAt(key) == nil {
+				_ = r.SetVarbinds(OCT(engRemote+".3."+key, oldID), I(engRemote+".4."+key, RowCreateAndGo))
+			}
+		}, false)
 	if err != nil {
 		return nil, err
 	}
