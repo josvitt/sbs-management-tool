@@ -85,6 +85,19 @@
     // list on Security, Mgmt Access Method, the services on TCP/UDP Services
     // and auto-provisioning on File Management, DHCP Auto Update.
     // The stack, laid out as the switch's own Stack Management page (43-stack.js).
+    // System Settings, Console Settings, Time Range and Recurring Range, from
+    // the admin reader (45-admin.js).
+    { key: 'sysset', title: 'System Settings', page: 'sysset', needs: () => true },
+    { key: 'consoleset', title: 'Console Settings', page: 'console', needs: () => true },
+    { key: 'timerange', title: 'Time Range', page: 'timerange', untitled: true, needs: () => true },
+    { key: 'recurring', title: 'Recurring Range', page: 'recurring', untitled: true, needs: () => true },
+    // MAC Address Tables: the aging time and the reserved addresses (46-mactables.js).
+    { key: 'macaging', title: 'Dynamic Address Settings', page: 'macaging', needs: () => true },
+    { key: 'macreserved', title: 'Reserved MAC Addresses', page: 'macreserved', untitled: true, needs: () => true },
+    // Discovery - CDP: Interface Settings, CDP Local Information and CDP Statistics (48-cdp.js).
+    { key: 'cdpif', title: 'Interface Settings', page: 'cdpif', untitled: true, needs: () => true },
+    { key: 'cdplocal', title: 'CDP Local Information', page: 'cdplocal', untitled: true, needs: () => true },
+    { key: 'cdpstats', title: 'CDP Statistics', page: 'cdpstats', untitled: true, needs: () => true },
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'System Time', sections: ['Clock Source Settings', 'Manual Settings', 'Time Zone Settings', 'Daylight Savings Settings'] },
@@ -101,7 +114,8 @@
     // certificates and the SSH server (40-access.js), each on the page the
     // switch's own web page has it on.
     { key: 'access', title: 'Sign-in and HTTPS', page: 'login', needs: () => true,
-      pages: { login: { title: 'Login Settings', sections: ['Login Settings', 'Login Lockdown', 'Custom Banner Settings'] },
+      pages: { login: { title: 'Login Settings', sections: ['Login Settings', 'Login Lockdown'] },
+        sysset: { title: 'Custom Banner Settings', sections: ['Custom Banner Settings'] },
         users: { title: 'Idle Session Timeout', sections: ['Idle Session Timeout'] },
         mgmtauth: { title: 'Management Access Authentication', sections: ['Management Access Authentication'] },
         ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings'] },
@@ -162,6 +176,11 @@
     // The running tree, as each switch and port sees it now.
     { key: 'stp', title: 'Designated Root', page: 'stp',
       needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
+    // MSTP: the region, the instances, their ports and their VLANs (47-mstp.js).
+    { key: 'mstpprops', title: 'MSTP Properties', page: 'mstpprops', needs: () => true },
+    { key: 'mstpinst', title: 'MSTP Instance Settings', page: 'mstpinst', untitled: true, needs: () => true },
+    { key: 'mstpif', title: 'MSTP Interface Settings', page: 'mstpif', untitled: true, needs: () => true },
+    { key: 'mstpvlan', title: 'VLAN to MSTP Instance', page: 'mstpvlan', untitled: true, needs: () => true },
 
     // ---- VLAN Management ----
     { key: 'vlans', title: 'VLAN Table', page: 'vlans',
@@ -1507,7 +1526,20 @@
     sflowstats: ['interfaces'],
     bufstats: [],
     singlepol: ['interfaces'],
-    aggpol: []
+    aggpol: [],
+    sysset: ['scalars'],
+    consoleset: [],
+    timerange: [],
+    recurring: [],
+    macaging: [],
+    macreserved: [],
+    cdpif: ['cdp'],
+    cdplocal: [],
+    cdpstats: [],
+    mstpprops: [],
+    mstpinst: [],
+    mstpif: [],
+    mstpvlan: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
