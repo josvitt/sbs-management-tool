@@ -24,6 +24,8 @@ var (
 	v6RaPrefix  = V + ".129.6.1"
 	v6Dhcp6     = V + ".214.2.3.1"
 	v6DNS       = V + ".93.15.1"
+	v6DuidEn    = V + ".214.1.1.0" // rlDhcpv6DuidEn
+	v6LLZone    = V + ".129.3.0"   // rlipv6LLDefaultZone
 
 	v6Origin     = map[int]string{1: "other", 2: "manual", 4: "dhcp", 5: "linklayer", 6: "random"}
 	v6AddrType   = map[int]string{1: "unicast", 2: "anycast", 3: "broadcast"}
@@ -167,7 +169,8 @@ func walkSafe(r *R, table string, cols []int) []Row {
 
 // ReadIpv6 is readIpv6: everything the IPv6 Addressing panel shows.
 func (r *R) ReadIpv6() (any, error) {
-	s, err := r.GetScalars([]KV{{"forwarding", mib2IP + ".25.0"}, {"hopLimit", mib2IP + ".26.0"}}, 0)
+	s, err := r.GetScalars([]KV{{"forwarding", mib2IP + ".25.0"}, {"hopLimit", mib2IP + ".26.0"},
+		{"duid", v6DuidEn}, {"llZone", v6LLZone}}, 0)
 	if err != nil {
 		s = M{}
 	}
@@ -301,10 +304,11 @@ func (r *R) ReadIpv6() (any, error) {
 	}
 	var dhs []dh
 	dhcpClients := L{}
-	for _, w := range walkSafe(r, v6Dhcp6, []int{2, 3, 4}) {
+	for _, w := range walkSafe(r, v6Dhcp6, []int{2, 3, 4, 5, 6}) {
 		st := dnumA(w.Cols[3])
 		dhs = append(dhs, dh{w.Index[0], st})
-		dhcpClients = append(dhcpClients, M{"ifIndex": w.Index[0], "pd": dnumA(w.Cols[2]), "stateless": st, "reconfigure": dnumA(w.Cols[4])})
+		dhcpClients = append(dhcpClients, M{"ifIndex": w.Index[0], "pd": dnumA(w.Cols[2]), "stateless": st, "reconfigure": dnumA(w.Cols[4]),
+			"refreshMinSec": dnumA(w.Cols[5]), "refreshSec": dnumA(w.Cols[6])})
 	}
 	dnsServers := L{}
 	for _, w := range walkSafe(r, v6DNS, []int{8}) {
@@ -382,8 +386,11 @@ func (r *R) ReadIpv6() (any, error) {
 				}
 			} else {
 				origin := "auto"
-				if strings.Split(x.rest, ".")[0] == "2" {
+				switch strings.Split(x.rest, ".")[0] {
+				case "2":
 					origin = "manual"
+				case "8":
+					origin = "eui64"
 				}
 				global = append(global, M{"address": x.address, "prefixLength": x.prefixLength, "origin": origin})
 			}
@@ -416,5 +423,24 @@ func (r *R) ReadIpv6() (any, error) {
 		"summary": summary, "interfaces": interfaces, "rlInterfaces": rlInterfaces, "addresses": addresses, "rlAddresses": rlAddresses,
 		"prefixes": prefixes, "routes": routes, "staticRoutes": staticRoutes, "defaultRouters": defaultRouters, "raPrefixes": raPrefixes,
 		"dhcpClients": dhcpClients, "dnsServers": dnsServers,
+		// IPv6 Global Configuration: the DUID (read only) and the
+		// link-local default zone (an interface's ifIndex, 0 for none).
+		"duid": hexOrNil(s["duid"]), "llZone": dnumA(s["llZone"]),
 	}, nil
+}
+
+// hexOrNil is an octet string as lowercase hex with colons, or nil.
+func hexOrNil(v any) any {
+	b, ok := v.([]byte)
+	if !ok || len(b) == 0 {
+		return nil
+	}
+	parts := make([]string, len(b))
+	for i, x := range b {
+		parts[i] = strconv.FormatUint(uint64(x), 16)
+		if x < 16 {
+			parts[i] = "0" + parts[i]
+		}
+	}
+	return strings.Join(parts, ":")
 }

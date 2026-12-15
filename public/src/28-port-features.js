@@ -728,6 +728,26 @@
         };
       }));
     }
+    // VLAN Management > Interface Settings: each port's frame type and
+    // ingress filtering. Locked on a port that faces the app's own way in.
+    if ((d.vlanIf || []).length) {
+      sub('Interface Settings Table', 'Frame type says which frames a port takes in; ingress filtering drops frames from VLANs the port is not a member of. The switch changes them on General ports.');
+      const FRAMES = [{ label: 'Admit all', value: 'all' }, { label: 'Admit tagged only', value: 'tagged' }, { label: 'Admit untagged only', value: 'untagged' }];
+      const viWrite = (body, label) => (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/vlan-if', body(v), label);
+      mountInto(body, s, p, 'ports:vlanif', ['Interface', 'Frame type', 'Ingress filtering'], d.vlanIf.slice().sort((a, b) => a.ifIndex - b.ifIndex).map((x) => {
+        const nm = portNameOf(s, x.ifIndex);
+        const up = uplinkOf(s, x.ifIndex);
+        const lock = up ? { v: 'Locked: faces ' + up, sig: 'up' } : null;
+        return {
+          key: 'vi:' + x.ifIndex,
+          cells: [{ v: nm, mono: true },
+            lock || (x.frames == null ? { v: 'Not reported' } : { cellNode: selectSet(FRAMES, x.frames,
+              viWrite((v) => ({ ifIndex: x.ifIndex, frames: v }), 'Set the frame type of ' + nm), 'Frame type of ' + nm), sig: 'vf:' + x.frames }),
+            lock || toggleCell(x.ingressFilter, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/vlan-if', { ifIndex: x.ifIndex, ingressFilter: !x.ingressFilter },
+              (x.ingressFilter ? 'Turn off' : 'Turn on') + ' ingress filtering on ' + nm), { label: 'Ingress filtering on ' + nm })]
+        };
+      }));
+    }
     const j = d.jumbo || {};
     sub('Jumbo frames', 'For every port.');
     mountSettings(body, s, p, 'ports:jumbo', [

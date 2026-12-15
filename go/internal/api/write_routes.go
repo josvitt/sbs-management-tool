@@ -408,9 +408,18 @@ func (s *Server) ipv6Writes() {
 		return r.SetIpv6Autoconfig(b["ifIndex"], reads.Truthy(b["on"]))
 	})
 	w("/api/ipv6/address/add", "IPv6 address added", func(r *R, b map[string]any) (M, error) {
-		return r.AddIpv6Address(b["ifIndex"], b["address"], b["prefixLength"])
+		return r.AddIpv6Address(b["ifIndex"], b["address"], b["prefixLength"], reads.Truthy(b["eui64"]))
 	})
-	w("/api/ipv6/address/remove", "IPv6 address removed", func(r *R, b map[string]any) (M, error) { return r.RemoveIpv6Address(b["address"]) })
+	w("/api/ipv6/address/remove", "IPv6 address removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveIpv6Address(b["address"], reads.Truthy(b["eui64"]))
+	})
+	w("/api/ipv6/interface", "IPv6 interface settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetIpv6Interface(reads.PickKeys(b, "ifIndex", "dad", "unreachables", "redirects", "mldVersion"))
+	})
+	w("/api/ipv6/ll-zone", "IPv6 link-local default zone set", func(r *R, b map[string]any) (M, error) { return r.SetIpv6LLZone(b["ifIndex"]) })
+	w("/api/ipv6/dhcp-refresh", "DHCPv6 information refresh time set", func(r *R, b map[string]any) (M, error) {
+		return r.SetDhcpv6Refresh(reads.PickKeys(b, "ifIndex", "refreshMinSec", "refreshSec"))
+	})
 	w("/api/ipv6/route/add", "IPv6 static route added", func(r *R, b map[string]any) (M, error) {
 		return r.AddIpv6Route(b["dest"], arg(b, "prefixLength"), b["nextHop"], b["ifIndex"], b["cost"])
 	})
@@ -661,6 +670,9 @@ func (s *Server) portWrites() {
 	})
 	w("/api/ports/udld/port", "Port UDLD changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetUdldPort(b["ifIndex"], b["mode"])
+	})
+	w("/api/ports/vlan-if", "VLAN interface settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetVlanPortFrames(reads.PickKeys(b, "ifIndex", "frames", "ingressFilter"))
 	})
 	w("/api/ports/lacp", "LACP settings changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLacp(reads.PickKeys(b, "systemPriority", "ifIndex", "priority", "timeout"))
