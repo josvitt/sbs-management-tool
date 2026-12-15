@@ -18,7 +18,6 @@ import (
 	"math"
 	"os"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1362,16 +1361,6 @@ func (c *Collector) Status() []map[string]any {
 		out = append(out, map[string]any{"host": s.Host, "at": s.At, "reachable": s.Error == nil || *s.Error == "",
 			"error": errv, "worst": worst, "alerts": alerts, "probeMs": probeMs, "uptime": uptime})
 	}
-	return out
-}
-
-// sortedKeys is a map's keys in order (tests and logs).
-func sortedKeys(m map[string]any) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
 	return out
 }
 
