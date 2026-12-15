@@ -109,10 +109,10 @@ func runDhcpServerPages(k *labkit.Kit, a Args) int {
 		host, ok := named(status().G("hosts"), "name", "sbs-lab-host")
 		k.Check("read back", ok && host.G("ip").S() == "198.51.100.30" && host.G("idType").S() == "mac" && host.G("id").S() == "001122334455" &&
 			host.G("clientName").S() == "sbs-client" && host.G("options").G("routers").String() == `["198.51.100.1"]`, host.String())
-		o := k.Post("/api/dhcp-server/option", labkit.M{"pool": "sbs-lab-pool", "code": 150, "type": "ip", "value": "198.51.100.6", "description": "sbs-lab"})
+		o := k.Post("/api/dhcp-server/option", labkit.M{"pool": "sbs-lab-pool", "code": 150, "type": "ip-list", "value": "198.51.100.6", "description": "sbs-lab"})
 		k.Check("option 150 added to the pool", o.HTTPOK, detail(o))
 		opt, ok := status().G("options").Find(func(j labkit.J) bool { return j.G("pool").S() == "sbs-lab-pool" && j.G("code").N() == 150 })
-		k.Check("read back", ok && opt.G("type").S() == "ip" && opt.G("value").S() == "198.51.100.6" && opt.G("description").S() == "sbs-lab", opt.String())
+		k.Check("read back", ok && opt.G("type").S() == "ip-list" && opt.G("value").S() == "198.51.100.6" && opt.G("description").S() == "sbs-lab", opt.String())
 		k.Say("  running: " + runningWith(k, "ip dhcp", "address", "client-name", "option"))
 		return nil
 	})
