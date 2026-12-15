@@ -73,7 +73,7 @@ var (
 
 // inetIndex reads an InetAddressType and a length-prefixed InetAddress out
 // of an index at i: the address as text, its type and where it ends.
-func inetIndex(ix []int, i int) (string, int, int, bool) {
+func parseInetIndex(ix []int, i int) (string, int, int, bool) {
 	if i+1 >= len(ix) {
 		return "", 0, i, false
 	}
@@ -169,7 +169,7 @@ func (r *R) readRadiusServer() M {
 	nas := L{}
 	rows, _ := r.WalkColumns(radServNas, []int{4, 5, 6})
 	for _, w := range rows {
-		addr, _, _, ok := inetIndex(w.Index, 0)
+		addr, _, _, ok := parseInetIndex(w.Index, 0)
 		if !ok {
 			continue
 		}
@@ -255,7 +255,7 @@ func (r *R) readDas() M {
 	clients := L{}
 	rows, _ := r.WalkColumns(coaClient, []int{4, 6, 7})
 	for _, w := range rows {
-		addr, _, _, ok := inetIndex(w.Index, 0)
+		addr, _, _, ok := parseInetIndex(w.Index, 0)
 		if !ok {
 			continue
 		}
@@ -328,7 +328,7 @@ func (r *R) readSshClient() M {
 	trusted := L{}
 	rows, _ := r.WalkColumns(sshTrusted, []int{4})
 	for _, w := range rows {
-		addr, _, at, ok := inetIndex(w.Index, 0)
+		addr, _, at, ok := parseInetIndex(w.Index, 0)
 		if !ok {
 			continue
 		}

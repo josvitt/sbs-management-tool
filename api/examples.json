@@ -1747,6 +1747,51 @@
    }
   ]
  },
+ "POST /api/stp/pvst-ports": {
+  "body": {
+   "vlan": 1
+  }
+ },
+ "POST /api/mcast-groups/mac": {
+  "body": {
+   "vlan": 1,
+   "mac": "01:00:5e:7f:00:fa",
+   "static": [
+    4
+   ]
+  }
+ },
+ "POST /api/mcast-groups/mac/remove": {
+  "body": {
+   "vlan": 1,
+   "mac": "01:00:5e:7f:00:fa"
+  },
+  "before": [
+   {
+    "route": "POST /api/mcast-groups/mac"
+   }
+  ]
+ },
+ "POST /api/mcast-groups/ip": {
+  "body": {
+   "vlan": 1,
+   "group": "239.255.0.250",
+   "static": [
+    4
+   ]
+  }
+ },
+ "POST /api/mcast-groups/ip/remove": {
+  "body": {
+   "vlan": 1,
+   "group": "239.255.0.250"
+  },
+  "before": [
+   {
+    "route": "POST /api/mcast-groups/ip"
+   }
+  ]
+ },
  "POST /api/advsec/radius-server": {
   "body": {
    "trapAuthSuccess": true

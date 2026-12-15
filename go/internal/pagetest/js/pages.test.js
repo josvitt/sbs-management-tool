@@ -69,8 +69,9 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
     'Protocol-Based Groups', 'Protocol-Based Groups to VLAN']);
   assert.deepEqual(folder(1, 'Spanning Tree'), ['STP Status & Global Settings', 'STP Interface Settings', 'MSTP', 'PVST']);
   assert.deepEqual(folder(1, 'Spanning Tree', 'MSTP'), ['MSTP Properties', 'MSTP Instance Settings', 'MSTP Interface Settings', 'VLAN to MSTP Instance']);
+  assert.deepEqual(folder(1, 'Spanning Tree', 'PVST'), ['PVST VLAN Settings', 'PVST Interface Settings', 'PVST Inconsistent Ports']);
   assert.deepEqual(folder(1, 'MAC Address Tables'), ['Dynamic Address Settings', 'Dynamic Addresses', 'Reserved MAC Addresses']);
-  assert.deepEqual(folder(1, 'Multicast'), ['IPv4 Multicast Configuration', 'IPv6 Multicast Configuration']);
+  assert.deepEqual(folder(1, 'Multicast'), ['MAC Group Address', 'IP Multicast Group Address', 'IPv4 Multicast Configuration', 'IPv6 Multicast Configuration']);
   assert.deepEqual(folder(1, 'IPv6 Configuration'), ['IPv6 Interfaces', 'IPv6 Tunnel', 'IPv6 Addresses', 'IPv6 Router Configuration', 'IPv6 Default Router List',
     'IPv6 Neighbors', 'IPv6 Prefix List', 'IPv6 Access List', 'IPv6 Routes', 'DHCPv6 Relay']);
   assert.deepEqual(folder(1, 'IPv6 Configuration', 'IPv6 Router Configuration'), ['Router Advertisement', 'IPv6 Prefixes']);
@@ -80,7 +81,7 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
     'Key Management', 'Mgmt Access Method', 'Management Access Authentication', 'Secure Sensitive Data Management', 'SSL Server', 'SSH Server',
     'SSH Client', 'TCP/UDP Services', 'Port Security', '802.1X Authentication', 'Denial of Service Prevention', 'IPv6 First Hop Security',
     'Certificate Settings']);
-  assert.deepEqual(folder(1, 'Access Control'), ['MAC-Based ACL', 'IPv4-Based ACL', 'IPv6-Based ACL']);
+  assert.deepEqual(folder(1, 'Access Control'), ['MAC-Based ACL', 'IPv4-Based ACL', 'IPv6-Based ACL', 'IPv4 per Interface ACL']);
   assert.deepEqual(folder(1, 'Quality of Service'), ['General', 'QoS Basic Mode', 'QoS Advanced Mode']);
   assert.deepEqual(folder(1, 'SNMP'), ['Groups', 'Users', 'Communities', 'Notification Recipients SNMPv1,2']);
   assert.deepEqual(folder(2, 'Diagnostics'), ['Onboard Packet Capture', 'SPAN & RSPAN', 'RMON', 'sFlow', 'Ping', 'Traceroute', 'Locate Device']);

@@ -2538,6 +2538,18 @@ one GET reads the ISATAP scalars.
   DHCPv6 Relay feature."** A link-local or multicast server needs the
   interface it is reached through.
 
+
+## Multicast group address tables and PVST interface columns (`reads/mcastgroups*.go`, `reads/pvst.go`)
+
+C1300-24MGP-4X (.253), firmware 4.1.9.92, 15 Dec 2026, lab tests `mcast-groups`, `mcast-groups-probe` and `pvst-ports-probe`.
+
+- **MAC Group Address** is the standard `dot1qStaticMulticastTable` (1.3.6.1.2.1.17.7.1.3.2.1, index vlan . 6 MAC octets). A create sends the static (col 3) and forbidden (col 4) port lists with status permanent(3) in one PDU; status invalid(2) removes the row. Running shows `bridge multicast address <mac> add gi1/0/N` under `interface vlan N`.
+- **IP Multicast Group Address** is `rlBrgStaticInetMulticastTable` (V.116.5.1, index vlan . InetAddress group . InetAddress source, each as type . length . octets; no source is 0.0.0.0 or :: with the full length, never length 0). Col 6 static and col 7 forbidden port lists, col 8 RowStatus. A create without both lists and createAndGo(4) in the same PDU is refused with "Incompleteness error". Destroy(6) removes.
+  - Running shows an IPv4 group without a source as `ip igmp snooping vlan N static <group> interface gi1/0/N`, and one with a source as `bridge multicast source <src> group <group> add gi1/0/N`.
+  - **IPv6 groups: the switch makes the row but never lists it.** A create for ff15::fa returns no error, running shows `ipv6 mld snooping vlan 1 static ff15::fa interface gi1/0/4`, and a GET of the exact OID answers (col 8 = 1). But GETNEXT from any point before or inside the row, and GETBULK, skip straight to V.116.6.1, so no walk ever returns an IPv6 static row. The app therefore refuses IPv6 groups (it could not show or remove them); the IP page is IPv4 only. Remove still accepts an IPv6 group by its address.
+- The forwarding method per VLAN is V.117.2.1.3.vlan.family (family 1 IPv4, 2 IPv6): 1 MAC group address, 2 IP group address, 3 source-specific IP group address. Bridge Multicast Filtering is V.55.1.0 (1 on, 2 off). Both read 1 and 2 (off) on .253; groups are kept with filtering off and take effect only when it is on.
+- **PVST interface columns** (`rlBrgPvstOperPortTable` V.57.9.4.1) answer GET only; a walk returns nothing. .253 now runs RSTP (dot1dStpVersion 2), so every PVST object there is NoSuchInstance. The Mode column's values (pvstBpduType 1 stp, 2 rstp, 3 pvst, 4 rapid-pvst) follow the MIB and are not yet seen on the switch, because turning PVST on would move the uplink's spanning tree.
+
 ## Advanced Security pages (`reads/advsec.go`, `49-advsec.js`)
 
 RADIUS Server (eight pages), Dynamic Authorization Server, Key Management,

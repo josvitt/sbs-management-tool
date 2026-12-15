@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797315821289,
+   "at": 1797315540739,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:23:41.289Z",
+    "at": "2026-12-15T06:19:00.739Z",
     "scalars": {},
     "tables": {}
    },
@@ -6542,114 +6542,6 @@
       "version": "2.10.1.20250619"
      }
     },
-    "advsec": {
-     "das": {
-      "clients": [],
-      "defaultKeyMd5": "",
-      "delimiter": "@",
-      "enforceServerKey": true,
-      "enforceTimestamp": false,
-      "handleBouncePort": true,
-      "handleDisablePort": true,
-      "port": 1700,
-      "stripping": "none"
-     },
-     "fips": "disabled",
-     "keyChains": [],
-     "locked": [],
-     "radiusServer": {
-      "accounting": [],
-      "acctPort": 1813,
-      "authPort": 1812,
-      "defaultKeyMd5": "",
-      "enabled": false,
-      "groups": [],
-      "nas": [],
-      "rejected": [],
-      "traps": {
-       "accounting": false,
-       "authFailure": false,
-       "authSuccess": false
-      },
-      "unknownNas": [],
-      "users": []
-     },
-     "radiusStats": {
-      "accepts": 0,
-      "acctBadAuthenticators": 0,
-      "acctDropped": 0,
-      "acctDuplicates": 0,
-      "acctMalformed": 0,
-      "acctNoRecord": 0,
-      "acctRequests": 0,
-      "acctResponses": 0,
-      "acctUnknownAddresses": 0,
-      "acctUnknownTypes": 0,
-      "authBadAuthenticators": 0,
-      "authDropped": 0,
-      "authDuplicates": 0,
-      "authMalformed": 0,
-      "authRequests": 0,
-      "authUnknownAddresses": 0,
-      "authUnknownTypes": 0,
-      "challenges": 0,
-      "rejects": 0
-     },
-     "revocations": [],
-     "ssd": {
-      "rules": [],
-      "shared": false
-     },
-     "sshClient": {
-      "algorithms": {
-       "enc": [
-        "aes128-ctr",
-        "aes192-ctr",
-        "aes256-ctr",
-        "chacha20-poly1305@openssh.com",
-        "aes128-gcm@openssh.com",
-        "aes256-gcm@openssh.com"
-       ],
-       "hostkey": [],
-       "kex": [
-        "diffie-hellman-group16-sha512",
-        "diffie-hellman-group14-sha1"
-       ],
-       "mac": [
-        "hmac-sha2-256",
-        "hmac-sha2-512",
-        "hmac-sha1"
-       ]
-      },
-      "keys": [
-       {
-        "bubbleBabble": "xenop-zobav-nanen-myfac-syban-podot-tuzyh-musad-dicyr-pysor-bixix",
-        "md5": "MD5:e1:1b:de:78:97:90:2d:18:fa:fe:75:e1:5a:c5:65:9c",
-        "source": "Auto Generated",
-        "type": "RSA"
-       },
-       {
-        "bubbleBabble": "xuvok-zidir-ryvym-pilag-movok-tofah-vonoh-syhil-cohac-tezok-soxix",
-        "md5": "MD5:37:b1:08:7c:5d:1e:70:2a:e4:53:2e:fe:7a:02:eb:eb",
-        "source": "Auto Generated",
-        "type": "DSA"
-       }
-      ],
-      "method": "password",
-      "serverAuth": false,
-      "source": {
-       "v4": 0,
-       "v6": 0
-      },
-      "trusted": [],
-      "username": "anonymous"
-     },
-     "supplicants": [],
-     "wba": {
-      "customText": false,
-      "images": []
-     }
-    },
     "alerts": [
      {
       "area": "Config",
@@ -7467,7 +7359,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T06:23:41.030Z",
+    "collectedAt": "2026-12-15T06:19:00.401Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13747,6 +13639,48 @@
        ],
        "nextBoot": "image2",
        "unit": 1
+      }
+     ]
+    },
+    "mcastGroups": {
+     "filtering": false,
+     "ip": [],
+     "mac": [],
+     "vlans": [
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 1
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 10
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 11
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 12
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 123
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 998
+      },
+      {
+       "ipv4": "mac-group",
+       "ipv6": "mac-group",
+       "vlan": 999
       }
      ]
     },
@@ -20514,7 +20448,7 @@
       ]
      }
     },
-    "previousElapsedMs": 266,
+    "previousElapsedMs": 385,
     "product": {
      "detected": true,
      "features": {
@@ -29913,8 +29847,8 @@
      }
     ],
     "readStats": {
-     "ms": 259,
-     "requests": 703,
+     "ms": 338,
+     "requests": 685,
      "settings": true
     },
     "routeTable": [

@@ -1,0 +1,29 @@
+{
+ "name": "POST /api/mcast-groups/ip",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/mcast-groups/ip",
+  "body": {
+   "group": "239.255.0.250",
+   "static": [
+    4
+   ],
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "vlan": 1
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "changed": true,
+   "group": "239.255.0.250",
+   "made": true,
+   "ok": true,
+   "source": "",
+   "vlan": 1
+  }
+ }
+}
