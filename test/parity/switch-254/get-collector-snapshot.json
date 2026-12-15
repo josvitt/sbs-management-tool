@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797314104088,
+   "at": 1797315104869,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:55:04.088Z",
+    "at": "2026-12-15T06:11:44.869Z",
     "scalars": {},
     "tables": {}
    },
@@ -9924,7 +9924,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T05:55:03.913Z",
+    "collectedAt": "2026-12-15T06:11:44.705Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -16793,7 +16793,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 307,
+    "previousElapsedMs": 294,
     "product": {
      "detected": false,
      "features": {},
@@ -30447,8 +30447,8 @@
      }
     ],
     "readStats": {
-     "ms": 175,
-     "requests": 589,
+     "ms": 164,
+     "requests": 590,
      "settings": true
     },
     "routeTable": [
@@ -31118,6 +31118,11 @@
       "index": "68420484"
      }
     ],
+    "smartport": {
+     "ports": [],
+     "supported": false,
+     "types": []
+    },
     "snmpConfig": {
      "access": {
       "detail": "could not resolve this credential’s group",

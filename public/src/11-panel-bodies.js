@@ -408,6 +408,9 @@
     if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
     if (key === 'cdplocal') { paintCdpLocalPanel(s, body, p); return; }
     if (key === 'cdpstats') { paintCdpStatsPanel(s, body, p); return; }
+    if (key === 'sptprops') { paintSmartportPropsPanel(s, body, p); return; }
+    if (key === 'spttypes') { paintSmartportTypesPanel(s, body, p); return; }
+    if (key === 'sptif') { paintSmartportIfPanel(s, body, p); return; }
     if (key === 'autovoice') { paintAutoVoicePanel(s, body, p); return; }
     if (key === 'asvgen') { paintAsvGeneralPanel(s, body, p); return; }
     if (key === 'asvif') { paintAsvInterfacePanel(s, body, p); return; }
