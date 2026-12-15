@@ -40,9 +40,12 @@ var budget = map[string]struct{ health, settings int64 }{
 	// their macro parameters and each port's and LAG's type, reads/smartport.go).
 	// The IPv6 Configuration pages (reads/ipv6cfg.go): +4, one walk of
 	// every table's columns and one GET of the ISATAP scalars.
+	// The static multicast groups (reads/mcastgroups.go): +4 (the VLAN
+	// list, one GET of filtering and each VLAN's forwarding method, and a
+	// walk of each group table).
 	// The Auto-Surveillance VLAN pages, the notification filters and the
 	// rate limit's burst: +6 (reads/asv.go, reads/snmpfilter.go).
-	"switch-253": {245, 470},
+	"switch-253": {245, 474},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -52,7 +55,8 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The Smartport pages: +1 (its recording holds no Smartport rows, so one GET).
 	// The IPv6 Configuration pages: +2.
 	// The Auto-Surveillance VLAN pages, notification filters and burst: +4.
-	"switch-254": {360, 261},
+	"switch-254": {360, 265},
+	// The static multicast groups (reads/mcastgroups.go): +4.
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
@@ -64,7 +68,8 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The IPv6 Configuration pages: +3.
 	// The Auto-Surveillance VLAN pages, notification filters and burst: +9,
 	// most of it the ASV port table.
-	"switch-stack": {170, 632},
+	"switch-stack": {170, 636},
+	// The static multicast groups (reads/mcastgroups.go): +4.
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {
