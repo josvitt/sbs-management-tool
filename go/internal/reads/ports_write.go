@@ -1145,7 +1145,10 @@ func (r *R) SetLldpGlobal(p M) (M, error) {
 // SetRspanVlan is the RSPAN VLAN page: which VLAN carries the copies of a
 // remote mirroring session between switches (rlRspanRemoteVlan), 0 for
 // none. The VLAN must already be in the VLAN database; the switch refuses
-// one that is not. The read-back decides.
+// one that is not. The switch holds one RSPAN VLAN and refuses a second
+// while one is set (4.1.9.92), so a change from one VLAN to another goes
+// through none, and a refused second step puts the first VLAN back. The
+// read-back decides.
 func (r *R) SetRspanVlan(vlan any) (M, error) {
 	n := Number(vlan)
 	if vlan == nil {
@@ -1155,8 +1158,13 @@ func (r *R) SetRspanVlan(vlan any) (M, error) {
 		return nil, Fail("The RSPAN VLAN must be 2 to 4094, or 0 for none.")
 	}
 	want := int(n)
-	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{{I(rspanVlan, want)}}}},
-		func() (bool, error) { return IntIs(r.Int(rspanVlan), float64(want)), nil }, nil, false)
+	forms := []Form{{"one PDU", [][]SetVBAlias{{I(rspanVlan, want)}}}}
+	var undo func()
+	if cur := r.Int(rspanVlan); cur != nil && *cur != 0 && want != 0 && int(*cur) != want {
+		forms = []Form{{"through none", [][]SetVBAlias{{I(rspanVlan, 0)}, {I(rspanVlan, want)}}}}
+		undo = r.UndoPDU(I(rspanVlan, int(*cur)))
+	}
+	t, err := r.TryForms(forms, func() (bool, error) { return IntIs(r.Int(rspanVlan), float64(want)), nil }, undo, false)
 	if err != nil {
 		return nil, Fail("RSPAN VLAN: " + err.Error())
 	}

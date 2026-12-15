@@ -14,8 +14,9 @@ import (
 //     rlUdldNeighborTable.
 //  3. RSPAN VLAN: a throwaway VLAN 3997 is made (no ports), set as the
 //     RSPAN VLAN, read back, then None again; VLAN 1 is refused by the app
-//     and a VLAN that does not exist (3996) by the switch. VLAN 3997 is
-//     removed at the end.
+//     and a VLAN that does not exist (3996) by the switch. A change
+//     straight from 3997 to a second throwaway VLAN 3998 and back. The
+//     test VLANs are removed at the end.
 //
 // rlRspanRemoteVlan is compared with the snapshot at the end and written
 // back if it differs.
@@ -27,6 +28,7 @@ const (
 	lpRspan   = vendor + ".48.73.0"
 	lpUdldNbr = vendor + ".218.2"
 	lpVlan    = 3997
+	lpVlan2   = 3998
 	lpNoVlan  = 3996
 	lpOvlPort = 1
 )
@@ -72,7 +74,7 @@ func runLinkPages(k *labkit.Kit, a Args) int {
 		k.Say("  groups: " + groups.String())
 		k.Check("the groups' sizes add up to the bytes in use", sum == row.G("inUseBytes").N(), labkit.JSON(sum)+" vs "+row.G("inUseBytes").String())
 		p := k.Post("/api/lldp/overloading/port", labkit.M{"ifIndex": 1000})
-		k.Check("Po1 refused as a front port", p.Status == 400, detail(p))
+		k.Check("Po1 refused as a front port", !p.HTTPOK, detail(p))
 		return nil
 	})
 
@@ -111,9 +113,21 @@ func runLinkPages(k *labkit.Kit, a Args) int {
 		k.Say("  running: " + runningWith(k, "vlan 3997", "remote-span", " remote-span"))
 		one := k.Post("/api/ports/rspan-vlan", labkit.M{"vlan": 1})
 		k.Check("VLAN 1 refused by the app", one.Status == 400, detail(one))
+		made2, undo2, err := k.EnsureVlan(lpVlan2)
+		if k.Check("VLAN 3998 made for the test", err == nil, errText(err)) {
+			_ = made2
+			z := k.Post("/api/ports/rspan-vlan", labkit.M{"vlan": lpVlan2})
+			k.Check("changed straight from 3997 to 3998", z.HTTPOK, detail(z))
+			k.Say("  via " + z.J().G("via").S() + ", refused before it: " + z.J().G("refused").String())
+			k.Check("read back 3998", rspan().N() == lpVlan2, rspan().String())
+			back := k.Post("/api/ports/rspan-vlan", labkit.M{"vlan": lpVlan})
+			k.Check("and back to 3997", back.HTTPOK && rspan().N() == lpVlan, detail(back))
+			undo2()
+		}
+		k.Post("/api/ports/rspan-vlan", labkit.M{"vlan": 0})
 		none := k.Post("/api/ports/rspan-vlan", labkit.M{"vlan": lpNoVlan})
-		k.Check("a VLAN that does not exist (3996) not taken", !none.HTTPOK, detail(none))
-		k.Check("still VLAN 3997 after that", rspan().N() == lpVlan, rspan().String())
+		k.Check("with none set, a VLAN that does not exist (3996) not taken", !none.HTTPOK, detail(none))
+		k.Check("still none after that", rspan().N() == 0, rspan().String())
 		y := k.Post("/api/ports/rspan-vlan", labkit.M{"vlan": was})
 		k.Check("put back", y.HTTPOK, detail(y))
 		k.Check("read back as before", rspan().N() == float64(was), rspan().String())

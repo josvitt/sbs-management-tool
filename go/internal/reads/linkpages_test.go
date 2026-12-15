@@ -85,6 +85,16 @@ func TestRspanVlanWrite(t *testing.T) {
 	if got := rspan(); got != 998.0 {
 		t.Errorf("after: %v", got)
 	}
+	// One VLAN to another goes through none: the switch holds only one.
+	if _, err := r.SetRspanVlan(10); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(sent(sw), "|"); got != V+".48.73.0=0|"+V+".48.73.0=10" {
+		t.Errorf("998 to 10 sent %s", got)
+	}
+	if got := rspan(); got != 10.0 {
+		t.Errorf("after 10: %v", got)
+	}
 	if _, err := r.SetRspanVlan(nil); err != nil {
 		t.Fatal(err)
 	}
