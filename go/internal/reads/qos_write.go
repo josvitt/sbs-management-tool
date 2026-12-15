@@ -234,8 +234,9 @@ func (r *R) SetQosRateLimit(ifIndex, rate, burst any) (M, error) {
 	if !IntIs(r.Int(rateOID), float64(n)) {
 		return nil, Fail("The rate limit did not change.")
 	}
-	out := M{"ifIndex": ifx, "rate": n}
+	out := M{"ifIndex": ifx, "rate": n, "via": "rate"}
 	if b >= 0 {
+		out["via"] = "rate and burst together"
 		if !IntIs(r.Int(burstOID), float64(b)) {
 			return nil, Fail("The burst size did not change.")
 		}

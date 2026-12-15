@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797294681806,
+   "at": 1797299661957,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T00:31:21.806Z",
+    "at": "2026-12-15T01:54:21.957Z",
     "scalars": {},
     "tables": {}
    },
@@ -6507,6 +6507,159 @@
      }
     ],
     "arpTable": [],
+    "asv": {
+     "aging": 1440,
+     "cos": 5,
+     "interfaces": [
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 1
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 2
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 3
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 4
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 5
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 6
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 7
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 8
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 9
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 10
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 11
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 12
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 13
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 14
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 15
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 16
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 17
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 18
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 19
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 20
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 21
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 22
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 23
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 24
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 49
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 50
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 51
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 52
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 1000
+      }
+     ],
+     "sources": [],
+     "vlan": 0
+    },
     "bridgePorts": [
      {
       "dot1dBasePortIfIndex": {
@@ -7315,7 +7468,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T00:31:21.564Z",
+    "collectedAt": "2026-12-15T01:54:21.735Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -20259,7 +20412,7 @@
       ]
      }
     },
-    "previousElapsedMs": 483,
+    "previousElapsedMs": 457,
     "product": {
      "detected": true,
      "features": {
@@ -29083,6 +29236,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29096,6 +29250,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29109,6 +29264,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29131,6 +29287,7 @@
          }
         ]
        },
+       "rateBurst": 128000,
        "rateLimit": 64000,
        "shaper": {
         "cbs": 128000,
@@ -29144,6 +29301,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29157,6 +29315,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29170,6 +29329,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29183,6 +29343,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29196,6 +29357,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29209,6 +29371,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29222,6 +29385,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29235,6 +29399,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29248,6 +29413,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29261,6 +29427,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29274,6 +29441,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29287,6 +29455,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29300,6 +29469,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29313,6 +29483,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29326,6 +29497,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29339,6 +29511,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29352,6 +29525,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29365,6 +29539,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29378,6 +29553,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29391,6 +29567,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29404,6 +29581,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29417,6 +29595,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29430,6 +29609,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29443,6 +29623,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29658,8 +29839,8 @@
      }
     ],
     "readStats": {
-     "ms": 241,
-     "requests": 656,
+     "ms": 221,
+     "requests": 662,
      "settings": true
     },
     "routeTable": [
@@ -30026,10 +30207,25 @@
       "oid": "1.3.6.1.4.1.9.6.1.101.48.54.11.1.1.0",
       "value": 5
      },
+     "vlanVoiceAutoAgreedVlanLastChange": {
+      "display": "000000000000",
+      "oid": "1.3.6.1.4.1.9.6.1.101.48.54.11.4.0",
+      "value": "000000000000"
+     },
      "vlanVoiceAutoOperDscp": {
       "display": "46",
       "oid": "1.3.6.1.4.1.9.6.1.101.48.54.11.2.2.0",
       "value": 46
+     },
+     "vlanVoiceAutoOperPriority": {
+      "display": "staticActive (0)",
+      "oid": "1.3.6.1.4.1.9.6.1.101.48.54.11.2.4.0",
+      "value": 0
+     },
+     "vlanVoiceAutoOperSource": {
+      "display": "00:00:5E:00:53:01",
+      "oid": "1.3.6.1.4.1.9.6.1.101.48.54.11.2.3.0",
+      "value": "00:00:5E:00:53:01"
      },
      "vlanVoiceAutoOperVpt": {
       "display": "5",
@@ -30659,6 +30855,9 @@
        "DefaultSuper"
       ]
      }
+    },
+    "snmpfilters": {
+     "filters": []
     },
     "sshSessions": [],
     "stack": [

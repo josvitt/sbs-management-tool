@@ -2327,13 +2327,19 @@ pre-existing, nothing saved).
 - Rate limit burst: `rlStormCtrlRateLimCfgBurst`, column 5 of the storm table
   `…101.77.12.1` (index ifIndex.traffic, 6 = all). It reads 128000 on the
   "all" row and 0 on the others. Rate (column 2) and burst in one PDU were
-  taken (64000 / 5000); rate 0 turns the limit off and leaves the burst. The
-  same row set from the CLI (`rate-limit 64000 burst 3000`) could not be read
-  yet: the CLI merges need TFTP on UDP 69, which other lab runs held each try.
+  taken (64000 / 5000); rate 0 turns the limit off and leaves the burst, so
+  a burst is put back with a non-zero rate first. Running shows the SNMP-made
+  row as `rate-limit 64000 burst 5000` under the interface, the CLI's own form.
 - Notification filters: SNMP-NOTIFICATION-MIB `snmpNotifyFilterTable`
   (`1.3.6.1.6.3.13.1.3.1`), index the profile name (length first) then the
   subtree (IMPLIED, no length). Columns: 2 mask, 3 type (1 included, 2
   excluded), 4 storage (the switch makes it 3, nonVolatile), 5 RowStatus.
   Type and createAndGo in one PDU were taken; the row read back with an empty
-  mask. Destroy removes it. A CLI-made `snmp-server filter` row has not been
-  read yet (same TFTP clash as the burst).
+  mask. Destroy removes it. Running shows it as the CLI writes it:
+  `snmp-server filter sbslab ip excluded`.
+- The `gui-extras-pages` lab test (15 Dec 2026, .253, 26 of 26 checks,
+  RESTORED OK, unsaved 2 before and after) drove all of these through the
+  app's routes: ASV settings via "together", sources via "createAndGo with the
+  description", description change, delete via "destroy", gi1/0/4 membership,
+  rate limit with burst, filter add via "type and createAndGo", change, delete.
+  Running showed `surveillance-vlan aging-timeout 60`, `surveillance-vlan cos 4`.

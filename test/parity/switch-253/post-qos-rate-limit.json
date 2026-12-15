@@ -5,6 +5,7 @@
   "method": "POST",
   "url": "/api/qos/rate-limit",
   "body": {
+   "burst": 5000,
    "ifIndex": 1,
    "rate": 100000,
    "target": {
@@ -15,9 +16,11 @@
  "expect": {
   "status": 200,
   "body": {
-   "ok": true,
+   "burst": 5000,
    "ifIndex": 1,
-   "rate": 100000
+   "ok": true,
+   "rate": 100000,
+   "via": "rate and burst together"
   }
  }
 }
