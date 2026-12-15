@@ -423,9 +423,13 @@
     if (s._ktReconcile && p._aclWaiting) { s._ktStructural = true; return; }
     p._aclWaiting = false;
 
-    const model = aclModel(s.health);
-    setHeadActions(p, s.target ? headBtn('+ New access list', () => openAclRuleForm(s, { newAcl: true })) : null);
-    if (!model.acls.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No access lists yet.')); p._aclEmpty = true; return; }
+    // Each page of Access Control shows one kind of list (BUILTIN `pages`):
+    // MAC-Based ACL, IPv4-Based ACL or IPv6-Based ACL.
+    const all = aclModel(s.health);
+    const family = (pageSpecOf(s, 'acl') || {}).family || null;
+    const model = Object.assign({}, all, { acls: family ? all.acls.filter((a) => a.family === family) : all.acls });
+    setHeadActions(p, s.target ? headBtn('+ New access list', () => openAclRuleForm(s, family ? { newAcl: true, family } : { newAcl: true })) : null);
+    if (!model.acls.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', family ? 'No ' + ACL_FAMILY_WORD[family] + ' access lists yet.' : 'No access lists yet.')); p._aclEmpty = true; return; }
     if (s._ktReconcile && p._aclEmpty) { s._ktStructural = true; return; }
     p._aclEmpty = false;
 

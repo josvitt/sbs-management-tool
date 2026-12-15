@@ -17,14 +17,14 @@ func dosAll() []testswitch.Varbind { return over(dos(), v(vendor+".120.1.0", tIn
 // the switch keeps.
 func TestDoSFilterPagesWaitForPerPortRules(t *testing.T) {
 	p := open(t, append(dos(), v(vendor+".120.8.1.6.4.2.192.0.2.0.255.255.255.0.0", tInt, 1))...)
-	openSection(p, "Security", "ICMP Filtering")
+	openSection(p, "Security", "Denial of Service Prevention", "ICMP Filtering")
 	p.GetByText(R(`Set DoS Prevention to System-Level and Interface-Level Prevention .* Kept for when it is on: 1 filter\.`)).ToBeVisible()
 	p.GetByRole("button", Name("+ Add"), Exact()).ToHaveCount(0)
 }
 
 func TestSYNFilteringAddsAndDeletesAFilter(t *testing.T) {
 	p := open(t, dosAll()...)
-	openSection(p, "Security", "SYN Filtering")
+	openSection(p, "Security", "Denial of Service Prevention", "SYN Filtering")
 	p.GetByText(R(`^No filters\.`)).ToBeVisible()
 	p.GetByRole("button", Name("+ Add"), Exact()).Click()
 	dlg := p.GetByRole("dialog", Name("Add SYN filter"))
@@ -41,7 +41,7 @@ func TestSYNFilteringAddsAndDeletesAFilter(t *testing.T) {
 
 func TestSYNRateProtectionAddsALimitForAllAddresses(t *testing.T) {
 	p := open(t, dosAll()...)
-	openSection(p, "Security", "SYN Rate Protection")
+	openSection(p, "Security", "Denial of Service Prevention", "SYN Rate Protection")
 	p.GetByRole("button", Name("+ Add"), Exact()).Click()
 	dlg := p.GetByRole("dialog", Name("Add SYN rate limit"))
 	dlg.GetByRole("combobox", Name("IP Address")).SelectOption("all")
@@ -56,7 +56,7 @@ func TestSYNRateProtectionAddsALimitForAllAddresses(t *testing.T) {
 // A filter the switch holds shows on its own page only.
 func TestIPFragmentsFilteringShowsTheSwitchFilters(t *testing.T) {
 	p := open(t, append(dosAll(), v(vendor+".120.8.1.6.4.3.0.0.0.0.0.0.0.0.0", tInt, 1), v(vendor+".120.8.1.6.4.2.192.0.2.0.255.255.255.0.0", tInt, 1))...)
-	openSection(p, "Security", "IP Fragments Filtering")
+	openSection(p, "Security", "Denial of Service Prevention", "IP Fragments Filtering")
 	p.GetByRole("row", Name(R(`All addresses`))).ToHaveCount(1)
 	p.GetByRole("row", Name(R(`192\.0\.2\.0`))).ToHaveCount(0)
 }
