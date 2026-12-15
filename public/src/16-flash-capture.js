@@ -27,7 +27,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader.
@@ -98,7 +98,11 @@
     adminextras: { state: '_adminx', url: '/api/admin-extras/status', collected: 'adminExtras', words: 'the Bluetooth, Dashboard and Bonjour settings' },
     // No panel of its own: the Smartport Properties, Smartport Type Settings and Interface Settings pages draw from it.
     smartport: { state: '_smartport', url: '/api/smartport/status', collected: 'smartport', words: 'the Smartport settings' },
-    ipv6cfg: { state: '_v6cfg', url: '/api/ipv6-config/status', collected: 'ipv6cfg', words: 'the IPv6 configuration' }
+    ipv6cfg: { state: '_v6cfg', url: '/api/ipv6-config/status', collected: 'ipv6cfg', words: 'the IPv6 configuration' },
+    // No panel of its own: ASV General Settings and ASV Interface Settings draw from it (49-asv.js).
+    asv: { state: '_asv', url: '/api/asv/status', collected: 'asv', words: 'the Auto-Surveillance VLAN settings' },
+    // No panel of its own: Notification Filter draws from it (49-snmp-filter.js).
+    snmpfilters: { state: '_snmpFilters', url: '/api/snmp/filters', collected: 'snmpfilters', words: 'the notification filters' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or

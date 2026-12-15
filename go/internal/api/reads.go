@@ -50,6 +50,8 @@ func (s *Server) readRoutes() {
 	s.readRoute("/api/cdp/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadCdp() })
 	s.readRoute("/api/admin-extras/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadAdminExtras() })
 	s.readRoute("/api/smartport/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadSmartport() })
+	s.readRoute("/api/asv/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadAsv() })
+	s.readRoute("/api/snmp/filters", func(r *reads.R, b map[string]any) (any, error) { return r.ReadSnmpFilters() })
 	s.readRoute("/api/cdp/local", func(r *reads.R, b map[string]any) (any, error) { return r.ReadCdpLocal(b["ifIndex"]) })
 	s.readRoute("/api/lldp/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadLldpStatus() })
 	s.readRoute("/api/lldp/local", func(r *reads.R, b map[string]any) (any, error) { return r.ReadLldpLocal(b["ifIndex"]) })
