@@ -30,21 +30,25 @@ var budget = map[string]struct{ health, settings int64 }{
 	// while 802.1x is on, sFlow), since each table spans all 424 ifIndexes.
 	// The Administration, MAC Address Tables, MSTP and CDP pages added 15,
 	// most of it (13) for CDP: each port's CDP status, mismatch syslog
-	// choices and CDP packet counters (reads/cdp.go).
-	"switch-253": {245, 440},
+	// choices and CDP packet counters (reads/cdp.go). The Multicast pages
+	// (reads/multicast.go, multicast_router.go) added 8: the bridge
+	// settings, each VLAN's forwarding method, router port and Forward All
+	// lists, and the IGMP and MLD router and proxy rows.
+	"switch-253": {245, 448},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
 	// The Watch > Statistics counters: +23 (802.1x is off here). The
-	// Administration, MAC Address Tables, MSTP and CDP pages: +4.
-	"switch-254": {360, 249},
+	// Administration, MAC Address Tables, MSTP and CDP pages: +4. The
+	// Multicast pages: +7.
+	"switch-254": {360, 256},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
 	// (reads/vlanextras.go): +4.
 	// The Administration, MAC Address Tables, MSTP and CDP pages: +21,
-	// mostly CDP for twice the ports.
-	"switch-stack": {170, 596},
+	// mostly CDP for twice the ports. The Multicast pages: +7.
+	"switch-stack": {170, 603},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {
