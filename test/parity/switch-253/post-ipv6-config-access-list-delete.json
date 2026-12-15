@@ -1,0 +1,39 @@
+{
+ "name": "POST /api/ipv6-config/access-list/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/ipv6-config/access-list",
+    "body": {
+     "action": "permit",
+     "length": 48,
+     "name": "sbs-lab-acl",
+     "prefix": "2001:db8::",
+     "target": {
+      "host": "192.0.2.10"
+     }
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6-config/access-list/delete",
+  "body": {
+   "name": "sbs-lab-acl",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "name": "sbs-lab-acl",
+   "ok": true,
+   "removed": 1
+  }
+ }
+}

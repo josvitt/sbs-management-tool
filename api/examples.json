@@ -1529,6 +1529,224 @@
    }
   }
  },
+ "POST /api/ipv6-config/tunnel": {
+  "body": {
+   "source": "auto"
+  }
+ },
+ "POST /api/ipv6-config/tunnel/change": {
+  "body": {
+   "routerName": "ISATAP-LAB",
+   "solicitationInterval": 30,
+   "robustness": 4
+  },
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/tunnel"
+   }
+  ]
+ },
+ "POST /api/ipv6-config/tunnel/delete": {
+  "body": {},
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/tunnel"
+   }
+  ]
+ },
+ "POST /api/ipv6-config/router-advert": {
+  "body": {
+   "ifIndex": 100000,
+   "suppress": false,
+   "preference": "high",
+   "intervalOption": true,
+   "hopLimit": 60,
+   "managed": true,
+   "other": true,
+   "maxInterval": 700,
+   "minInterval": "default",
+   "lifetime": 2000,
+   "nsInterval": 2000,
+   "reachable": 30000
+  }
+ },
+ "POST /api/ipv6-config/prefix": {
+  "body": {
+   "ifIndex": 100000,
+   "prefix": "2001:db8:6::",
+   "length": 64,
+   "advertise": true,
+   "valid": 86400,
+   "preferred": 43200,
+   "autoconfig": true,
+   "status": "onlink"
+  }
+ },
+ "POST /api/ipv6-config/prefix/change": {
+  "body": {
+   "ifIndex": 100000,
+   "prefix": "2001:db8:6::",
+   "length": 64,
+   "valid": "infinite",
+   "preferred": "infinite",
+   "status": "offlink"
+  },
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/prefix"
+   }
+  ]
+ },
+ "POST /api/ipv6-config/prefix/delete": {
+  "body": {
+   "ifIndex": 100000,
+   "prefix": "2001:db8:6::",
+   "length": 64
+  },
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/prefix"
+   }
+  ]
+ },
+ "POST /api/ipv6-config/default-router": {
+  "body": {
+   "ifIndex": 100000,
+   "address": "fe80::1",
+   "metric": 300
+  }
+ },
+ "POST /api/ipv6-config/default-router/delete": {
+  "body": {},
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/default-router",
+    "capture": {
+     "key": "index"
+    }
+   }
+  ]
+ },
+ "POST /api/ipv6-config/neighbor": {
+  "body": {
+   "ifIndex": 100000,
+   "address": "fe80::98",
+   "mac": "00:11:22:33:44:98"
+  }
+ },
+ "POST /api/ipv6-config/neighbor/delete": {
+  "body": {},
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/neighbor",
+    "capture": {
+     "key": "key"
+    }
+   }
+  ]
+ },
+ "POST /api/ipv6-config/neighbor/clear": {
+  "body": {
+   "scope": "dynamic"
+  }
+ },
+ "POST /api/ipv6-config/prefix-list": {
+  "body": {
+   "name": "sbs-lab",
+   "action": "permit",
+   "prefix": "2001:db8::",
+   "length": 32,
+   "ge": 48,
+   "le": 64
+  }
+ },
+ "POST /api/ipv6-config/prefix-list/change": {
+  "body": {
+   "name": "sbs-lab",
+   "seq": 5,
+   "action": "deny",
+   "prefix": "2001:db8::",
+   "length": 32,
+   "ge": 0,
+   "le": 0
+  },
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/prefix-list"
+   }
+  ]
+ },
+ "POST /api/ipv6-config/prefix-list/description": {
+  "body": {
+   "name": "sbs-lab",
+   "description": "Lab prefixes"
+  },
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/prefix-list"
+   }
+  ]
+ },
+ "POST /api/ipv6-config/prefix-list/delete": {
+  "body": {
+   "name": "sbs-lab"
+  },
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/prefix-list"
+   }
+  ]
+ },
+ "POST /api/ipv6-config/access-list": {
+  "body": {
+   "name": "sbs-lab-acl",
+   "prefix": "2001:db8::",
+   "length": 48,
+   "action": "permit"
+  }
+ },
+ "POST /api/ipv6-config/access-list/delete": {
+  "body": {
+   "name": "sbs-lab-acl"
+  },
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/access-list"
+   }
+  ]
+ },
+ "POST /api/ipv6-config/relay/global": {
+  "body": {
+   "address": "2001:db8::547"
+  }
+ },
+ "POST /api/ipv6-config/relay/global/delete": {
+  "body": {},
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/relay/global",
+    "capture": {
+     "key": "key"
+    }
+   }
+  ]
+ },
+ "POST /api/ipv6-config/relay/interface": {
+  "body": {
+   "ifIndex": 100998,
+   "address": "2001:db8::548"
+  }
+ },
+ "POST /api/ipv6-config/relay/interface/delete": {
+  "body": {
+   "ifIndex": 100998
+  },
+  "before": [
+   {
+    "route": "POST /api/ipv6-config/relay/interface"
+   }
+  ]
+ },
  "POST /api/stp/pvst-ports": {
   "body": {
    "vlan": 1

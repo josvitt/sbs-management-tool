@@ -97,7 +97,8 @@
     // No panel of its own: Bluetooth Settings, Cisco Business Dashboard Settings and Discovery - Bonjour draw from it.
     adminextras: { state: '_adminx', url: '/api/admin-extras/status', collected: 'adminExtras', words: 'the Bluetooth, Dashboard and Bonjour settings' },
     // No panel of its own: the Smartport Properties, Smartport Type Settings and Interface Settings pages draw from it.
-    smartport: { state: '_smartport', url: '/api/smartport/status', collected: 'smartport', words: 'the Smartport settings' }
+    smartport: { state: '_smartport', url: '/api/smartport/status', collected: 'smartport', words: 'the Smartport settings' },
+    ipv6cfg: { state: '_v6cfg', url: '/api/ipv6-config/status', collected: 'ipv6cfg', words: 'the IPv6 configuration' }
   };
 
   // A settings reader's data for a card drawn from it (SHARES_READER), or

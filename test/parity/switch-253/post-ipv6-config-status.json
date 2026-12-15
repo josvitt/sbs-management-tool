@@ -1,0 +1,93 @@
+{
+ "name": "POST /api/ipv6-config/status",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6-config/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "accessLists": [],
+   "defaultRouters": [],
+   "isatap": {
+    "robustness": 3,
+    "solicitationInterval": 10
+   },
+   "neighbors": [],
+   "prefixLists": [],
+   "prefixes": [
+    {
+     "advertise": true,
+     "autoconfig": true,
+     "enabled": true,
+     "ifIndex": 100000,
+     "isDefault": true,
+     "key": "100000.1.2.16.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0",
+     "length": null,
+     "preferred": 604800,
+     "prefix": null,
+     "status": "onlink",
+     "valid": 2592000
+    },
+    {
+     "advertise": true,
+     "autoconfig": true,
+     "enabled": true,
+     "ifIndex": 100998,
+     "isDefault": true,
+     "key": "100998.1.2.16.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0",
+     "length": null,
+     "preferred": 604800,
+     "prefix": null,
+     "status": "onlink",
+     "valid": 2592000
+    }
+   ],
+   "relay": {
+    "global": [],
+    "interfaces": []
+   },
+   "routerAdvert": [
+    {
+     "hopLimit": 64,
+     "hopLimitSet": false,
+     "ifIndex": 100000,
+     "intervalOption": false,
+     "lifetime": 1800,
+     "managed": false,
+     "maxInterval": 600,
+     "minInterval": 198,
+     "nsInterval": 0,
+     "other": false,
+     "preference": "medium",
+     "reachable": 0,
+     "suppress": false
+    },
+    {
+     "hopLimit": 64,
+     "hopLimitSet": false,
+     "ifIndex": 100998,
+     "intervalOption": false,
+     "lifetime": 1800,
+     "managed": false,
+     "maxInterval": 600,
+     "minInterval": 198,
+     "nsInterval": 0,
+     "other": false,
+     "preference": "medium",
+     "reachable": 0,
+     "suppress": false
+    }
+   ],
+   "tunnel": null
+  }
+ }
+}

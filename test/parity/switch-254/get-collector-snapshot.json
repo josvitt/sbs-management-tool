@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797315144272,
+   "at": 1797316000791,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:12:24.272Z",
+    "at": "2026-12-15T06:26:40.791Z",
     "scalars": {},
     "tables": {}
    },
@@ -9917,7 +9917,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T06:12:24.009Z",
+    "collectedAt": "2026-12-15T06:26:40.512Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13634,6 +13634,23 @@
       }
      ]
     },
+    "ipv6cfg": {
+     "accessLists": [],
+     "defaultRouters": [],
+     "isatap": {
+      "robustness": null,
+      "solicitationInterval": null
+     },
+     "neighbors": [],
+     "prefixLists": [],
+     "prefixes": [],
+     "relay": {
+      "global": [],
+      "interfaces": []
+     },
+     "routerAdvert": [],
+     "tunnel": null
+    },
     "lagAgg": [
      {
       "dot3adAggActorAdminKey": {
@@ -16714,7 +16731,7 @@
     ],
     "portUtilization": {
      "ports": [],
-     "seconds": 0
+     "seconds": 1
     },
     "ports": {
      "cableTests": [],
@@ -16786,7 +16803,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 463,
+    "previousElapsedMs": 538,
     "product": {
      "detected": false,
      "features": {},
@@ -30431,8 +30448,8 @@
      }
     ],
     "readStats": {
-     "ms": 262,
-     "requests": 590,
+     "ms": 279,
+     "requests": 592,
      "settings": true
     },
     "routeTable": [
