@@ -21,9 +21,9 @@
     const a = d.aging || {};
     const lo = a.min == null ? 10 : a.min, hi = a.max == null ? 375 : a.max;
     mountSettings(body, s, p, 'aging:rows', [
-      settingRow('aging', 'Aging Time', 'How long the switch keeps a learned address that sends nothing. Range: ' + lo + ' to ' + hi + ' seconds. Default: 300.',
+      settingRow('aging', 'Aging Time', 'How long the switch keeps a learned address that sends nothing.',
         a.seconds == null ? { v: 'Not reported' } : { cellNode: numberSet(a.seconds, lo, hi, (v, btn) => panelWrite('mactables', btn, s, '/api/mac-tables/aging',
-          { seconds: Number(v) }, 'Set the aging time'), 'Aging time', 'sec'), sig: 'aging:' + a.seconds + ':' + lo + ':' + hi })
+          { seconds: Number(v) }, 'Set the aging time'), 'Aging time', { unit: 'sec', dflt: 300 }), sig: 'aging:' + a.seconds + ':' + lo + ':' + hi })
     ]);
   }
 

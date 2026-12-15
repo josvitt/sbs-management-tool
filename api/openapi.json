@@ -6309,6 +6309,15 @@
       "content": {
        "application/json": {
         "schema": {
+         "type": "object",
+         "properties": {
+          "keys": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
          "additionalProperties": {
           "additionalProperties": {
            "properties": {
@@ -6397,8 +6406,7 @@
            "object",
            "string"
           ]
-         },
-         "type": "object"
+         }
         }
        }
       },
@@ -25895,6 +25903,934 @@
     },
     "x-verified": true,
     "x-writes-switch": false
+   }
+  },
+  "/api/vlan-more/cpe/add": {
+   "post": {
+    "operationId": "post_api_vlan_more_cpe_add",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "cpe": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "cpe",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cpe": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "cpe",
+          "ok",
+          "refused",
+          "via",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "cpe": 300,
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 10
+     },
+     "status": 200,
+     "url": "/api/vlan-more/cpe/add"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-more/cpe/remove": {
+   "post": {
+    "operationId": "post_api_vlan_more_cpe_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "cpe": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "cpe",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cpe": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "cpe",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "cpe": 300,
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "vlan": 10
+       },
+       "method": "POST",
+       "url": "/api/vlan-more/cpe/add"
+      }
+     ],
+     "body": {
+      "cpe": 300,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-more/cpe/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-more/private": {
+   "post": {
+    "operationId": "post_api_vlan_more_private",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "isolated": {
+          "anyOf": [
+           {
+            "type": "integer"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "primary": {
+          "type": "integer"
+         },
+         "shared": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "isolated",
+         "primary",
+         "shared",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "isolated": {
+           "anyOf": [
+            {
+             "type": "integer"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "primary": {
+           "type": "integer"
+          },
+          "shared": {
+           "items": {
+            "type": "integer"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "isolated",
+          "ok",
+          "primary",
+          "shared"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "isolated": 11,
+      "primary": 10,
+      "shared": "12",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-more/private"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-more/private/remove": {
+   "post": {
+    "operationId": "post_api_vlan_more_private_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "primary": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "primary",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "primary": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ok",
+          "primary"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "isolated": 11,
+        "primary": 10,
+        "shared": "12",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "method": "POST",
+       "url": "/api/vlan-more/private"
+      }
+     ],
+     "body": {
+      "primary": 10,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-more/private/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-more/status": {
+   "post": {
+    "operationId": "post_api_vlan_more_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "mapping": {
+           "properties": {
+            "cos": {
+             "anyOf": [
+              {
+               "type": "integer"
+              },
+              {
+               "type": "null"
+              }
+             ]
+            },
+            "max": {
+             "anyOf": [
+              {
+               "type": "integer"
+              },
+              {
+               "type": "null"
+              }
+             ]
+            },
+            "maxAfterReset": {
+             "anyOf": [
+              {
+               "type": "integer"
+              },
+              {
+               "type": "null"
+              }
+             ]
+            },
+            "oneToOne": {
+             "type": "array"
+            },
+            "tunnel": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "cos",
+            "max",
+            "maxAfterReset",
+            "oneToOne",
+            "tunnel"
+           ],
+           "type": "object"
+          },
+          "private": {
+           "properties": {
+            "unassociated": {
+             "type": "array"
+            },
+            "vlans": {
+             "type": "array"
+            }
+           },
+           "required": [
+            "unassociated",
+            "vlans"
+           ],
+           "type": "object"
+          },
+          "tv": {
+           "properties": {
+            "cpe": {
+             "type": "array"
+            },
+            "groups": {
+             "type": "array"
+            },
+            "ports": {
+             "items": {
+              "properties": {
+               "ifIndex": {
+                "type": "integer"
+               },
+               "mode": {
+                "type": "integer"
+               },
+               "tvVlan": {
+                "type": "integer"
+               },
+               "tvVlans": {
+                "items": {
+                 "type": "integer"
+                },
+                "type": "array"
+               }
+              },
+              "required": [
+               "ifIndex",
+               "mode"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            }
+           },
+           "required": [
+            "cpe",
+            "groups",
+            "ports"
+           ],
+           "type": "object"
+          },
+          "vlans": {
+           "items": {
+            "type": "integer"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "mapping",
+          "private",
+          "tv",
+          "vlans"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-more/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/vlan-more/tunnel-cos": {
+   "post": {
+    "operationId": "post_api_vlan_more_tunnel_cos",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "cos": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "cos",
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cos": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "cos",
+          "ok"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "cos": 3,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/vlan-more/tunnel-cos"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-more/tv-access": {
+   "post": {
+    "operationId": "post_api_vlan_more_tv_access",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "ifIndex",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ifIndex",
+          "ok",
+          "refused",
+          "via",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ifIndex": 4,
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 10
+     },
+     "status": 200,
+     "url": "/api/vlan-more/tv-access"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-more/tv-customer": {
+   "post": {
+    "operationId": "post_api_vlan_more_tv_customer",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlans": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "ifIndex",
+         "target",
+         "vlans"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "changed": {
+           "items": {
+            "type": "integer"
+           },
+           "type": "array"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "vlans": {
+           "items": {
+            "type": "integer"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "changed",
+          "ifIndex",
+          "ok",
+          "vlans"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ifIndex": 4,
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlans": "10"
+     },
+     "status": 200,
+     "url": "/api/vlan-more/tv-customer",
+     "varbinds": [
+      [
+       "1.3.6.1.4.1.9.6.1.101.48.22.1.1.4",
+       2,
+       15
+      ]
+     ]
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-more/tv-group/add": {
+   "post": {
+    "operationId": "post_api_vlan_more_tv_group_add",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "size": {
+          "type": "integer"
+         },
+         "start": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "size",
+         "start",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "end": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "size": {
+           "type": "integer"
+          },
+          "start": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "end",
+          "ok",
+          "refused",
+          "size",
+          "start",
+          "via",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "size": 4,
+      "start": "239.255.0.1",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 10
+     },
+     "status": 200,
+     "url": "/api/vlan-more/tv-group/add"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
+   }
+  },
+  "/api/vlan-more/tv-group/remove": {
+   "post": {
+    "operationId": "post_api_vlan_more_tv_group_remove",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "start": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "start",
+         "target",
+         "vlan"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "start": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ok",
+          "start",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "size": 4,
+        "start": "239.255.0.1",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "vlan": 10
+       },
+       "method": "POST",
+       "url": "/api/vlan-more/tv-group/add"
+      }
+     ],
+     "body": {
+      "start": "239.255.0.1",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 10
+     },
+     "status": 200,
+     "url": "/api/vlan-more/tv-group/remove"
+    },
+    "x-verified": true,
+    "x-writes-switch": true
    }
   },
   "/api/watch/status": {

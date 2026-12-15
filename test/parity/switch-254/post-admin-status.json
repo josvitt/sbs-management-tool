@@ -1,0 +1,30 @@
+{
+ "name": "POST /api/admin/status",
+ "recording": "switch-254",
+ "request": {
+  "method": "POST",
+  "url": "/api/admin/status",
+  "body": {
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "console": {
+    "auto": null,
+    "baud": null
+   },
+   "host": {
+    "defaultName": null,
+    "name": "R5xxxxxxxxxxx",
+    "userDefined": true
+   },
+   "timeRanges": []
+  }
+ }
+}

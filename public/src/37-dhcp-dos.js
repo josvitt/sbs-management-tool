@@ -155,10 +155,10 @@
         toggleCell(dos.synFin, set({ synFin: !dos.synFin }, (dos.synFin ? 'Turn off' : 'Turn on') + ' the SYN-FIN check'), { label: 'Block SYN-FIN packets' })),
       settingRow('synmode', 'SYN protection mode', 'What the switch does when a port sends it more TCP SYN packets a second than the threshold below.',
         dos.synMode == null ? { v: 'Not reported' } : { cellNode: choiceSet(SYN_MODE_OPTS, dos.synMode, (v, btn) => set({ synMode: v }, 'Set')(btn), 'SYN protection mode'), sig: 'sm:' + dos.synMode }),
-      settingRow('synthr', 'SYN protection threshold', 'SYN packets a second above which a port counts as under attack. The switch\u2019s default is 80.',
-        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 1, 65535, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN protection threshold', 'pps'), sig: 't:' + dos.synThreshold }),
-      settingRow('synrec', 'SYN protection period', 'Seconds before a port blocked for it opens again. The switch\u2019s default is 60.',
-        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 1, 65535, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'SYN protection period', 's'), sig: 'r:' + dos.synRecovery })
+      settingRow('synthr', 'SYN protection threshold', 'SYN packets a second above which a port counts as under attack.',
+        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 1, 65535, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN protection threshold', { unit: 'pps', dflt: 80 }), sig: 't:' + dos.synThreshold }),
+      settingRow('synrec', 'SYN protection period', 'Seconds before a port blocked for it opens again.',
+        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 1, 65535, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'SYN protection period', { unit: 's', dflt: 60 }), sig: 'r:' + dos.synRecovery })
     ]);
 
     sub('Martian Addresses', 'Packets from these source addresses are dropped.');

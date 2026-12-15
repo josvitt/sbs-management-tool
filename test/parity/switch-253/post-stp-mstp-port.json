@@ -1,0 +1,46 @@
+{
+ "name": "POST /api/stp/mstp/port",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/stp/mstp/vlans",
+    "body": {
+     "instance": 5,
+     "target": {
+      "host": "192.0.2.10",
+      "port": 161,
+      "version": "2c"
+     },
+     "vlans": "10-11"
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/stp/mstp/port",
+  "body": {
+   "adminCost": 0,
+   "instance": 5,
+   "port": 1,
+   "priority": 32,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "instance": 5,
+   "ok": true,
+   "port": 1,
+   "refused": [],
+   "via": "one PDU"
+  }
+ }
+}

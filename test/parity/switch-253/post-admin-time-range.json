@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/admin/time-range",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/admin/time-range",
+  "body": {
+   "end": "",
+   "name": "office",
+   "start": "",
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "name": "office",
+   "ok": true,
+   "refused": [],
+   "via": "createAndGo with the start and end"
+  }
+ }
+}

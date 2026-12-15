@@ -30,25 +30,31 @@ var budget = map[string]struct{ health, settings int64 }{
 	// while 802.1x is on, sFlow), since each table spans all 424 ifIndexes.
 	// The Administration, MAC Address Tables, MSTP and CDP pages added 15,
 	// most of it (13) for CDP: each port's CDP status, mismatch syslog
-	// choices and CDP packet counters (reads/cdp.go). The Auto-Surveillance
-	// VLAN pages, the notification filters and the rate limit's burst: +6
-	// (reads/asv.go, reads/snmpfilter.go).
-	"switch-253": {245, 446},
+	// choices and CDP packet counters (reads/cdp.go).
+	// Private VLAN, multicast TV VLAN and VLAN translation
+	// (reads/vlanmore.go): +5 (a walk of its tables, and GETs for each
+	// port's mode and multicast TV VLAN).
+	// The Auto-Surveillance VLAN pages, the notification filters and the
+	// rate limit's burst: +6 (reads/asv.go, reads/snmpfilter.go).
+	"switch-253": {245, 451},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
 	// The Watch > Statistics counters: +23 (802.1x is off here). The
-	// Administration, MAC Address Tables, MSTP and CDP pages: +4. The
-	// Auto-Surveillance VLAN pages, notification filters and burst: +4.
-	"switch-254": {360, 253},
+	// Administration, MAC Address Tables, MSTP and CDP pages: +4. Private
+	// VLAN, multicast TV VLAN and VLAN translation (reads/vlanmore.go): +2.
+	// The Auto-Surveillance VLAN pages, notification filters and burst: +4.
+	"switch-254": {360, 255},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
 	// (reads/vlanextras.go): +4.
 	// The Administration, MAC Address Tables, MSTP and CDP pages: +21,
-	// mostly CDP for twice the ports. The Auto-Surveillance VLAN pages,
-	// notification filters and burst: +9, most of it the ASV port table.
-	"switch-stack": {170, 605},
+	// mostly CDP for twice the ports. Private VLAN, multicast TV VLAN and
+	// VLAN translation (reads/vlanmore.go): +5.
+	// The Auto-Surveillance VLAN pages, notification filters and burst: +9,
+	// most of it the ASV port table.
+	"switch-stack": {170, 610},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {
