@@ -3,6 +3,7 @@ package reads
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The Smartport pages' writes (smartport.go): Auto Smartport's global
@@ -180,11 +181,19 @@ func (r *R) SetSmartportInterface(b map[string]any) (M, error) {
 			learnt := spPorts + ".9." + k
 			acq := spPorts + ".6." + k
 			if IntIs(r.Int(acq), 2) {
-				forms = []Form{{"the learnt type, then Auto Smartport on", [][]SetVBAlias{{I(learnt, 1)}, {I(statusOID, 1)}}}}
+				// .253 takes SetLearnt at once but runs the no_<type> macro
+				// after it answers: for about a second the port still reads
+				// as set by configuration and a write to its status is
+				// refused ResourceUnavailable (16 Dec 2026). So wait for it,
+				// and turn Auto Smartport on only if it is off.
+				forms = []Form{{"the learnt type", [][]SetVBAlias{{I(learnt, 1)}}}}
+				check = func() (bool, error) {
+					return spWaitFor(func() bool { return !IntIs(r.Int(acq), 2) }), nil
+				}
 			} else {
 				forms = []Form{{"Auto Smartport on", [][]SetVBAlias{{I(statusOID, 1)}}}}
+				check = func() (bool, error) { return IntIs(r.Int(statusOID), 1), nil }
 			}
-			check = func() (bool, error) { return IntIs(r.Int(statusOID), 1) && !IntIs(r.Int(acq), 2), nil }
 		case "disable":
 			forms = []Form{{"Auto Smartport off", [][]SetVBAlias{{I(statusOID, 2)}}}}
 			check = func() (bool, error) { return IntIs(r.Int(statusOID), 2), nil }
@@ -199,6 +208,14 @@ func (r *R) SetSmartportInterface(b map[string]any) (M, error) {
 		t, err := r.TryForms(forms, check, nil, false)
 		if err != nil {
 			return nil, Fail("Smartport application: " + err.Error())
+		}
+		if app == "auto" && t.Via == "the learnt type" && !IntIs(r.Int(statusOID), 1) {
+			if _, err := r.TryForms([]Form{{"Auto Smartport on", [][]SetVBAlias{{I(statusOID, 1)}}}}, func() (bool, error) {
+				return IntIs(r.Int(statusOID), 1), nil
+			}, nil, false); err != nil {
+				return nil, Fail("Smartport application: the learnt type was set, but Auto Smartport on was refused (" + err.Error() + ").")
+			}
+			t.Via += ", then Auto Smartport on"
 		}
 		out["application"], out["via"] = app, t.Via
 		changed = true
@@ -235,4 +252,17 @@ func (r *R) ReapplySmartport(which any) (M, error) {
 		return nil, err
 	}
 	return M{"reapplied": String(which)}, nil
+}
+
+// spWaitFor polls ok for up to 10 s: .253 runs a Smartport macro after it
+// answers the SET that starts it.
+func spWaitFor(ok func() bool) bool {
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(300 * time.Millisecond) {
+		if ok() {
+			return true
+		}
+		if time.Now().After(end) {
+			return false
+		}
+	}
 }

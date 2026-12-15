@@ -67,12 +67,13 @@ func TestSmartportWritesSendWhatTheSwitchTook(t *testing.T) {
 	if p := spPort(t, r, 4); p["type"] != "printer" || p["method"] != "configuration" {
 		t.Errorf("after printer %v", p)
 	}
-	// Back to Auto Smartport: the learnt type first (the switch refuses
-	// Default), then the port's Auto Smartport on.
+	// Back to Auto Smartport: the learnt type alone (the switch refuses
+	// Default). The port's Auto Smartport is on already, and .253 refuses
+	// a write to it while the no_printer macro runs.
 	if _, err := r.SetSmartportInterface(M{"ifIndex": 4, "application": "auto"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(sent(sw), "|"); !strings.Contains(got, V+".150.1.8.1.9.4=1") || strings.Contains(got, V+".150.1.8.1.3.4=") {
+	if got := strings.Join(sent(sw), "|"); !strings.Contains(got, V+".150.1.8.1.9.4=1") || strings.Contains(got, V+".150.1.8.1.3.4=") || strings.Contains(got, V+".150.1.8.1.2.4=") {
 		t.Errorf("auto sent %s", got)
 	}
 	if p := spPort(t, r, 4); p["type"] != "default" || p["method"] == "configuration" {
