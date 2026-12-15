@@ -33,6 +33,8 @@ func (s *Server) writeRoutes() {
 	s.adminExtrasWrites()
 	s.smartportWrites()
 	s.ipv6ConfigWrites()
+	s.asvWrites()
+	s.snmpFilterWrites()
 	s.advsecWrites()
 }
 
@@ -487,7 +489,7 @@ func (s *Server) qosWrites() {
 		return r.SetQosPortShaper(b["ifIndex"], arg(b, "cir"), b["cbs"])
 	})
 	w("/api/qos/rate-limit", "Port rate limit changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetQosRateLimit(b["ifIndex"], arg(b, "rate"))
+		return r.SetQosRateLimit(b["ifIndex"], arg(b, "rate"), b["burst"])
 	})
 	w("/api/qos/queue-shaper", "Queue shaper changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetQosQueueShaper(b["ifIndex"], arg(b, "queue"), arg(b, "cir"), b["cbs"])
@@ -757,6 +759,45 @@ func (s *Server) smartportWrites() {
 		return r.SetSmartportInterface(pick(b, "ifIndex", "application", "persistent"))
 	})
 	w("/api/smartport/reapply", "Smartport macros reapplied", func(r *R, b map[string]any) (M, error) { return r.ReapplySmartport(b["which"]) })
+}
+
+// The Auto-Surveillance VLAN pages: ASV General Settings and ASV Interface
+// Settings (reads/asv_write.go).
+var asvUserError = regexp.MustCompile(`must|Name |There is no|already|An OUI|full`)
+
+func (s *Server) asvWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("asv", path, what, fn, asvUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/asv/settings", "Auto-Surveillance VLAN settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetAsvSettings(pick(b, "vlan", "cos", "aging"))
+	})
+	w("/api/asv/source", "Surveillance traffic source added", func(r *R, b map[string]any) (M, error) {
+		return r.AddAsvSource(pick(b, "type", "source", "description"))
+	})
+	w("/api/asv/source/change", "Surveillance traffic source changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetAsvSourceDescription(pick(b, "key", "description"))
+	})
+	w("/api/asv/source/delete", "Surveillance traffic source deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteAsvSource(pick(b, "key")) })
+	w("/api/asv/interface", "Auto Surveillance VLAN membership changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetAsvInterface(pick(b, "ifIndex", "enabled"))
+	})
+}
+
+// SNMP > Notification Filter (reads/snmpfilter.go).
+var snmpFilterUserError = regexp.MustCompile(`must|There is no|already|too long`)
+
+func (s *Server) snmpFilterWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("snmpfilters", path, what, fn, snmpFilterUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/snmp/filter", "Notification filter added", func(r *R, b map[string]any) (M, error) {
+		return r.AddSnmpFilter(pick(b, "name", "subtree", "included"))
+	})
+	w("/api/snmp/filter/change", "Notification filter changed", func(r *R, b map[string]any) (M, error) { return r.SetSnmpFilter(pick(b, "key", "included")) })
+	w("/api/snmp/filter/delete", "Notification filter deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteSnmpFilter(pick(b, "key")) })
 }
 
 // The MAC Address Tables pages: Dynamic Address Settings and Reserved MAC

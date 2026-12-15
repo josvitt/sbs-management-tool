@@ -43,9 +43,11 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The static multicast groups (reads/mcastgroups.go): +4 (the VLAN
 	// list, one GET of filtering and each VLAN's forwarding method, and a
 	// walk of each group table).
+	// The Auto-Surveillance VLAN pages, the notification filters and the
+	// rate limit's burst: +6 (reads/asv.go, reads/snmpfilter.go).
 	// The advanced Security pages (reads/advsec.go): +23, a walk of each of
 	// their 16 tables (empty on most switches) and 7 GETs of their settings.
-	"switch-253": {245, 491},
+	"switch-253": {245, 497},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -54,8 +56,9 @@ var budget = map[string]struct{ health, settings int64 }{
 	// VLAN, multicast TV VLAN and VLAN translation (reads/vlanmore.go): +2.
 	// The Smartport pages: +1 (its recording holds no Smartport rows, so one GET).
 	// The IPv6 Configuration pages: +2.
+	// The Auto-Surveillance VLAN pages, notification filters and burst: +4.
 	// The advanced Security pages: +23.
-	"switch-254": {360, 284},
+	"switch-254": {360, 288},
 	// The static multicast groups (reads/mcastgroups.go): +4.
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
@@ -66,8 +69,10 @@ var budget = map[string]struct{ health, settings int64 }{
 	// VLAN translation (reads/vlanmore.go): +5. The LLDP pages: +2. Bluetooth, Dashboard and Bonjour: +3.
 	// The Smartport pages: +14, mostly each port's type for twice the ports.
 	// The IPv6 Configuration pages: +3.
+	// The Auto-Surveillance VLAN pages, notification filters and burst: +9,
+	// most of it the ASV port table.
 	// The advanced Security pages: +23.
-	"switch-stack": {170, 650},
+	"switch-stack": {170, 659},
 	// The static multicast groups (reads/mcastgroups.go): +4.
 }
 

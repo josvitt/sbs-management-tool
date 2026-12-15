@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797316660707,
+   "at": 1797316491793,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T06:37:40.707Z",
+    "at": "2026-12-15T06:34:51.793Z",
     "scalars": {},
     "tables": {}
    },
@@ -6537,114 +6537,6 @@
       "version": "2.10.1.20250619"
      }
     },
-    "advsec": {
-     "das": {
-      "clients": [],
-      "defaultKeyMd5": "",
-      "delimiter": "@",
-      "enforceServerKey": true,
-      "enforceTimestamp": false,
-      "handleBouncePort": true,
-      "handleDisablePort": true,
-      "port": 1700,
-      "stripping": "none"
-     },
-     "fips": "disabled",
-     "keyChains": [],
-     "locked": [],
-     "radiusServer": {
-      "accounting": [],
-      "acctPort": 1813,
-      "authPort": 1812,
-      "defaultKeyMd5": "",
-      "enabled": false,
-      "groups": [],
-      "nas": [],
-      "rejected": [],
-      "traps": {
-       "accounting": false,
-       "authFailure": false,
-       "authSuccess": false
-      },
-      "unknownNas": [],
-      "users": []
-     },
-     "radiusStats": {
-      "accepts": 0,
-      "acctBadAuthenticators": 0,
-      "acctDropped": 0,
-      "acctDuplicates": 0,
-      "acctMalformed": 0,
-      "acctNoRecord": 0,
-      "acctRequests": 0,
-      "acctResponses": 0,
-      "acctUnknownAddresses": 0,
-      "acctUnknownTypes": 0,
-      "authBadAuthenticators": 0,
-      "authDropped": 0,
-      "authDuplicates": 0,
-      "authMalformed": 0,
-      "authRequests": 0,
-      "authUnknownAddresses": 0,
-      "authUnknownTypes": 0,
-      "challenges": 0,
-      "rejects": 0
-     },
-     "revocations": [],
-     "ssd": {
-      "rules": [],
-      "shared": false
-     },
-     "sshClient": {
-      "algorithms": {
-       "enc": [
-        "aes128-ctr",
-        "aes192-ctr",
-        "aes256-ctr",
-        "chacha20-poly1305@openssh.com",
-        "aes128-gcm@openssh.com",
-        "aes256-gcm@openssh.com"
-       ],
-       "hostkey": [],
-       "kex": [
-        "diffie-hellman-group16-sha512",
-        "diffie-hellman-group14-sha1"
-       ],
-       "mac": [
-        "hmac-sha2-256",
-        "hmac-sha2-512",
-        "hmac-sha1"
-       ]
-      },
-      "keys": [
-       {
-        "bubbleBabble": "xenop-zobav-nanen-myfac-syban-podot-tuzyh-musad-dicyr-pysor-bixix",
-        "md5": "MD5:e1:1b:de:78:97:90:2d:18:fa:fe:75:e1:5a:c5:65:9c",
-        "source": "Auto Generated",
-        "type": "RSA"
-       },
-       {
-        "bubbleBabble": "xuvok-zidir-ryvym-pilag-movok-tofah-vonoh-syhil-cohac-tezok-soxix",
-        "md5": "MD5:37:b1:08:7c:5d:1e:70:2a:e4:53:2e:fe:7a:02:eb:eb",
-        "source": "Auto Generated",
-        "type": "DSA"
-       }
-      ],
-      "method": "password",
-      "serverAuth": false,
-      "source": {
-       "v4": 0,
-       "v6": 0
-      },
-      "trusted": [],
-      "username": "anonymous"
-     },
-     "supplicants": [],
-     "wba": {
-      "customText": false,
-      "images": []
-     }
-    },
     "alerts": [
      {
       "area": "Config",
@@ -6654,6 +6546,159 @@
      }
     ],
     "arpTable": [],
+    "asv": {
+     "aging": 1440,
+     "cos": 5,
+     "interfaces": [
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 1
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 2
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 3
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 4
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 5
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 6
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 7
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 8
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 9
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 10
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 11
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 12
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 13
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 14
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 15
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 16
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 17
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 18
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 19
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 20
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 21
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 22
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 23
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 24
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 49
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 50
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 51
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 52
+      },
+      {
+       "active": false,
+       "enabled": false,
+       "ifIndex": 1000
+      }
+     ],
+     "sources": [],
+     "vlan": 0
+    },
     "bridgePorts": [
      {
       "dot1dBasePortIfIndex": {
@@ -7462,7 +7507,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T06:37:40.426Z",
+    "collectedAt": "2026-12-15T06:34:51.569Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -16184,7 +16229,7 @@
        "tx": 0
       }
      ],
-     "seconds": 1
+     "seconds": 0
     },
     "ports": {
      "cableTests": [
@@ -20551,7 +20596,7 @@
       ]
      }
     },
-    "previousElapsedMs": 535,
+    "previousElapsedMs": 430,
     "product": {
      "detected": true,
      "features": {
@@ -29375,6 +29420,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29388,6 +29434,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29401,6 +29448,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29423,6 +29471,7 @@
          }
         ]
        },
+       "rateBurst": 128000,
        "rateLimit": 64000,
        "shaper": {
         "cbs": 128000,
@@ -29436,6 +29485,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29449,6 +29499,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29462,6 +29513,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29475,6 +29527,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29488,6 +29541,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29501,6 +29555,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29514,6 +29569,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29527,6 +29583,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29540,6 +29597,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29553,6 +29611,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29566,6 +29625,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29579,6 +29639,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29592,6 +29653,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29605,6 +29667,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29618,6 +29681,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29631,6 +29695,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29644,6 +29709,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29657,6 +29723,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29670,6 +29737,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29683,6 +29751,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29696,6 +29765,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29709,6 +29779,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29722,6 +29793,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29735,6 +29807,7 @@
        "policyIn": 0,
        "queueProfile": "default",
        "queueShaper": null,
+       "rateBurst": 128000,
        "rateLimit": 0,
        "shaper": {
         "cbs": 128000,
@@ -29950,8 +30023,8 @@
      }
     ],
     "readStats": {
-     "ms": 281,
-     "requests": 707,
+     "ms": 223,
+     "requests": 690,
      "settings": true
     },
     "routeTable": [
@@ -30318,10 +30391,25 @@
       "oid": "1.3.6.1.4.1.9.6.1.101.48.54.11.1.1.0",
       "value": 5
      },
+     "vlanVoiceAutoAgreedVlanLastChange": {
+      "display": "000000000000",
+      "oid": "1.3.6.1.4.1.9.6.1.101.48.54.11.4.0",
+      "value": "000000000000"
+     },
      "vlanVoiceAutoOperDscp": {
       "display": "46",
       "oid": "1.3.6.1.4.1.9.6.1.101.48.54.11.2.2.0",
       "value": 46
+     },
+     "vlanVoiceAutoOperPriority": {
+      "display": "staticActive (0)",
+      "oid": "1.3.6.1.4.1.9.6.1.101.48.54.11.2.4.0",
+      "value": 0
+     },
+     "vlanVoiceAutoOperSource": {
+      "display": "00:00:5E:00:53:01",
+      "oid": "1.3.6.1.4.1.9.6.1.101.48.54.11.2.3.0",
+      "value": "00:00:5E:00:53:01"
      },
      "vlanVoiceAutoOperVpt": {
       "display": "5",
@@ -31360,6 +31448,9 @@
        "DefaultSuper"
       ]
      }
+    },
+    "snmpfilters": {
+     "filters": []
     },
     "sshSessions": [],
     "stack": [

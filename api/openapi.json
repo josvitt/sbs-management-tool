@@ -16173,6 +16173,9 @@
       "application/json": {
        "schema": {
         "properties": {
+         "burst": {
+          "type": "integer"
+         },
          "ifIndex": {
           "type": "integer"
          },
@@ -16199,6 +16202,9 @@
        "application/json": {
         "schema": {
          "properties": {
+          "burst": {
+           "type": "integer"
+          },
           "ifIndex": {
            "type": "integer"
           },
@@ -16207,6 +16213,9 @@
           },
           "rate": {
            "type": "integer"
+          },
+          "via": {
+           "type": "string"
           }
          },
          "required": [
@@ -16226,6 +16235,7 @@
     },
     "x-example": {
      "body": {
+      "burst": 5000,
       "ifIndex": 1,
       "rate": 100000,
       "target": {
@@ -16460,6 +16470,12 @@
              },
              "policyIn": {
               "type": "integer"
+             },
+             "rateBurst": {
+              "type": [
+               "integer",
+               "null"
+              ]
              }
             },
             "required": [
@@ -33183,6 +33199,885 @@
     },
     "x-verified": true,
     "x-writes-switch": true
+   }
+  },
+  "/api/asv/status": {
+   "post": {
+    "operationId": "post_api_asv_status",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "aging": {
+           "type": "integer"
+          },
+          "cos": {
+           "type": "integer"
+          },
+          "interfaces": {
+           "items": {
+            "properties": {
+             "active": {
+              "type": "boolean"
+             },
+             "enabled": {
+              "type": "boolean"
+             },
+             "ifIndex": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "active",
+             "enabled",
+             "ifIndex"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "sources": {
+           "type": "array"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "aging",
+          "cos",
+          "interfaces",
+          "sources",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/asv/status"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/asv/settings": {
+   "post": {
+    "operationId": "post_api_asv_settings",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "aging": {
+          "type": "integer"
+         },
+         "cos": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "aging": {
+           "type": "integer"
+          },
+          "cos": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          },
+          "vlan": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "aging",
+          "cos",
+          "ok",
+          "refused",
+          "via",
+          "vlan"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "aging": 60,
+      "cos": 4,
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "vlan": 1
+     },
+     "status": 200,
+     "url": "/api/asv/settings"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/asv/source": {
+   "post": {
+    "operationId": "post_api_asv_source",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "description": {
+          "type": "string"
+         },
+         "source": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "type": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "description": {
+           "type": "string"
+          },
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "source": {
+           "type": "string"
+          },
+          "type": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "description",
+          "key",
+          "ok",
+          "refused",
+          "source",
+          "type",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "description": "cameras",
+      "source": "00:11:aa",
+      "target": {
+       "host": "192.0.2.10"
+      },
+      "type": "oui"
+     },
+     "status": 200,
+     "url": "/api/asv/source"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/asv/source/change": {
+   "post": {
+    "operationId": "post_api_asv_source_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "description": {
+          "type": "string"
+         },
+         "key": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "description": {
+           "type": "string"
+          },
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "description",
+          "key",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "description": "cameras",
+        "source": "00:11:aa",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "type": "oui"
+       },
+       "capture": {
+        "key": "key"
+       },
+       "method": "POST",
+       "url": "/api/asv/source"
+      }
+     ],
+     "body": {
+      "description": "door",
+      "key": "<redacted>",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/asv/source/change"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/asv/source/delete": {
+   "post": {
+    "operationId": "post_api_asv_source_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "key",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "description": "cameras",
+        "source": "00:11:aa",
+        "target": {
+         "host": "192.0.2.10"
+        },
+        "type": "oui"
+       },
+       "capture": {
+        "key": "key"
+       },
+       "method": "POST",
+       "url": "/api/asv/source"
+      }
+     ],
+     "body": {
+      "key": "<redacted>",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/asv/source/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/asv/interface": {
+   "post": {
+    "operationId": "post_api_asv_interface",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         },
+         "ifIndex": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "enabled": {
+           "type": "boolean"
+          },
+          "ifIndex": {
+           "type": "integer"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "enabled",
+          "ifIndex",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "enabled": true,
+      "ifIndex": 4,
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/asv/interface"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/snmp/filters": {
+   "post": {
+    "operationId": "post_api_snmp_filters",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "filters": {
+           "type": "array"
+          }
+         },
+         "required": [
+          "filters"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/snmp/filters"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/snmp/filter": {
+   "post": {
+    "operationId": "post_api_snmp_filter",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "included": {
+          "type": "boolean"
+         },
+         "name": {
+          "type": "string"
+         },
+         "subtree": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "included": {
+           "type": "boolean"
+          },
+          "key": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "subtree": {
+           "type": "string"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "included",
+          "key",
+          "name",
+          "ok",
+          "refused",
+          "subtree",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "included": true,
+      "name": "sbslab",
+      "subtree": "ip",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/snmp/filter"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/snmp/filter/change": {
+   "post": {
+    "operationId": "post_api_snmp_filter_change",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "included": {
+          "type": "boolean"
+         },
+         "key": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "included": {
+           "type": "boolean"
+          },
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "included",
+          "key",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "included": true,
+        "name": "sbslab",
+        "subtree": "ip",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "capture": {
+        "key": "key"
+       },
+       "method": "POST",
+       "url": "/api/snmp/filter"
+      }
+     ],
+     "body": {
+      "included": false,
+      "key": "<redacted>",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/snmp/filter/change"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/snmp/filter/delete": {
+   "post": {
+    "operationId": "post_api_snmp_filter_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "deleted": {
+           "type": "boolean"
+          },
+          "key": {
+           "type": "string"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "deleted",
+          "key",
+          "ok",
+          "refused",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "before": [
+      {
+       "body": {
+        "included": true,
+        "name": "sbslab",
+        "subtree": "ip",
+        "target": {
+         "host": "192.0.2.10"
+        }
+       },
+       "capture": {
+        "key": "key"
+       },
+       "method": "POST",
+       "url": "/api/snmp/filter"
+      }
+     ],
+     "body": {
+      "key": "<redacted>",
+      "target": {
+       "host": "192.0.2.10"
+      }
+     },
+     "status": 200,
+     "url": "/api/snmp/filter/delete"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
    }
   },
   "/api/advsec/ca-certificates": {

@@ -49,6 +49,8 @@ var readers = map[string]reader{
 	"ipv6cfg":     func(r *reads.R, _ map[string]any) (any, error) { return r.ReadIpv6Config() },
 	"advsec":      func(r *reads.R, _ map[string]any) (any, error) { return r.ReadAdvsec() },
 	"mcastGroups": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadMcastGroups() },
+	"asv":         func(r *reads.R, _ map[string]any) (any, error) { return r.ReadAsv() },
+	"snmpfilters": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadSnmpFilters() },
 }
 
 // One part of a module, read on its own for a trap ("module.part").

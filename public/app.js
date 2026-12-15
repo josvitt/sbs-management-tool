@@ -1665,6 +1665,8 @@
         snmpusers: { title: 'Users', sections: ['Users'] },
         snmp: { title: 'Communities', sections: ['Communities'] },
         snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification Recipients'] } } },
+    // SNMP > Notification Filter, a reader of its own (49-snmp-filter.js).
+    { key: 'snmpfilter', title: 'Notification Filter', page: 'snmpfilter', untitled: true, needs: () => true },
     // The switch-wide port defaults (28-port-features.js), one sub-heading
     // for each page of the switch's that holds them: LLDP and CDP here, the
     // rest under Port Management. Jumbo frames sit on Port Settings, as on
@@ -1746,6 +1748,11 @@
     { key: 'tvcustomer', title: 'Customer Port Multicast VLAN Membership', page: 'tvcustomer', needs: () => true },
     { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
+    // Auto Voice VLAN, read with the voice settings (08-vlans.js).
+    { key: 'autovoice', title: 'Auto Voice VLAN', page: 'autovoice', untitled: true, needs: () => true },
+    // Auto-Surveillance VLAN: ASV General Settings and ASV Interface Settings (49-asv.js).
+    { key: 'asvgen', title: 'ASV General Settings', page: 'asvgen', needs: () => true },
+    { key: 'asvif', title: 'ASV Interface Settings', page: 'asvif', untitled: true, needs: () => true },
     // ---- Multicast ----
     // One reader; each page leaves out the other protocol's switch-wide rows.
     // The static multicast groups (49-mcast-groups.js).
@@ -1868,6 +1875,9 @@
         qospolicy: { title: 'Policy Table', sections: ['Policy Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
         qospolclass: { title: 'Policy Class Maps', sections: ['Policy Class Maps'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
         qosbind: { title: 'Policy Binding', sections: ['Policy Binding'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' } } },
+    // Bandwidth and Egress Shaping Per Queue, from the same reader (49-bandwidth.js).
+    { key: 'qosbw', title: 'Bandwidth', page: 'qosbw', untitled: true, needs: () => true },
+    { key: 'qosqshape', title: 'Egress Shaping Per Queue', page: 'qosqshape', untitled: true, needs: () => true },
     { key: 'qosports', title: 'Interface Settings', page: 'qosports', feature: true,
       needs: (s) => s.health && s.health.interfaces.length },
 
@@ -3162,6 +3172,12 @@
     bluetooth: [],
     cbd: [],
     bonjour: ['sviAddrs', 'interfaces'],
+    autovoice: ['voiceLocalSrc', 'scalars'],
+    asvgen: ['vlans'],
+    asvif: [],
+    qosbw: ['interfaces'],
+    qosqshape: [],
+    snmpfilter: [],
     fips: [],
     radsrvglobal: [],
     radsrvkeys: [],
@@ -3978,7 +3994,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -6248,6 +6264,68 @@
   }
 
   /**
+   * The switch's Auto Voice VLAN page: what Auto Voice VLAN chose and from
+   * where (Operational Status), the local sources it chose among, and its
+   * Restart. Read with the VLAN tables, like the Properties card (the voice
+   * scalars and vlanVoiceUcDeviceTable, CISCOSB-vlanvoice.mib).
+   */
+  const AUTO_VOICE_SOURCE = { 0: 'Static', 1: 'Static (inactive)', 2: 'UC', 3: 'UC (inactive)', 6: 'Default', 10: 'Disabled' };
+  const VOICE_LOCAL_TYPE = { 0: 'Default', 1: 'Static', 2: 'UC' };
+  // vlanVoiceAutoAgreedVlanLastChange is DDMMYYHHMMSS.
+  function autoVoiceChangeTime(t) {
+    const m = /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/.exec(String(t || '').trim());
+    // The switch answers 000000000000 before the first change (.253, 4.1.9.92).
+    return m && Number(m[1]) ? m[1] + '/' + m[2] + '/' + m[3] + ' ' + m[4] + ':' + m[5] + ':' + m[6] : 'N/A';
+  }
+  function paintAutoVoicePanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const h = s.health;
+    if (!h || !h.scalars || !h.scalars.vlanVoiceAdminState) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reports no voice VLAN settings.'));
+      return;
+    }
+    const raw = (c) => (c == null ? null : (c.value !== undefined ? c.value : (c.display !== undefined ? c.display : c)));
+    const num = (c) => { const n = parseInt(raw(c), 10); return Number.isFinite(n) ? n : null; };
+    const text = (c) => { const v = c == null ? '' : (c.display != null ? c.display : raw(c)); return v == null ? '' : String(v); };
+    const mac = (c) => { const t = text(c); return !t || /^[0:\s-]*$/.test(t) ? 'N/A' : t; };
+    const sc = h.scalars;
+    const op = num(sc.vlanVoiceOperState);
+    const autoOn = op === 1 || op === 2;
+    if (!s._ktReconcile) {
+      setHeadActions(p, s.target ? [headBtn('Restart Auto Voice VLAN', (e) => runButtonAction(e.currentTarget, {
+        failLabel: 'Restart Auto Voice VLAN',
+        run: () => snmpSetResult(s, { oid: '1.3.6.1.4.1.9.6.1.101.48.54.11.3.0', type: 'Integer', value: 1 }),
+        ok: (res) => res && res.ok && !(res.body && res.body.error),
+        error: (res) => (res && res.body && res.body.error) || 'the switch rejected it',
+        settle: () => refreshVlanPanels(s, { voiceOnly: true })
+      }), 'Choose the voice VLAN again from the sources the switch knows now')] : []);
+      body.appendChild(subHead('Operational Status', '').node);
+    }
+    const val = (v) => ({ v: v == null || v === '' ? 'N/A' : String(v) });
+    mountSettings(body, s, p, 'autovoice:status', [
+      settingRow('status', 'Auto Voice VLAN Status', 'Whether the switch runs Auto Voice VLAN now. Turn it on under Voice VLAN, Properties.', val(autoOn ? 'Enabled' : 'Disabled')),
+      settingRow('vid', 'Voice VLAN ID', '', val(num(sc.vlanVoiceOperVid))),
+      settingRow('source', 'Source Type', 'Where the voice VLAN in use came from.', val(AUTO_VOICE_SOURCE[num(sc.vlanVoiceAutoOperPriority)])),
+      settingRow('cos', 'CoS/802.1p', '', val(num(sc.vlanVoiceAutoOperVpt))),
+      settingRow('dscp', 'DSCP', '', val(num(sc.vlanVoiceAutoOperDscp))),
+      settingRow('root', 'Root Switch MAC Address', 'The switch whose voice VLAN this one follows.', { v: mac(sc.vlanVoiceAutoOperSource), mono: true }),
+      settingRow('mine', 'Switch MAC Address', '', { v: mac(sc.dot1dBaseBridgeAddress), mono: true }),
+      settingRow('when', 'Voice VLAN ID Change Time', '', val(autoVoiceChangeTime(text(sc.vlanVoiceAutoAgreedVlanLastChange))))
+    ]);
+    if (!s._ktReconcile) body.appendChild(subHead('Voice VLAN Local Source Table', '').node);
+    const dv = (c) => text(c);
+    mountInto(body, s, p, 'voiceLocalSrc', ['Interface', 'Source MAC Address', 'Source Type', 'Voice VLAN ID', 'CoS/802.1p', 'DSCP', 'Best Local Source'],
+      (h.voiceLocalSrc || []).map((r) => {
+        const ifx = num(r.vlanVoiceUcDeviceInterface);
+        return { key: 'vsrc:' + r.index, cells: [
+          { v: ifx ? portNameOf(s, ifx) : 'N/A' }, { v: mac(r.vlanVoiceUcDeviceMacAddress), mono: true },
+          { v: VOICE_LOCAL_TYPE[num(r.vlanVoiceUcDeviceType)] || sentenceCase(enumWord(dv(r.vlanVoiceUcDeviceType))) },
+          { v: dv(r.vlanVoiceUcDeviceVid) }, { v: dv(r.vlanVoiceUcDeviceVpt) }, { v: dv(r.vlanVoiceUcDeviceDscp) },
+          num(r.vlanVoiceUcDeviceIsBest) === 1 ? { pill: 'good', v: 'Yes' } : { v: 'No' }] };
+      }));
+  }
+
+  /**
    * The Voice VLAN card: the mode, VLAN and priorities as setting rows, the
    * settings phones are being sent, and in OUI mode the phone makers. Read
    * with the VLAN tables; a card of its own, like Multicast snooping.
@@ -6278,7 +6356,6 @@
       portEnable: '1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.1'   // per-port Enable (for the OUI->auto guard)
     };
     const VOICE_MODE = { 0: 'Off', 1: 'Automatic', 2: 'Automatic, when a phone asks', 3: 'By phone maker (OUI)' };
-    const UC_TYPE = { 0: 'Default', 1: 'Set here', 2: 'From a phone system' };
     const voiceRefresh = () => refreshVlanPanels(s, { voiceOnly: true });
     const okRes = (res) => res && res.ok && !(res.body && res.body.error);
     const voiceWrite = (btn, failLabel, run) => runButtonAction(btn, {
@@ -6340,18 +6417,6 @@
           (v, btn) => setVoiceMode(Number(v), btn), 'Auto voice VLAN activation'), sig: 'va:' + adm } : { v: VOICE_MODE[adm] }));
     }
     mountSettings(body, s, p, 'voice:dyn', dRows);
-
-    // ---- where the voice VLAN settings come from (read-only) ----
-    const locals = (h.voiceLocalSrc || []);
-    if (locals.length) {
-      sub('Settings sent to phones', '');
-      const lrows = locals.map((r) => ({ key: 'vsrc:' + r.index, cells: [
-        { v: UC_TYPE[num(r.vlanVoiceUcDeviceType)] || sentenceCase(dv(r.vlanVoiceUcDeviceType)) },
-        { v: dv(r.vlanVoiceUcDeviceVid) }, { v: dv(r.vlanVoiceUcDeviceVpt) }, { v: dv(r.vlanVoiceUcDeviceDscp) },
-        { v: /^[0:]*$/.test(String(dv(r.vlanVoiceUcDeviceMacAddress) || '')) ? '—' : dv(r.vlanVoiceUcDeviceMacAddress), mono: true },
-        num(r.vlanVoiceUcDeviceIsBest) === 1 ? { pill: 'good', v: 'In use' } : { v: '' } ] }));
-      mountInto(body, s, p, 'voiceLocalSrc', ['Source', 'VLAN', 'CoS', 'DSCP', 'From device', ''], lrows);
-    }
 
     // ---- Telephony OUIs: only in OUI mode (adminState=3) ----
     // The OUI sections are structural, so a mode change that crosses the
@@ -7826,6 +7891,12 @@
     if (key === 'sptprops') { paintSmartportPropsPanel(s, body, p); return; }
     if (key === 'spttypes') { paintSmartportTypesPanel(s, body, p); return; }
     if (key === 'sptif') { paintSmartportIfPanel(s, body, p); return; }
+    if (key === 'autovoice') { paintAutoVoicePanel(s, body, p); return; }
+    if (key === 'asvgen') { paintAsvGeneralPanel(s, body, p); return; }
+    if (key === 'asvif') { paintAsvInterfacePanel(s, body, p); return; }
+    if (key === 'qosbw') { paintBandwidthPanel(s, body, p); return; }
+    if (key === 'qosqshape') { paintQueueShapePanel(s, body, p); return; }
+    if (key === 'snmpfilter') { paintSnmpFilterPanel(s, body, p); return; }
     if (key === 'mstpprops') { paintMstpPropsPanel(s, body, p); return; }
     if (key === 'mstpinst') { paintMstpInstPanel(s, body, p); return; }
     if (key === 'mstpif') { paintMstpIfPanel(s, body, p); return; }
@@ -12173,7 +12244,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'] };
+  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsbind: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader.
@@ -12245,6 +12316,10 @@
     // No panel of its own: the Smartport Properties, Smartport Type Settings and Interface Settings pages draw from it.
     smartport: { state: '_smartport', url: '/api/smartport/status', collected: 'smartport', words: 'the Smartport settings' },
     ipv6cfg: { state: '_v6cfg', url: '/api/ipv6-config/status', collected: 'ipv6cfg', words: 'the IPv6 configuration' },
+    // No panel of its own: ASV General Settings and ASV Interface Settings draw from it (49-asv.js).
+    asv: { state: '_asv', url: '/api/asv/status', collected: 'asv', words: 'the Auto-Surveillance VLAN settings' },
+    // No panel of its own: Notification Filter draws from it (49-snmp-filter.js).
+    snmpfilters: { state: '_snmpFilters', url: '/api/snmp/filters', collected: 'snmpfilters', words: 'the notification filters' },
     advsec: { state: '_advsec', url: '/api/advsec/status', collected: 'advsec', words: 'the advanced security settings' }
   };
 
@@ -20828,7 +20903,8 @@
         ['pvlan', 'Private VLAN Settings'], ['gvrp', 'GVRP Settings'],
         { title: 'VLAN Groups', kids: [['vgmac', 'MAC-Based Groups'], ['vgmacmap', 'MAC-Based Groups to VLAN'], ['vgsub', 'Subnet-Based Groups'], ['vgsubmap', 'Subnet-Based Groups to VLAN'],
           ['vgproto', 'Protocol-Based Groups'], ['vgprotomap', 'Protocol-Based Groups to VLAN']] },
-        { title: 'Voice VLAN', kids: [['voice', 'Properties']] },
+        { title: 'Voice VLAN', kids: [['voice', 'Properties'], ['autovoice', 'Auto Voice VLAN']] },
+        { title: 'Auto-Surveillance VLAN', kids: [['asvgen', 'ASV General Settings'], ['asvif', 'ASV Interface Settings']] },
         { title: 'Access Port Multicast TV VLAN', kids: [['tvgroups', 'Multicast Group to VLAN'], ['tvaccess', 'Port Multicast VLAN Membership']] },
         { title: 'Customer Port Multicast TV VLAN', kids: [['cpevlan', 'CPE VLAN to VLAN'], ['tvcustomer', 'Port Multicast VLAN Membership']] }] },
       { title: 'Spanning Tree', kids: [['stp', 'STP Status & Global Settings'], ['stpif', 'STP Interface Settings'],
@@ -20869,11 +20945,11 @@
       { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acl', 'IPv4-Based ACL'], ['aclv6', 'IPv6-Based ACL'], ['aclif', 'IPv4 per Interface ACL']] },
       { title: 'Quality of Service', kids: [
         { title: 'General', kids: [['qos', 'QoS Properties'], ['qoscos', 'CoS/802.1p to Queue'], ['qosdscp', 'DSCP to Queue'],
-          ['qosvlanrate', 'VLAN Ingress Rate Limit'], ['qosiscsi', 'iSCSI']] },
+          ['qosbw', 'Bandwidth'], ['qosqshape', 'Egress Shaping Per Queue'], ['qosvlanrate', 'VLAN Ingress Rate Limit'], ['qosiscsi', 'iSCSI']] },
         { title: 'QoS Basic Mode', kids: [['qosbasic', 'Global Settings'], ['qosports', 'Interface Settings']] },
         { title: 'QoS Advanced Mode', kids: [['qosadv', 'Global Settings'], ['qosclass', 'Class Mapping'], ['qospolicer', 'Aggregate Policer'],
           ['qospolicy', 'Policy Table'], ['qospolclass', 'Policy Class Maps'], ['qosbind', 'Policy Binding']] }] },
-      { title: 'SNMP', kids: [['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmpnotify', 'Notification Recipients SNMPv1,2']] }] },
+      { title: 'SNMP', kids: [['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmpnotify', 'Notification Recipients SNMPv1,2'], ['snmpfilter', 'Notification Filter']] }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
@@ -20944,6 +21020,9 @@
     vgproto: { title: 'Protocol-Based Groups' },
     vgprotomap: { title: 'Protocol-Based Groups to VLAN' },
     voice: { title: 'Properties' },
+    autovoice: { title: 'Auto Voice VLAN' },
+    asvgen: { title: 'ASV General Settings' },
+    asvif: { title: 'ASV Interface Settings' },
     vmap: { title: 'VLAN Mapping' },
     vproto: { title: 'Protocol Handling' },
     pvlan: { title: 'Private VLAN Settings' },
@@ -21038,6 +21117,8 @@
     qos: { title: 'QoS Properties' },
     qoscos: { title: 'CoS/802.1p to Queue' },
     qosdscp: { title: 'DSCP to Queue' },
+    qosbw: { title: 'Bandwidth' },
+    qosqshape: { title: 'Egress Shaping Per Queue' },
     qosvlanrate: { title: 'VLAN Ingress Rate Limit' },
     qosiscsi: { title: 'iSCSI' },
     qosbasic: { title: 'Global Settings' },
@@ -21052,6 +21133,7 @@
     snmpusers: { title: 'Users' },
     snmp: { title: 'Communities' },
     snmpnotify: { title: 'Notification Recipients SNMPv1,2' },
+    snmpfilter: { title: 'Notification Filter' },
     config: { title: 'Unsaved changes' },
     cfghist: { title: 'Versions' },
     cfgdl: { title: 'Backup and tech-support' },
@@ -27844,6 +27926,303 @@
   }
 
   // =================================================================
+  // 49-asv.js: the Auto-Surveillance VLAN pages the switch's own web page
+  // has (VLAN Management > Auto-Surveillance VLAN): ASV General Settings and
+  // ASV Interface Settings. Two cards drawn from one server-side reader
+  // (SERVER_PANELS `asv`, reads/asv.go).
+  // =================================================================
+
+  // s._asv = { data, ... }
+  // data = { vlan (0 = none), cos, aging (minutes), sources: [{ key,
+  //   type: 'oui' | 'mac', source, description, active, interfaces: [ifIndex] }],
+  //   interfaces: [{ ifIndex, enabled, active }] }
+
+  const ASV_TYPES = [{ value: 'oui', label: 'OUI Prefix' }, { value: 'mac', label: 'MAC Address' }];
+
+  // A time in minutes as the switch's page writes it: days, hours, minutes.
+  function asvAgingWords(min) {
+    if (min == null) return '';
+    const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
+    return [d ? nOf(d, 'day') : '', h ? nOf(h, 'hour') : '', m || (!d && !h) ? nOf(m, 'minute') : ''].filter(Boolean).join(' ');
+  }
+
+  function paintAsvGeneralPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'asv', 'the Auto-Surveillance VLAN settings');
+    if (!d) return;
+    // The VLAN list: None, then the static VLANs the switch has (the MIB:
+    // the VLAN must exist in the static VLAN table).
+    const vids = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => n > 0).sort((a, b) => a - b);
+    if (d.vlan && vids.indexOf(d.vlan) < 0) vids.push(d.vlan);
+    const vlanOpts = [{ value: '0', label: 'None' }].concat(vids.map((v) => ({ value: String(v), label: vlanLabel(s, v) })));
+    const set = (field, what) => (v, btn) => panelWrite('asv', btn, s, '/api/asv/settings', { [field]: Number(v) }, what);
+    mountSettings(body, s, p, 'asv:gen', [
+      settingRow('vlan', 'Auto Surveillance-VLAN ID', 'The VLAN cameras and recorders are put on when their traffic is seen on a port that allows it. None turns ASV off.',
+        { cellNode: selectSet(vlanOpts, String(d.vlan || 0), set('vlan', 'Set the Auto Surveillance-VLAN ID'), 'Auto Surveillance-VLAN ID'), sig: 'av:' + d.vlan + ':' + vids.join(',') }),
+      settingRow('cos', 'CoS', 'The priority given to surveillance traffic, 0 to 7. Default: 5.',
+        d.cos == null ? { v: 'Not reported' } : { cellNode: numberSet(d.cos, 0, 7, set('cos', 'Set the surveillance CoS'), 'CoS'), sig: 'ac:' + d.cos }),
+      settingRow('aging', 'Membership aging time', 'How long a port stays in the VLAN after the last surveillance device on it goes quiet, 1 minute to 30 days (43200 minutes). Default: 1 day' +
+        (d.aging ? '. Now ' + asvAgingWords(d.aging) : ''),
+        d.aging == null ? { v: 'Not reported' } : { cellNode: numberSet(d.aging, 1, 43200, set('aging', 'Set the membership aging time'), 'Membership aging time, minutes', 'min'), sig: 'aa:' + d.aging })
+    ]);
+
+    const list = d.sources || [];
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('Surveillance Traffic Source Table', 'Traffic from these OUI prefixes or MAC addresses is surveillance traffic. The switch holds up to 32.',
+        s.target ? [headBtn('+ Add source', () => openTabbedPopout(s, 'Add surveillance traffic source', [asvSourceTab(s, null)], []))] : []).node);
+    }
+    mountInto(body, s, p, 'asv:sources', ['Source Address/Prefix', 'Description', 'Active Interfaces', ''], list.map((r) => ({
+      key: 'as:' + r.key,
+      cells: [{ v: r.source, mono: true }, { v: r.description || '' },
+        { v: (r.interfaces || []).map((x) => portNameOf(s, x)).join(', ') },
+        { cellNode: actGroup([
+          actBtn('Edit', () => openTabbedPopout(s, 'Surveillance traffic source ' + r.source, [asvSourceTab(s, r)], []), null, 'Change this source’s description'),
+          actBtnConfirm('Delete', (e) => panelWrite('asv', e.currentTarget, s, '/api/asv/source/delete', { key: r.key }, 'Delete source ' + r.source), 'danger', 'Delete this source')]),
+          sig: 'as:' + JSON.stringify(r) }]
+    })));
+    if (!s._ktReconcile) { p._asvNone = el('div', 'card-sub', 'No surveillance traffic source yet.'); body.appendChild(p._asvNone); }
+    if (p._asvNone) p._asvNone.hidden = list.length > 0;
+  }
+
+  // The source form: a new source's type, address and description, or an
+  // existing one's description alone.
+  function asvSourceTab(s, row) {
+    return { label: 'Surveillance Traffic Source', fill: (pane) => {
+      const sec = formSection(row ? 'Source ' + row.source : 'New source');
+      const type = radioPick(ASV_TYPES, row ? row.type : 'oui', 'Source Type');
+      sec.body.appendChild(field('Source Type', type.node));
+      const src = textInput(row ? row.source : '', '00:11:aa');
+      src.setAttribute('aria-label', 'Source'); src.size = 20;
+      const srcField = field('Source', src);
+      sec.body.appendChild(srcField);
+      const hint = el('div', 'card-sub', '');
+      sec.body.appendChild(hint);
+      type.onChange((t) => {
+        src.placeholder = t === 'mac' ? '00:11:aa:01:02:03' : '00:11:aa';
+        hint.textContent = t === 'mac' ? 'A whole MAC address, 6 bytes.' : 'The first 3 bytes of a MAC address, the maker’s OUI.';
+      });
+      if (row) { type.node.querySelectorAll('input').forEach((i) => { i.disabled = true; }); src.disabled = true; }
+      const desc = textInput(row ? row.description : '', 'optional');
+      desc.maxLength = 32; desc.setAttribute('aria-label', 'Description');
+      sec.body.appendChild(field('Description', desc));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions(row ? 'Apply' : 'Add source');
+      apply.addEventListener('click', (e) => {
+        if (row) {
+          panelWrite('asv', e.currentTarget, s, '/api/asv/source/change', { key: row.key, description: desc.value.trim() }, 'Change the description', closePopoutOf(pane));
+          return;
+        }
+        panelWrite('asv', e.currentTarget, s, '/api/asv/source', { type: type.value(), source: src.value.trim(), description: desc.value.trim() },
+          'Add a surveillance traffic source', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+    } };
+  }
+
+  function asvInterfaceTab(s, row, name) {
+    return { label: 'ASV Interface Settings', fill: (pane) => {
+      const sec = formSection(name);
+      const on = checkPick([{ value: 'on', label: 'Enable' }], row.enabled ? ['on'] : [], 'Auto Surveillance VLAN Membership');
+      sec.body.appendChild(field('Auto Surveillance VLAN Membership', on.node));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const want = on.values().length > 0;
+        if (want === !!row.enabled) { closePopoutOf(pane)(); return; }
+        panelWrite('asv', e.currentTarget, s, '/api/asv/interface', { ifIndex: row.ifIndex, enabled: want }, 'Change ASV membership on ' + name, closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'An enabled port joins the Auto Surveillance VLAN when traffic from a listed source arrives on it.'));
+    } };
+  }
+
+  function paintAsvInterfacePanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'asv', 'the ASV interface settings');
+    if (!d) return;
+    if (!s._ktReconcile && !d.vlan) body.appendChild(el('div', 'card-sub', 'No Auto Surveillance VLAN is set (ASV General Settings), so no port joins one yet.'));
+    const yes = (v) => (v ? 'Enabled' : 'Disabled');
+    mountInto(body, s, p, 'asv:if', ['Interface', 'Administrative membership', 'Operational membership', ''], (d.interfaces || []).map((r) => {
+      const name = portNameOf(s, r.ifIndex);
+      return {
+        key: 'ai:' + r.ifIndex,
+        cells: [{ v: name }, { pill: r.enabled ? 'ok' : 'idle', v: yes(r.enabled) }, { v: yes(r.active) },
+          { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · ASV', [asvInterfaceTab(s, r, name)], []), null, 'Change ASV membership on ' + name)]),
+            sig: 'ai:' + JSON.stringify([r.enabled, r.active]) }]
+      };
+    }));
+  }
+
+  // =================================================================
+  // 49-bandwidth.js: the switch's Quality of Service > General pages
+  // Bandwidth (each port's ingress rate limit and egress shaping rate) and
+  // Egress Shaping Per Queue (each port's eight queue shapers). Both are
+  // drawn from the QoS reader (SERVER_PANELS `qos`, reads/qos.go) and change
+  // through its routes, as the port popout's QoS tab does (32-qos.js).
+  // =================================================================
+
+  // A port's row in s._qosSet.data.ports: { ifIndex, rateLimit, rateBurst,
+  //   shaper: { on, cir, cbs }, queueShaper: { profile, queues: [{ queue, cir, cbs }] } }
+
+  const BW_DEF_CBS = 128000;
+  const bwNum = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString());
+
+  // A number box for a form, with its unit and the switch's range under it.
+  function bwBox(value, label) {
+    const b = el('input'); b.type = 'number'; b.step = '1'; b.className = 'set-num';
+    b.value = value == null ? '' : String(value);
+    b.setAttribute('aria-label', label);
+    return b;
+  }
+  function bwOk(box, lo, hi, what) {
+    const n = Number(box.value);
+    if (box.value.trim() === '' || !Number.isInteger(n) || n < lo || n > hi) {
+      toast(what + ' must be a whole number from ' + lo.toLocaleString() + ' to ' + hi.toLocaleString() + '.', 'error');
+      return false;
+    }
+    return true;
+  }
+  // An Enable box whose number boxes are on only while it is ticked.
+  function bwEnable(sec, title, on, boxes) {
+    const pick = checkPick([{ value: 'on', label: 'Enable' }], on ? ['on'] : [], title);
+    sec.body.appendChild(field(title, pick.node));
+    const box = pick.node.querySelector('input');
+    const sync = () => { for (const b of boxes) b.disabled = !box.checked; };
+    box.addEventListener('change', sync);
+    sync();
+    return () => box.checked;
+  }
+
+  // The port's link speed in kb/s, for the rate limit's share of it, or 0.
+  function bwPortKbps(s, ifx) {
+    const r = ((s.health && s.health.interfaces) || []).find((x) => String(x.index) === String(ifx));
+    const mbps = r ? Number(cellValue(r.rlifPresentHighSpeed, 0)) : 0;
+    return Number.isFinite(mbps) && mbps > 0 ? mbps * 1000 : 0;
+  }
+
+  function bandwidthTab(s, row, name) {
+    return { label: 'Bandwidth', fill: (pane) => {
+      const sec = formSection(name);
+      const rate = bwBox(row.rateLimit || 100, 'Ingress Rate Limit, KBits/sec');
+      const ibs = bwBox(row.rateBurst || BW_DEF_CBS, 'Ingress Committed Burst Size, bytes');
+      const inOn = bwEnable(sec, 'Ingress Rate Limit', !!row.rateLimit, [rate, ibs]);
+      sec.body.appendChild(field('Ingress Rate Limit (KBits/sec)', rate));
+      sec.body.appendChild(el('div', 'card-sub', 'Range: 100 to 10,000,000. Default: 100.'));
+      sec.body.appendChild(field('Ingress Committed Burst Size (CBS) (Bytes)', ibs));
+      sec.body.appendChild(el('div', 'card-sub', 'Range: 3,000 to 19,173,960. Default: 128,000.'));
+      const sh = row.shaper || {};
+      const cir = bwBox(sh.on ? sh.cir : 64, 'Committed Information Rate, KBits/sec');
+      const ebs = bwBox(sh.cbs || BW_DEF_CBS, 'Egress Committed Burst Size, bytes');
+      const outOn = bwEnable(sec, 'Egress Shaping Rate', !!sh.on, [cir, ebs]);
+      sec.body.appendChild(field('Committed Information Rate (CIR) (KBits/sec)', cir));
+      sec.body.appendChild(el('div', 'card-sub', 'Range: 64 to 10,000,000. Default: 64.'));
+      sec.body.appendChild(field('Egress Committed Burst Size (CBS) (Bytes)', ebs));
+      sec.body.appendChild(el('div', 'card-sub', 'Range: 4,096 to 16,670,940. Default: 128,000.'));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const steps = [];
+        if (inOn()) {
+          if (!bwOk(rate, 100, 10000000, 'The ingress rate limit') || !bwOk(ibs, 3000, 19173960, 'The ingress burst size')) return;
+          if (Number(rate.value) !== row.rateLimit || Number(ibs.value) !== row.rateBurst) {
+            steps.push(['/api/qos/rate-limit', { ifIndex: row.ifIndex, rate: Number(rate.value), burst: Number(ibs.value) }]);
+          }
+        } else if (row.rateLimit) steps.push(['/api/qos/rate-limit', { ifIndex: row.ifIndex, rate: 0 }]);
+        if (outOn()) {
+          if (!bwOk(cir, 64, 10000000, 'The CIR') || !bwOk(ebs, 4096, 16670940, 'The egress burst size')) return;
+          if (!sh.on || Number(cir.value) !== sh.cir || Number(ebs.value) !== sh.cbs) {
+            steps.push(['/api/qos/port-shaper', { ifIndex: row.ifIndex, cir: Number(cir.value), cbs: Number(ebs.value) }]);
+          }
+        } else if (sh.on) steps.push(['/api/qos/port-shaper', { ifIndex: row.ifIndex, cir: 0 }]);
+        if (!steps.length) { closePopoutOf(pane)(); return; }
+        panelWriteAll('qos', e.currentTarget, s, steps, 'Change the bandwidth of ' + name, closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'The ingress rate limit drops what comes in above the rate. The egress shaping rate holds what goes out to the rate.'));
+    } };
+  }
+
+  function paintBandwidthPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'qos', 'the bandwidth settings');
+    if (!d) return;
+    if (!s._ktReconcile) body.appendChild(subHead('Bandwidth Table', '').node);
+    mountInto(body, s, p, 'bw:list', ['Interface', 'Ingress Rate Limit', 'Rate Limit (KBits/sec)', '%', 'Ingress CBS (Bytes)',
+      'Egress Shaping Rates', 'CIR (KBits/sec)', 'Egress CBS (Bytes)', ''], (d.ports || []).map((r) => {
+      const name = portNameOf(s, r.ifIndex);
+      const sh = r.shaper || {};
+      const kbps = bwPortKbps(s, r.ifIndex);
+      return {
+        key: 'bw:' + r.ifIndex,
+        cells: [{ v: name }, { pill: r.rateLimit ? 'ok' : 'idle', v: r.rateLimit ? 'Enabled' : 'Disabled' },
+          { v: r.rateLimit ? bwNum(r.rateLimit) : '' }, { v: r.rateLimit && kbps ? String(Math.max(1, Math.round(100 * r.rateLimit / kbps))) : '' },
+          { v: r.rateLimit ? bwNum(r.rateBurst) : '' },
+          { pill: sh.on ? 'ok' : 'idle', v: sh.on ? 'Enabled' : 'Disabled' }, { v: sh.on ? bwNum(sh.cir) : '' }, { v: sh.on ? bwNum(sh.cbs) : '' },
+          { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · Bandwidth', [bandwidthTab(s, r, name)], []), null, 'Change the bandwidth of ' + name)]),
+            sig: 'bw:' + JSON.stringify([r.rateLimit, r.rateBurst, sh]) }]
+      };
+    }));
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', '% is the rate limit as a share of the port’s link speed now; it is blank while the port is down.'));
+  }
+
+  // ---- Egress Shaping Per Queue ----
+
+  function queueShapeTab(s, row, name) {
+    return { label: 'Egress Shaping Per Queue', fill: (pane) => {
+      const had = {};
+      for (const q of (row.queueShaper && row.queueShaper.queues) || []) had[q.queue] = q;
+      const qs = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => {
+        const sec = formSection('Queue ' + n);
+        const cur = had[n];
+        const cir = bwBox(cur ? cur.cir : '', 'Queue ' + n + ' Committed Information Rate, kbits/sec');
+        const cbs = bwBox(cur ? cur.cbs : BW_DEF_CBS, 'Queue ' + n + ' Committed Burst Size, bytes');
+        const on = bwEnable(sec, 'Queue ' + n, !!cur, [cir, cbs]);
+        sec.body.appendChild(field('Committed Information Rate (CIR) (kbits/sec)', cir));
+        sec.body.appendChild(field('Committed Burst Size (CBS) (Bytes)', cbs));
+        pane.appendChild(sec.sec);
+        return { n, cur, cir, cbs, on };
+      });
+      pane.appendChild(el('div', 'card-sub', 'CIR: 64 to 1,000,000 kbits/sec. CBS: 4,096 to 16,670,940 bytes.'));
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        const steps = [];
+        for (const q of qs) {
+          if (q.on()) {
+            if (!bwOk(q.cir, 64, 1000000, 'Queue ' + q.n + '’s CIR') || !bwOk(q.cbs, 4096, 16670940, 'Queue ' + q.n + '’s CBS')) return;
+            if (!q.cur || Number(q.cir.value) !== q.cur.cir || Number(q.cbs.value) !== q.cur.cbs) {
+              steps.push(['/api/qos/queue-shaper', { ifIndex: row.ifIndex, queue: q.n, cir: Number(q.cir.value), cbs: Number(q.cbs.value) }]);
+            }
+          } else if (q.cur) steps.push(['/api/qos/queue-shaper', { ifIndex: row.ifIndex, queue: q.n, cir: 0 }]);
+        }
+        if (!steps.length) { closePopoutOf(pane)(); return; }
+        panelWriteAll('qos', e.currentTarget, s, steps, 'Change the queue shaping of ' + name, closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+    } };
+  }
+
+  function paintQueueShapePanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'qos', 'the queue shapers');
+    if (!d) return;
+    if (!s._ktReconcile) body.appendChild(subHead('Egress Shaping Per Queue Table', 'Each queue a port sends from can be held to its own rate.').node);
+    const cols = ['Interface'].concat([1, 2, 3, 4, 5, 6, 7, 8].map((n) => 'Queue ' + n + ' Egress Shaping'), ['']);
+    mountInto(body, s, p, 'qshape:list', cols, (d.ports || []).map((r) => {
+      const name = portNameOf(s, r.ifIndex);
+      const by = {};
+      for (const q of (r.queueShaper && r.queueShaper.queues) || []) by[q.queue] = q;
+      return {
+        key: 'qs:' + r.ifIndex,
+        cells: [{ v: name }].concat([1, 2, 3, 4, 5, 6, 7, 8].map((n) => (by[n]
+          ? { pill: 'ok', v: 'CIR ' + bwNum(by[n].cir) + ', CBS ' + bwNum(by[n].cbs) }
+          : { v: 'Disabled' }))).concat([{ cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · Egress Shaping Per Queue', [queueShapeTab(s, r, name)], []), null,
+          'Change the queue shaping of ' + name)]), sig: 'qs:' + JSON.stringify(r.queueShaper || null) }])
+      };
+    }));
+    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'CIR in kbits/sec, CBS in bytes.'));
+  }
+
+  // =================================================================
   // 49-ipv6-config.js: the switch's IPv6 Configuration pages IPv6 Tunnel,
   // Router Advertisement, IPv6 Prefixes, IPv6 Default Router List, IPv6
   // Neighbors, IPv6 Prefix List, IPv6 Access List and both DHCPv6 Relay
@@ -28858,6 +29237,90 @@
     if (!d) return;
     if (key === 'mcmac') paintMcMac(s, body, p, d);
     else paintMcIp(s, body, p, d);
+  }
+
+  // =================================================================
+  // 49-snmp-filter.js: the switch's SNMP > Notification Filter page: which
+  // parts of the MIB a notification filter lets through to the recipients
+  // that use it. One card from a server-side reader (SERVER_PANELS
+  // `snmpfilters`, reads/snmpfilter.go).
+  // =================================================================
+
+  // s._snmpFilters = { data, ... }
+  // data = { filters: [{ key, name, subtree, subtreeName, included, mask }] }
+
+  // The switch's "Select from List" choices, in its order (reads.SnmpFilterSubtrees).
+  const SNMP_FILTER_SUBTREES = [['system', '1.3.6.1.2.1.1'], ['interfaces', '1.3.6.1.2.1.2'], ['ip', '1.3.6.1.2.1.4'], ['icmp', '1.3.6.1.2.1.5'],
+    ['tcp', '1.3.6.1.2.1.6'], ['udp', '1.3.6.1.2.1.7'], ['transmission', '1.3.6.1.2.1.10'], ['snmp', '1.3.6.1.2.1.11'], ['rmon', '1.3.6.1.2.1.16'],
+    ['dot1dBridge', '1.3.6.1.2.1.17'], ['rip2', '1.3.6.1.2.1.23'], ['ifMIB', '1.3.6.1.2.1.31'], ['dns', '1.3.6.1.2.1.32'], ['entityMIB', '1.3.6.1.2.1.47'],
+    ['radiusMIB', '1.3.6.1.2.1.67'], ['traceRouteMIB', '1.3.6.1.2.1.81'], ['powerEthernetMIB', '1.3.6.1.2.1.105'], ['ipMcastMIB', '1.3.6.1.2.1.168'],
+    ['mgmdStdMIB', '1.3.6.1.2.1.185']];
+
+  function snmpFilterTab(s, row) {
+    return { label: 'Notification Filter', fill: (pane) => {
+      const sec = formSection(row ? 'Filter ' + row.name : 'New filter row');
+      const name = textInput(row ? row.name : '', '');
+      name.maxLength = 30; name.size = 30; name.setAttribute('aria-label', 'Filter Name');
+      if (row) name.disabled = true;
+      sec.body.appendChild(field('Filter Name', name));
+      const pickList = selectInput(SNMP_FILTER_SUBTREES.map(([n, oid]) => ({ value: oid, label: n })), '1.3.6.1.2.1.1');
+      pickList.setAttribute('aria-label', 'Select from List');
+      const oid = textInput(row ? row.subtree : '', '1.3.6.1.2.1.1');
+      oid.maxLength = 69; oid.size = 30; oid.setAttribute('aria-label', 'Object ID');
+      const listed = !row || SNMP_FILTER_SUBTREES.some(([, o]) => o === row.subtree);
+      if (row && listed) pickList.value = row.subtree;
+      const how = radioPick([{ value: 'list', label: 'Select from List', extra: pickList }, { value: 'oid', label: 'Object ID', extra: oid }],
+        listed ? 'list' : 'oid', 'Object ID Subtree');
+      if (row) { how.node.querySelectorAll('input, select').forEach((i) => { i.disabled = true; }); }
+      sec.body.appendChild(field('Object ID Subtree', how.node));
+      const inc = checkPick([{ value: 'on', label: 'Include in filter' }], !row || row.included ? ['on'] : [], 'Include in filter');
+      sec.body.appendChild(field('', inc.node));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions(row ? 'Apply' : 'Add filter row');
+      apply.addEventListener('click', (e) => {
+        const included = inc.values().length > 0;
+        if (row) {
+          if (included === !!row.included) { closePopoutOf(pane)(); return; }
+          panelWrite('snmpfilters', e.currentTarget, s, '/api/snmp/filter/change', { key: row.key, included }, 'Change filter ' + row.name, closePopoutOf(pane));
+          return;
+        }
+        const subtree = how.value() === 'list' ? pickList.value : oid.value.trim();
+        panelWrite('snmpfilters', e.currentTarget, s, '/api/snmp/filter', { name: name.value.trim(), subtree, included }, 'Add a notification filter row', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'A filter is one or more object ID subtrees, each included or excluded. A notification recipient that uses the filter gets only the notifications it lets through.'));
+    } };
+  }
+
+  function paintSnmpFilterPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'snmpfilters', 'the notification filters');
+    if (!d) return;
+    const all = d.filters || [];
+    const names = Array.from(new Set(all.map((r) => r.name))).sort();
+    if (p._sfName && names.indexOf(p._sfName) < 0) p._sfName = '';
+    if (s._ktReconcile && p._sfNames !== names.join('\n')) { s._ktStructural = true; return; }
+    p._sfNames = names.join('\n');
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('Notification Filter Table', '', s.target ? [headBtn('+ Add filter row', () => openTabbedPopout(s, 'Add notification filter row', [snmpFilterTab(s, null)], []))] : []).node);
+      if (names.length > 1) {
+        const sel = selectInput([{ value: '', label: 'All filters' }].concat(names.map((n) => ({ value: n, label: n }))), p._sfName || '');
+        sel.addEventListener('change', () => { p._sfName = sel.value; repaintPanel(s, p.key); });
+        body.appendChild(field('Filter Name equals to', sel));
+      }
+    }
+    const list = all.filter((r) => !p._sfName || r.name === p._sfName);
+    mountInto(body, s, p, 'snmpfilter:list', ['Filter Name', 'Object ID Subtree', 'Object ID Subtree Filter', ''], list.map((r) => ({
+      key: 'sf:' + r.key,
+      cells: [{ v: r.name }, { v: r.subtree + (r.subtreeName ? ' (' + r.subtreeName + ')' : ''), mono: true },
+        { pill: r.included ? 'ok' : 'idle', v: r.included ? 'Included' : 'Excluded' },
+        { cellNode: actGroup([
+          actBtn('Edit', () => openTabbedPopout(s, 'Filter ' + r.name, [snmpFilterTab(s, r)], []), null, 'Include or exclude this subtree'),
+          actBtnConfirm('Delete', (e) => panelWrite('snmpfilters', e.currentTarget, s, '/api/snmp/filter/delete', { key: r.key }, 'Delete this filter row'), 'danger', 'Delete this filter row')]),
+          sig: 'sf:' + JSON.stringify(r) }]
+    })));
+    if (!s._ktReconcile) { p._sfNone = el('div', 'card-sub', 'No notification filter yet. Recipients get every notification.'); body.appendChild(p._sfNone); }
+    if (p._sfNone) p._sfNone.hidden = list.length > 0;
   }
 
   // =================================================================

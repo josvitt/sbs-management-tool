@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/asv/settings",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/asv/settings",
+  "body": {
+   "aging": 60,
+   "cos": 4,
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "vlan": 1
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "aging": 60,
+   "cos": 4,
+   "ok": true,
+   "refused": [],
+   "via": "together",
+   "vlan": 1
+  }
+ }
+}
