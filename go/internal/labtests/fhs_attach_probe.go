@@ -242,7 +242,9 @@ func runFhsAttachProbe(k *labkit.Kit, a Args) int {
 // active table (.4.9), and what attaching a second policy to a VLAN that
 // has one does.
 func fhsAttachProbe2(k *labkit.Kit, port, vlan int) int {
-	f := func(n int, rest string, a ...any) string { return fmt.Sprintf("%s.%d.%s", fapBase, n, fmt.Sprintf(rest, a...)) }
+	f := func(n int, rest string, a ...any) string {
+		return fmt.Sprintf("%s.%d.%s", fapBase, n, fmt.Sprintf(rest, a...))
+	}
 	nix, nix2 := asciiIx("sbslab"), asciiIx("sbslab2")
 	pix := fmt.Sprintf("%d.%s", port, nix)
 	part, off := (vlan-1)/1024, (vlan-1)%1024
@@ -257,7 +259,9 @@ func fhsAttachProbe2(k *labkit.Kit, port, vlan int) int {
 		}
 		return vbs
 	}
-	run := func() string { return runningWith(k, "ipv6 nd raguard", "interface GigabitEthernet1/0/4", "device-role") }
+	run := func() string {
+		return runningWith(k, "ipv6 nd raguard", "interface GigabitEthernet1/0/4", "device-role")
+	}
 	k.Sayf("  .4.9 for port %d VLAN 1: %s", port, rawGetCols(k, f(4, "9.1"), fmt.Sprintf("%d.1", port), 3, 20))
 	made, undoVlan, err := k.EnsureVlan(vlan)
 	if err != nil {
