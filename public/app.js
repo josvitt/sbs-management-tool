@@ -17437,7 +17437,23 @@
       const last = (x) => (x.last ? ' Last try: ' + x.last + '.' : '');
       mountSettings(body, s, p, 'system:autoprov', [
         settingRow('config', 'Auto configuration via DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'Auto configuration via DHCP')),
-        settingRow('firmware', 'Image auto update via DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'Image auto update via DHCP'))
+        settingRow('firmware', 'Image auto update via DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'Image auto update via DHCP')),
+        ...(ap.protocol == null ? [] : [
+          settingRow('protocol', 'Download protocol', 'How the switch fetches the file. Auto picks SCP for a file name ending in the SCP extension below, TFTP for any other.',
+            { cellNode: selectSet([{ label: 'Auto by file extension', value: 'auto' }, { label: 'TFTP only', value: 'tftp' }, { label: 'SCP only', value: 'scp' }], ap.protocol,
+              (v, btn) => panelWrite('system', btn, s, '/api/system/auto-update', { protocol: v }, 'Set the download protocol'), 'Download protocol'), sig: 'proto:' + ap.protocol }),
+          settingRow('scpExt', 'SCP file extension', 'With Auto, a file name ending in this is fetched over SCP. Letters and digits, without the dot.',
+            { cellNode: (() => {
+              const wrap = el('span', 'set-ctl');
+              const box = el('input');
+              box.type = 'text'; box.maxLength = 128; box.value = ap.scpExtension || '';
+              box.setAttribute('aria-label', 'SCP file extension');
+              wrap.appendChild(box);
+              wrap.appendChild(headBtn('Set', (e) => panelWrite('system', e.currentTarget, s, '/api/system/auto-update',
+                { scpExtension: box.value.trim() }, 'Set the SCP file extension')));
+              return wrap;
+            })(), sig: 'ext:' + (ap.scpExtension || '') })
+        ])
       ]);
     }
 
@@ -17699,12 +17715,17 @@
       sec.body.appendChild(field('Power', adm));
       sec.body.appendChild(field('Priority', pri));
       sec.body.appendChild(field('Power limit (W)', lim));
+      const force = poe.forceOn == null ? null : onOffSelect(poe.forceOn, 'on', 'off');
+      if (force) {
+        sec.body.appendChild(field('Force power', force));
+        sec.body.appendChild(el('div', 'card-sub', 'Force power sends power even when the switch does not detect a PoE device. Use it only for a device that needs it.'));
+      }
       const { actions, apply } = applyActions('Apply PoE');
       apply.addEventListener('click', (e) => {
         const w = Number(lim.value);
         if (!Number.isFinite(w) || w < 0) { toast('The power limit is a number of watts.', 'error'); return; }
         panelWrite('portfeatures', e.currentTarget, s, '/api/ports/poe', { group: poe.group, port: poe.port, admin: adm.value === '1',
-          priority: pri.value, limitMw: Math.round(w * 1000) }, 'Apply PoE', done);
+          priority: pri.value, limitMw: Math.round(w * 1000), ...(force && (force.value === '1') !== !!poe.forceOn ? { forceOn: force.value === '1' } : {}) }, 'Apply PoE', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -19344,7 +19365,7 @@
         const locked = mgmt && a.address === mgmt;
         return {
           key: 'a:' + a.address,
-          cells: [{ v: v6Name(s, a.ifIndex) }, { v: a.address + (a.prefixLength == null ? '' : '/' + a.prefixLength), mono: true },
+          cells: [{ v: v6Name(s, a.ifIndex) }, { v: (a.complete || a.address) + (a.prefixLength == null ? '' : '/' + a.prefixLength), mono: true },
             { v: a.origin === 'manual' ? 'Set by hand' : (a.origin === 'eui64' ? 'Set by hand, EUI-64' : 'Autoconfig') },
             a.origin !== 'manual' && a.origin !== 'eui64' ? { v: '' } : locked ? { pill: 'idle', v: 'In use by this app' } : {
               cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove',

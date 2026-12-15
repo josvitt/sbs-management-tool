@@ -127,12 +127,17 @@
       sec.body.appendChild(field('Power', adm));
       sec.body.appendChild(field('Priority', pri));
       sec.body.appendChild(field('Power limit (W)', lim));
+      const force = poe.forceOn == null ? null : onOffSelect(poe.forceOn, 'on', 'off');
+      if (force) {
+        sec.body.appendChild(field('Force power', force));
+        sec.body.appendChild(el('div', 'card-sub', 'Force power sends power even when the switch does not detect a PoE device. Use it only for a device that needs it.'));
+      }
       const { actions, apply } = applyActions('Apply PoE');
       apply.addEventListener('click', (e) => {
         const w = Number(lim.value);
         if (!Number.isFinite(w) || w < 0) { toast('The power limit is a number of watts.', 'error'); return; }
         panelWrite('portfeatures', e.currentTarget, s, '/api/ports/poe', { group: poe.group, port: poe.port, admin: adm.value === '1',
-          priority: pri.value, limitMw: Math.round(w * 1000) }, 'Apply PoE', done);
+          priority: pri.value, limitMw: Math.round(w * 1000), ...(force && (force.value === '1') !== !!poe.forceOn ? { forceOn: force.value === '1' } : {}) }, 'Apply PoE', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);

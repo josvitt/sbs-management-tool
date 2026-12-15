@@ -21,6 +21,10 @@ import (
 //  4. DHCPv6 Client: the two information refresh times and back.
 //  5. IPv6 Addresses: 2001:db8:3991::/64 with EUI-64 added to that
 //     interface, read back, and deleted.
+//  6. PoE Settings' Force Power on gi1/0/4 the other way and back (skipped
+//     when the port powers a device).
+//  7. DHCP Auto Update's download protocol and SCP file extension, each
+//     changed and put back. Auto update itself is not turned on.
 func init() {
 	register(Test{Name: "ipv6-vlan-gaps", Usage: "", SNMP: &labkit.Options{Timeout: 8 * time.Second, Retries: 1}, Run: runIpv6VlanGaps})
 }
@@ -48,6 +52,7 @@ func runIpv6VlanGaps(k *labkit.Kit, a Args) int {
 	objs := []string{
 		"1.3.6.1.2.1.17.7.1.4.5.1.2.4", "1.3.6.1.2.1.17.7.1.4.5.1.3.4",
 		vendor + ".129.3.0",
+		vendor + ".108.1.1.29.1.4", vendor + ".76.30.0", vendor + ".76.31.0",
 	}
 	if ifx > 0 {
 		x := "." + itoa(ifx)
@@ -162,6 +167,46 @@ func runIpv6VlanGaps(k *labkit.Kit, a Args) int {
 		r = k.Post("/api/ipv6/address/remove", labkit.M{"address": "2001:db8:3991::", "eui64": true})
 		_, still := globalOf().Find(func(y labkit.J) bool { return y.G("origin").S() == "eui64" })
 		k.Check("EUI-64 address deleted", r.HTTPOK && !still, r.Error())
+	}
+
+	// ---- 6. PoE Force Power on gi1/0/4
+	poeOf := func() labkit.J {
+		x, _ := k.Post("/api/ports/status", nil).J("poe").Find(func(y labkit.J) bool { return y.G("group").I() == 1 && y.G("port").I() == 4 })
+		return x
+	}
+	pe := poeOf()
+	k.Say("  gi1/0/4 PoE: " + pe.String())
+	switch {
+	case pe.Nil():
+		k.Say("SKIP Force Power: gi1/0/4 has no PoE")
+	case pe.G("detection").S() == "deliveringPower":
+		k.Say("SKIP Force Power: gi1/0/4 is powering a device")
+	default:
+		f0 := pe.G("forceOn").B()
+		r = k.Post("/api/ports/poe", labkit.M{"group": 1, "port": 4, "forceOn": !f0})
+		k.Say("  taken as: " + via(r))
+		k.Check("Force Power "+onOff(!f0), r.HTTPOK && poeOf().G("forceOn").Eq(!f0), r.Error()+" "+poeOf().String())
+		r = k.Post("/api/ports/poe", labkit.M{"group": 1, "port": 4, "forceOn": f0})
+		k.Check("Force Power back "+onOff(f0), r.HTTPOK && poeOf().G("forceOn").Eq(f0), r.Error())
+	}
+
+	// ---- 7. DHCP Auto Update download protocol and SCP extension
+	apOf := func() labkit.J { return k.Post("/api/system/status", nil).J("autoProvision") }
+	a0 := apOf()
+	k.Say("  auto update: protocol " + a0.G("protocol").S() + ", SCP extension " + a0.G("scpExtension").S())
+	if k.Check("the switch reports the download protocol", !a0.G("protocol").Nil(), a0.String()) {
+		p0 := a0.G("protocol").S()
+		other := map[bool]string{true: "tftp", false: "auto"}[p0 == "auto"]
+		r = k.Post("/api/system/auto-update", labkit.M{"protocol": other})
+		k.Say("  taken as: " + via(r))
+		k.Check("download protocol "+other, r.HTTPOK && apOf().G("protocol").S() == other, r.Error()+" "+apOf().G("protocol").S())
+		r = k.Post("/api/system/auto-update", labkit.M{"protocol": p0})
+		k.Check("download protocol back to "+p0, r.HTTPOK && apOf().G("protocol").S() == p0, r.Error())
+		e0 := a0.G("scpExtension").S()
+		r = k.Post("/api/system/auto-update", labkit.M{"scpExtension": "labscp"})
+		k.Check("SCP extension labscp", r.HTTPOK && apOf().G("scpExtension").S() == "labscp", r.Error()+" "+apOf().G("scpExtension").S())
+		r = k.Post("/api/system/auto-update", labkit.M{"scpExtension": e0})
+		k.Check("SCP extension back to "+e0, r.HTTPOK && apOf().G("scpExtension").S() == e0, r.Error()+" "+apOf().G("scpExtension").S())
 	}
 
 	final := k.PutBackChanged(before, spec)

@@ -861,6 +861,52 @@ func (r *R) SetPasswordRecovery(on bool) (M, error) {
 // is admin disable (1) with its owner static (2) in one PDU, as the
 // switch's own "no pnp enable" leaves the row; disable alone is taken and
 // ignored, and the "current" row (2) refuses the write (SWITCH-NOTES).
+// SetAutoUpdateProtocol is DHCP Auto Update's Download Protocol (auto by
+// file extension, TFTP only or SCP only) and the SCP file extension.
+func (r *R) SetAutoUpdateProtocol(p M) (M, error) {
+	var vbs []SetVBAlias
+	var kv []KV
+	want := M{}
+	if is(p, "protocol") {
+		v := keyOfName(autoProtocols, p["protocol"])
+		if v == 0 {
+			return nil, Fail("protocol must be auto, tftp or scp.")
+		}
+		vbs, kv, want["protocol"] = append(vbs, I(sysOID("autoProtocol"), v)), append(kv, KV{"protocol", sysOID("autoProtocol")}), autoProtocols[v]
+	}
+	if is(p, "scpExtension") {
+		x := strings.TrimSpace(Text(p["scpExtension"]))
+		if len(x) > 128 || strings.ContainsAny(x, " ./\\") {
+			return nil, Fail("The SCP file extension must be up to 128 characters, with no dot, slash or space.")
+		}
+		vbs, kv, want["scpExtension"] = append(vbs, OCT(sysOID("autoScpExt"), x)), append(kv, KV{"scpExtension", sysOID("autoScpExt")}), x
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{vbs}}}, func() (bool, error) {
+		back, err := r.GetScalars(kv, 0)
+		if err != nil {
+			return false, err
+		}
+		if w, ok := want["protocol"]; ok && NamedOrNil(autoProtocols, back["protocol"]) != w {
+			return false, nil
+		}
+		if w, ok := want["scpExtension"]; ok && Text(back["scpExtension"]) != w {
+			return false, nil
+		}
+		return true, nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	for k, v := range want {
+		out[k] = v
+	}
+	return out, nil
+}
+
 func (r *R) SetAutoProvision(what any, on bool) (M, error) {
 	w, _ := what.(string)
 	v := 2

@@ -181,7 +181,7 @@ func (r *R) readPoe() (L, error) {
 	if err != nil {
 		return nil, err
 	}
-	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 13, 17, 18})
+	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 13, 17, 18, 29})
 	if err != nil {
 		return nil, err
 	}
@@ -222,6 +222,8 @@ func (r *R) readPoe() (L, error) {
 			// which protocol did it (rlPethPsePortNegotiationProtocolOwner).
 			"negotiatedMw": Num(x[17]),
 			"negotiatedBy": Named(poeNegOwner, x[18]),
+			// PoE Settings' Force Power (rlPethPsePortForceOn).
+			"forceOn": Truth(x[29]),
 		})
 	}
 	return out, nil

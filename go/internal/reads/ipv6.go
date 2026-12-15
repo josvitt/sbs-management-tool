@@ -215,6 +215,7 @@ func (r *R) ReadIpv6() (any, error) {
 		address      string
 		rest         string
 		prefixLength any
+		complete     any
 	}
 	var rlAddrs []rlAddr
 	rlAddresses := L{}
@@ -231,7 +232,11 @@ func (r *R) ReadIpv6() (any, error) {
 		}
 		ifx := dnumA(w.Cols[5])
 		pl := dnumA(w.Cols[13])
-		rlAddrs = append(rlAddrs, rlAddr{ifx, a, rest, pl})
+		var full any
+		if b, ok := w.Cols[14].([]byte); ok && len(b) == 16 {
+			full = v6Text(bytesToInts(b))
+		}
+		rlAddrs = append(rlAddrs, rlAddr{ifx, a, rest, pl, full})
 		rlAddresses = append(rlAddresses, M{"index": w.Key, "address": a, "rest": rest, "ifIndex": ifx, "extdType": dnumA(w.Cols[6]),
 			"status": dnumA(w.Cols[8]), "rowStatus": dnumA(w.Cols[11]), "prefixLength": pl, "complete": strOrNil(w.Cols[14]),
 			"oper": dnumA(w.Cols[15])})
@@ -392,7 +397,11 @@ func (r *R) ReadIpv6() (any, error) {
 				case "8":
 					origin = "eui64"
 				}
-				global = append(global, M{"address": x.address, "prefixLength": x.prefixLength, "origin": origin})
+				g := M{"address": x.address, "prefixLength": x.prefixLength, "origin": origin}
+				if origin == "eui64" && x.complete != nil {
+					g["complete"] = x.complete // the address with the switch's interface ID
+				}
+				global = append(global, g)
 			}
 		}
 		var ac, mtu, dhcp any

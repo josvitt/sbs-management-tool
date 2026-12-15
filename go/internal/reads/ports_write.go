@@ -139,6 +139,9 @@ func (r *R) SetPoe(group, port any, p M) (M, error) {
 		}
 		vbs = append(vbs, I(rlPeth+".6."+ix, int(mw)))
 	}
+	if is(p, "forceOn") {
+		vbs = append(vbs, I(rlPeth+".29."+ix, tvOf(p["forceOn"])))
+	}
 	if len(vbs) == 0 {
 		return nil, Fail("Nothing to change.")
 	}

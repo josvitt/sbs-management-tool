@@ -48,6 +48,7 @@ var systemScalars = []KV{
 	{"sshPassword", V + ".78.2.108.0"}, {"httpPort", V + ".66.10.0"}, {"http", V + ".66.11.0"}, {"httpsPort", V + ".66.12.0"},
 	{"https", V + ".66.13.0"}, {"mngAcl", mngACL + ".2.0"}, {"mngAclActive", mngACL + ".3.0"},
 	{"autoConfig", V + ".76.9.0"}, {"autoConfigStatus", V + ".76.21.0"}, {"autoUpdate", V + ".76.17.0"}, {"autoUpdateStatus", V + ".76.18.0"},
+	{"autoProtocol", V + ".76.30.0"}, {"autoScpExt", V + ".76.31.0"},
 	{"pnpNotReady", V + ".234.3.0"}, {"pnpState", V + ".234.4.0"}, {"pnpAdmin", pnp + ".28.2"}, {"pnpAdminNext", pnp + ".28.1"}, {"pnpServerType", pnp + ".2.2"},
 	{"pnpServer", pnp + ".3.2"}, {"pnpTimer", V + ".234.5.0"},
 	// The Plug and Play settings as made (rlPNPStaticParamsTable, row 1
@@ -676,6 +677,8 @@ var (
 	pnpStateNames    = map[int]string{0: "starting", 1: "looking for its server", 2: "waiting to look again", 3: "talking to its server", 4: "waiting between sessions", 5: "off", 6: "not ready"}
 )
 
+var autoProtocols = map[int]string{1: "tftp", 2: "scp", 3: "auto"}
+
 func autoProvisionFrom(s M) M {
 	status := func(m map[int]any, v any) any {
 		if v == nil {
@@ -721,6 +724,8 @@ func autoProvisionFrom(s M) M {
 		"config":   M{"on": Truth(s["autoConfig"]), "last": status(autoConfigStatus, s["autoConfigStatus"])},
 		"firmware": M{"on": Truth(s["autoUpdate"]), "last": status(autoUpdateStatus, s["autoUpdateStatus"])},
 		"pnp":      pnpFrom(s, pnpOn, state, server),
+		// DHCP Auto Update's download protocol and SCP file extension.
+		"protocol": NamedOrNil(autoProtocols, s["autoProtocol"]), "scpExtension": textOrNil(s["autoScpExt"]),
 	}
 }
 

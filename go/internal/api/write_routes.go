@@ -102,6 +102,9 @@ func (s *Server) systemWrites() {
 	w("/api/system/password-recovery", "Password recovery turned on or off", func(r *R, b map[string]any) (M, error) {
 		return r.SetPasswordRecovery(reads.Truthy(b["on"]))
 	})
+	w("/api/system/auto-update", "DHCP auto update settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetAutoUpdateProtocol(reads.PickKeys(b, "protocol", "scpExtension"))
+	})
 	w("/api/system/auto-provision", "Auto-provisioning turned on or off", func(r *R, b map[string]any) (M, error) {
 		return r.SetAutoProvision(b["what"], reads.Truthy(b["on"]))
 	})
@@ -579,7 +582,7 @@ func (s *Server) portWrites() {
 	type R = reads.R
 	on := func(b map[string]any) bool { return reads.Truthy(b["on"]) }
 	w("/api/ports/poe", "PoE settings changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetPoe(b["group"], b["port"], reads.PickKeys(b, "admin", "priority", "limitMw"))
+		return r.SetPoe(b["group"], b["port"], reads.PickKeys(b, "admin", "priority", "limitMw", "forceOn"))
 	})
 	w("/api/ports/security", "Port security changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetPortSecurity(b["ifIndex"], reads.PickKeys(b, "locked", "mode", "maxMacs", "action", "trap", "trapFreqSec"))
