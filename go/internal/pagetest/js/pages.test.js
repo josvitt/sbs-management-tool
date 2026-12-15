@@ -71,6 +71,10 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(folder(1, 'Spanning Tree', 'MSTP'), ['MSTP Properties', 'MSTP Instance Settings', 'MSTP Interface Settings', 'VLAN to MSTP Instance']);
   assert.deepEqual(folder(1, 'MAC Address Tables'), ['Dynamic Address Settings', 'Dynamic Addresses', 'Reserved MAC Addresses']);
   assert.deepEqual(folder(1, 'Multicast'), ['IPv4 Multicast Configuration', 'IPv6 Multicast Configuration']);
+  assert.deepEqual(folder(1, 'IPv6 Configuration'), ['IPv6 Interfaces', 'IPv6 Tunnel', 'IPv6 Addresses', 'IPv6 Router Configuration', 'IPv6 Default Router List',
+    'IPv6 Neighbors', 'IPv6 Prefix List', 'IPv6 Access List', 'IPv6 Routes', 'DHCPv6 Relay']);
+  assert.deepEqual(folder(1, 'IPv6 Configuration', 'IPv6 Router Configuration'), ['Router Advertisement', 'IPv6 Prefixes']);
+  assert.deepEqual(folder(1, 'IPv6 Configuration', 'DHCPv6 Relay'), ['Global Destinations', 'Interface Settings']);
   assert.deepEqual(folder(1, 'IPv4 Configuration'), ['IPv4 Interface', 'IPv4 Static Routes', 'IPv4 Forwarding Table', 'ARP', 'DHCP Snooping/Relay']);
   assert.deepEqual(folder(1, 'Security'), ['General', 'RADIUS Server', 'Dynamic Authorization Server', 'Login Settings', 'Who is signed in',
     'Key Management', 'Mgmt Access Method', 'Management Access Authentication', 'Secure Sensitive Data Management', 'SSL Server', 'SSH Server',
