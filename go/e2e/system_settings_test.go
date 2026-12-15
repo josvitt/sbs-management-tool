@@ -8,16 +8,16 @@ import (
 func openMgmtAccess(t *testing.T) *Page {
 	p := open(t)
 	openSection(p, "Security", "Mgmt Access Method", "Profile Rules")
-	p.GetByText("Management access rules", Exact()).ToBeVisible()
+	p.GetByRole("columnheader", Name("Access profile name")).ToBeVisible()
 	return p
 }
 
 func TestMgmtRuleAddAndRemove(t *testing.T) {
 	p := openMgmtAccess(t)
-	p.GetByRole("textbox", Name("List"), Exact()).Fill("e2e-mgmt")
-	p.GetByRole("textbox", Name("From address")).Fill("192.0.2.0/24")
+	p.GetByRole("textbox", Name("Access profile name"), Exact()).Fill("e2e-mgmt")
+	p.GetByRole("textbox", Name("Source IP address")).Fill("192.0.2.0/24")
 	p.GetByRole("button", Name("Add rule")).Click()
-	row := p.GetByRole("row", Name(R(`^e2e-mgmt 1 Permit Any 192\.0\.2\.0\/24 Any`)))
+	row := p.GetByRole("row", Name(R(`^e2e-mgmt 1 Any Permit Any 192\.0\.2\.0\/24`)))
 	row.ToBeVisible()
 	row.GetByRole("button", Name("Remove")).Click()
 	row.GetByRole("button", Name(R(`Remove|Tap again|Confirm`))).Click()
@@ -26,22 +26,22 @@ func TestMgmtRuleAddAndRemove(t *testing.T) {
 
 func TestMgmtRuleBadAddress(t *testing.T) {
 	p := openMgmtAccess(t)
-	p.GetByRole("textbox", Name("List"), Exact()).Fill("e2e-mgmt")
-	p.GetByRole("textbox", Name("From address")).Fill("192.0.2.300")
+	p.GetByRole("textbox", Name("Access profile name"), Exact()).Fill("e2e-mgmt")
+	p.GetByRole("textbox", Name("Source IP address")).Fill("192.0.2.300")
 	p.GetByRole("button", Name("Add rule")).Click()
 	p.GetByText(R(`192\.0\.2\.300 is not a valid IPv4 or IPv6 address`)).ToBeVisible()
 	p.GetByRole("row", Name(R(`^e2e-mgmt `))).ToHaveCount(0)
 }
 
-func TestSummerTimeEURule(t *testing.T) {
+func TestDaylightSavingsEURule(t *testing.T) {
 	p := open(t)
 	openSection(p, "Administration", "Time Settings", "System Time")
-	row := p.GetByRole("row", Name(R(`^Summer time`)))
+	row := p.GetByRole("row", Name(R(`^Daylight savings`)))
 	row.ToContainText("Off")
 	row.GetByRole("button", Name("Change")).Click()
-	popup := p.GetByRole("dialog").Filter(HasText("Set summer time"))
+	popup := p.GetByRole("dialog").Filter(HasText("Set daylight savings"))
 	popup.GetByRole("combobox").First().SelectOption("eu")
-	popup.GetByRole("button", Name("Set summer time")).Click()
+	popup.GetByRole("button", Name("Set daylight savings")).Click()
 	popup.ToBeHidden()
 	row.ToContainText("On, EU rule, 60 min")
 }
@@ -58,8 +58,8 @@ func TestTimeServerInUse(t *testing.T) {
 func TestAutoProvisioning(t *testing.T) {
 	p := open(t)
 	openSection(p, "File Management", "DHCP Auto Update")
-	p.GetByRole("row", Name(R(`^Configuration from DHCP`))).ToBeVisible()
-	sw := p.GetByRole("switch", Name("configuration from DHCP"))
+	p.GetByRole("row", Name(R(`^Auto configuration via DHCP`))).ToBeVisible()
+	sw := p.GetByRole("switch", Name("Auto configuration via DHCP"))
 	sw.ToHaveText("On")
 	sw.Click()
 	sw.ToHaveText("Off")
@@ -71,8 +71,8 @@ func TestAutoProvisioning(t *testing.T) {
 func TestPlugAndPlaySettings(t *testing.T) {
 	p := open(t)
 	openSection(p, "Administration", "PNP", "PNP Settings")
-	p.GetByRole("row", Name(R(`^Cisco Plug and Play`))).ToContainText("Now looking for its server.")
-	p.GetByRole("row", Name(R(`^Transport`))).ToContainText("From DHCP option 43")
+	p.GetByRole("row", Name(R(`^PNP state`))).ToContainText("Now looking for its server.")
+	p.GetByRole("row", Name(R(`^PNP transport`))).ToContainText("From DHCP option 43")
 	// The switch's own pair: Use Default, or User Defined, which opens the box.
 	re := p.GetByRole("row", Name(R(`^Reconnection interval`)))
 	re.ToContainText("(Range: 1 - 2000000, Default: 30)")
@@ -97,14 +97,14 @@ func TestPlugAndPlaySettings(t *testing.T) {
 	box.ToHaveValue("30")
 	// A plain timer: its box, with the range and default beside it.
 	p.GetByRole("row", Name(R(`^Watchdog timeout`))).ToContainText("(Range: 1 - 180, Default: 60)")
-	p.GetByRole("row", Name(R(`^Transport`))).GetByRole("button", Name("Change")).Click()
+	p.GetByRole("row", Name(R(`^PNP transport`))).GetByRole("button", Name("Change")).Click()
 	tp := p.GetByRole("dialog", Name("Transport"))
 	tp.GetByRole("combobox", Name("Transport settings")).SelectOption("manual")
 	tp.GetByRole("combobox", Name("Protocol")).SelectOption("https")
 	tp.GetByRole("textbox", Name("Server address or name")).Fill("pnp.example.com")
 	tp.GetByRole("button", Name("Set"), Exact()).Click()
-	p.GetByRole("row", Name(R(`^Transport`))).ToContainText("HTTPS to pnp.example.com, port 443")
-	pp := p.GetByRole("switch", Name("Cisco Plug and Play"))
+	p.GetByRole("row", Name(R(`^PNP transport`))).ToContainText("HTTPS to pnp.example.com, port 443")
+	pp := p.GetByRole("switch", Name("PNP state"))
 	pp.ToHaveText("On")
 	pp.Click()
 	pp.ToHaveText("Off")
@@ -133,7 +133,7 @@ func TestSntpMulticastIntervalAndKey(t *testing.T) {
 	p.GetByRole("button", Name("Add key")).Click()
 	// Not SNMPv3 with privacy: a second tap sends the key.
 	p.GetByRole("button", Name("Tap again to send it as plain text")).Click()
-	p.GetByRole("row", Name(R(`^7 MD5`))).ToBeVisible()
+	p.GetByRole("row", Name(R(`^7 .*MD5`))).ToBeVisible()
 	p.GetByText("Lab-Only-Key").ToHaveCount(0)
 
 	openSection(p, "Administration", "Time Settings", "SNTP Unicast")

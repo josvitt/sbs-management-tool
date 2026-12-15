@@ -68,15 +68,15 @@
 
     // ---- servers ----
     const servers = relay.servers || [];
-    sub('DHCP servers', servers.length ? nOf(servers.length, 'server', 'servers')
+    sub('DHCP Relay Server Table', servers.length ? nOf(servers.length, 'server', 'servers')
       : 'none yet: add the address of the server that should answer');
-    mountInto(body, s, p, 'dhcp:servers', ['Server', ''], servers.map((ip) => ({
+    mountInto(body, s, p, 'dhcp:servers', ['DHCP server IP address', ''], servers.map((ip) => ({
       key: 's:' + ip,
       cells: [{ v: ip, mono: true },
         { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('dhcp', e.currentTarget, s, '/api/dhcp/relay-server/remove', { ip }, 'Remove'), 'danger', null,
           { confirmText: 'Tap again to remove', explain: 'The switch stops passing requests to ' + ip + '.' })]), sig: 'rm' }]
     })));
-    addRow(s, body, [['Server address', '192.0.2.67', 16]], 'Add server', (btn, [ip]) => {
+    addRow(s, body, [['DHCP server IP address', '192.0.2.67', 16]], 'Add server', (btn, [ip]) => {
       if (!isIpv4(ip)) { toast('Give the server as an IPv4 address like 192.0.2.67.', 'error'); return; }
       panelWrite('dhcp', btn, s, '/api/dhcp/relay-server/add', { ip }, 'Add server');
     });
@@ -98,13 +98,15 @@
 
   // ---- DoS prevention ----
 
+  // The switch's DoS Prevention and SYN Protection Mode choices, in its
+  // order; interface-level alone is one more the MIB has, last.
   const DOS_MODE_OPTS = [
-    { label: 'Off', value: 'off' },
-    { label: 'Switch-wide rules only', value: 'switch-wide' },
-    { label: 'Per-port rules only', value: 'per-port' },
-    { label: 'All rules', value: 'all' }
+    { label: 'Disable', value: 'off' },
+    { label: 'System-level prevention', value: 'switch-wide' },
+    { label: 'System-level and interface-level prevention', value: 'all' },
+    { label: 'Interface-level prevention', value: 'per-port' }
   ];
-  const SYN_MODE_OPTS = [{ label: 'Off', value: 'off' }, { label: 'Report only', value: 'report' }, { label: 'Block the port', value: 'block' }];
+  const SYN_MODE_OPTS = [{ label: 'Disable', value: 'off' }, { label: 'Report', value: 'report' }, { label: 'Block and report', value: 'block' }];
 
   function paintDosPanel(s, body, p) {
     const d = secReady(s, body, p);
@@ -122,7 +124,7 @@
     const kept = !off ? [] : [
       dos.synFin === false && 'TCP packets with SYN and FIN are let through',
       dos.reservedMartian && 'reserved source addresses dropped',
-      dos.synMode && dos.synMode !== 'block' && 'SYN flood protection ' + ((SYN_MODE_OPTS.find((o) => o.value === dos.synMode) || {}).label || dos.synMode).toLowerCase(),
+      dos.synMode && dos.synMode !== 'block' && 'SYN protection mode ' + ((SYN_MODE_OPTS.find((o) => o.value === dos.synMode) || {}).label || dos.synMode).toLowerCase(),
       dos.synThreshold != null && dos.synThreshold !== 80 && dos.synThreshold + ' SYN packets a second',
       dos.synRecovery != null && dos.synRecovery !== 60 && 'blocked ports open after ' + dos.synRecovery + ' s',
       ...(dos.known || []).filter((a) => a.on).map((a) => a.name + ' blocked'),
@@ -131,43 +133,46 @@
     ];
     if (gateMoved(s, p, 'dos', [off, kept, (dos.known || []).length > 0, rules.length + rates.length > 0])) return;
 
-    const modeRow = settingRow('mode', 'DoS prevention', 'Which rules the switch applies.',
-      dos.mode == null ? { v: 'Not reported' } : { cellNode: selectSet(DOS_MODE_OPTS, dos.mode, (v, btn) => set({ mode: v }, 'Set')(btn), 'DoS prevention'), sig: 'm:' + dos.mode });
+    const modeRow = settingRow('mode', 'DoS prevention', 'Which rules the switch applies: switch-wide ones, and those set for single ports.',
+      dos.mode == null ? { v: 'Not reported' } : { cellNode: choiceSet(DOS_MODE_OPTS, dos.mode, (v, btn) => set({ mode: v }, 'Set')(btn), 'DoS prevention'), sig: 'm:' + dos.mode });
     if (off) {
       mountSettings(body, s, p, 'dos:sw', [modeRow]);
       if (!s._ktReconcile) body.appendChild(offNote('Choose which rules DoS prevention applies to see and change them', kept));
       return;
     }
-    mountSettings(body, s, p, 'dos:sw', [
-      modeRow,
-      settingRow('synfin', 'Drop TCP packets with SYN and FIN set', 'No normal connection sends both; scanners do.',
-        toggleCell(dos.synFin, set({ synFin: !dos.synFin }, (dos.synFin ? 'Turn off' : 'Turn on') + ' the SYN-FIN check'), { label: 'Drop SYN and FIN' })),
-      settingRow('martian', 'Drop reserved source addresses', 'Packets from addresses no real device uses, such as 0.0.0.0/8 and 127.0.0.0/8.',
-        toggleCell(dos.reservedMartian, set({ reservedMartian: !dos.reservedMartian }, (dos.reservedMartian ? 'Turn off' : 'Turn on') + ' the reserved-address check'), { label: 'Drop reserved addresses' })),
-      settingRow('synmode', 'SYN flood protection', 'What the switch does when a port sends it more TCP SYN packets a second than the limit below.',
-        dos.synMode == null ? { v: 'Not reported' } : { cellNode: selectSet(SYN_MODE_OPTS, dos.synMode, (v, btn) => set({ synMode: v }, 'Set')(btn), 'SYN flood protection'), sig: 'sm:' + dos.synMode }),
-      settingRow('synthr', 'SYN packets a second', 'Above this, a port counts as under attack.',
-        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 20, 200, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN packets a second', { unit: 'pps', dflt: 80 }), sig: 't:' + dos.synThreshold }),
-      settingRow('synrec', 'Seconds before a blocked port opens again', 'Used when protection blocks the port.',
-        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 10, 600, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'Recovery seconds', { unit: 's', dflt: 60 }), sig: 'r:' + dos.synRecovery })
-    ]);
-
-    // ---- known attacks ----
+    // The switch's Security Suite Settings, then its SYN Protection and
+    // Martian Addresses pages, in that order.
+    mountSettings(body, s, p, 'dos:sw', [modeRow]);
     if ((dos.known || []).length) {
-      sub('Known attacks', 'Blocks the ports these attack tools use.');
+      sub('Denial of Service Protection', 'Blocks the ports these attack tools use.');
       mountSettings(body, s, p, 'dos:known', dos.known.map((a) => settingRow('k:' + a.id, a.name, '',
         toggleCell(a.on, (btn) => panelWrite('security', btn, s, '/api/security/dos-attack', { attack: a.id, on: !a.on }, (a.on ? 'Turn off ' : 'Turn on ') + a.name), { label: a.name }))));
     }
 
-    // ---- dropped source ranges ----
-    sub('Dropped source ranges', 'Packets from these source addresses are dropped, as well as the reserved ones.');
-    mountInto(body, s, p, 'dos:martians', ['Address', 'Mask', ''], mars.map((m) => ({
+    sub('SYN Protection', '');
+    mountSettings(body, s, p, 'dos:syn', [
+      settingRow('synfin', 'Block SYN-FIN packets', 'No normal connection sends TCP packets with both SYN and FIN set; scanners do.',
+        toggleCell(dos.synFin, set({ synFin: !dos.synFin }, (dos.synFin ? 'Turn off' : 'Turn on') + ' the SYN-FIN check'), { label: 'Block SYN-FIN packets' })),
+      settingRow('synmode', 'SYN protection mode', 'What the switch does when a port sends it more TCP SYN packets a second than the threshold below.',
+        dos.synMode == null ? { v: 'Not reported' } : { cellNode: choiceSet(SYN_MODE_OPTS, dos.synMode, (v, btn) => set({ synMode: v }, 'Set')(btn), 'SYN protection mode'), sig: 'sm:' + dos.synMode }),
+      settingRow('synthr', 'SYN protection threshold', 'SYN packets a second above which a port counts as under attack.',
+        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 1, 65535, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN protection threshold', { unit: 'pps', dflt: 80 }), sig: 't:' + dos.synThreshold }),
+      settingRow('synrec', 'SYN protection period', 'Seconds before a port blocked for it opens again.',
+        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 1, 65535, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'SYN protection period', { unit: 's', dflt: 60 }), sig: 'r:' + dos.synRecovery })
+    ]);
+
+    sub('Martian Addresses', 'Packets from these source addresses are dropped.');
+    mountSettings(body, s, p, 'dos:reserved', [
+      settingRow('martian', 'Reserved Martian addresses', 'Also drops packets from addresses no real device uses, such as 0.0.0.0/8 and 127.0.0.0/8.',
+        toggleCell(dos.reservedMartian, set({ reservedMartian: !dos.reservedMartian }, (dos.reservedMartian ? 'Turn off' : 'Turn on') + ' the reserved-address check'), { label: 'Reserved Martian addresses' }))
+    ]);
+    mountInto(body, s, p, 'dos:martians', ['IP address', 'Mask', ''], mars.map((m) => ({
       key: 'm:' + m.ip + '/' + m.mask,
       cells: [{ v: m.ip, mono: true }, { v: m.mask, mono: true },
         { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('security', e.currentTarget, s, '/api/security/martian/remove', { ip: m.ip, mask: m.mask }, 'Remove'), 'danger', null,
           { confirmText: 'Tap again to remove' })]), sig: 'rm' }]
     })));
-    addRow(s, body, [['Address', '203.0.113.0', 16], ['Mask', '255.255.255.0', 16]], 'Add range', (btn, [ip, mask]) => {
+    addRow(s, body, [['IP address', '203.0.113.0', 16], ['Mask', '255.255.255.0', 16]], 'Add range', (btn, [ip, mask]) => {
       if (!isIpv4(ip) || !isIpv4(mask)) { toast('Give the range as an address and a mask, like 203.0.113.0 and 255.255.255.0.', 'error'); return; }
       panelWrite('security', btn, s, '/api/security/martian/add', { ip, mask }, 'Add range');
     });

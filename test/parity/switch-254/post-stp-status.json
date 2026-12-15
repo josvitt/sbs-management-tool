@@ -20,6 +20,14 @@
    "instances": [],
    "loopbackGuard": null,
    "mode": "rapid-pvst",
+   "mstp": {
+    "instances": [],
+    "istMaster": null,
+    "maxHops": 20,
+    "name": "00:00:5e:00:53:02",
+    "remainingHops": null,
+    "revision": 0
+   },
    "pathCost": null,
    "pathCostDefault": null,
    "ports": [

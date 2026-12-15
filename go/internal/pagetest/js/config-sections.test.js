@@ -126,11 +126,11 @@ test('Security holds 802.1X and sign-in servers, then Access Control; DHCP snoop
 
 test('Multicast snooping draws from the security reader, and a write there repaints both', () => {
   const fc = read('16-flash-capture.js');
-  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], dos: \['security'\], reboot: \['maint'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\], rmon: \['monitor'\], sflow: \['monitor'\], swlog: \['logs'\], restarts: \['logs', 'flash'\], signins: \['logs'\], conns: \['logs'\], qdrops: \['watch'\], stormdrops: \['watch'\], tcam: \['watch'\], poedetail: \['portfeatures'\], poemain: \['phonepower'\], medpolicy: \['phonepower'\], nbchecks: \['neighbours'\], acldenies: \['watch'\], fhspol: \['fhs'\], fhsbind: \['fhs'\], fhsstats: \['fhs'\], ifstats: \['stats'\], etherlike: \['stats'\], gvrpstats: \['stats'\], eapstats: \['stats'\], rmonstats: \['stats'\], sflowstats: \['stats'\], bufstats: \['capture'\], singlepol: \['stats', 'qos'\], aggpol: \['stats', 'qos'\] \};/);
+  assert.match(fc, /const SHARES_READER = \{ multicast: \['security'\], dos: \['security'\], reboot: \['maint'\], everyport: \['portfeatures', 'stpsettings', 'security', 'qos'\], mirror: \['portfeatures'\], rmon: \['monitor'\], sflow: \['monitor'\], swlog: \['logs'\], restarts: \['logs', 'flash'\], signins: \['logs'\], conns: \['logs'\], qdrops: \['watch'\], stormdrops: \['watch'\], tcam: \['watch'\], poedetail: \['portfeatures'\], poemain: \['phonepower'\], medpolicy: \['phonepower'\], nbchecks: \['neighbours'\], acldenies: \['watch'\], fhspol: \['fhs'\], fhsbind: \['fhs'\], fhsstats: \['fhs'\], ifstats: \['stats'\], etherlike: \['stats'\], gvrpstats: \['stats'\], eapstats: \['stats'\], rmonstats: \['stats'\], sflowstats: \['stats'\], bufstats: \['capture'\], singlepol: \['stats', 'qos'\], aggpol: \['stats', 'qos'\], sysset: \['admin'\], consoleset: \['admin'\], timerange: \['admin'\], recurring: \['admin'\], macaging: \['mactables'\], macreserved: \['mactables'\], cdpif: \['cdpsettings'\], cdplocal: \['cdpsettings'\], cdpstats: \['cdpsettings'\], mstpprops: \['stpsettings'\], mstpinst: \['stpsettings'\], mstpif: \['stpsettings'\], mstpvlan: \['stpsettings'\] \};/);
   assert.match(fc, /for \(const \[other, readers\] of Object\.entries\(SHARES_READER\)\) if \(readers\.includes\(key\)\) sideRepaintOne\(s, other\);/);
   assert.match(read('04-health.js'), /const readerKeys = p\.key === 'everyport' \? epView\(s\)\.readers : \(SHARES_READER\[p\.key\] \|\| \[p\.key\]\);/);
   assert.match(read('11-panel-bodies.js'), /if \(key === 'multicast'\) \{ paintMulticastPanel\(s, body, p\); return; \}/);
-  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol'\]\);/);
+  assert.match(read('06-panels.js'), /'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsbind', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan'\]\);/);
 });
 
 test('the switch-wide security settings are setting rows with switches, not Turn on/off tables', () => {
@@ -149,8 +149,8 @@ test('the switch-wide security settings are setting rows with switches, not Turn
 
 test('802.1X is three setting rows that apply at once, and the sign-in servers are one table', () => {
   const aaa = read('09-aaa.js');
-  assert.match(aaa, /settingRow\('on', 'Port-based sign-in \(802\.1X\)'/);
-  assert.match(aaa, /\{ danger: true, label: 'Port-based sign-in \(802\.1X\)'/);
+  assert.match(aaa, /settingRow\('on', 'Port-based authentication'/);
+  assert.match(aaa, /\{ danger: true, label: 'Port-based authentication'/);
   assert.match(aaa, /type: 'Gauge', value: parseInt\(val, 10\)/);   // the guest VLAN is written as a Gauge
   assert.match(aaa, /\['Type', 'Address', 'Used for', 'Order', 'Status', ''\]/);
   assert.match(aaa, /headBtn\('\+ RADIUS server'/);
@@ -214,7 +214,7 @@ test('Every port has six views, each naming the readers it needs and its change'
   assert.deepEqual(views.map((v) => v.label), ['Port Settings', 'VLANs', 'PoE', 'Security', 'Spanning tree', 'QoS']);
   assert.deepEqual(views.find((v) => v.key === 'stp').readers, ['stpsettings']);
   assert.equal(views.find((v) => v.key === 'stp').change, 'Change spanning tree');
-  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['Spanning tree', 'PortFast', 'BPDU guard', 'Root guard', 'BPDU handling', 'Cost', 'Role']);
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext("epColumns('stp')", ctx))), ['STP', 'Edge port', 'Root guard', 'BPDU guard', 'BPDU handling', 'Port role', 'Path cost']);
 });
 
 test('a speed reads in Gb/s or Mb/s, from a number or the collection’s cell', () => {
@@ -367,10 +367,13 @@ test('Spanning tree and QoS switch-wide settings are setting rows; a new STP mod
   const st = read('29-stp-settings.js');
   assert.doesNotMatch(st, /\['Setting', 'Now', ''\]/);
   assert.match(st, /mountSettings\(body, s, p, 'stp:global', \[/);
-  assert.match(st, /\{ danger: true, confirmText: 'Tap again to change the mode', explain: 'Traffic stops for a few seconds while the switch works the tree out again\.', label: 'Change the mode' \}/);
+  assert.match(st, /choiceSet\(modeOpts, d\.mode \|\| '', [^\n]*'STP operation mode',\n\s*\{ confirm: \{ danger: true, confirmText: 'Tap again to change the mode', explain: 'Traffic stops for a few seconds while the switch works the tree out again\.' \} \}\);/);
+  // The hint names the card that changes many ports, not the old Every port page.
+  assert.match(st, /use \+ Change ports on the STP Interface Settings card\./);
+  assert.doesNotMatch(st, /Ports > Every port/);
   const q = read('32-qos.js');
   assert.match(q, /mountSettings\(body, s, p, 'qos:global', \[/);
-  assert.match(q, /const QOS_MODE_WORDS = \{ disable: 'Off', basic: 'Basic', advanced: 'Advanced' \};/);
+  assert.match(q, /const QOS_MODE_WORDS = \{ disable: 'Disable', basic: 'Basic', advanced: 'Advanced' \};/);
 });
 
 // ---- v1.23: IP and routing, Administration (design v3) ----
@@ -381,7 +384,7 @@ test('IP and routing: routing and DNS client are setting rows, sub-headings carr
   assert.match(ip, /subHead\(title, note, addLabel && s\.target \? headBtn\('\+ ' \+ addLabel, onAdd\) : null\)/);
   assert.match(ip, /l3Iface\(s, num\(r\.ipCidrRouteIfIndex\)\)\.name/);
   assert.doesNotMatch(ip, /\\uD83D\\uDD12/);   // no padlock emoji
-  assert.match(read('31-ipv6-addressing.js'), /sub\('IPv6 interfaces'/);
+  assert.match(read('31-ipv6-addressing.js'), /sub\('IPv6 Interface Table'/);
 });
 
 test('an IPv6 DNS server row index decodes to its address', () => {

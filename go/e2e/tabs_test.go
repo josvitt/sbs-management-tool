@@ -115,10 +115,10 @@ func TestSectionListOpensFoldersInFolders(t *testing.T) {
 	poe.GetByRole("button", Name("Settings"), Exact()).ToHaveAttribute("aria-current", "true")
 	poe.GetByRole("button", Name("Properties"), Exact()).Click()
 	p.GetByRole("heading", Name("Properties"), Level(2)).ToBeVisible()
-	p.Locator("#card-b_poemain").GetByText("Power limit", Exact()).ToBeVisible()
+	p.Locator("#card-b_poemain").GetByText("Power mode", Exact()).ToBeVisible()
 	// Each part of one card is its own page: SNMP's communities and its users.
 	openSection(p, "SNMP", "Users")
-	p.GetByText("SNMPv3 users", Exact()).ToBeVisible()
+	p.GetByRole("columnheader", Name("Privacy method")).ToBeVisible()
 	p.Locator("#card-b_snmpcfg").GetByText("Communities", Exact()).ToBeHidden()
 	// A part the switch's mode leaves out says why, rather than standing empty.
 	openSection(p, "Quality of Service", "QoS Advanced Mode", "Class Mapping")

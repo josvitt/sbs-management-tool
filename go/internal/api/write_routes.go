@@ -25,6 +25,9 @@ func (s *Server) writeRoutes() {
 	s.portWrites()
 	s.accessWrites()
 	s.stackWrites()
+	s.adminWrites()
+	s.macTableWrites()
+	s.cdpWrites()
 }
 
 // localAddressFor is this machine's own
@@ -142,7 +145,26 @@ func (s *Server) stpWrites() {
 		}
 		return r.SetStpPort(b["port"], p)
 	})
+	// The MSTP pages (reads/mstp_write.go).
+	m := func(path, what string, fn writeFn) { s.writeRoute("stp", path, what, fn, mstpUserError, nil) }
+	m("/api/stp/mstp", "MSTP properties changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetMstpProperties(pick(b, "name", "revision", "maxHops"))
+	})
+	m("/api/stp/mstp/vlans", "VLANs put in an MSTP instance", func(r *R, b map[string]any) (M, error) {
+		return r.MapMstpVlans(pick(b, "instance", "vlans"))
+	})
+	m("/api/stp/mstp/vlans/remove", "VLANs taken out of an MSTP instance", func(r *R, b map[string]any) (M, error) {
+		return r.UnmapMstpVlans(pick(b, "instance", "vlans"))
+	})
+	m("/api/stp/mstp/instance-priority", "MSTP instance priority changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetMstpInstancePriority(b["instance"], b["priority"])
+	})
+	m("/api/stp/mstp/port", "MSTP interface settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetMstpInstancePort(pick(b, "instance", "port", "priority", "adminCost"))
+	})
 }
+
+var mstpUserError = regexp.MustCompile(`must|Name a|There is no|is 0 to|Name at least`)
 
 // routes/dhcp-settings.js
 func (s *Server) dhcpWrites() {
@@ -607,4 +629,58 @@ func (s *Server) stackWrites() {
 	w("/api/stack/make-active", "Stack unit made active", func(r *R, b map[string]any) (M, error) { return r.MakeActive(b["unit"]) })
 	w("/api/stack/ports", "Stack ports chosen", func(r *R, b map[string]any) (M, error) { return r.SetStackPorts(b["unit"], b["ports"]) })
 	w("/api/stack/renumber", "Stack unit renumbered", func(r *R, b map[string]any) (M, error) { return r.RenumberUnit(b["unit"], b["to"]) })
+}
+
+// The Administration pages: System Settings, Console Settings and the time
+// ranges (reads/admin_write.go).
+var adminUserError = regexp.MustCompile(`must|Name a|There is no|already|is more than|is not on`)
+
+func (s *Server) adminWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("admin", path, what, fn, adminUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/admin/console", "Console speed set", func(r *R, b map[string]any) (M, error) { return r.SetConsole(reads.Truthy(b["auto"]), b["baud"]) })
+	w("/api/admin/system", "System settings set", func(r *R, b map[string]any) (M, error) {
+		return r.SetSystemSettings(pick(b, "location", "contact", "hostName", "hostDefault"))
+	})
+	w("/api/admin/time-range", "Time range made", func(r *R, b map[string]any) (M, error) { return r.SetTimeRange(pick(b, "name", "start", "end"), false) })
+	w("/api/admin/time-range/change", "Time range changed", func(r *R, b map[string]any) (M, error) { return r.SetTimeRange(pick(b, "name", "start", "end"), true) })
+	w("/api/admin/time-range/delete", "Time range deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteTimeRange(b["name"]) })
+	w("/api/admin/recurring", "Recurring range added", func(r *R, b map[string]any) (M, error) {
+		return r.AddRecurring(pick(b, "name", "days", "startDay", "startTime", "endDay", "endTime"))
+	})
+	w("/api/admin/recurring/delete", "Recurring range deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteRecurring(pick(b, "name", "key")) })
+}
+
+// The CDP pages: Interface Settings and CDP Statistics (reads/cdp_write.go).
+var cdpUserError = regexp.MustCompile(`Name a|outside|must`)
+
+func (s *Server) cdpWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("cdpsettings", path, what, fn, cdpUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/cdp/interface", "CDP interface settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetCdpInterface(pick(b, "ifIndex", "enabled", "logVoice", "logNative", "logDuplex"))
+	})
+	w("/api/cdp/clear-counters", "CDP counters cleared", func(r *R, b map[string]any) (M, error) { return r.ClearCdpCounters(b["ifIndex"]) })
+}
+
+// The MAC Address Tables pages: Dynamic Address Settings and Reserved MAC
+// Addresses (reads/mactables_write.go).
+var macTableUserError = regexp.MustCompile(`must|There is no|already`)
+
+func (s *Server) macTableWrites() {
+	w := func(path, what string, fn writeFn) { s.writeRoute("mactables", path, what, fn, macTableUserError, nil) }
+	type M = reads.M
+	type R = reads.R
+	w("/api/mac-tables/aging", "Aging time set", func(r *R, b map[string]any) (M, error) { return r.SetAgingTime(b["seconds"]) })
+	w("/api/mac-tables/reserved", "Reserved MAC address added", func(r *R, b map[string]any) (M, error) {
+		return r.AddReserved(pick(b, "mac", "frameType", "protocol", "action"))
+	})
+	w("/api/mac-tables/reserved/change", "Reserved MAC address changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetReservedAction(pick(b, "mac", "frameType", "protocol", "action"))
+	})
+	w("/api/mac-tables/reserved/delete", "Reserved MAC address deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteReserved(pick(b, "mac", "frameType", "protocol"))
+	})
 }

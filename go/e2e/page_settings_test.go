@@ -9,26 +9,26 @@ func TestSTPBridgeSettingsTimers(t *testing.T) {
 	p := open(t)
 	openSection(p, "Spanning Tree", "STP Status & Global Settings")
 	p.GetByText("Bridge Settings", Exact()).ToBeVisible()
-	box := p.GetByRole("spinbutton", Name("Forward Delay"))
+	box := p.GetByRole("spinbutton", Name("Forward delay"))
 	box.ToHaveValue("15")
 	box.Fill("16")
-	row := p.GetByRole("row", Name(R(`^Forward Delay`)))
+	row := p.GetByRole("row", Name(R(`^Forward delay`)))
 	setAndReread(p, row.GetByRole("button", Name("Set")))
-	p.GetByRole("spinbutton", Name("Forward Delay")).ToHaveValue("16")
-	p.GetByRole("switch", Name("STP Loopback Guard")).ToHaveAttribute("aria-checked", "false")
-	p.GetByRole("combobox", Name("Path cost default values")).ToHaveValue("long")
+	p.GetByRole("spinbutton", Name("Forward delay")).ToHaveValue("16")
+	p.GetByRole("switch", Name("STP loopback guard")).ToHaveAttribute("aria-checked", "false")
+	p.GetByRole("radiogroup", Name("Path cost default values")).GetByRole("radio", Name("Long")).ToBeChecked()
 }
 
 func TestLLDPPropertiesHoldMultiplier(t *testing.T) {
 	p := open(t)
 	openSection(p, "Administration", "Discovery - LLDP", "Properties")
-	box := p.GetByRole("spinbutton", Name("Hold Multiplier"))
+	box := p.GetByRole("spinbutton", Name("Hold multiplier"))
 	box.ToHaveValue("4")
 	box.Fill("5")
-	row := p.GetByRole("row", Name(R(`^Hold Multiplier`)))
+	row := p.GetByRole("row", Name(R(`^Hold multiplier`)))
 	p.WaitForResponse("/api/ports/status", row.GetByRole("button", Name("Set")).Click)
-	p.GetByRole("spinbutton", Name("Hold Multiplier")).ToHaveValue("5")
-	p.GetByRole("combobox", Name("Chassis ID advertisement")).ToHaveValue("mac")
+	p.GetByRole("spinbutton", Name("Hold multiplier")).ToHaveValue("5")
+	p.GetByRole("radiogroup", Name("Chassis ID advertisement")).GetByRole("radio", Name("MAC address")).ToBeChecked()
 }
 
 func TestPortSettingsLinkFields(t *testing.T) {

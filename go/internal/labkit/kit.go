@@ -670,14 +670,6 @@ func Arr(v any) []any {
 	return nil
 }
 
-// Path walks objects by key: Path(r, "levels", "buffer").
-func Path(v any, keys ...string) any {
-	for _, k := range keys {
-		v = Obj(v)[k]
-	}
-	return v
-}
-
 // Truthy is JavaScript's truthiness.
 func Truthy(v any) bool {
 	switch x := v.(type) {

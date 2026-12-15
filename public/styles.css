@@ -1285,6 +1285,10 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .ch-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 4px 10px; margin: 6px 0; }
 .ch-member { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 .ch-member input:disabled + span { opacity: 0.4; }
+/* radioPick: one choice of a few, one per line, a choice's own control after its label. */
+.radio-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.radio-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.radio-item input:disabled { opacity: 0.5; }
 
 /* 802.1X global settings section. */
 .d1xg { margin: 4px 0 12px; }
@@ -2258,6 +2262,16 @@ input[type="text"], input[type="number"], input[type="password"], input[type="se
 .seg button { border: 0; background: var(--sheet); color: var(--ink-2); padding: 3px 10px; cursor: pointer; font: 13px var(--font-ui); }
 .seg button + button { border-left: 1px solid var(--rule); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
+/* A choice from a short fixed list, as the switch's radio buttons (choiceSet, 34-settings.js). */
+.seg-pick { display: inline-flex; flex-wrap: wrap; max-width: 100%; border: 1px solid var(--rule-2); border-radius: var(--r-s); background: var(--sheet); }
+.seg-opt { position: relative; display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; cursor: pointer; font: 500 13px var(--font-ui); color: var(--ink-2); }
+.seg-opt + .seg-opt { border-left: 1px solid var(--rule); }
+.seg-opt:first-child { border-radius: var(--r-s) 0 0 var(--r-s); }
+.seg-opt:last-child { border-radius: 0 var(--r-s) var(--r-s) 0; }
+.seg-opt input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.seg-opt:hover { background: var(--sheet-2); color: var(--ink); }
+.seg-opt:has(input:checked) { background: var(--ink); color: var(--sheet); }
+.seg-opt:has(input:focus-visible) { outline: 2px solid var(--cobalt); outline-offset: 2px; z-index: 1; }
 .chip, .cfg-chip { border-color: var(--rule-2); background: var(--sheet); color: var(--ink-2); }
 .chip.on, .cfg-chip.active { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
 
