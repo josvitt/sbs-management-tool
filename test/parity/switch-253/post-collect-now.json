@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797312901625,
+   "at": 1797312598420,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:35:01.625Z",
+    "at": "2026-12-15T05:29:58.420Z",
     "scalars": {},
     "tables": {}
    },
@@ -6503,112 +6503,43 @@
      },
      "timeRanges": []
     },
-    "advsec": {
-     "das": {
-      "clients": [],
-      "defaultKeyMd5": "",
-      "delimiter": "@",
-      "enforceServerKey": true,
-      "enforceTimestamp": false,
-      "handleBouncePort": true,
-      "handleDisablePort": true,
-      "port": 1700,
-      "stripping": "none"
+    "adminExtras": {
+     "bluetooth": {
+      "address": null,
+      "description": "",
+      "deviceName": "",
+      "donglePresent": false,
+      "ifIndex": 1800,
+      "service": true,
+      "state": "not ready"
      },
-     "fips": "disabled",
-     "keyChains": [],
-     "locked": [],
-     "radiusServer": {
-      "accounting": [],
-      "acctPort": 1813,
-      "authPort": 1812,
-      "defaultKeyMd5": "",
-      "enabled": false,
-      "groups": [],
-      "nas": [],
-      "rejected": [],
-      "traps": {
-       "accounting": false,
-       "authFailure": false,
-       "authSuccess": false
+     "bonjour": {
+      "enabled": true,
+      "include": true,
+      "interfaces": [
+       100000
+      ]
+     },
+     "dashboard": {
+      "address": "",
+      "connected": false,
+      "connection": false,
+      "errorCode": "unavailable",
+      "errorMessage": "unavailable",
+      "keyIdSet": false,
+      "logLevel": "info",
+      "logModules": {
+       "callHome": true,
+       "discovery": true,
+       "northbound": true,
+       "services": true,
+       "southbound": true,
+       "system": true
       },
-      "unknownNas": [],
-      "users": []
-     },
-     "radiusStats": {
-      "accepts": 0,
-      "acctBadAuthenticators": 0,
-      "acctDropped": 0,
-      "acctDuplicates": 0,
-      "acctMalformed": 0,
-      "acctNoRecord": 0,
-      "acctRequests": 0,
-      "acctResponses": 0,
-      "acctUnknownAddresses": 0,
-      "acctUnknownTypes": 0,
-      "authBadAuthenticators": 0,
-      "authDropped": 0,
-      "authDuplicates": 0,
-      "authMalformed": 0,
-      "authRequests": 0,
-      "authUnknownAddresses": 0,
-      "authUnknownTypes": 0,
-      "challenges": 0,
-      "rejects": 0
-     },
-     "revocations": [],
-     "ssd": {
-      "rules": [],
-      "shared": false
-     },
-     "sshClient": {
-      "algorithms": {
-       "enc": [
-        "aes128-ctr",
-        "aes192-ctr",
-        "aes256-ctr",
-        "chacha20-poly1305@openssh.com",
-        "aes128-gcm@openssh.com",
-        "aes256-gcm@openssh.com"
-       ],
-       "hostkey": [],
-       "kex": [
-        "diffie-hellman-group16-sha512",
-        "diffie-hellman-group14-sha1"
-       ],
-       "mac": [
-        "hmac-sha2-256",
-        "hmac-sha2-512",
-        "hmac-sha1"
-       ]
-      },
-      "keys": [
-       {
-        "bubbleBabble": "xenop-zobav-nanen-myfac-syban-podot-tuzyh-musad-dicyr-pysor-bixix",
-        "md5": "MD5:e1:1b:de:78:97:90:2d:18:fa:fe:75:e1:5a:c5:65:9c",
-        "source": "Auto Generated",
-        "type": "RSA"
-       },
-       {
-        "bubbleBabble": "xuvok-zidir-ryvym-pilag-movok-tofah-vonoh-syhil-cohac-tezok-soxix",
-        "md5": "MD5:37:b1:08:7c:5d:1e:70:2a:e4:53:2e:fe:7a:02:eb:eb",
-        "source": "Auto Generated",
-        "type": "DSA"
-       }
-      ],
-      "method": "password",
-      "serverAuth": false,
-      "source": {
-       "v4": 0,
-       "v6": 0
-      },
-      "trusted": [],
-      "username": "anonymous"
-     },
-     "supplicants": [],
-     "wba": {
-      "customText": false,
-      "images": []
+      "port": 443,
+      "probe": false,
+      "probeActive": false,
+      "version": "2.10.1.20250619"
      }
     },
     "alerts": [
@@ -7428,7 +7359,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:35:01.276Z",
+    "collectedAt": "2026-12-15T05:29:58.220Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -17119,6 +17050,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 1,
         "sends": {
          "basic": null,
@@ -17145,6 +17077,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 2,
         "sends": {
          "basic": null,
@@ -17171,6 +17104,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 3,
         "sends": {
          "basic": null,
@@ -17197,6 +17131,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 4,
         "sends": {
          "basic": null,
@@ -17223,6 +17158,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 5,
         "sends": {
          "basic": null,
@@ -17249,6 +17185,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 6,
         "sends": {
          "basic": null,
@@ -17275,6 +17212,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 7,
         "sends": {
          "basic": null,
@@ -17301,6 +17239,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 8,
         "sends": {
          "basic": null,
@@ -17327,6 +17266,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 9,
         "sends": {
          "basic": null,
@@ -17353,6 +17293,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 10,
         "sends": {
          "basic": null,
@@ -17379,6 +17320,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 11,
         "sends": {
          "basic": null,
@@ -17405,6 +17347,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 12,
         "sends": {
          "basic": null,
@@ -17431,6 +17374,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 13,
         "sends": {
          "basic": null,
@@ -17457,6 +17401,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 14,
         "sends": {
          "basic": null,
@@ -17483,6 +17428,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 15,
         "sends": {
          "basic": null,
@@ -17509,6 +17455,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 16,
         "sends": {
          "basic": null,
@@ -17535,6 +17482,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 17,
         "sends": {
          "basic": null,
@@ -17561,6 +17509,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 18,
         "sends": {
          "basic": null,
@@ -17587,6 +17536,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 19,
         "sends": {
          "basic": null,
@@ -17613,6 +17563,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 20,
         "sends": {
          "basic": null,
@@ -17639,6 +17590,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 21,
         "sends": {
          "basic": null,
@@ -17665,6 +17617,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 22,
         "sends": {
          "basic": null,
@@ -17691,6 +17644,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 23,
         "sends": {
          "basic": null,
@@ -17717,6 +17671,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 24,
         "sends": {
          "basic": null,
@@ -17743,6 +17698,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 49,
         "sends": {
          "basic": null,
@@ -17769,6 +17725,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 50,
         "sends": {
          "basic": null,
@@ -17795,6 +17752,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 51,
         "sends": {
          "basic": null,
@@ -17821,6 +17779,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 52,
         "sends": {
          "basic": null,
@@ -20372,7 +20331,7 @@
       ]
      }
     },
-    "previousElapsedMs": 352,
+    "previousElapsedMs": 208,
     "product": {
      "detected": true,
      "features": {
@@ -29771,8 +29730,8 @@
      }
     ],
     "readStats": {
-     "ms": 348,
-     "requests": 685,
+     "ms": 200,
+     "requests": 666,
      "settings": true
     },
     "routeTable": [

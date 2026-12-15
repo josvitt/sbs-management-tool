@@ -95,9 +95,18 @@
     { key: 'macaging', title: 'Dynamic Address Settings', page: 'macaging', needs: () => true },
     { key: 'macreserved', title: 'Reserved MAC Addresses', page: 'macreserved', untitled: true, needs: () => true },
     // Discovery - CDP: Interface Settings, CDP Local Information and CDP Statistics (48-cdp.js).
+    // Discovery - LLDP: LLDP MED Port Settings, LLDP Port Status and LLDP Local Information (49-lldp.js).
+    { key: 'lldpmedport', title: 'LLDP MED Port Settings', page: 'lldpmedport', untitled: true, needs: () => true },
+    { key: 'lldpstatus', title: 'LLDP Port Status', page: 'lldpstatus', untitled: true, needs: () => true },
+    { key: 'lldplocal', title: 'LLDP Local Information', page: 'lldplocal', untitled: true, needs: () => true },
     { key: 'cdpif', title: 'Interface Settings', page: 'cdpif', untitled: true, needs: () => true },
     { key: 'cdplocal', title: 'CDP Local Information', page: 'cdplocal', untitled: true, needs: () => true },
     { key: 'cdpstats', title: 'CDP Statistics', page: 'cdpstats', untitled: true, needs: () => true },
+    // Bluetooth Settings, Cisco Business Dashboard Settings and Discovery -
+    // Bonjour, from the adminextras reader (49-admin-extras.js).
+    { key: 'bluetooth', title: 'Bluetooth Settings', page: 'bluetooth', needs: () => true },
+    { key: 'cbd', title: 'Cisco Business Dashboard Settings', page: 'cbd', needs: () => true },
+    { key: 'bonjour', title: 'Discovery - Bonjour', page: 'bonjour', needs: () => true },
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
       pages: { system: { title: 'System Time', sections: ['Clock Source Settings', 'Manual Settings', 'Time Zone Settings', 'Daylight Savings Settings'] },
@@ -1575,6 +1584,9 @@
     recurring: [],
     macaging: [],
     macreserved: [],
+    lldpmedport: [],
+    lldpstatus: ['lldp'],
+    lldplocal: [],
     cdpif: ['cdp'],
     cdplocal: [],
     cdpstats: [],
@@ -1582,6 +1594,9 @@
     mstpinst: [],
     mstpif: [],
     mstpvlan: [],
+    bluetooth: [],
+    cbd: [],
+    bonjour: ['sviAddrs', 'interfaces'],
     fips: [],
     radsrvglobal: [],
     radsrvkeys: [],

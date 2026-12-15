@@ -1,0 +1,27 @@
+{
+ "name": "POST /api/lldp/med-notify",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/lldp/med-notify",
+  "body": {
+   "ifIndex": 4,
+   "on": true,
+   "target": {
+    "host": "192.0.2.10",
+    "port": 161,
+    "version": "2c"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ifIndex": 4,
+   "ok": true,
+   "on": true,
+   "refused": [],
+   "via": "one SET"
+  }
+ }
+}
