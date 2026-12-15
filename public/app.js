@@ -26060,16 +26060,20 @@
     if (!s._ktReconcile) {
       body.appendChild(subHead('RIP Settings Table', '', s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add RIP interface', [ripIfTab(s, d, null)], []))] : []).node);
     }
-    mountInto(body, s, p, 'rip:if', ['IP Address', 'Shutdown', 'Passive', 'Offset', 'Default Route State', 'Default Route Metric', 'Authentication Mode', 'Key Chain',
-      'Distribute-list In', 'In Access List', 'Distribute-list Out', 'Out Access List', ''], list.map((r) => {
+    // The GUI's column groups, one cell each: Default Route Advertisement
+    // (state, metric), Authentication (mode, key chain), Distribute-list In
+    // and Out (state, list).
+    const listCell = (f) => (f.type === 'access-list' ? listRef(d, f.list) : 'Disabled');
+    mountInto(body, s, p, 'rip:if', ['IP Address', 'Shutdown', 'Passive', 'Offset', 'Default Route Advertisement', 'Authentication',
+      'Distribute-list In', 'Distribute-list Out', ''], list.map((r) => {
       const dr = r.defaultRoute || {}, au = r.auth || {}, fi = r.in || {}, fo = r.out || {};
+      const drWords = RIP_DEF_WORDS[dr.state] || nOr(dr.state);
       return {
         key: 'ri:' + r.ip,
         cells: [{ v: ripIfLabel(s, r.ip), mono: true }, { v: r.shutdown ? 'Yes' : 'No' }, { v: r.passive ? 'Yes' : 'No' }, { v: nOr(r.offset) },
-          { v: RIP_DEF_WORDS[dr.state] || nOr(dr.state) }, { v: dr.state === 'enabled' ? nOr(dr.metric) : '' },
-          { v: RIP_AUTH_WORDS[au.mode] || nOr(au.mode) }, { v: au.mode === 'md5' ? au.keyChain || '' : '' },
-          { v: yesNo(fi.type === 'access-list') }, { v: fi.type === 'access-list' ? listRef(d, fi.list) : '' },
-          { v: yesNo(fo.type === 'access-list') }, { v: fo.type === 'access-list' ? listRef(d, fo.list) : '' },
+          { v: dr.state === 'enabled' ? drWords + ', metric ' + nOr(dr.metric) : drWords },
+          { v: (RIP_AUTH_WORDS[au.mode] || nOr(au.mode)) + (au.mode === 'md5' && au.keyChain ? ', key chain ' + au.keyChain : '') },
+          { v: listCell(fi) }, { v: listCell(fo) },
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, 'RIP on ' + r.ip, [ripIfTab(s, d, r)], []), null, 'Change RIP on ' + r.ip),
             actBtnConfirm('Delete', (e) => ripWrite(e.currentTarget, s, '/api/rip/interface/delete', { ip: r.ip }, 'Turn off RIP for ' + r.ip), 'danger', 'Turn off RIP for ' + r.ip)]),
           sig: 'ri:' + JSON.stringify(r) }]
@@ -26473,7 +26477,7 @@
         ip.probeInterval == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeInterval, 30, 1814400, set('probeInterval', 'default probe interval'), 'Default probe interval', 'sec'), sig: 'i:' + ip.probeInterval }),
       settingRow('delay', 'Probe Delay Interval', 'How long the switch waits after a port comes up before it probes. Range: 0 to 120 seconds. Default: 0.',
         ip.probeDelay == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeDelay, 0, 120, set('probeDelay', 'probe delay interval'), 'Probe delay interval', 'sec'), sig: 'd:' + ip.probeDelay }),
-      settingRow('auto', 'Auto Source IP Address', 'The source of the ARP probes: an address and wildcard mask, or the switch’s own choice.',
+      settingRow('auto', 'Auto Source IP Address', 'The source address of the ARP probes, with its network mask, or the switch’s own choice when not set.',
         { cellNode: actGroup([el('span', 'set-value', a ? a.ip + ' / ' + a.mask : 'Not set'),
           actBtn('Change', () => openTabbedPopout(s, 'Auto Source IP Address', [ipdtAutoTab(s, ip)], []), null, 'Change the auto source')]), sig: 'a:' + JSON.stringify(a) }),
       settingRow('total', 'Total number of interfaces enabled', '', { v: String(ports.filter((x) => x.enabled).length) })

@@ -106,6 +106,13 @@ func (r *R) SetRipProperties(b map[string]any) (M, error) {
 	if len(steps) == 0 {
 		return nil, Fail("Name a setting to change.")
 	}
+	// RIP's own state goes last when it turns RIP off: .253 refused the
+	// default route advertisement with RIP already off (15 Dec 2026).
+	if len(steps) > 1 && steps[0].name == "RIP" {
+		if st := strings.ToLower(jsOrEmpty(b["state"])); st != "enable" {
+			steps = append(steps[1:], steps[0])
+		}
+	}
 	out := M{"refused": L{}}
 	for _, s := range steps {
 		s := s

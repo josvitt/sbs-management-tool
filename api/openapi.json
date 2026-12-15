@@ -27382,21 +27382,6 @@
             "advertise": {
              "type": "boolean"
             },
-            "connected": {
-             "properties": {
-              "metric": {
-               "type": "string"
-              },
-              "on": {
-               "type": "boolean"
-              }
-             },
-             "required": [
-              "metric",
-              "on"
-             ],
-             "type": "object"
-            },
             "defaultMetric": {
              "type": "integer"
             },
@@ -27412,34 +27397,17 @@
             "state": {
              "type": "string"
             },
-            "static": {
-             "properties": {
-              "metric": {
-               "type": "string"
-              },
-              "on": {
-               "type": "boolean"
-              }
-             },
-             "required": [
-              "metric",
-              "on"
-             ],
-             "type": "object"
-            },
             "stats": {
              "type": "array"
             }
            },
            "required": [
             "advertise",
-            "connected",
             "defaultMetric",
             "defaultRoute",
             "interfaces",
             "peers",
             "state",
-            "static",
             "stats"
            ],
            "type": "object"
@@ -27485,8 +27453,8 @@
       "application/json": {
        "schema": {
         "properties": {
-         "defaultMetric": {
-          "type": "integer"
+         "defaultRoute": {
+          "type": "boolean"
          },
          "state": {
           "type": "string"
@@ -27520,21 +27488,6 @@
             "advertise": {
              "type": "boolean"
             },
-            "connected": {
-             "properties": {
-              "metric": {
-               "type": "string"
-              },
-              "on": {
-               "type": "boolean"
-              }
-             },
-             "required": [
-              "metric",
-              "on"
-             ],
-             "type": "object"
-            },
             "defaultMetric": {
              "type": "integer"
             },
@@ -27550,34 +27503,17 @@
             "state": {
              "type": "string"
             },
-            "static": {
-             "properties": {
-              "metric": {
-               "type": "string"
-              },
-              "on": {
-               "type": "boolean"
-              }
-             },
-             "required": [
-              "metric",
-              "on"
-             ],
-             "type": "object"
-            },
             "stats": {
              "type": "array"
             }
            },
            "required": [
             "advertise",
-            "connected",
             "defaultMetric",
             "defaultRoute",
             "interfaces",
             "peers",
             "state",
-            "static",
             "stats"
            ],
            "type": "object"
@@ -27604,7 +27540,7 @@
     },
     "x-example": {
      "body": {
-      "defaultMetric": 3,
+      "defaultRoute": true,
       "state": "enable",
       "target": {
        "host": "192.0.2.10"

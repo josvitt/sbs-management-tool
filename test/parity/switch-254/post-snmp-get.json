@@ -30,64 +30,64 @@
   "body": {
    "results": [
     {
-     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.15.3",
      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.43.1.1.15.3",
-     "name": "swIfSpeedAdminMode.3"
+     "name": "swIfSpeedAdminMode.3",
+     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.15.3"
     },
     {
-     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.3.3",
      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.43.1.1.3.3",
-     "name": "swIfDuplexAdminMode.3"
+     "name": "swIfDuplexAdminMode.3",
+     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.3.3"
     },
     {
-     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.16.3",
      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.43.1.1.16.3",
-     "name": "swIfSpeedDuplexAutoNegotiation.3"
+     "name": "swIfSpeedDuplexAutoNegotiation.3",
+     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.16.3"
     },
     {
-     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.14.3",
      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.43.1.1.14.3",
-     "name": "swIfFlowControlMode.3"
+     "name": "swIfFlowControlMode.3",
+     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.14.3"
     },
     {
-     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.28.3",
      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.43.1.1.28.3",
-     "name": "swIfAdminMdix.3"
+     "name": "swIfAdminMdix.3",
+     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.28.3"
     },
     {
-     "oid": "1.3.6.1.2.1.31.1.1.1.18.3",
      "error": "NoSuchInstance: 1.3.6.1.2.1.31.1.1.1.18.3",
-     "name": "ifAlias.3"
+     "name": "ifAlias.3",
+     "oid": "1.3.6.1.2.1.31.1.1.1.18.3"
     },
     {
-     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.46.3",
      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.43.1.1.46.3",
-     "name": "swIfPortCapabilities.3"
+     "name": "swIfPortCapabilities.3",
+     "oid": "1.3.6.1.4.1.9.6.1.101.43.1.1.46.3"
     },
     {
+     "column": "vlanVoiceOUIBasedPortEnable",
+     "description": "Enable this port to be a candidate to be added into the Voice VLAN.",
+     "display": "false (2)",
+     "index": "3",
+     "name": "vlanVoiceOUIBasedPortEnable.3",
      "oid": "1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.1.3",
      "type": "Integer",
-     "value": 2,
-     "display": "false (2)",
-     "name": "vlanVoiceOUIBasedPortEnable.3",
-     "column": "vlanVoiceOUIBasedPortEnable",
-     "index": "3",
-     "description": "Enable this port to be a candidate to be added into the Voice VLAN."
+     "value": 2
     },
     {
-     "oid": "1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.3.3",
      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.3.3",
-     "name": "vlanVoiceOUIBasedPortSecure.3"
+     "name": "vlanVoiceOUIBasedPortSecure.3",
+     "oid": "1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.3.3"
     },
     {
-     "oid": "1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.4.3",
      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.4.3",
-     "name": "vlanVoiceOUIBasedPortCurrentMembership.3"
+     "name": "vlanVoiceOUIBasedPortCurrentMembership.3",
+     "oid": "1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.4.3"
     },
     {
-     "oid": "1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.5.3",
      "error": "NoSuchInstance: 1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.5.3",
-     "name": "vlanVoiceOUIBasedPortQosMode.3"
+     "name": "vlanVoiceOUIBasedPortQosMode.3",
+     "oid": "1.3.6.1.4.1.9.6.1.101.48.54.12.5.1.5.3"
     }
    ]
   }

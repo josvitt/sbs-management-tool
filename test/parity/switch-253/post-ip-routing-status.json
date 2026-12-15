@@ -326,19 +326,11 @@
    },
    "rip": {
     "advertise": true,
-    "connected": {
-     "metric": "default",
-     "on": false
-    },
     "defaultMetric": 1,
     "defaultRoute": "disabled",
     "interfaces": [],
     "peers": [],
     "state": "disable",
-    "static": {
-     "metric": "default",
-     "on": false
-    },
     "stats": []
    }
   }

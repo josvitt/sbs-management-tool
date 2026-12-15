@@ -35,19 +35,11 @@
    },
    "rip": {
     "advertise": false,
-    "connected": {
-     "metric": "default",
-     "on": false
-    },
     "defaultMetric": null,
     "defaultRoute": null,
     "interfaces": [],
     "peers": [],
     "state": null,
-    "static": {
-     "metric": "default",
-     "on": false
-    },
     "stats": []
    }
   }

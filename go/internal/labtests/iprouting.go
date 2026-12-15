@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
+	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
 // iprouting-pages: the IPv4 routing pages (RIPv2, Access List, ARP Proxy,
@@ -114,6 +115,18 @@ func runIpRoutingPages(k *labkit.Kit, a Args) int {
 		x = k.Post("/api/ipdt/port", labkit.M{"ifIndex": ipPort, "probeCount": "global", "probeInterval": "global"})
 		p = portOf(status())
 		k.Check("gi1/0/4 back on the global count and interval", x.HTTPOK && p.G("countSet").V == false && p.G("intervalSet").V == false, detail(x)+" "+p.String())
+		// What the switch keeps of an auto source made over SNMP, for the
+		// address forms the CLI guide hints at (a host part, or a full address).
+		for _, src := range [][2][]byte{{{0, 0, 0, 1}, {255, 255, 255, 0}}, {{198, 18, 99, 5}, {255, 255, 255, 0}}} {
+			e := k.Set(snmpx.SetVB{OID: irIpdtAuto + ".2.1", Type: 2, Value: int64(1)}, snmpx.SetVB{OID: irIpdtAuto + ".3.1", Type: 4, Value: src[0]},
+				snmpx.SetVB{OID: irIpdtAuto + ".4.1", Type: 2, Value: int64(1)}, snmpx.SetVB{OID: irIpdtAuto + ".5.1", Type: 4, Value: src[1]},
+				snmpx.SetVB{OID: irIpdtAuto + ".6.1", Type: 2, Value: int64(4)})
+			k.Sayf("  raw auto source %v / %v createAndGo: %s", src[0], src[1], orOK(errText(e)))
+			k.Say("    row: " + rawWalk(k, irIpdtAuto))
+			k.Say("    running: " + runningWith(k, "ip device tracking probe auto"))
+			e = k.Set(snmpx.SetVB{OID: irIpdtAuto + ".6.1", Type: 2, Value: int64(6)})
+			k.Sayf("    destroy: %s", orOK(errText(e)))
+		}
 		w := k.Post("/api/ipdt", labkit.M{"autoSource": labkit.M{"ip": "198.18.99.5", "mask": "0.0.0.255"}})
 		k.Check("a wildcard auto source mask refused by the app", w.Status == 400, detail(w))
 		x = k.Post("/api/ipdt", labkit.M{"autoSource": labkit.M{"ip": "198.18.99.5", "mask": "255.255.255.0"}})
@@ -183,7 +196,7 @@ func runIpRoutingPages(k *labkit.Kit, a Args) int {
 			r.G("defaultRoute").G("metric").N() == 2 && r.G("in").G("list").S() == "sbs-lab-std", r.String())
 		k.Say("  running: " + runningWith(k, "router rip", "network", "default-information", "interface ip", "ip rip"))
 		b := k.Post("/api/rip/properties", labkit.M{"defaultMetric": 4})
-		k.Check("the default metric refused by the app", b.Status == 400, detail(b))
+		k.Check("the default metric refused by the app", b.Status == 400 && strings.Contains(detail(b), "does not change"), detail(b))
 		x = k.Post("/api/rip/interface/delete", labkit.M{"ip": irCliIfAddr})
 		k.Check("RIP off on 198.18.99.1", x.HTTPOK, detail(x))
 		x = k.Post("/api/rip/properties", labkit.M{"state": rip0.G("state").V, "defaultRoute": rip0.G("defaultRoute").S() == "enabled"})

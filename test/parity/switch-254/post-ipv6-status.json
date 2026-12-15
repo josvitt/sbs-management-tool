@@ -13,41 +13,41 @@
  "expect": {
   "status": 200,
   "body": {
+   "addresses": [],
+   "defaultRouters": [],
+   "dhcpClients": [],
+   "dnsServers": [],
    "forwarding": null,
    "hopLimit": null,
-   "summary": [
-    {
-     "ifIndex": 100000,
-     "on": false,
-     "linkLocal": null,
-     "global": [],
-     "autoconfig": true,
-     "dhcp": null,
-     "mtu": null
-    }
-   ],
    "interfaces": [],
+   "prefixes": [],
+   "raPrefixes": [],
+   "rlAddresses": [],
    "rlInterfaces": [
     {
-     "ifIndex": 100000,
-     "dad": 1,
      "autoconfig": true,
-     "unreachables": null,
-     "mtu": null,
+     "dad": 1,
+     "ifIndex": 100000,
      "mld": null,
+     "mtu": null,
+     "redirects": null,
      "retransmit": null,
-     "redirects": null
+     "unreachables": null
     }
    ],
-   "addresses": [],
-   "rlAddresses": [],
-   "prefixes": [],
    "routes": [],
    "staticRoutes": [],
-   "defaultRouters": [],
-   "raPrefixes": [],
-   "dhcpClients": [],
-   "dnsServers": []
+   "summary": [
+    {
+     "autoconfig": true,
+     "dhcp": null,
+     "global": [],
+     "ifIndex": 100000,
+     "linkLocal": null,
+     "mtu": null,
+     "on": false
+    }
+   ]
   }
  }
 }

@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797299512459,
+   "at": 1797312035562,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T01:51:52.459Z",
+    "at": "2026-12-15T05:20:35.562Z",
     "scalars": {},
     "tables": {}
    },
@@ -7320,7 +7320,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T01:51:52.221Z",
+    "collectedAt": "2026-12-15T05:20:35.324Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -11684,19 +11684,11 @@
      },
      "rip": {
       "advertise": true,
-      "connected": {
-       "metric": "default",
-       "on": false
-      },
       "defaultMetric": 1,
       "defaultRoute": "disabled",
       "interfaces": [],
       "peers": [],
       "state": "disable",
-      "static": {
-       "metric": "default",
-       "on": false
-      },
       "stats": []
      }
     },
@@ -20592,7 +20584,7 @@
       ]
      }
     },
-    "previousElapsedMs": 267,
+    "previousElapsedMs": 237,
     "product": {
      "detected": true,
      "features": {
@@ -29991,7 +29983,7 @@
      }
     ],
     "readStats": {
-     "ms": 237,
+     "ms": 238,
      "requests": 673,
      "settings": true
     },

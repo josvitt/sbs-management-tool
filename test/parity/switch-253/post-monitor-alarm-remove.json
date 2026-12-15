@@ -4,6 +4,8 @@
  "setup": {
   "before": [
    {
+    "method": "POST",
+    "url": "/api/monitor/alarm/add",
     "body": {
      "action": "logAndTrap",
      "description": "contract",
@@ -15,9 +17,7 @@
       "host": "192.0.2.10"
      },
      "variable": "1.3.6.1.2.1.2.2.1.10.1"
-    },
-    "method": "POST",
-    "url": "/api/monitor/alarm/add"
+    }
    }
   ]
  },
@@ -34,11 +34,11 @@
  "expect": {
   "status": 200,
   "body": {
-   "ok": true,
-   "removed": 1,
    "events": [
     1
-   ]
+   ],
+   "ok": true,
+   "removed": 1
   }
  }
 }

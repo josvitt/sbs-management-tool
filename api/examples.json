@@ -1428,7 +1428,7 @@
  "POST /api/rip/properties": {
   "body": {
    "state": "enable",
-   "defaultMetric": 3
+   "defaultRoute": true
   }
  },
  "POST /api/rip/interface": {

@@ -5,7 +5,7 @@
   "method": "POST",
   "url": "/api/rip/properties",
   "body": {
-   "defaultMetric": 3,
+   "defaultRoute": true,
    "state": "enable",
    "target": {
     "host": "192.0.2.10"
@@ -19,22 +19,14 @@
    "refused": [],
    "rip": {
     "advertise": true,
-    "connected": {
-     "metric": "default",
-     "on": false
-    },
-    "defaultMetric": 3,
-    "defaultRoute": "disabled",
+    "defaultMetric": 1,
+    "defaultRoute": "enabled",
     "interfaces": [],
     "peers": [],
     "state": "enable",
-    "static": {
-     "metric": "default",
-     "on": false
-    },
     "stats": []
    },
-   "via": "default metric"
+   "via": "default route advertisement"
   }
  }
 }

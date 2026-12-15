@@ -688,7 +688,7 @@ func (s *Server) macTableWrites() {
 
 // The IPv4 routing pages: RIPv2, Access List, ARP Proxy, Policy Based
 // Routing and IPDT (reads/iprouting_write.go).
-var ipRoutingUserError = regexp.MustCompile(`must|Name a|Name the|There is no|already|is not on|Give the|takes no`)
+var ipRoutingUserError = regexp.MustCompile(`must|Name a|Name the|There is no|already|is not on|Give the|takes no|does not change`)
 
 func (s *Server) ipRoutingWrites() {
 	w := func(path, what string, fn writeFn) {
