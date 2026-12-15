@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797312489246,
+   "at": 1797313304061,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:28:09.246Z",
+    "at": "2026-12-15T05:41:44.061Z",
     "scalars": {},
     "tables": {}
    },
@@ -9906,7 +9906,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T05:28:09.063Z",
+    "collectedAt": "2026-12-15T05:41:43.893Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -16780,7 +16780,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 329,
+    "previousElapsedMs": 314,
     "product": {
      "detected": false,
      "features": {},
@@ -30425,7 +30425,7 @@
      }
     ],
     "readStats": {
-     "ms": 183,
+     "ms": 168,
      "requests": 584,
      "settings": true
     },
