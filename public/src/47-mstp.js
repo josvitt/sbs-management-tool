@@ -1,6 +1,6 @@
   // =================================================================
   // 47-mstp.js: Spanning Tree > MSTP, the pages the switch's own web page
-  // has and the app added in 2.107: MSTP Properties, MSTP Instance Settings,
+  // has, now in the app too: MSTP Properties, MSTP Instance Settings,
   // MSTP Interface Settings and VLAN to MSTP Instance. Four cards drawn from
   // the spanning tree reader (SERVER_PANELS `stpsettings`, reads/mstp.go).
   // =================================================================

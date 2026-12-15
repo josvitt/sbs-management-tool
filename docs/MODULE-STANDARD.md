@@ -236,7 +236,11 @@ note it here), never as inline styles on a one-off node.
   writes to the browser console and to the server's `app.log`.
 - **Section list** (`nav.rail`, `paintRail` in 36-pages.js): `NAV` lists the
   sections and their pages. A section with pages opens to show them while one is
-  open. Health shows its warning count and Configuration "Unsaved". A new module
+  open. Folders nest as the switch's menu does: a folder's kids are pages
+  (`[key, title]`) or folders (`{ title, kids }`), so each page of the switch's
+  menu is one page here, under the same folders and name (Port Management, PoE,
+  Settings). A page whose part the switch's mode leaves out names why
+  (`empty` in the card's `pages`), rather than standing blank. Health shows its warning count and Configuration "Unsaved". A new module
   goes on an existing page (`page` in `BUILTIN`), and only adds a page to `NAV`
   and `PAGES` for a reason. Configure is the switch's own web page (Advanced
   view): its chapters in its order, and each page under the name and in the
@@ -412,7 +416,7 @@ the data/refresh mechanism (§B4–§B5). §B2–§B3 (keyed paint + `mountKeyed
 apply fully to every family: no panel rebuilds itself.
 
 **Where a panel sits: one page of the section list.** A switch has one page per
-entry in `NAV` (36-pages.js): Health, Events and logs, and Drops and hardware under Watch; the
+entry in `NAV` (36-pages.js): Health, Events and logs, Drops and hardware, and Statistics (the GUI's Status and Statistics readings, one page each, read by the `stats` module) under Watch; the
 switch web page's chapters under Configure (Administration, Port Management, VLAN
 Management, Spanning Tree, Multicast, IPv4 Configuration, IPv6 Configuration,
 General IP Configuration, Security, Access Control, Quality of Service, SNMP),

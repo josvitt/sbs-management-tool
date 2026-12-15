@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797288381905,
+   "at": 1797285484770,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-14T22:46:21.905Z",
+    "at": "2026-12-14T21:58:04.770Z",
     "scalars": {},
     "tables": {}
    },
@@ -9501,18 +9501,6 @@
       "value": 1
      }
     ],
-    "admin": {
-     "console": {
-      "auto": null,
-      "baud": null
-     },
-     "host": {
-      "defaultName": null,
-      "name": "R5xxxxxxxxxxx",
-      "userDefined": true
-     },
-     "timeRanges": []
-    },
     "alerts": [
      {
       "area": "Config",
@@ -9897,16 +9885,7 @@
      "ok": true
     },
     "cdp": [],
-    "cdpsettings": {
-     "enabled": true,
-     "logGlobal": {
-      "duplex": null,
-      "native": null,
-      "voice": null
-     },
-     "ports": []
-    },
-    "collectedAt": "2026-12-14T22:46:21.697Z",
+    "collectedAt": "2026-12-14T21:58:04.573Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -15024,14 +15003,6 @@
       }
      }
     ],
-    "mactables": {
-     "aging": {
-      "max": null,
-      "min": null,
-      "seconds": null
-     },
-     "reserved": []
-    },
     "maint": {
      "reboot": {
       "inSeconds": null,
@@ -16689,6 +16660,10 @@
       }
      }
     ],
+    "portUtilization": {
+     "ports": [],
+     "seconds": 1
+    },
     "ports": {
      "cableTests": [],
      "cdp": {
@@ -16751,7 +16726,7 @@
       "ports": []
      }
     },
-    "previousElapsedMs": 372,
+    "previousElapsedMs": 378,
     "product": {
      "detected": false,
      "features": {},
@@ -30396,8 +30371,8 @@
      }
     ],
     "readStats": {
-     "ms": 207,
-     "requests": 550,
+     "ms": 197,
+     "requests": 575,
      "settings": true
     },
     "routeTable": [
@@ -31263,20 +31238,30 @@
       }
      }
     ],
+    "stats": {
+     "eap": {
+      "on": true,
+      "ports": []
+     },
+     "etherlike": [],
+     "gvrp": {
+      "on": false,
+      "ports": []
+     },
+     "interfaces": [],
+     "policers": {
+      "aggregate": [],
+      "single": []
+     },
+     "rmon": [],
+     "sflow": []
+    },
     "stp": {
      "enabled": null,
      "filterBpdu": null,
      "instances": [],
      "loopbackGuard": null,
      "mode": "rapid-pvst",
-     "mstp": {
-      "instances": [],
-      "istMaster": null,
-      "maxHops": 20,
-      "name": "00:00:5e:00:53:02",
-      "remainingHops": null,
-      "revision": 0
-     },
      "pathCostDefault": null,
      "ports": [
       {
@@ -33363,6 +33348,22 @@
     },
     "tacacsServers": [],
     "telnetSessions": [],
+    "vlanExtras": {
+     "groups": {
+      "mac": [],
+      "protocol": [],
+      "subnet": []
+     },
+     "gvrp": {
+      "on": null,
+      "ports": []
+     },
+     "mappings": {
+      "mac": [],
+      "protocol": [],
+      "subnet": []
+     }
+    },
     "vlans": [
      {
       "index": "1",
@@ -33742,6 +33743,7 @@
   "/at",
   "/checks/at",
   "/data/collectedAt",
+  "/data/portUtilization/seconds",
   "/data/previousElapsedMs",
   "/data/readStats",
   "/data/readStats/ms",

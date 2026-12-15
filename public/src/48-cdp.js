@@ -1,6 +1,6 @@
   // =================================================================
-  // 48-cdp.js: the CDP pages the switch's own web page has and the app
-  // added in 2.107 (Administration > Discovery - CDP): Interface Settings,
+  // 48-cdp.js: the CDP pages the switch's own web page has
+  // (Administration > Discovery - CDP): Interface Settings,
   // CDP Local Information and CDP Statistics. Drawn from one server-side
   // reader (SERVER_PANELS `cdpsettings`, reads/cdp.go); CDP Local Information reads
   // one port's TLVs when it is shown (/api/cdp/local).

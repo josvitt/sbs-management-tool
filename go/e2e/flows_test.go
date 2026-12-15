@@ -119,7 +119,7 @@ func TestReviewChangesOffersSaveWhenTheFetchFails(t *testing.T) {
 
 func TestAccessListSaysWhatAPermitAllRuleDoes(t *testing.T) {
 	p := open(t)
-	openSection(p, "Access Control", "")
+	openSection(p, "Access Control", "IPv4-Based ACL")
 	p.GetByRole("button", Name("+ New access list")).Click()
 	pop := p.GetByRole("dialog")
 	pop.GetByText("As written, this rule permits all traffic.").ToBeVisible()

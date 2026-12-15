@@ -7,7 +7,7 @@ import "testing"
 
 func TestCdpInterfaceSettingsChangesAPort(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "Interface Settings")
+	openSection(p, "Administration", "Discovery - CDP", "Interface Settings")
 	c := p.Locator("#card-b_cdpif")
 	c.GetByText(R(`^CDP is off for the whole switch`)).ToBeVisible()
 	row := c.GetByRole("row", Name(R(`^gi1/0/4 `)))
@@ -24,12 +24,12 @@ func TestCdpInterfaceSettingsChangesAPort(t *testing.T) {
 
 func TestCdpLocalInformationAndStatistics(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "CDP Local Information")
+	openSection(p, "Administration", "Discovery - CDP", "CDP Local Information")
 	c := p.Locator("#card-b_cdplocal")
 	c.GetByRole("row", Name(R(`^Capabilities`))).ToContainText("Router, Switch, IGMP")
 	c.GetByRole("combobox", Name("Interface")).SelectOption("2")
 	c.GetByRole("row", Name(R(`^Port ID`))).ToContainText("gi1/0/2")
-	openSection(p, "Administration", "CDP Statistics")
+	openSection(p, "Administration", "Discovery - CDP", "CDP Statistics")
 	s := p.Locator("#card-b_cdpstats")
 	s.GetByRole("row", Name(R(`^gi1/0/1 `))).ToBeVisible()
 	s.GetByRole("button", Name("Clear all counters")).Click()

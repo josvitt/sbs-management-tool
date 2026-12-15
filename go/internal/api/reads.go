@@ -49,10 +49,12 @@ func (s *Server) readRoutes() {
 	s.readRoute("/api/cdp/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadCdp() })
 	s.readRoute("/api/cdp/local", func(r *reads.R, b map[string]any) (any, error) { return r.ReadCdpLocal(b["ifIndex"]) })
 	s.readRoute("/api/neighbours/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadNeighbours() })
+	s.readRoute("/api/vlan-extras/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadVlanExtras() })
 	s.readRoute("/api/logs/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadLogs() })
 	s.readRoute("/api/monitor/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadMonitor() })
 	s.readRoute("/api/monitor/history/samples", func(r *reads.R, b map[string]any) (any, error) { return r.ReadHistory(b["index"]) })
 	s.readRoute("/api/watch/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadWatch() })
+	s.readRoute("/api/stats/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadStats() })
 	s.readRoute("/api/diag/traceroute/read", func(r *reads.R, b map[string]any) (any, error) { return r.ReadTrace(b["test"]) })
 	s.readRoute("/api/ports/errors", func(r *reads.R, b map[string]any) (any, error) { return r.ReadPortErrors(b["ifIndex"]) })
 }

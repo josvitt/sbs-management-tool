@@ -60,9 +60,9 @@ func TestConsoleSettingsSetsAStaticSpeed(t *testing.T) {
 
 func TestTimeRangeAndItsRecurringRange(t *testing.T) {
 	p := open(t)
-	openSection(p, "Administration", "Recurring Range")
+	openSection(p, "Administration", "Time Settings", "Recurring Range")
 	p.GetByText(R(`^No Time Range exists`)).ToBeVisible()
-	openSection(p, "Administration", "Time Range")
+	openSection(p, "Administration", "Time Settings", "Time Range")
 	c := p.Locator("#card-b_timerange")
 	c.GetByText("No time range yet.", Exact()).ToBeVisible()
 	c.GetByRole("button", Name("+ Add time range")).Click()
@@ -74,7 +74,7 @@ func TestTimeRangeAndItsRecurringRange(t *testing.T) {
 	row.ToContainText("Immediate")
 	row.ToContainText("Infinite")
 
-	openSection(p, "Administration", "Recurring Range")
+	openSection(p, "Administration", "Time Settings", "Recurring Range")
 	rc := p.Locator("#card-b_recurring")
 	rc.GetByRole("button", Name("+ Add recurring range")).Click()
 	rp := p.GetByRole("dialog", Name("Add recurring range"))
@@ -87,7 +87,7 @@ func TestTimeRangeAndItsRecurringRange(t *testing.T) {
 	rr.GetByRole("button", Name(R(`^Tap again to `))).Click()
 	rc.GetByText(R(`^No recurring range yet`)).ToBeVisible()
 
-	openSection(p, "Administration", "Time Range")
+	openSection(p, "Administration", "Time Settings", "Time Range")
 	row.GetByRole("button", Name("Delete")).Click()
 	row.GetByRole("button", Name(R(`^Tap again to `))).Click()
 	c.GetByText("No time range yet.", Exact()).ToBeVisible()

@@ -1,6 +1,6 @@
   // =================================================================
-  // 45-admin.js: the Administration pages the switch's own web page has and
-  // the app added in 2.107: System Settings, Console Settings, and Time
+  // 45-admin.js: the Administration pages the switch's own web page has,
+  // now in the app too: System Settings, Console Settings, and Time
   // Settings' Time Range and Recurring Range. Four cards drawn from one
   // server-side reader (SERVER_PANELS `admin`, reads/admin.go).
   // =================================================================

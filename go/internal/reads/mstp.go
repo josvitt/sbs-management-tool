@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// The MSTP pages the app added in 2.107 (Spanning Tree > MSTP: Properties,
+// The MSTP pages the app has (Spanning Tree > MSTP: Properties,
 // Instance Settings, Interface Settings, VLAN to MSTP Instance), from
 // CISCOSB-bridgemibobjects rldot1sMstp (vendor .57.6), read as part of the
 // spanning tree reader (ReadStp). docs/SWITCH-NOTES.md, "MSTP pages", says

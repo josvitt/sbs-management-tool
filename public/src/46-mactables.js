@@ -1,6 +1,6 @@
   // =================================================================
   // 46-mactables.js: the MAC Address Tables pages the switch's own web page
-  // has and the app added in 2.107: Dynamic Address Settings (the aging
+  // has, now in the app too: Dynamic Address Settings (the aging
   // time) and Reserved MAC Addresses. Two cards drawn from one server-side
   // reader (SERVER_PANELS `mactables`, reads/mactables.go).
   // =================================================================

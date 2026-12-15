@@ -8,7 +8,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
 )
 
-// admin-pages: the Administration pages of 2.107 (System Settings, Console
+// admin-pages: the Administration pages (System Settings, Console
 // Settings, Time Range, Recurring Range), through the app's routes. Nothing
 // is saved and nothing restarts.
 //

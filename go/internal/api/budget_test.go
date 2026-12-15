@@ -24,18 +24,24 @@ var budget = map[string]struct{ health, settings int64 }{
 	// raised settings from 330: +10 for IPv6 first hop security, and the QoS
 	// read also takes the DSCP override and out of profile maps (64 rows
 	// each), iSCSI, TCP congestion avoidance, VLAN rate limits and the
-	// advanced mode tables (about 22 requests). It rose to 380
-	// for the CDP pages: each port's CDP status, mismatch syslog choices
-	// and CDP packet counters (13 requests).
-	"switch-253": {245, 380},
+	// advanced mode tables (about 22 requests). The Watch > Statistics
+	// counters (reads/stats.go) raised it from 365: about 58 requests, by
+	// GET for the 28 ports and Po1 (interface, Etherlike, RMON, 802.1x EAP
+	// while 802.1x is on, sFlow), since each table spans all 424 ifIndexes.
+	// The CDP pages (reads/cdp.go) added 13: each port's CDP status,
+	// mismatch syslog choices and CDP packet counters.
+	"switch-253": {245, 438},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
-	"switch-254": {360, 225},
+	// The Watch > Statistics counters: +23 (802.1x is off here).
+	"switch-254": {360, 245},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
-	// +8 for the CDP pages.
-	"switch-stack": {170, 550},
+	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
+	// (reads/vlanextras.go): +4.
+	// The CDP pages: +8.
+	"switch-stack": {170, 583},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

@@ -9,7 +9,7 @@ import "testing"
 
 func TestMstpPropertiesSetsTheRegion(t *testing.T) {
 	p := open(t)
-	openSection(p, "Spanning Tree", "MSTP Properties")
+	openSection(p, "Spanning Tree", "MSTP", "MSTP Properties")
 	c := p.Locator("#card-b_mstpprops")
 	c.GetByText(R(`^The switch runs Rapid PVST\+`)).ToBeVisible()
 	c.GetByRole("row", Name(R(`^IST Master`))).ToContainText("32768-00:00:5e:00:53:01")
@@ -27,7 +27,7 @@ func TestMstpPropertiesSetsTheRegion(t *testing.T) {
 
 func TestMstpInstanceFromMappingToPortAndBack(t *testing.T) {
 	p := open(t)
-	openSection(p, "Spanning Tree", "VLAN to MSTP Instance")
+	openSection(p, "Spanning Tree", "MSTP", "VLAN to MSTP Instance")
 	c := p.Locator("#card-b_mstpvlan")
 	c.GetByText(R(`^No VLAN is mapped`)).ToBeVisible()
 	c.GetByRole("button", Name("+ Add mapping")).Click()
@@ -39,7 +39,7 @@ func TestMstpInstanceFromMappingToPortAndBack(t *testing.T) {
 	row := c.GetByRole("row", Name(R(`^5 `)))
 	row.ToContainText("10-11")
 
-	openSection(p, "Spanning Tree", "MSTP Instance Settings")
+	openSection(p, "Spanning Tree", "MSTP", "MSTP Instance Settings")
 	ic := p.Locator("#card-b_mstpinst")
 	ir := ic.GetByRole("row", Name(R(`^5 `)))
 	ir.ToContainText("32768")
@@ -50,7 +50,7 @@ func TestMstpInstanceFromMappingToPortAndBack(t *testing.T) {
 	ip.ToBeHidden()
 	ir.ToContainText("4096")
 
-	openSection(p, "Spanning Tree", "MSTP Interface Settings")
+	openSection(p, "Spanning Tree", "MSTP", "MSTP Interface Settings")
 	fc := p.Locator("#card-b_mstpif")
 	fc.GetByRole("combobox", Name("MSTP instance")).ToHaveValue("5")
 	pr := fc.GetByRole("row").Nth(1)
@@ -61,7 +61,7 @@ func TestMstpInstanceFromMappingToPortAndBack(t *testing.T) {
 	fp.ToBeHidden()
 	fc.GetByRole("row").Nth(1).ToContainText("32")
 
-	openSection(p, "Spanning Tree", "VLAN to MSTP Instance")
+	openSection(p, "Spanning Tree", "MSTP", "VLAN to MSTP Instance")
 	row.GetByRole("button", Name("Delete")).Click()
 	row.GetByRole("button", Name(R(`^Tap again to `))).Click()
 	c.GetByText(R(`^No VLAN is mapped`)).ToBeVisible()

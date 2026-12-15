@@ -9,7 +9,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
-// mstp-pages: the MSTP pages of 2.107 (MSTP Properties, Instance Settings,
+// mstp-pages: the MSTP pages (MSTP Properties, Instance Settings,
 // Interface Settings, VLAN to MSTP Instance), through the app's routes.
 // Nothing is saved and nothing restarts.
 //

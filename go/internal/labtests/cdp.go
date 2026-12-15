@@ -8,7 +8,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
 )
 
-// cdp-pages: the CDP pages of 2.107 (Discovery - CDP: Interface Settings,
+// cdp-pages: the CDP pages (Discovery - CDP: Interface Settings,
 // CDP Local Information, CDP Statistics), through the app's routes, on
 // gi1/0/4. Nothing is saved and nothing restarts.
 //
