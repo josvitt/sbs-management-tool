@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/ipv6/dhcp-refresh",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/ipv6/dhcp-refresh",
+  "body": {
+   "ifIndex": 100000,
+   "refreshSec": 86400,
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ifIndex": 100000,
+   "ok": true,
+   "refreshSec": 86400,
+   "refused": [],
+   "via": "one PDU"
+  }
+ }
+}

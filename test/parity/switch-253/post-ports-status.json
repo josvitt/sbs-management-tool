@@ -2073,6 +2073,7 @@
       "method": "regular"
      },
      "detection": "deliveringPower",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2112,6 +2113,7 @@
       "method": "regular"
      },
      "detection": "deliveringPower",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2151,6 +2153,7 @@
       "method": "regular"
      },
      "detection": "fault",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2190,6 +2193,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2229,6 +2233,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2268,6 +2273,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2307,6 +2313,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2346,6 +2353,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2385,6 +2393,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2424,6 +2433,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2463,6 +2473,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2502,6 +2513,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2541,6 +2553,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2580,6 +2593,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2619,6 +2633,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2658,6 +2673,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2697,6 +2713,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2736,6 +2753,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2775,6 +2793,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2814,6 +2833,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2853,6 +2873,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2892,6 +2913,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2931,6 +2953,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -2970,6 +2993,7 @@
       "method": "regular"
      },
      "detection": "searching",
+     "forceOn": null,
      "group": 1,
      "limitMw": 30000,
      "negotiatedBy": null,
@@ -4619,7 +4643,8 @@
       "state": "idle"
      }
     ]
-   }
+   },
+   "vlanIf": []
   }
  },
  "ignore": [

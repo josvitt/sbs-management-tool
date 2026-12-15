@@ -101,7 +101,9 @@
       "manual": false,
       "password": false
      }
-    }
+    },
+    "protocol": null,
+    "scpExtension": null
    },
    "time": {
     "clock": "manuallySet",

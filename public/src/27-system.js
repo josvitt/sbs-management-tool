@@ -671,7 +671,23 @@
       const last = (x) => (x.last ? ' Last try: ' + x.last + '.' : '');
       mountSettings(body, s, p, 'system:autoprov', [
         settingRow('config', 'Auto configuration via DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'Auto configuration via DHCP')),
-        settingRow('firmware', 'Image auto update via DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'Image auto update via DHCP'))
+        settingRow('firmware', 'Image auto update via DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'Image auto update via DHCP')),
+        ...(ap.protocol == null ? [] : [
+          settingRow('protocol', 'Download protocol', 'How the switch fetches the file. Auto picks SCP for a file name ending in the SCP extension below, TFTP for any other.',
+            { cellNode: selectSet([{ label: 'Auto by file extension', value: 'auto' }, { label: 'TFTP only', value: 'tftp' }, { label: 'SCP only', value: 'scp' }], ap.protocol,
+              (v, btn) => panelWrite('system', btn, s, '/api/system/auto-update', { protocol: v }, 'Set the download protocol'), 'Download protocol'), sig: 'proto:' + ap.protocol }),
+          settingRow('scpExt', 'SCP file extension', 'With Auto, a file name ending in this is fetched over SCP. Letters and digits, without the dot.',
+            { cellNode: (() => {
+              const wrap = el('span', 'set-ctl');
+              const box = el('input');
+              box.type = 'text'; box.maxLength = 128; box.value = ap.scpExtension || '';
+              box.setAttribute('aria-label', 'SCP file extension');
+              wrap.appendChild(box);
+              wrap.appendChild(headBtn('Set', (e) => panelWrite('system', e.currentTarget, s, '/api/system/auto-update',
+                { scpExtension: box.value.trim() }, 'Set the SCP file extension')));
+              return wrap;
+            })(), sig: 'ext:' + (ap.scpExtension || '') })
+        ])
       ]);
     }
 

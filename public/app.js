@@ -1685,6 +1685,7 @@
         errrec: { title: 'Error Recovery Settings', sections: ['Automatic ErrDisable Recovery', 'Suspended (errDisabled) Interface Table'] },
         loopback: { title: 'Loopback Detection Settings', sections: ['Loopback Detection Settings', 'Loopback Detection Port Setting Table'] },
         lacp: { title: 'LACP', sections: ['LACP', 'LACP Interface Table'] },
+        vlanif: { title: 'Interface Settings', sections: ['Interface Settings Table'] },
         udld: { title: 'UDLD Global Settings', sections: ['UDLD Global Settings', 'Fiber Port Settings'] },
         green: { title: 'Properties', sections: ['Green Ethernet Properties'] },
         ports: { title: 'Jumbo frames', sections: ['Jumbo frames'] } } },
@@ -1794,7 +1795,7 @@
         ipv4: { title: 'IPv4 Interface', parts: { IPv4: ['', 'IPv4 Interface Table'] }, hideRows: ['dns'] },
         ipv4routes: { title: 'IPv4 Static Routes', parts: { IPv4: ['IPv4 Static Routes Table'] } },
         ipv4fwd: { title: 'IPv4 Forwarding Table', parts: { IPv4: ['IPv4 Forwarding Table'] } },
-        ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['', 'IPv6 Interface Table'] } },
+        ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['', 'IPv6 Global Configuration', 'IPv6 Interface Table'] } },
         ipv6addr: { title: 'IPv6 Addresses', parts: { IPv6: ['IPv6 Address Table'] } },
         ipv6routes: { title: 'IPv6 Routes', parts: { IPv6: ['IPv6 Forwarding Table'] } },
         dns: { title: 'DNS Settings', parts: { IPv4: ['', 'DNS Server Table'], IPv6: ['DNS Server Table (IPv6)'] }, hideRows: ['routing'] },
@@ -17436,7 +17437,23 @@
       const last = (x) => (x.last ? ' Last try: ' + x.last + '.' : '');
       mountSettings(body, s, p, 'system:autoprov', [
         settingRow('config', 'Auto configuration via DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'Auto configuration via DHCP')),
-        settingRow('firmware', 'Image auto update via DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'Image auto update via DHCP'))
+        settingRow('firmware', 'Image auto update via DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'Image auto update via DHCP')),
+        ...(ap.protocol == null ? [] : [
+          settingRow('protocol', 'Download protocol', 'How the switch fetches the file. Auto picks SCP for a file name ending in the SCP extension below, TFTP for any other.',
+            { cellNode: selectSet([{ label: 'Auto by file extension', value: 'auto' }, { label: 'TFTP only', value: 'tftp' }, { label: 'SCP only', value: 'scp' }], ap.protocol,
+              (v, btn) => panelWrite('system', btn, s, '/api/system/auto-update', { protocol: v }, 'Set the download protocol'), 'Download protocol'), sig: 'proto:' + ap.protocol }),
+          settingRow('scpExt', 'SCP file extension', 'With Auto, a file name ending in this is fetched over SCP. Letters and digits, without the dot.',
+            { cellNode: (() => {
+              const wrap = el('span', 'set-ctl');
+              const box = el('input');
+              box.type = 'text'; box.maxLength = 128; box.value = ap.scpExtension || '';
+              box.setAttribute('aria-label', 'SCP file extension');
+              wrap.appendChild(box);
+              wrap.appendChild(headBtn('Set', (e) => panelWrite('system', e.currentTarget, s, '/api/system/auto-update',
+                { scpExtension: box.value.trim() }, 'Set the SCP file extension')));
+              return wrap;
+            })(), sig: 'ext:' + (ap.scpExtension || '') })
+        ])
       ]);
     }
 
@@ -17698,12 +17715,17 @@
       sec.body.appendChild(field('Power', adm));
       sec.body.appendChild(field('Priority', pri));
       sec.body.appendChild(field('Power limit (W)', lim));
+      const force = poe.forceOn == null ? null : onOffSelect(poe.forceOn, 'on', 'off');
+      if (force) {
+        sec.body.appendChild(field('Force power', force));
+        sec.body.appendChild(el('div', 'card-sub', 'Force power sends power even when the switch does not detect a PoE device. Use it only for a device that needs it.'));
+      }
       const { actions, apply } = applyActions('Apply PoE');
       apply.addEventListener('click', (e) => {
         const w = Number(lim.value);
         if (!Number.isFinite(w) || w < 0) { toast('The power limit is a number of watts.', 'error'); return; }
         panelWrite('portfeatures', e.currentTarget, s, '/api/ports/poe', { group: poe.group, port: poe.port, admin: adm.value === '1',
-          priority: pri.value, limitMw: Math.round(w * 1000) }, 'Apply PoE', done);
+          priority: pri.value, limitMw: Math.round(w * 1000), ...(force && (force.value === '1') !== !!poe.forceOn ? { forceOn: force.value === '1' } : {}) }, 'Apply PoE', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -18296,6 +18318,26 @@
               lcWrite((n) => ({ ifIndex: x.ifIndex, priority: n }), 'Set the LACP port priority of ' + nm), 'LACP port priority of ' + nm, { dflt: 1 }), sig: 'lpp:' + x.priority },
             x.timeout == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Long', value: 'long' }, { label: 'Short', value: 'short' }], x.timeout,
               lcWrite((v) => ({ ifIndex: x.ifIndex, timeout: v }), 'Set the LACP timeout of ' + nm), 'LACP timeout of ' + nm), sig: 'lto:' + x.timeout }]
+        };
+      }));
+    }
+    // VLAN Management > Interface Settings: each port's frame type and
+    // ingress filtering. Locked on a port that faces the app's own way in.
+    if ((d.vlanIf || []).length) {
+      sub('Interface Settings Table', 'Frame type says which frames a port takes in; ingress filtering drops frames from VLANs the port is not a member of. The switch changes them on General ports.');
+      const FRAMES = [{ label: 'Admit all', value: 'all' }, { label: 'Admit tagged only', value: 'tagged' }, { label: 'Admit untagged only', value: 'untagged' }];
+      const viWrite = (body, label) => (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/vlan-if', body(v), label);
+      mountInto(body, s, p, 'ports:vlanif', ['Interface', 'Frame type', 'Ingress filtering'], d.vlanIf.slice().sort((a, b) => a.ifIndex - b.ifIndex).map((x) => {
+        const nm = portNameOf(s, x.ifIndex);
+        const up = uplinkOf(s, x.ifIndex);
+        const lock = up ? { v: 'Locked: faces ' + up, sig: 'up' } : null;
+        return {
+          key: 'vi:' + x.ifIndex,
+          cells: [{ v: nm, mono: true },
+            lock || (x.frames == null ? { v: 'Not reported' } : { cellNode: selectSet(FRAMES, x.frames,
+              viWrite((v) => ({ ifIndex: x.ifIndex, frames: v }), 'Set the frame type of ' + nm), 'Frame type of ' + nm), sig: 'vf:' + x.frames }),
+            lock || toggleCell(x.ingressFilter, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/vlan-if', { ifIndex: x.ifIndex, ingressFilter: !x.ingressFilter },
+              (x.ingressFilter ? 'Turn off' : 'Turn on') + ' ingress filtering on ' + nm), { label: 'Ingress filtering on ' + nm })]
         };
       }));
     }
@@ -19211,15 +19253,51 @@
     const add = formSection('Add a global address');
     const addr = textInput('', '2001:db8::1'); addr.size = 28;
     const len = textInput('64', '64'); len.size = 4;
+    const eui = selectInput([{ label: 'No', value: '0' }, { label: 'Yes', value: '1' }], '0');
     add.body.appendChild(field('Address', addr));
     add.body.appendChild(field('Prefix length', len));
+    add.body.appendChild(field('EUI-64', eui));
+    add.body.appendChild(el('div', 'card-sub', 'With EUI-64, give the prefix (like 2001:db8::); the switch makes the rest of the address from its MAC address.'));
     const a2 = applyActions('Add address');
     a2.apply.addEventListener('click', (e) => {
       if (!addr.value.trim()) { toast('Give an IPv6 address.', 'error'); return; }
-      panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/add', { ifIndex: ifx, address: addr.value.trim(), prefixLength: Number(len.value) }, 'Add address', done);
+      panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/add', { ifIndex: ifx, address: addr.value.trim(), prefixLength: Number(len.value), eui64: eui.value === '1' }, 'Add address', done);
     });
     add.body.appendChild(a2.actions);
     pane.appendChild(add.sec);
+
+    // IPv6 Interfaces' own settings, in the switch's order.
+    const rl = (d.rlInterfaces || []).find((x) => x.ifIndex === ifx);
+    if (rl) {
+      const more = formSection('Interface settings');
+      const dad = numberBox(rl.dad == null ? 1 : rl.dad, 0, 600, 'DAD attempts');
+      const yn = (v) => selectInput([{ label: 'Enable', value: '1' }, { label: 'Disable', value: '0' }], v ? '1' : '0');
+      const unr = yn(rl.unreachables), red = yn(rl.redirects);
+      const mld = selectInput([{ label: 'Version 1', value: '1' }, { label: 'Version 2', value: '2' }], String(rl.mld || 2));
+      more.body.appendChild(numberField('DAD attempts', dad, 1));
+      more.body.appendChild(field('Send ICMPv6 messages', unr));
+      more.body.appendChild(field('ICMPv6 redirects', red));
+      more.body.appendChild(field('MLD version', mld));
+      const a3 = applyActions('Apply');
+      a3.apply.addEventListener('click', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/interface',
+        { ifIndex: ifx, dad: Number(dad.value), unreachables: unr.value === '1', redirects: red.value === '1', mldVersion: Number(mld.value) }, 'Apply', done));
+      more.body.appendChild(a3.actions);
+      pane.appendChild(more.sec);
+    }
+    // DHCPv6 Client's information refresh times, where the client runs.
+    const dc = (d.dhcpClients || []).find((x) => x.ifIndex === ifx);
+    if (dc && dc.refreshSec != null) {
+      const ref = formSection('DHCPv6 client');
+      const minB = numberBox(dc.refreshMinSec, 600, 4294967295, 'Minimum information refresh time, in seconds');
+      const refB = numberBox(dc.refreshSec, 86400, 4294967295, 'Information refresh time, in seconds');
+      ref.body.appendChild(numberField('Minimum information refresh time (seconds)', minB, 86400));
+      ref.body.appendChild(numberField('Information refresh time (seconds)', refB, 86400));
+      const a4 = applyActions('Apply');
+      a4.apply.addEventListener('click', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dhcp-refresh',
+        { ifIndex: ifx, refreshMinSec: Number(minB.value), refreshSec: Number(refB.value) }, 'Apply', done));
+      ref.body.appendChild(a4.actions);
+      pane.appendChild(ref.sec);
+    }
   }
 
   function v6IfaceTab(s, ifx) {
@@ -19259,6 +19337,18 @@
         turnOn.appendChild(sel); turnOn.appendChild(go);
       }
     }
+    // IPv6 Global Configuration: the DUID and the link-local default zone.
+    if (d.duid != null || d.llZone != null) {
+      sub('IPv6 Global Configuration', '');
+      const zoneOpts = [{ label: 'None', value: '0' }].concat(summary.filter((r) => r.on).map((r) => ({ label: v6Name(s, r.ifIndex), value: String(r.ifIndex) })));
+      if (d.llZone && !zoneOpts.some((o) => o.value === String(d.llZone))) zoneOpts.push({ label: v6Name(s, d.llZone) || String(d.llZone), value: String(d.llZone) });
+      mountSettings(body, s, p, 'v6:global', [
+        settingRow('duid', 'DHCPv6 unique identifier (DUID)', 'How this switch names itself to DHCPv6 servers. Read only here.', { v: d.duid || 'Not reported', mono: !!d.duid }),
+        settingRow('zone', 'Link local default zone', 'The interface a link-local address with no zone is sent out of.',
+          d.llZone == null ? { v: 'Not reported' } : { cellNode: selectSet(zoneOpts, String(d.llZone), (v, btn) => panelWrite('ipv6', btn, s, '/api/ipv6/ll-zone', { ifIndex: Number(v) }, 'Set the link local default zone'), 'Link local default zone'),
+            sig: 'z:' + d.llZone + ':' + zoneOpts.map((o) => o.value).join(',') })
+      ]);
+    }
     sub('IPv6 Interface Table', 'The switch answers on IPv6 only where it is turned on. ' + (d.forwarding ? 'It routes IPv6 between them.' : 'It does not route IPv6 between them.'), turnOn);
     const addrRows = [];
     mountInto(body, s, p, 'v6:ifs', ['Interface', 'IPv6', 'Link-local address', 'Global addresses', 'Autoconfig', 'DHCPv6', ''], summary.map((r) => ({
@@ -19275,10 +19365,11 @@
         const locked = mgmt && a.address === mgmt;
         return {
           key: 'a:' + a.address,
-          cells: [{ v: v6Name(s, a.ifIndex) }, { v: a.address + (a.prefixLength == null ? '' : '/' + a.prefixLength), mono: true },
-            { v: a.origin === 'manual' ? 'Set by hand' : 'Autoconfig' },
-            a.origin !== 'manual' ? { v: '' } : locked ? { pill: 'idle', v: 'In use by this app' } : {
-              cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove', { address: a.address }, 'Delete'), 'danger')]), sig: 'rm'
+          cells: [{ v: v6Name(s, a.ifIndex) }, { v: (a.complete || a.address) + (a.prefixLength == null ? '' : '/' + a.prefixLength), mono: true },
+            { v: a.origin === 'manual' ? 'Set by hand' : (a.origin === 'eui64' ? 'Set by hand, EUI-64' : 'Autoconfig') },
+            a.origin !== 'manual' && a.origin !== 'eui64' ? { v: '' } : locked ? { pill: 'idle', v: 'In use by this app' } : {
+              cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove',
+                { address: a.address, eui64: a.origin === 'eui64' }, 'Delete'), 'danger')]), sig: 'rm'
             }]
         };
       }));
@@ -21604,7 +21695,7 @@
         { title: 'PoE', kids: [['poe', 'Properties'], ['poeset', 'Settings']] },
         { title: 'Green Ethernet', kids: [['green', 'Properties'], ['greenport', 'Port Settings']] }] },
       { title: 'Smartport', kids: [['sptprops', 'Properties'], ['spttypes', 'Smartport Type Settings'], ['sptif', 'Interface Settings']] },
-      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanports', 'Port VLAN Membership'],
+      { title: 'VLAN Management', kids: [['vlans', 'VLAN Settings'], ['vlanif', 'Interface Settings'], ['vlanports', 'Port VLAN Membership'],
         { title: 'VLAN Translation', kids: [['vmap', 'VLAN Mapping'], ['vproto', 'Protocol Handling']] },
         ['pvlan', 'Private VLAN Settings'], ['gvrp', 'GVRP Settings'],
         { title: 'VLAN Groups', kids: [['vgmac', 'MAC-Based Groups'], ['vgmacmap', 'MAC-Based Groups to VLAN'], ['vgsub', 'Subnet-Based Groups'], ['vgsubmap', 'Subnet-Based Groups to VLAN'],
@@ -21738,6 +21829,7 @@
     sptif: { title: 'Interface Settings' },
     greenport: { title: 'Port Settings' },
     vlans: { title: 'VLAN Settings' },
+    vlanif: { title: 'Interface Settings' },
     vlanports: { title: 'Port VLAN Membership' },
     gvrp: { title: 'GVRP Settings' },
     vgmac: { title: 'MAC-Based Groups' },
@@ -22959,6 +23051,7 @@
     ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters',
     lag: 'port channel port-channel etherchannel lacp bundle',
     lacp: 'lacp system priority port priority timeout link aggregation',
+    vlanif: 'frame type ingress filtering admit tagged untagged',
     vlanports: 'trunk access port switchport tagged untagged native',
     vlans: 'vlan database create add new',
     voice: 'phones',

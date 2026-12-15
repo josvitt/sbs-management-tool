@@ -127,12 +127,17 @@
       sec.body.appendChild(field('Power', adm));
       sec.body.appendChild(field('Priority', pri));
       sec.body.appendChild(field('Power limit (W)', lim));
+      const force = poe.forceOn == null ? null : onOffSelect(poe.forceOn, 'on', 'off');
+      if (force) {
+        sec.body.appendChild(field('Force power', force));
+        sec.body.appendChild(el('div', 'card-sub', 'Force power sends power even when the switch does not detect a PoE device. Use it only for a device that needs it.'));
+      }
       const { actions, apply } = applyActions('Apply PoE');
       apply.addEventListener('click', (e) => {
         const w = Number(lim.value);
         if (!Number.isFinite(w) || w < 0) { toast('The power limit is a number of watts.', 'error'); return; }
         panelWrite('portfeatures', e.currentTarget, s, '/api/ports/poe', { group: poe.group, port: poe.port, admin: adm.value === '1',
-          priority: pri.value, limitMw: Math.round(w * 1000) }, 'Apply PoE', done);
+          priority: pri.value, limitMw: Math.round(w * 1000), ...(force && (force.value === '1') !== !!poe.forceOn ? { forceOn: force.value === '1' } : {}) }, 'Apply PoE', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -725,6 +730,26 @@
               lcWrite((n) => ({ ifIndex: x.ifIndex, priority: n }), 'Set the LACP port priority of ' + nm), 'LACP port priority of ' + nm, { dflt: 1 }), sig: 'lpp:' + x.priority },
             x.timeout == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Long', value: 'long' }, { label: 'Short', value: 'short' }], x.timeout,
               lcWrite((v) => ({ ifIndex: x.ifIndex, timeout: v }), 'Set the LACP timeout of ' + nm), 'LACP timeout of ' + nm), sig: 'lto:' + x.timeout }]
+        };
+      }));
+    }
+    // VLAN Management > Interface Settings: each port's frame type and
+    // ingress filtering. Locked on a port that faces the app's own way in.
+    if ((d.vlanIf || []).length) {
+      sub('Interface Settings Table', 'Frame type says which frames a port takes in; ingress filtering drops frames from VLANs the port is not a member of. The switch changes them on General ports.');
+      const FRAMES = [{ label: 'Admit all', value: 'all' }, { label: 'Admit tagged only', value: 'tagged' }, { label: 'Admit untagged only', value: 'untagged' }];
+      const viWrite = (body, label) => (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/vlan-if', body(v), label);
+      mountInto(body, s, p, 'ports:vlanif', ['Interface', 'Frame type', 'Ingress filtering'], d.vlanIf.slice().sort((a, b) => a.ifIndex - b.ifIndex).map((x) => {
+        const nm = portNameOf(s, x.ifIndex);
+        const up = uplinkOf(s, x.ifIndex);
+        const lock = up ? { v: 'Locked: faces ' + up, sig: 'up' } : null;
+        return {
+          key: 'vi:' + x.ifIndex,
+          cells: [{ v: nm, mono: true },
+            lock || (x.frames == null ? { v: 'Not reported' } : { cellNode: selectSet(FRAMES, x.frames,
+              viWrite((v) => ({ ifIndex: x.ifIndex, frames: v }), 'Set the frame type of ' + nm), 'Frame type of ' + nm), sig: 'vf:' + x.frames }),
+            lock || toggleCell(x.ingressFilter, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/vlan-if', { ifIndex: x.ifIndex, ingressFilter: !x.ingressFilter },
+              (x.ingressFilter ? 'Turn off' : 'Turn on') + ' ingress filtering on ' + nm), { label: 'Ingress filtering on ' + nm })]
         };
       }));
     }

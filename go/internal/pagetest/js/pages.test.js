@@ -60,7 +60,7 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(folder(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
   assert.deepEqual(folder(1, 'Port Management', 'PoE'), ['Properties', 'Settings']);
   assert.deepEqual(folder(1, 'Smartport'), ['Properties', 'Smartport Type Settings', 'Interface Settings']);
-  assert.deepEqual(folder(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'VLAN Translation', 'Private VLAN Settings', 'GVRP Settings', 'VLAN Groups', 'Voice VLAN',
+  assert.deepEqual(folder(1, 'VLAN Management'), ['VLAN Settings', 'Interface Settings', 'Port VLAN Membership', 'VLAN Translation', 'Private VLAN Settings', 'GVRP Settings', 'VLAN Groups', 'Voice VLAN',
     'Auto-Surveillance VLAN', 'Access Port Multicast TV VLAN', 'Customer Port Multicast TV VLAN']);
   assert.deepEqual(folder(1, 'VLAN Management', 'VLAN Translation'), ['VLAN Mapping', 'Protocol Handling']);
   assert.deepEqual(folder(1, 'VLAN Management', 'Access Port Multicast TV VLAN'), ['Multicast Group to VLAN', 'Port Multicast VLAN Membership']);

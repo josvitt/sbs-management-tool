@@ -44,7 +44,9 @@
      "on": null,
      "server": null,
      "state": null
-    }
+    },
+    "protocol": null,
+    "scpExtension": null
    },
    "time": {
     "clock": null,

@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797373745839,
+   "at": 1797376553847,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T22:29:05.839Z",
+    "at": "2026-12-15T23:15:53.847Z",
     "scalars": {},
     "tables": {}
    },
@@ -7632,7 +7632,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T22:29:05.435Z",
+    "collectedAt": "2026-12-15T23:15:53.475Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -12127,12 +12127,16 @@
        "ifIndex": 100000,
        "pd": 2,
        "reconfigure": 2,
+       "refreshMinSec": 86400,
+       "refreshSec": 86400,
        "stateless": 4
       },
       {
        "ifIndex": 100998,
        "pd": 2,
        "reconfigure": 2,
+       "refreshMinSec": 86400,
+       "refreshSec": 86400,
        "stateless": 3
       }
      ],
@@ -12146,6 +12150,7 @@
        "source": "static"
       }
      ],
+     "duid": "00:03:00:01:00:00:5e:00:53:01",
      "forwarding": false,
      "hopLimit": null,
      "interfaces": [
@@ -12162,6 +12167,7 @@
        "ifIndex": 100998
       }
      ],
+     "llZone": 0,
      "prefixes": [],
      "raPrefixes": [
       {
@@ -19009,6 +19015,7 @@
         "method": "regular"
        },
        "detection": "deliveringPower",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19048,6 +19055,7 @@
         "method": "regular"
        },
        "detection": "deliveringPower",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19087,6 +19095,7 @@
         "method": "regular"
        },
        "detection": "fault",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19126,6 +19135,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19165,6 +19175,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19204,6 +19215,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19243,6 +19255,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19282,6 +19295,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19321,6 +19335,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19360,6 +19375,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19399,6 +19415,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19438,6 +19455,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19477,6 +19495,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19516,6 +19535,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19555,6 +19575,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19594,6 +19615,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19633,6 +19655,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19672,6 +19695,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19711,6 +19735,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19750,6 +19775,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19789,6 +19815,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19828,6 +19855,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19867,6 +19895,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -19906,6 +19935,7 @@
         "method": "regular"
        },
        "detection": "searching",
+       "forceOn": null,
        "group": 1,
        "limitMw": 30000,
        "negotiatedBy": null,
@@ -21555,9 +21585,10 @@
         "state": "idle"
        }
       ]
-     }
+     },
+     "vlanIf": []
     },
-    "previousElapsedMs": 768,
+    "previousElapsedMs": 726,
     "product": {
      "detected": true,
      "features": {
@@ -30988,8 +31019,8 @@
      }
     ],
     "readStats": {
-     "ms": 404,
-     "requests": 778,
+     "ms": 372,
+     "requests": 780,
      "settings": true
     },
     "routeTable": [
@@ -36793,7 +36824,9 @@
         "manual": false,
         "password": false
        }
-      }
+      },
+      "protocol": null,
+      "scpExtension": null
      },
      "time": {
       "clock": "manuallySet",

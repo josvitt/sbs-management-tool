@@ -48,9 +48,12 @@ const (
 	dot3                = "1.3.6.1.2.1.10.7.2.1"
 	// dot3adAggPortTable (IEEE8023-LAG-MIB): each port's LACP port priority
 	// (15) and actor admin state (20, bit 1 = short LACP timeout).
-	lacpPorts   = "1.2.840.10006.300.43.1.2.1.1"
-	lacpSysPrio = V + ".65.11.0"
-	queueStats  = V + ".233.2.1"
+	lacpPorts = "1.2.840.10006.300.43.1.2.1.1"
+	// dot1qPortVlanTable, by bridge port, which is the ifIndex on these
+	// switches: 2 acceptable frame types, 3 ingress filtering.
+	vlanPortTable = "1.3.6.1.2.1.17.7.1.4.5.1"
+	lacpSysPrio   = V + ".65.11.0"
+	queueStats    = V + ".233.2.1"
 )
 
 var portScalars = []KV{
@@ -135,6 +138,7 @@ var (
 	cdpIdFormat = map[int]string{1: "serialNumber", 2: "mac", 3: "hostName"}
 	lbdMode     = map[int]string{1: "source-mac-addr", 2: "base-mac-addr", 3: "broadcast-mac-addr", 4: "predefined-multicast-mac-addr", 5: "user-defined-mac-addr"}
 	lbdOper     = map[int]string{1: "inactive", 2: "active", 3: "loopDetected"}
+	frameTypes  = map[int]string{1: "all", 2: "tagged", 3: "untagged"}
 	udldGlobal  = map[int]string{1: "normal", 2: "aggressive", 3: "disabled"}
 	udldPort    = map[int]string{1: "normal", 2: "aggressive", 3: "disabled", 4: "default"}
 	udldState   = map[int]string{1: "shutdown", 2: "idle", 3: "detection", 4: "undetermined", 5: "bidirectional"}
@@ -177,7 +181,7 @@ func (r *R) readPoe() (L, error) {
 	if err != nil {
 		return nil, err
 	}
-	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 13, 17, 18})
+	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 13, 17, 18, 29})
 	if err != nil {
 		return nil, err
 	}
@@ -218,6 +222,8 @@ func (r *R) readPoe() (L, error) {
 			// which protocol did it (rlPethPsePortNegotiationProtocolOwner).
 			"negotiatedMw": Num(x[17]),
 			"negotiatedBy": Named(poeNegOwner, x[18]),
+			// PoE Settings' Force Power (rlPethPsePortForceOn).
+			"forceOn": Truth(x[29]),
 		})
 	}
 	return out, nil
@@ -591,6 +597,7 @@ func (r *R) ReadPorts() (any, error) {
 	udldRows := orEmpty(r.GetRows(udldPorts, []int{2, 3, 5, 6}, Keys(front)))
 	greenRows := orEmpty(r.WalkColumns(greenPorts, []int{2, 3, 4, 5}))
 	lacpRows := orEmpty(r.GetRows(lacpPorts, []int{15, 20}, Keys(front)))
+	vlanIfRows := orEmpty(r.GetRows(vlanPortTable, []int{2, 3}, Keys(ifs)))
 
 	lldpL := L{}
 	for _, w := range lldpRows {
@@ -635,6 +642,10 @@ func (r *R) ReadPorts() (any, error) {
 	for _, w := range lacpRows {
 		lacpL = append(lacpL, M{"ifIndex": w.Index[0], "priority": Num(w.Cols[15]), "timeout": lacpTimeoutOf(w.Cols[20])})
 	}
+	vlanIfL := L{}
+	for _, w := range vlanIfRows {
+		vlanIfL = append(vlanIfL, M{"ifIndex": w.Index[0], "frames": Named(frameTypes, w.Cols[2]), "ingressFilter": Truth(w.Cols[3])})
+	}
 	udldL := L{}
 	for _, w := range udldRows {
 		udldL = append(udldL, M{"ifIndex": w.Index[0], "admin": Named(udldPort, w.Cols[2]), "oper": Named(udldPort, w.Cols[3]),
@@ -666,6 +677,8 @@ func (r *R) ReadPorts() (any, error) {
 			"ports": udldL},
 		"green": r.greenOf(s, greenRows),
 		"lacp":  M{"systemPriority": Num(s["lacpSystemPriority"]), "ports": lacpL},
+		// VLAN Interface Settings: each port's frame type and ingress filtering.
+		"vlanIf": vlanIfL,
 	}, nil
 }
 

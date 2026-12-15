@@ -70,7 +70,9 @@ var budget = map[string]struct{ health, settings int64 }{
 	// and storm control's bytes passed ride existing reads. The SSH Active
 	// User Table: +1, a walk of the SSH sessions. The 802.1X VLAN
 	// Authentication Table: +1.
-	"switch-253": {245, 556},
+	// VLAN Interface Settings (frame type and ingress filtering per port)
+	// and the IPv6 global scalars: +2.
+	"switch-253": {245, 558},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -93,7 +95,9 @@ var budget = map[string]struct{ health, settings int64 }{
 	// and storm control's bytes passed ride existing reads. The SSH Active
 	// User Table: +1, a walk of the SSH sessions. The 802.1X VLAN
 	// Authentication Table: +1.
-	"switch-254": {360, 329},
+	// VLAN Interface Settings (frame type and ingress filtering per port)
+	// and the IPv6 global scalars: +1.
+	"switch-254": {360, 330},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
@@ -118,7 +122,10 @@ var budget = map[string]struct{ health, settings int64 }{
 	// and storm control's bytes passed ride existing reads. The SSH Active
 	// User Table: +1, a walk of the SSH sessions. The 802.1X VLAN
 	// Authentication Table: +1.
-	"switch-stack": {170, 726},
+	// VLAN Interface Settings (frame type and ingress filtering per port)
+	// and the IPv6 global scalars: +4. PoE Force Power: +1 on the stack,
+	// where the PoE column walk takes one more page.
+	"switch-stack": {170, 732},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

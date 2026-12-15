@@ -3011,3 +3011,25 @@ Added 15 Dec 2026 from the field-by-field GUI check. Lab test `discovery-gaps` p
 - 802.1X VLAN Authentication (rldot1xUnAuthenticatedVlanTable `101.95.7.1`, a row = authentication off): the switch refuses createAndGo on a VLAN that has untagged ports ("VLAN 998 has UnTagged Ports."). The lab test uses a VLAN with no ports.
 - Quiet period access profile (`101.79.81.0`): takes only an existing management access list or `console-only`; any other name is refused with CommitFailed.
 - Remote log server by name (address type 16): the switch takes it.
+
+## VLAN Interface Settings, IPv6 interface and global settings, PoE Force Power and DHCP Auto Update protocol
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92), 15 Dec 2026, lab test `ipv6-vlan-gaps` (30/30, RESTORED OK):
+
+- VLAN Interface Settings: dot1qPortAcceptableFrameTypes (`1.3.6.1.2.1.17.7.1.4.5.1.2`) and
+  dot1qPortIngressFiltering (`.3`) per ifIndex. gi1/0/4 (a General port) took ingress filtering
+  off and frame type "tagged" and back, one PDU each.
+- IPv6 Interfaces (rlIpv6If, `V.26.20.1`): DAD attempts (col 1), ICMPv6 unreachables (col 3),
+  MLD version (col 5, Gauge) and redirects (col 7), one PDU each on VLAN 1 (ifIndex 100000).
+- Link-local default zone `V.129.3.0`: an ifIndex, 0 for none. DUID `V.214.1.1.0` is read only
+  in the app (its write is unproven).
+- DHCPv6 client information refresh (`V.214.2.3.1.5` minimum, `.6` refresh, Gauge) took
+  86460/90000 and back.
+- An EUI-64 address is a rlIpAddressTable row whose index ends `.8.0`; it is made with
+  createAndGo from the prefix. rlIpAddressCompleteAddr (col 14) holds the full address: 16 bytes
+  for a global address, 20 (address then the 4-byte zone ifIndex) for link-local and multicast
+  rows. A walk hands these octets over as spaced hex text, not bytes.
+- PoE Force Power: rlPethPsePortForceOn (`V.108.1.1.29.<group>.<port>`), TruthValue; gi1/0/4
+  (nothing plugged in) took it on and off, read back through the status walk.
+- DHCP Auto Update download protocol `V.76.30.0` (1 tftp, 2 scp, 3 auto by extension) and SCP
+  extension `V.76.31.0` (text, "scp" by default) took tftp and "labscp" and back, one PDU each.

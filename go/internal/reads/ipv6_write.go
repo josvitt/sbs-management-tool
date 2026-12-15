@@ -127,7 +127,7 @@ func v6AddrIndex(b []int) string { return v6InetIdx(b) + ".2.0" }
 
 // AddIpv6Address is addAddress: rlIpAddressTable createAndGo with the
 // interface, the prefix length and unicast(1).
-func (r *R) AddIpv6Address(ifIndex, address, prefixLength any) (M, error) {
+func (r *R) AddIpv6Address(ifIndex, address, prefixLength any, eui64 ...bool) (M, error) {
 	ifx, err := CheckIfIndex(ifIndex, false)
 	if err != nil {
 		return nil, err
@@ -151,6 +151,15 @@ func (r *R) AddIpv6Address(ifIndex, address, prefixLength any) (M, error) {
 		return nil, Fail("The address prefix length must be 1 to 128.")
 	}
 	k := v6AddrIndex(b)
+	if len(eui64) > 0 && eui64[0] {
+		// EUI-64: the prefix with origin eui64(8); the switch fills in the
+		// interface identifier from the MAC address.
+		if l > 64 {
+			return nil, Fail("An EUI-64 address needs a prefix length of 64 or less.")
+		}
+		b = v6Masked(b, l)
+		k = v6InetIdx(b) + ".8.0"
+	}
 	st := v6RlAddr + ".11." + k
 	cols := []SetVBAlias{I(v6RlAddr+".5."+k, ifx), G(v6RlAddr+".13."+k, l)}
 	t, err := r.TryForms([]Form{
@@ -163,16 +172,37 @@ func (r *R) AddIpv6Address(ifIndex, address, prefixLength any) (M, error) {
 	}
 	out := t.M()
 	out["ifIndex"], out["address"], out["prefixLength"] = ifx, v6Text(b), l
+	if len(eui64) > 0 && eui64[0] {
+		out["eui64"] = true
+	}
 	return out, nil
 }
 
-// RemoveIpv6Address is removeAddress.
-func (r *R) RemoveIpv6Address(address any) (M, error) {
+// v6Masked keeps the first l bits of an address (16 numbers, one a byte).
+func v6Masked(b []int, l int) []int {
+	out := make([]int, len(b))
+	for i := range b {
+		switch bits := l - 8*i; {
+		case bits >= 8:
+			out[i] = b[i]
+		case bits > 0:
+			out[i] = b[i] & (0xff << (8 - bits)) & 0xff
+		}
+	}
+	return out
+}
+
+// RemoveIpv6Address is removeAddress; an EUI-64 address goes by its prefix.
+func (r *R) RemoveIpv6Address(address any, eui64 ...bool) (M, error) {
 	b, err := checkV6(address, "address")
 	if err != nil {
 		return nil, err
 	}
-	if err := r.SetVarbinds(I(v6RlAddr+".11."+v6AddrIndex(b), RowDestroy)); err != nil {
+	k := v6AddrIndex(b)
+	if len(eui64) > 0 && eui64[0] {
+		k = v6InetIdx(b) + ".8.0"
+	}
+	if err := r.SetVarbinds(I(v6RlAddr+".11."+k, RowDestroy)); err != nil {
 		return nil, err
 	}
 	return M{"address": v6Text(b)}, nil
@@ -417,4 +447,135 @@ func (r *R) RemoveIpv6DnsServer(index any) (M, error) {
 		return nil, err
 	}
 	return M{"index": index}, nil
+}
+
+// SetIpv6Interface is IPv6 Interfaces' Edit: DAD attempts (0-600), send
+// ICMPv6 unreachable messages, ICMPv6 redirects and the MLD version (1 or
+// 2), in rlipv6InterfaceTable. The read-back decides.
+func (r *R) SetIpv6Interface(p M) (M, error) {
+	ifx, err := CheckIfIndex(p["ifIndex"], false)
+	if err != nil {
+		return nil, err
+	}
+	ix := "." + strconv.Itoa(ifx)
+	var vbs []SetVBAlias
+	var kv []KV
+	want := M{}
+	if is(p, "dad") {
+		n, ok := whole(p["dad"])
+		if !ok || n < 0 || n > 600 {
+			return nil, Fail("DAD attempts are 0 to 600.")
+		}
+		vbs, kv, want["dad"] = append(vbs, I(v6RlIface+".1"+ix, int(n))), append(kv, KV{"dad", v6RlIface + ".1" + ix}), float64(n)
+	}
+	for _, f := range []struct{ key, col string }{{"unreachables", ".3"}, {"redirects", ".7"}} {
+		if is(p, f.key) {
+			on := Truthy(p[f.key])
+			vbs, kv, want[f.key] = append(vbs, I(v6RlIface+f.col+ix, map[bool]int{true: 1, false: 2}[on])), append(kv, KV{f.key, v6RlIface + f.col + ix}), on
+		}
+	}
+	if is(p, "mldVersion") {
+		n, ok := whole(p["mldVersion"])
+		if !ok || (n != 1 && n != 2) {
+			return nil, Fail("The MLD version must be 1 or 2.")
+		}
+		vbs, kv, want["mldVersion"] = append(vbs, G(v6RlIface+".5"+ix, int(n))), append(kv, KV{"mldVersion", v6RlIface + ".5" + ix}), float64(n)
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{vbs}}}, func() (bool, error) {
+		back, err := r.GetScalars(kv, 0)
+		if err != nil {
+			return false, err
+		}
+		for k, v := range want {
+			if b, isBool := v.(bool); isBool {
+				if dnumIs(back[k], 1) != b {
+					return false, nil
+				}
+			} else if Number(back[k]) != v.(float64) {
+				return false, nil
+			}
+		}
+		return true, nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["ifIndex"] = ifx
+	for k, v := range want {
+		out[k] = v
+	}
+	return out, nil
+}
+
+// SetIpv6LLZone is IPv6 Global Configuration's Link Local Default Zone: an
+// interface's ifIndex, or 0 for none (rlipv6LLDefaultZone).
+func (r *R) SetIpv6LLZone(ifIndex any) (M, error) {
+	n, ok := whole(ifIndex)
+	if !ok || n < 0 {
+		return nil, Fail("The default zone must be an interface, or 0 for none.")
+	}
+	t, err := r.TryForms([]Form{{"default zone", [][]SetVBAlias{{I(v6LLZone, int(n))}}}}, func() (bool, error) {
+		return IntIs(r.Int(v6LLZone), n), nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["llZone"] = n
+	return out, nil
+}
+
+// SetDhcpv6Refresh is DHCPv6 Client's Information Refresh Time: the minimum
+// (600 s or more) and the time to use when the server sends none (86400 s
+// or more), for one interface's client.
+func (r *R) SetDhcpv6Refresh(p M) (M, error) {
+	ifx, err := CheckIfIndex(p["ifIndex"], false)
+	if err != nil {
+		return nil, err
+	}
+	ix := "." + strconv.Itoa(ifx)
+	var vbs []SetVBAlias
+	var kv []KV
+	want := map[string]float64{}
+	for _, f := range []struct {
+		key, col string
+		lo       float64
+	}{{"refreshMinSec", ".5", 600}, {"refreshSec", ".6", 86400}} {
+		if !is(p, f.key) {
+			continue
+		}
+		n, ok := whole(p[f.key])
+		if !ok || float64(n) < f.lo || n > 4294967295 {
+			return nil, Fail(f.key + " must be at least " + strconv.Itoa(int(f.lo)) + " seconds.")
+		}
+		vbs, kv, want[f.key] = append(vbs, G(v6Dhcp6+f.col+ix, int(n))), append(kv, KV{f.key, v6Dhcp6 + f.col + ix}), float64(n)
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{vbs}}}, func() (bool, error) {
+		back, err := r.GetScalars(kv, 0)
+		if err != nil {
+			return false, err
+		}
+		for k, v := range want {
+			if Number(back[k]) != v {
+				return false, nil
+			}
+		}
+		return true, nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["ifIndex"] = ifx
+	for k, v := range want {
+		out[k] = v
+	}
+	return out, nil
 }

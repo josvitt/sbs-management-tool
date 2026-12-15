@@ -2600,5 +2600,33 @@
    "vlan": 1,
    "on": true
   }
+ },
+ "POST /api/ports/vlan-if": {
+  "body": {
+   "ifIndex": 4,
+   "ingressFilter": true
+  }
+ },
+ "POST /api/ipv6/interface": {
+  "body": {
+   "ifIndex": 100000,
+   "dad": 1
+  }
+ },
+ "POST /api/ipv6/ll-zone": {
+  "body": {
+   "ifIndex": 0
+  }
+ },
+ "POST /api/ipv6/dhcp-refresh": {
+  "body": {
+   "ifIndex": 100000,
+   "refreshSec": 86400
+  }
+ },
+ "POST /api/system/auto-update": {
+  "body": {
+   "protocol": "auto"
+  }
  }
 }

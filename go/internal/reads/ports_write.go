@@ -139,6 +139,9 @@ func (r *R) SetPoe(group, port any, p M) (M, error) {
 		}
 		vbs = append(vbs, I(rlPeth+".6."+ix, int(mw)))
 	}
+	if is(p, "forceOn") {
+		vbs = append(vbs, I(rlPeth+".29."+ix, tvOf(p["forceOn"])))
+	}
 	if len(vbs) == 0 {
 		return nil, Fail("Nothing to change.")
 	}
@@ -1241,6 +1244,57 @@ func (r *R) SetRspanVlan(vlan any) (M, error) {
 	}
 	out := t.M()
 	out["rspanVlan"] = want
+	return out, nil
+}
+
+// SetVlanPortFrames is VLAN Interface Settings' Frame Type and Ingress
+// Filtering for one port or LAG (dot1qPortAcceptableFrameTypes and
+// dot1qPortIngressFiltering, indexed by bridge port, which is the ifIndex
+// on these switches). The read-back decides.
+func (r *R) SetVlanPortFrames(p M) (M, error) {
+	ifx, err := CheckIfIndex(p["ifIndex"], false)
+	if err != nil {
+		return nil, Fail(err.Error())
+	}
+	ix := "." + strconv.Itoa(ifx)
+	var vbs []SetVBAlias
+	want := M{}
+	if is(p, "frames") {
+		v := keyOfName(frameTypes, p["frames"])
+		if v == 0 {
+			return nil, Fail("frames must be all, tagged or untagged.")
+		}
+		vbs = append(vbs, I(vlanPortTable+".2"+ix, v))
+		want["frames"] = frameTypes[v]
+	}
+	if is(p, "ingressFilter") {
+		vbs = append(vbs, I(vlanPortTable+".3"+ix, tvOf(p["ingressFilter"])))
+		want["ingressFilter"] = Truthy(p["ingressFilter"])
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{vbs}}}, func() (bool, error) {
+		back, err := r.GetScalars([]KV{{"frames", vlanPortTable + ".2" + ix}, {"filter", vlanPortTable + ".3" + ix}}, 0)
+		if err != nil {
+			return false, err
+		}
+		if f, ok := want["frames"]; ok && Named(frameTypes, back["frames"]) != f {
+			return false, nil
+		}
+		if f, ok := want["ingressFilter"]; ok && Truth(back["filter"]) != f {
+			return false, nil
+		}
+		return true, nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["ifIndex"] = ifx
+	for k, v := range want {
+		out[k] = v
+	}
 	return out, nil
 }
 
