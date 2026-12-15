@@ -207,6 +207,10 @@
     { key: 'mcrouter', title: 'Multicast Router Port', page: 'mcrouter', untitled: true, needs: () => true },
     { key: 'mcfwdall', title: 'Forward All', page: 'mcfwdall', untitled: true, needs: () => true },
     { key: 'mcunreg', title: 'Unregistered Multicast', page: 'mcunreg', untitled: true, needs: () => true },
+    { key: 'igmpif', title: 'IGMP Interface Settings', page: 'igmpif', untitled: true, needs: () => true },
+    { key: 'igmpproxy', title: 'IGMP Proxy', page: 'igmpproxy', untitled: true, needs: () => true },
+    { key: 'mldif', title: 'MLD Interface Settings', page: 'mldif', untitled: true, needs: () => true },
+    { key: 'mldproxy', title: 'MLD Proxy', page: 'mldproxy', untitled: true, needs: () => true },
 
     // ---- IPv4 Configuration, IPv6 Configuration, General IP Configuration ----
     // One panel, two parts (IPv4 from 15-ipv4-addressing.js, IPv6 from
@@ -1549,7 +1553,11 @@
     mcprops: [],
     mcrouter: ['interfaces'],
     mcfwdall: ['interfaces'],
-    mcunreg: ['interfaces']
+    mcunreg: ['interfaces'],
+    igmpif: ['interfaces'],
+    mldif: ['interfaces'],
+    igmpproxy: ['interfaces'],
+    mldproxy: ['interfaces']
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

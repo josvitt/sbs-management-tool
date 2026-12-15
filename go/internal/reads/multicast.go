@@ -87,6 +87,3 @@ func (r *R) ReadMulticast() (any, error) {
 	}
 	return out, nil
 }
-
-// readMcRouter is filled in from the probe of the multicast router tables.
-func (r *R) readMcRouter() M { return M{} }

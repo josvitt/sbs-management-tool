@@ -189,14 +189,14 @@ Drops and hardware.
   - IP Multicast Group Address | **not in the app**
   - IPv4 Multicast Configuration | Multicast > IPv4 Multicast Configuration
     - IGMP Snooping | Multicast > IPv4 Multicast Configuration > IGMP Snooping
-    - IGMP Interface Settings | **not in the app**
+    - IGMP Interface Settings | Multicast > IPv4 Multicast Configuration > IGMP Interface Settings
     - IGMP VLAN Settings | Multicast > IPv4 Multicast Configuration > IGMP Snooping (By VLAN)
-    - IGMP Proxy | **not in the app**
+    - IGMP Proxy | Multicast > IPv4 Multicast Configuration > IGMP Proxy
   - IPv6 Multicast Configuration | Multicast > IPv6 Multicast Configuration
     - MLD Snooping | Multicast > IPv6 Multicast Configuration > MLD Snooping
-    - MLD Interface Settings | **not in the app**
+    - MLD Interface Settings | Multicast > IPv6 Multicast Configuration > MLD Interface Settings
     - MLD VLAN Settings | Multicast > IPv6 Multicast Configuration > MLD Snooping (By VLAN)
-    - MLD Proxy | **not in the app**
+    - MLD Proxy | Multicast > IPv6 Multicast Configuration > MLD Proxy
   - IGMP/MLD Snooping IP Multicast Group | Multicast (Groups)
   - Multicast Router Port | Multicast > Multicast Router Port
   - Forward All | Multicast > Forward All

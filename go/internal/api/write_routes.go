@@ -710,4 +710,16 @@ func (s *Server) multicastWrites() {
 	w("/api/multicast/unregistered", "Unregistered multicast changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetUnregistered(pick(b, "ifIndex", "mode"))
 	})
+	w("/api/multicast/interface", "IGMP/MLD interface settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetMcInterface(pick(b, "family", "ifIndex", "version", "robustness", "queryInterval", "maxResponse", "lastMemberInterval"))
+	})
+	w("/api/multicast/proxy-routing", "Proxy multicast routing changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetMcProxyRouting(pick(b, "family", "enabled"))
+	})
+	w("/api/multicast/proxy", "Proxy downstream interface added", func(r *R, b map[string]any) (M, error) {
+		return r.AddMcProxy(pick(b, "family", "upstream", "downstream", "protection"))
+	})
+	w("/api/multicast/proxy/delete", "Proxy downstream interface removed", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteMcProxy(pick(b, "family", "downstream"))
+	})
 }
