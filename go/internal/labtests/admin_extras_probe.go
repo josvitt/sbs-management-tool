@@ -349,3 +349,111 @@ func runAdminExtrasFormsProbe(k *labkit.Kit, a Args) int {
 	}
 	return finishRestored(k, final)
 }
+
+// admin-extras-cbd-probe: the dashboard address and key as the switch
+// makes them itself. rlFinditInetAddress refused every SNMP form tried
+// (admin-extras-forms-probe), so the address and key are set once by the
+// switch's own commands (cbd address, cbd key: C1300 CLI guide, CBD Probe
+// Commands), read back byte for byte, cleared, and then the same bytes are
+// sent over SNMP. The key used is the guide's example; the secret is never
+// printed. Everything is put back by "no" commands; nothing is saved.
+func init() {
+	register(Test{Name: "admin-extras-cbd-probe", Run: runAdminExtrasCbdProbe, Minutes: 10,
+		NotInAll: "a read-out for decoding the dashboard address, not a test of the app"})
+}
+
+func runAdminExtrasCbdProbe(k *labkit.Kit, a Args) int {
+	fi := func(c int) string { return axFiTable + "." + strconv.Itoa(c) + ".1" }
+	spec := labkit.Spec{Objects: []string{axFi + ".1.0", fi(2), fi(3), fi(4), fi(5), fi(6), fi(9)}}
+	before, err := k.Snapshot(spec)
+	if err != nil {
+		k.Check("read the switch before the test", false, err.Error())
+		return k.Finish("NOT STARTED", false, "-")
+	}
+	if n, ok := k.Num(vendor + ".1.13.0"); ok {
+		k.Sayf("unsaved before: %v (1 saved, 2 unsaved)", n)
+	}
+	try := func(what string, vbs ...snmpx.SetVB) bool {
+		err := k.Set(vbs...)
+		k.Sayf("  %s: %s", what, orOK(errText(err)))
+		return err == nil
+	}
+	merge := func(lines string) {
+		k.Sayf("  merge %q: %s", strings.ReplaceAll(lines, "secretExample123", "<secret>"), orOK(errText(k.MergeRunning(lines))))
+		labkit.Wait(2e9)
+	}
+	show := func(when string) {
+		k.Say("---- " + when)
+		k.Say("  table 2,3,4,5,9: " + rawWalkCols(k, axFiTable, 1, 2, 3, 4, 5, 9))
+		k.Say("  key id: " + k.Hex(fi(6)) + "; secret set: " + nonEmpty(k, fi(7)))
+		k.Say("  status: " + rawWalkCols(k, axFiStatus, 1, 2, 3, 4))
+		k.Say("  running: " + runningWith(k, "cbd", "no cbd", "encrypted cbd"))
+	}
+	show("as found")
+	var addrV4, addrName []byte
+	k.Section("1. cbd address by command", func() error {
+		merge("cbd address 10.20.30.40 port 8443")
+		addrV4 = []byte(k.Hex(fi(4)))
+		show("after cbd address 10.20.30.40 port 8443")
+		merge("cbd address cbd.example.com")
+		addrName = []byte(k.Hex(fi(4)))
+		show("after cbd address cbd.example.com")
+		merge("no cbd address")
+		show("after no cbd address")
+		return nil
+	})
+	k.Section("2. the same bytes over SNMP", func() error {
+		for _, x := range []struct {
+			what string
+			hex  []byte
+		}{{"the IPv4 form", addrV4}, {"the name form", addrName}} {
+			b := hexBytes(string(x.hex))
+			if len(b) == 0 {
+				k.Say("  " + x.what + ": nothing was read to send")
+				continue
+			}
+			if try("address as "+x.what+" ("+string(x.hex)+")", snmpx.SetVB{OID: fi(4), Type: 4, Value: b}) {
+				k.Say("    reads back " + k.Hex(fi(4)) + "; running " + runningWith(k, "cbd address"))
+			}
+		}
+		return nil
+	})
+	k.Section("3. key, organization, network, then the connection", func() error {
+		merge("cbd key id 5cecde9f21bb450005fb790b secret secretExample123")
+		show("after cbd key")
+		try("organization sbs-lab-org", snmpx.SetVB{OID: fi(2), Type: 4, Value: []byte("sbs-lab-org")})
+		try("network sbs-lab-net", snmpx.SetVB{OID: fi(3), Type: 4, Value: []byte("sbs-lab-net")})
+		merge("cbd address 10.20.30.40")
+		try("connection on (address, key, organization and network set)", snmpx.SetVB{OID: fi(9), Type: 2, Value: int64(1)})
+		labkit.Wait(3e9)
+		show("connection on")
+		try("connection off", snmpx.SetVB{OID: fi(9), Type: 2, Value: int64(2)})
+		try("key ID cleared by SNMP", snmpx.SetVB{OID: fi(6), Type: 4, Value: []byte{}})
+		k.Say("  secret set after clearing the key ID: " + nonEmpty(k, fi(7)))
+		merge("no cbd key\nno cbd address")
+		show("after no cbd key, no cbd address")
+		return nil
+	})
+	final := k.PutBackChanged(before, spec)
+	show("at the end")
+	if n, ok := k.Num(vendor + ".1.13.0"); ok {
+		k.Sayf("unsaved after: %v", n)
+	}
+	return finishRestored(k, final)
+}
+
+// hexBytes is a hexadecimal string as bytes (nil when it is not one).
+func hexBytes(h string) []byte {
+	if len(h)%2 != 0 {
+		return nil
+	}
+	out := make([]byte, len(h)/2)
+	for i := range out {
+		n, err := strconv.ParseUint(h[2*i:2*i+2], 16, 8)
+		if err != nil {
+			return nil
+		}
+		out[i] = byte(n)
+	}
+	return out
+}
