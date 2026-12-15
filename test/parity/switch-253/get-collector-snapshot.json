@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797312443527,
+   "at": 1797312598795,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:27:23.527Z",
+    "at": "2026-12-15T05:29:58.795Z",
     "scalars": {},
     "tables": {}
    },
@@ -6498,6 +6498,45 @@
      },
      "timeRanges": []
     },
+    "adminExtras": {
+     "bluetooth": {
+      "address": null,
+      "description": "",
+      "deviceName": "",
+      "donglePresent": false,
+      "ifIndex": 1800,
+      "service": true,
+      "state": "not ready"
+     },
+     "bonjour": {
+      "enabled": true,
+      "include": true,
+      "interfaces": [
+       100000
+      ]
+     },
+     "dashboard": {
+      "address": "",
+      "connected": false,
+      "connection": false,
+      "errorCode": "unavailable",
+      "errorMessage": "unavailable",
+      "keyIdSet": false,
+      "logLevel": "info",
+      "logModules": {
+       "callHome": true,
+       "discovery": true,
+       "northbound": true,
+       "services": true,
+       "southbound": true,
+       "system": true
+      },
+      "port": 443,
+      "probe": false,
+      "probeActive": false,
+      "version": "2.10.1.20250619"
+     }
+    },
     "alerts": [
      {
       "area": "Config",
@@ -7315,7 +7354,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:27:23.253Z",
+    "collectedAt": "2026-12-15T05:29:58.606Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -7327,94 +7366,8 @@
       "vlans": []
      },
      "server": {
-      "enabled": false,
-      "supported": true
-     }
-    },
-    "dhcpserver": {
-     "bindings": [],
-     "codeTypes": {
-      "10": "ip-list",
-      "11": "ip-list",
-      "128": "ip",
-      "129": "ip",
-      "13": "integer",
-      "130": "ascii",
-      "131": "ip",
-      "132": "integer",
-      "133": "integer",
-      "134": "integer",
-      "135": "ip",
-      "136": "ip",
-      "14": "ascii",
-      "150": "ip-list",
-      "16": "ip",
-      "17": "ascii",
-      "18": "ascii",
-      "19": "boolean",
-      "2": "integer",
-      "20": "boolean",
-      "209": "ascii",
-      "210": "ascii",
-      "211": "integer",
-      "22": "integer",
-      "23": "integer",
-      "24": "integer",
-      "25": "integer",
-      "26": "integer",
-      "27": "boolean",
-      "28": "ip",
-      "29": "boolean",
-      "30": "boolean",
-      "31": "boolean",
-      "32": "ip",
-      "33": "ip-list",
-      "34": "boolean",
-      "35": "integer",
-      "36": "boolean",
-      "37": "integer",
-      "38": "integer",
-      "39": "boolean",
-      "40": "ascii",
-      "41": "ip-list",
-      "42": "ip-list",
-      "43": "ascii",
-      "45": "ip-list",
-      "48": "ip-list",
-      "49": "ip-list",
-      "5": "ip-list",
-      "64": "ascii",
-      "65": "ip-list",
-      "68": "ip-list",
-      "69": "ip-list",
-      "7": "ip-list",
-      "70": "ip-list",
-      "71": "ip-list",
-      "72": "ip-list",
-      "73": "ip-list",
-      "74": "ip-list",
-      "75": "ip-list",
-      "76": "ip-list",
-      "8": "ip-list",
-      "9": "ip-list"
-     },
-     "excluded": [],
-     "hosts": [],
-     "option82": {
-      "circuitId": "",
-      "circuitIdLength": 8,
-      "insertion": false,
-      "remoteId": "",
-      "remoteIdLength": 6,
-      "tokenFormat": "hex"
-     },
-     "options": [],
-     "pools": [],
-     "relays": [],
-     "server": {
-      "enabled": false,
-      "maxClients": 1024,
-      "supported": true
+      "enabled": null,
+      "supported": null
      }
     },
     "dnsDomains": [],
@@ -16006,7 +15959,7 @@
        "tx": 0
       }
      ],
-     "seconds": 1
+     "seconds": 0
     },
     "ports": {
      "cableTests": [
@@ -17092,6 +17045,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 1,
         "sends": {
          "basic": null,
@@ -17118,6 +17072,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 2,
         "sends": {
          "basic": null,
@@ -17144,6 +17099,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 3,
         "sends": {
          "basic": null,
@@ -17170,6 +17126,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 4,
         "sends": {
          "basic": null,
@@ -17196,6 +17153,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 5,
         "sends": {
          "basic": null,
@@ -17222,6 +17180,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 6,
         "sends": {
          "basic": null,
@@ -17248,6 +17207,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 7,
         "sends": {
          "basic": null,
@@ -17274,6 +17234,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 8,
         "sends": {
          "basic": null,
@@ -17300,6 +17261,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 9,
         "sends": {
          "basic": null,
@@ -17326,6 +17288,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 10,
         "sends": {
          "basic": null,
@@ -17352,6 +17315,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 11,
         "sends": {
          "basic": null,
@@ -17378,6 +17342,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 12,
         "sends": {
          "basic": null,
@@ -17404,6 +17369,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 13,
         "sends": {
          "basic": null,
@@ -17430,6 +17396,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 14,
         "sends": {
          "basic": null,
@@ -17456,6 +17423,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 15,
         "sends": {
          "basic": null,
@@ -17482,6 +17450,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 16,
         "sends": {
          "basic": null,
@@ -17508,6 +17477,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 17,
         "sends": {
          "basic": null,
@@ -17534,6 +17504,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 18,
         "sends": {
          "basic": null,
@@ -17560,6 +17531,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 19,
         "sends": {
          "basic": null,
@@ -17586,6 +17558,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 20,
         "sends": {
          "basic": null,
@@ -17612,6 +17585,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 21,
         "sends": {
          "basic": null,
@@ -17638,6 +17612,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 22,
         "sends": {
          "basic": null,
@@ -17664,6 +17639,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 23,
         "sends": {
          "basic": null,
@@ -17690,6 +17666,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 24,
         "sends": {
          "basic": null,
@@ -17716,6 +17693,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 49,
         "sends": {
          "basic": null,
@@ -17742,6 +17720,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 50,
         "sends": {
          "basic": null,
@@ -17768,6 +17747,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 51,
         "sends": {
          "basic": null,
@@ -17794,6 +17774,7 @@
          "coordinate": null,
          "elin": null
         },
+        "medNotify": false,
         "port": 52,
         "sends": {
          "basic": null,
@@ -20345,7 +20326,7 @@
       ]
      }
     },
-    "previousElapsedMs": 538,
+    "previousElapsedMs": 380,
     "product": {
      "detected": true,
      "features": {
@@ -29744,8 +29725,8 @@
      }
     ],
     "readStats": {
-     "ms": 274,
-     "requests": 662,
+     "ms": 189,
+     "requests": 667,
      "settings": true
     },
     "routeTable": [
@@ -35454,6 +35435,177 @@
       "protocol": [],
       "subnet": []
      }
+    },
+    "vlanMore": {
+     "mapping": {
+      "cos": 5,
+      "max": 0,
+      "maxAfterReset": 0,
+      "oneToOne": [],
+      "tunnel": []
+     },
+     "private": {
+      "unassociated": [],
+      "vlans": []
+     },
+     "tv": {
+      "cpe": [],
+      "groups": [],
+      "ports": [
+       {
+        "ifIndex": 1,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 2,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 3,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 4,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 5,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 6,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 7,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 8,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 9,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 10,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 11,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 12,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 13,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 14,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 15,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 16,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 17,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 18,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 19,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 20,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 21,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 22,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 23,
+        "mode": 12
+       },
+       {
+        "ifIndex": 24,
+        "mode": 12
+       },
+       {
+        "ifIndex": 49,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 50,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 51,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 52,
+        "mode": 11,
+        "tvVlan": 0
+       },
+       {
+        "ifIndex": 1000,
+        "mode": 11,
+        "tvVlan": 0
+       }
+      ]
+     },
+     "vlans": [
+      1,
+      10,
+      11,
+      12,
+      123,
+      998,
+      999
+     ]
     },
     "vlans": [
      {

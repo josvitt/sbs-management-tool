@@ -366,6 +366,7 @@
     if (DOS_FILTERS[key]) { paintDosFilterPanel(s, body, p, key); return; }
     if (key === 'gvrp') { paintGvrpPanel(s, body, p); return; }
     if (VLAN_GROUP_PAGES[key]) { paintVlanGroupPanel(s, body, p, key); return; }
+    if (VLAN_MORE_PAGES.includes(key)) { paintVlanMorePanel(s, body, p, key); return; }
     if (key === 'fhs') { paintFhsPanel(s, body, p); return; }
     if (key === 'fhspol') { paintFhsPoliciesPanel(s, body, p); return; }
     if (key === 'fhsbind') { paintFhsBindingsPanel(s, body, p); return; }
@@ -401,6 +402,9 @@
     if (key === 'consoleset') { paintConsolePanel(s, body, p); return; }
     if (key === 'macaging') { paintAgingPanel(s, body, p); return; }
     if (key === 'macreserved') { paintReservedPanel(s, body, p); return; }
+    if (key === 'lldpmedport') { paintLldpMedPortPanel(s, body, p); return; }
+    if (key === 'lldpstatus') { paintLldpStatusPanel(s, body, p); return; }
+    if (key === 'lldplocal') { paintLldpLocalPanel(s, body, p); return; }
     if (key === 'cdpif') { paintCdpIfPanel(s, body, p); return; }
     if (key === 'opt82') { paintOpt82Panel(s, body, p); return; }
     if (key === 'udprelay') { paintUdpRelayPanel(s, body, p); return; }
@@ -418,6 +422,9 @@
     if (key === 'mstpvlan') { paintMstpVlanPanel(s, body, p); return; }
     if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
     if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
+    if (key === 'bluetooth') { paintBluetoothPanel(s, body, p); return; }
+    if (key === 'cbd') { paintCbdPanel(s, body, p); return; }
+    if (key === 'bonjour') { paintBonjourPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);

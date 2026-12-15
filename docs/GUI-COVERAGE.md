@@ -67,7 +67,7 @@ Drops and hardware.
   - IOS Configuration Conversion | **not in the app**
   - Console Settings | Administration > Console Settings
   - Stack Management | Administration > Stack Management
-  - Bluetooth Settings | **not in the app**
+  - Bluetooth Settings | Administration > Bluetooth Settings
   - User Accounts | Administration > User Accounts
   - Idle Session Timeout | Administration > User Accounts (Idle Session Timeout and passwords)
   - Time Settings | Administration > Time Settings
@@ -85,20 +85,20 @@ Drops and hardware.
     - File Operations | Maintain > Configuration (Backup and tech-support, Versions)
     - File Directory | Maintain > File Management > File Directory
     - DHCP Auto Update | Maintain > File Management > DHCP Auto Update
-  - Cisco Business Dashboard Settings | **not in the app**
+  - Cisco Business Dashboard Settings | Administration > Cisco Business Dashboard Settings
   - PNP | Administration > PNP
     - PNP Settings | Administration > PNP > PNP Settings (every setting)
     - PNP Session | Administration > PNP > PNP Settings (shown: what it is doing now and when it next looks)
   - Reboot | Maintain > Reboot
   - Hardware Resources | Watch > Drops and hardware (Hardware Resource Utilization, shown only)
-  - Discovery - Bonjour | **not in the app**
+  - Discovery - Bonjour | Administration > Discovery - Bonjour
   - Discovery - LLDP | Administration > Discovery - LLDP
     - Properties | Administration > Discovery - LLDP > Properties
     - Port Settings | Port detail, Discovery tab
     - LLDP MED Network Policy | Administration > Discovery - LLDP > LLDP MED Network Policy
-    - LLDP MED Port Settings | **not in the app**
-    - LLDP Port Status | **not in the app**
-    - LLDP Local Information | **not in the app**
+    - LLDP MED Port Settings | Administration > Discovery - LLDP > LLDP MED Port Settings
+    - LLDP Port Status | Administration > Discovery - LLDP > LLDP Port Status
+    - LLDP Local Information | Administration > Discovery - LLDP > LLDP Local Information
     - LLDP Neighbor Information | Administration > Discovery - LLDP > LLDP Neighbor Information
     - LLDP Statistics | Administration > Discovery - LLDP > LLDP Statistics (Neighbour checks)
     - LLDP Overloading | **not in the app**
@@ -139,10 +139,10 @@ Drops and hardware.
   - Interface Settings | VLAN Management > Port VLAN Membership
   - Port to VLAN | VLAN Management > Port VLAN Membership
   - Port VLAN Membership | VLAN Management > Port VLAN Membership
-  - VLAN Translation | **not in the app**
-    - VLAN Mapping | **not in the app**
-    - Protocol Handling | **not in the app**
-  - Private VLAN Settings | **not in the app**
+  - VLAN Translation | VLAN Management > VLAN Translation
+    - VLAN Mapping | VLAN Management > VLAN Translation > VLAN Mapping
+    - Protocol Handling | VLAN Management > VLAN Translation > Protocol Handling
+  - Private VLAN Settings | VLAN Management > Private VLAN Settings
   - GVRP Settings | VLAN Management > GVRP Settings
   - VLAN Groups | VLAN Management > VLAN Groups
     - MAC-Based Groups | VLAN Management > VLAN Groups > MAC-Based Groups
@@ -159,12 +159,12 @@ Drops and hardware.
   - Auto-Surveillance VLAN | **not in the app**
     - ASV General Settings | **not in the app**
     - ASV Interface Settings | **not in the app**
-  - Access Port Multicast TV VLAN | **not in the app**
-    - Multicast Group to VLAN | **not in the app**
-    - Port Multicast VLAN Membership | **not in the app**
-  - Customer Port Multicast TV VLAN | **not in the app**
-    - CPE VLAN to VLAN | **not in the app**
-    - Port Multicast VLAN Membership | **not in the app**
+  - Access Port Multicast TV VLAN | VLAN Management > Access Port Multicast TV VLAN
+    - Multicast Group to VLAN | VLAN Management > Access Port Multicast TV VLAN > Multicast Group to VLAN
+    - Port Multicast VLAN Membership | VLAN Management > Access Port Multicast TV VLAN > Port Multicast VLAN Membership
+  - Customer Port Multicast TV VLAN | VLAN Management > Customer Port Multicast TV VLAN
+    - CPE VLAN to VLAN | VLAN Management > Customer Port Multicast TV VLAN > CPE VLAN to VLAN
+    - Port Multicast VLAN Membership | VLAN Management > Customer Port Multicast TV VLAN > Port Multicast VLAN Membership
 - Spanning Tree | Spanning Tree
   - STP Status & Global Settings | Spanning Tree > STP Status & Global Settings
   - STP Interface Settings | Spanning Tree > STP Interface Settings

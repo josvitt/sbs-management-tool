@@ -52,13 +52,18 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
     for (const t of path.slice(1)) it = it.kids.find((k) => !Array.isArray(k) && k.title === t);
     return entryNames(it.kids);
   };
-  assert.deepEqual(folder(1, 'Administration'), ['System Settings', 'Console Settings', 'Stack Management', 'User Accounts', 'Time Settings', 'PNP', 'Discovery - LLDP', 'Discovery - CDP']);
+  assert.deepEqual(folder(1, 'Administration'), ['System Settings', 'Console Settings', 'Stack Management', 'Bluetooth Settings', 'User Accounts', 'Time Settings',
+    'Cisco Business Dashboard Settings', 'PNP', 'Discovery - Bonjour', 'Discovery - LLDP', 'Discovery - CDP']);
   assert.deepEqual(folder(1, 'Administration', 'Time Settings'), ['System Time', 'SNTP Unicast', 'SNTP Multicast/Anycast', 'SNTP Authentication', 'Time Range', 'Recurring Range']);
   assert.deepEqual(folder(1, 'Administration', 'Discovery - CDP'), ['Properties', 'Interface Settings', 'CDP Local Information', 'CDP Neighbor Information', 'CDP Statistics']);
-  assert.deepEqual(folder(1, 'Administration', 'Discovery - LLDP'), ['Properties', 'LLDP MED Network Policy', 'LLDP Neighbor Information', 'LLDP Statistics']);
+  assert.deepEqual(folder(1, 'Administration', 'Discovery - LLDP'), ['Properties', 'LLDP MED Network Policy', 'LLDP MED Port Settings', 'LLDP Port Status', 'LLDP Local Information', 'LLDP Neighbor Information', 'LLDP Statistics']);
   assert.deepEqual(folder(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
   assert.deepEqual(folder(1, 'Port Management', 'PoE'), ['Properties', 'Settings']);
-  assert.deepEqual(folder(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'GVRP Settings', 'VLAN Groups', 'Voice VLAN']);
+  assert.deepEqual(folder(1, 'VLAN Management'), ['VLAN Settings', 'Port VLAN Membership', 'VLAN Translation', 'Private VLAN Settings', 'GVRP Settings', 'VLAN Groups', 'Voice VLAN',
+    'Access Port Multicast TV VLAN', 'Customer Port Multicast TV VLAN']);
+  assert.deepEqual(folder(1, 'VLAN Management', 'VLAN Translation'), ['VLAN Mapping', 'Protocol Handling']);
+  assert.deepEqual(folder(1, 'VLAN Management', 'Access Port Multicast TV VLAN'), ['Multicast Group to VLAN', 'Port Multicast VLAN Membership']);
+  assert.deepEqual(folder(1, 'VLAN Management', 'Customer Port Multicast TV VLAN'), ['CPE VLAN to VLAN', 'Port Multicast VLAN Membership']);
   assert.deepEqual(folder(1, 'VLAN Management', 'VLAN Groups'), ['MAC-Based Groups', 'MAC-Based Groups to VLAN', 'Subnet-Based Groups', 'Subnet-Based Groups to VLAN',
     'Protocol-Based Groups', 'Protocol-Based Groups to VLAN']);
   assert.deepEqual(folder(1, 'Spanning Tree'), ['STP Status & Global Settings', 'STP Interface Settings', 'MSTP', 'PVST']);

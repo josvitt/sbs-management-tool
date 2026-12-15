@@ -138,6 +138,46 @@ gi1/0/4, every change put back (RESTORED OK):
   LLC-SNAP (rfc1042, frame 2) 0x86dd and LLC (frame 5) 0xaaaa protocol groups the
   same way, and changed a mapping's VLAN with a plain SET of col 2 on the active row.
 
+### Private VLAN, Multicast TV VLAN and VLAN Translation (`reads/vlanmore.go`, `47-vlan-more.js`)
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) by `vlan-more-probe` on 14 Dec 2026,
+test VLANs 3001 to 3004 and gi1/0/4, every change put back (11 of 11 checks,
+RESTORED OK). Each row was made once with config lines, walked, removed, then
+made again over SNMP:
+
+- **Private VLANs** (`vlanPrivateTable`, `V.48.59.1`, by VLAN): col 2 the type
+  (1 primary, 2 isolated, 3 community) and createAndGo (col 4) in one PDU make
+  the row; col 3 reads back the primary (Gauge32). Each association is
+  `vlanPrivateMapTable` (`V.48.60.1`, indexed primary.secondary), createAndGo
+  on col 7 alone; its port lists (cols 3 to 6) read as 126 zero octets. Running
+  shows `private-vlan primary`, `private-vlan isolated`, `private-vlan community`
+  and `private-vlan association add 3002-3003` under `interface vlan N`. Destroy
+  the associations, then the rows.
+- **Multicast TV groups:** the older `rlIgmpSnoopMulticastTvTable` (`V.55.2.10.1`,
+  indexed by the TV VLAN and the first group's four bytes) takes the count (col 4,
+  Integer) and createAndGo (col 3) in one PDU; status alone makes a count of 1.
+  Running shows `ip igmp snooping vlan 3001 multicast-tv 239.255.0.17 count 2`.
+  **The newer `rlIgmpMldSnoopMulticastTvTable` (`V.55.5.6.1`) refuses with
+  NotWritable, "Set function was not bound"**; the MIB lists it read-create.
+- **An access port's multicast TV VLAN** is `vlanAccessPortModeMcstTvVlanId`
+  (`V.48.62.1.2`, by ifIndex), a plain SET as Gauge32, 0 for none; the CLI's
+  `switchport access multicast-tv vlan 3001` sets the same object.
+- **CPE VLAN to VLAN** is `vlanTriplePlayTable` (`V.48.51.1`, by the CPE VLAN):
+  the TV VLAN (col 2, Gauge32) and createAndGo (col 3) in one PDU. Running shows
+  `ip igmp snooping map cpe vlan 3004 multicast-tv vlan 3001`.
+- **Customer ports:** `switchport mode customer` reads 15 in `vlanPortModeState`
+  (access is 11). A customer port's TV VLANs show as its bit in
+  `vlanTriplePlayMulticastTvMulticastTvPortList` (`V.48.52.1.2`, by VLAN; port 1
+  the top bit of the first octet). `rlPortVlanTriplePlayMulticastTvList`
+  (`V.48.71.1`) has no instance for the port and refuses SETs ("not bound").
+- **VLAN Translation:** `rsMaxVlanMapping` is 0 on .253 (no TCAM room), so no
+  mapping can be made; the GUI also says VLAN Mapping can't be on with IPv4
+  routing. Protocol Handling's Default Tunneling CoS is `vlanMappingCosValue`
+  (`V.48.79.0`, default 5), a plain SET; running shows
+  `switchport vlan-mapping tunnel l2protocol cos 3` while it is not 5.
+- Every config-line merge in these runs answered "did not finish in 30 s" and
+  still took effect, so the lab tests decide by reading the objects.
+
 ## RADIUS, TACACS+, 802.1X, SNMP communities and syslog (`aaa.js`, `09-aaa.js`, `07-ports.js`, `snmp-config.js`, `syslog-config.js`)
 
 Proven on the same switch, 2 Dec 2026, with `scripts/switch-test-aaa.js`
@@ -2357,3 +2397,90 @@ Decoded on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the
   and remote-ID payload lengths (the switch works them out), 3 and 5 the
   templates (`$int-ifindex$$vlan-id$` and the like), 6 numeric token format
   1 hex, 2 ASCII. Running shows `ip dhcp information option …` lines.
+
+## LLDP pages (`reads/lldp.go`, `49-lldp.js`)
+
+LLDP MED Port Settings, LLDP Port Status and LLDP Local Information.
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the `lldp-pages`
+lab test on gi1/0/4 (13 of 13 checks, RESTORED OK, unsaved 2 before and after,
+nothing saved). The SNMP notification took one SET; LLDP MED off and back took
+one PDU each.
+
+- LLDP MED Status and the optional TLVs (Network Policy, Location, PoE-PSE,
+  Inventory) are bits of `lldpXMedPortConfigTLVsTxEnable` (`.5.1.1.1.2.1.2`),
+  written through the existing `/api/ports/lldp-tlvs` route. Turning LLDP MED off
+  is writing no bits at all. The SNMP Notification choice is
+  `lldpXMedPortConfigNotifEnable` (`.5.1.1.1.2.1.3.<ifIndex>`, 1 on, 2 off),
+  one SET; the read-back decides.
+- Which network policies a port sends is the policy's own port list (PoE and
+  phone settings), so the page changes it through `/api/phonepower/policy/change`.
+  The Network Policy TLV stays as it was unless the picked policies change:
+  on .253 gi1/0/4 sends it (TLV bits `c0`) with no policy listing the port.
+- `lldpLocManAddrTable` is empty on .253. The management address the switch
+  advertises is in CISCOSB `rlLldpV2` (`…101.110.1.7.1.1.4`), under the port,
+  indexed by address subtype, length and bytes; the app shows IPv4, IPv6 global
+  and IPv6 link-local from it.
+- The switch's GUI shows only the first byte of the system capabilities
+  (`lldpLocSysCapSupported`/`Enabled`), so the page does too: Bridge and Router.
+- The neighbour table `lldpRemTable` is indexed timeMark.localPort.remIndex;
+  the port is the middle number, not the last. Remote PoE comes from
+  `lldpXMedRemXPoEDeviceType` (`.5.1.1.3.5.1`) and the PD table (`.5.1.1.3.7.1`).
+- EEE for LLDP is `rlEeePortLldp` (`…101.149.4.1`, columns 2, 3, 5, 6), shown
+  only when the port's EEE is operating. 4-wire power is `rlLldpLoc4WirePower`
+  (`…101.110.1.5.1.1`). Link aggregation and MDI power are the 802.3 extension
+  tables (`.5.4623.1.2.3.1`, `.5.4623.1.2.2.1`).
+
+## Bluetooth, Dashboard and Bonjour pages (`reads/adminextras.go`, `49-admin-extras.js`)
+
+Bluetooth Settings, Cisco Business Dashboard Settings and Discovery - Bonjour,
+read out on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 with the
+`admin-extras-probe`, `admin-extras-forms-probe` and `admin-extras-cbd-probe`
+read-outs (RESTORED OK, unsaved 2 before and after, nothing saved).
+
+- Bluetooth is one row of rlBlthIfTable (`…101.246.1.1`), ifIndex 1800
+  ("interface bluetooth 0"). "Bluetooth Service" is that ifIndex's
+  `ifAdminStatus` (`shutdown` under the interface), the "BT Interface
+  Description" its `ifAlias`, and the device name `rlBlthDeviceName` (col 3,
+  "" for the host name; `bluetooth device-name` in running). Col 5 is 1 when a
+  dongle is plugged in, col 7 the state (0 not ready, 1 discoverable,
+  2 connected, 3 shut down).
+- The PIN (col 2) takes any value (4321, 12345, abcd and "" were all accepted)
+  and never answers a read, and nothing shows it in running. The app only
+  sends 4 digits, as the switch's GUI asks, and never shows it.
+- The BT IP address is an rsIpAddressTable row (`…101.26.1.1`, by address):
+  status (col 6) 1 with ifIndex 1800 (col 2) and the mask (col 3) in one PDU
+  makes it (`ip address 192.0.2.77 255.255.255.0` under the interface);
+  status 2 takes it away.
+- The probe is `rlFinditState` (`…101.235.1.0`, 1 on, 2 off; `cbd probe
+  enable`). `rlFinditOperState` (`.2.0`) has no instance while the probe is
+  off. The probe's version is col 8 of the `.3.1` row 1. Clear Probe Database
+  (`rlFinditProbeMemoryClear` `.7.0` = 1) is refused with CommitFailed while
+  the probe runs, as the CLI guide says (`clear cbd probe database` only with
+  the probe off).
+- The logging threshold is `rlSyslogFindItLogLevel` (`…101.82.2.24.0`: 0 info,
+  1 debug, 2 warning, 3 error; `logging cbd level debug`); the modules are
+  `rlSyslogFindItLogModule` (`.82.2.25.0`, Unsigned32 bits: 1 call-home,
+  2 discovery, 4 northbound, 8 services, 16 southbound, 32 system; 0 is
+  `logging cbd module none`).
+- The dashboard port is col 5 of the `.3.1` row 1 (443 by default; `cbd
+  address … port 8443`). The connection switch (col 9) is refused with
+  GeneralError ("make sure … dashboard address and key") until the address,
+  key, organization and network are set, as the CLI guide says.
+- Bonjour is `rlBonjourPublish` (`…101.114.1.0`, 1 on, 2 off; `no bonjour
+  enable`). The interface control table is `.4.1` with a RowStatus in col 2
+  by ifIndex; createAndGo makes a row and destroy takes it out (`bonjour
+  interface range vlan 1,998`).
+- The dashboard address (col 4 of the `.3.1` row 1) is raw bytes: 4 bytes for
+  an IPv4 address (`0a141e28` for `cbd address 10.20.30.40`), the name in ASCII
+  for `cbd address cbd.example.com`; empty after `no cbd address`. Writing
+  those same bytes back over SNMP is refused with InconsistentValue ("out of
+  range or of unsupported IP address type"), and so were seven other forms
+  (`admin-extras-forms-probe`). The MIB supports this; the switch refuses it;
+  cause unknown. The page shows the address read-only and names the command.
+- `cbd key id … secret …` fills the key ID (col 6, ASCII hex); the secret
+  (col 7) never reads back and the key is not in running. The page shows only
+  whether a key ID is set. With the address and key set by command, the
+  connection switch (col 9) works over SNMP (`cbd connection enable`).
+- Proven through the app's routes with the `admin-extras-pages` lab test on
+  15 Dec 2026 (20 of 20 checks, RESTORED OK, unsaved 2 before and after):
+  every write took one PDU with no refusals.

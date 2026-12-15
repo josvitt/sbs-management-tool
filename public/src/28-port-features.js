@@ -526,8 +526,8 @@
     const ll = d.lldp || {};
     const llOff = ll.enabled === false;
     const llWrite = (body2, label) => (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/lldp', body2(v), label);
-    const llNum = (key, title, desc, min, max, def, unit) => settingRow('lldp:' + key, title, desc + ' Range ' + min + ' to ' + max + ', default ' + def + '.',
-      ll[key] == null ? { v: 'Not reported' } : { cellNode: numberSet(ll[key], min, max, llWrite((n) => ({ [key]: n }), 'Set ' + title.toLowerCase()), title, unit), sig: key + ':' + ll[key] });
+    const llNum = (key, title, desc, min, max, def, unit) => settingRow('lldp:' + key, title, desc,
+      ll[key] == null ? { v: 'Not reported' } : { cellNode: numberSet(ll[key], min, max, llWrite((n) => ({ [key]: n }), 'Set ' + title.toLowerCase()), title, { unit, dflt: def }), sig: key + ':' + ll[key] });
     mountSettings(body, s, p, 'ports:lldp', [
       settingRow('global:lldp', 'LLDP status', 'Tells the devices on each port what this switch is, and learns what they are.',
         pfSwitch(d.lldp && d.lldp.enabled, 'LLDP status', '/api/ports/global', { feature: 'lldp' }, true))
@@ -593,9 +593,9 @@
       settingRow('lbd', 'Loopback detection', 'Each port sends a test frame now and then. A port that gets its own frame back is in a loop, and the switch shuts it down.',
         pfSwitch(lb.enabled, 'loopback detection', '/api/ports/loopback', {}, true))
     ].concat(lbOff ? [] : [
-      settingRow('lbd:int', 'Detection interval', 'How often each port sends its test frame, 5 to 60 seconds. The switch\u2019s default is 30.',
+      settingRow('lbd:int', 'Detection interval', 'How often each port sends its test frame.',
         lb.intervalSec == null ? { v: 'Not reported' } : { cellNode: numberSet(lb.intervalSec, 5, 60,
-          (n, btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback', { intervalSec: n }, 'Set the detection interval'), 'Detection interval, seconds', 's'), sig: 'lbdint:' + lb.intervalSec })
+          (n, btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback', { intervalSec: n }, 'Set the detection interval'), 'Detection interval, seconds', { unit: 's', dflt: 30 }), sig: 'lbdint:' + lb.intervalSec })
     ]));
     if (lbOff && !s._ktReconcile) body.appendChild(offNote('Turn on loopback detection to set how often it checks',
       [lb.intervalSec != null && lb.intervalSec !== 30 && 'a check every ' + lb.intervalSec + ' s']));
@@ -616,11 +616,12 @@
       p._edInt.setAttribute('aria-label', 'Automatic recovery interval, in seconds');
       p._edSet = el('button', 'btn head-btn', 'Set'); p._edSet.type = 'button'; p._edSet.dataset.restLabel = 'Set';
       p._edSet.addEventListener('click', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/errdisable/interval', { seconds: Number(p._edInt.value) }, 'Set the interval'));
-      p._edCtl = el('span', 'set-ctl'); p._edCtl.appendChild(p._edInt); p._edCtl.appendChild(p._edSet);
+      p._edCtl = el('span', 'set-ctl'); p._edCtl.appendChild(p._edInt); p._edCtl.appendChild(el('span', 'set-unit', 's'));
+      p._edCtl.appendChild(p._edSet); p._edCtl.appendChild(rangeHint(30, 86400, 300));
     }
     if (document.activeElement !== p._edInt && ed.intervalSec != null && p._edSeen !== ed.intervalSec) { p._edSeen = ed.intervalSec; p._edInt.value = String(ed.intervalSec); }
     const causeRank = (c) => { const i = CAUSE_ORDER.indexOf(c.cause); return i < 0 ? CAUSE_ORDER.length : i; };
-    mountSettings(body, s, p, 'ports:causes', [settingRow('interval', 'Automatic recovery interval', 'Seconds a shut-down port waits before the switch turns it back on, 30 to 86400. The switch\u2019s default is 300.',
+    mountSettings(body, s, p, 'ports:causes', [settingRow('interval', 'Automatic recovery interval', 'Seconds a shut-down port waits before the switch turns it back on.',
       { cellNode: p._edCtl, sig: 'edctl' })].concat(ed.causes.slice().sort((a, b) => causeRank(a) - causeRank(b)).map((c) =>
       settingRow('cause:' + c.id, CAUSE_WORDS[c.cause] || c.cause, 'Recovers by itself after the wait.', pfSwitch(c.recover, 'recovery', '/api/ports/errdisable/cause', { cause: c.cause })))));
     // The shut-down ports: the sub-heading stays when none is, so the page says so.

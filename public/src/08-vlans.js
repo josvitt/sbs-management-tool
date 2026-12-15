@@ -478,8 +478,8 @@
     const vcos = scn('vlanVoiceAutoAdminVpt'), vdscp = scn('vlanVoiceAutoAdminDscp');
     sub('Voice VLAN Settings', '');
     const vRows = [
-      settingRow('vid', 'Voice VLAN ID', 'The VLAN phones put their calls on, 1 to 4094.',
-        s.target ? { cellNode: numberSet(vid, 1, 4094, setScalar(VOICE.adminVid, 'Set the voice VLAN'), 'Voice VLAN ID'), sig: 'vv:' + vid } : { v: vid == null ? 'Not reported' : String(vid) }),
+      settingRow('vid', 'Voice VLAN ID', 'The VLAN phones put their calls on.',
+        s.target ? { cellNode: numberSet(vid, 1, 4094, setScalar(VOICE.adminVid, 'Set the voice VLAN'), 'Voice VLAN ID', { dflt: 1 }), sig: 'vv:' + vid } : { v: vid == null ? 'Not reported' : String(vid) }),
       settingRow('cos', 'CoS/802.1p', 'The priority the switch tells phones to mark calls with. The switch\u2019s default is 5.',
         s.target ? { cellNode: selectSet(span(8), vcos == null ? '' : String(vcos), (v, btn) => setScalar(VOICE.autoVpt, 'Set the voice CoS')(Number(v), btn), 'CoS/802.1p'), sig: 'vc:' + vcos } : { v: String(vcos) }),
       settingRow('dscp', 'DSCP', 'The IP priority for the same calls. The switch\u2019s default is 46.',
@@ -528,8 +528,8 @@
           { cellNode: selectSet(span(8), String(scn('vlanVoiceOUIBasedAdminPriority')), (v, btn) => setScalar(VOICE.ouiPriority, 'Set the OUI CoS')(Number(v), btn), 'Telephony OUI CoS/802.1p'), sig: 'oc:' + scn('vlanVoiceOUIBasedAdminPriority') }),
         settingRow('ouiremark', 'Remark CoS/802.1p', 'Replace whatever priority the phone marks with the one above.',
           toggleCell(remark === 1, (btn) => voiceWrite(btn, 'Remark CoS/802.1p', () => snmpSetResult(s, { oid: VOICE.ouiRemark + '.0', type: 'Integer', value: remark === 1 ? 2 : 1 })), { label: 'Remark CoS/802.1p' })),
-        settingRow('ouiage', 'Auto membership aging time', 'Minutes without traffic before a port leaves the voice VLAN, 1 minute to 30 days.',
-          { cellNode: numberSet(scn('vlanVoiceOUIBasedAgingTimeout'), 1, 43200, setScalar(VOICE.ouiAging, 'Set the aging time'), 'Aging, minutes', 'min'), sig: 'oa:' + scn('vlanVoiceOUIBasedAgingTimeout') })
+        settingRow('ouiage', 'Auto membership aging time', 'Minutes without traffic before a port leaves the voice VLAN.',
+          { cellNode: numberSet(scn('vlanVoiceOUIBasedAgingTimeout'), 1, 43200, setScalar(VOICE.ouiAging, 'Set the aging time'), 'Aging, minutes', { unit: 'min', dflt: 1440 }), sig: 'oa:' + scn('vlanVoiceOUIBasedAgingTimeout') })
       ]);
     }
     sub('Telephony OUI Table', 'A phone whose MAC address starts with one of these goes on the voice VLAN.',

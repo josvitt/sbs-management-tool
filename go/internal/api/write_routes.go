@@ -16,6 +16,7 @@ func (s *Server) writeRoutes() {
 	s.dhcpWrites()
 	s.fhsWrites()
 	s.vlanExtrasWrites()
+	s.vlanMoreWrites()
 	s.logsAndClearWrites()
 	s.monitorWrites()
 	s.phonePowerWrites()
@@ -29,6 +30,7 @@ func (s *Server) writeRoutes() {
 	s.macTableWrites()
 	s.cdpWrites()
 	s.dhcpServerWrites()
+	s.adminExtrasWrites()
 }
 
 // localAddressFor is this machine's own
@@ -226,6 +228,45 @@ func (s *Server) vlanExtrasWrites() {
 	})
 	w("/api/vlan-extras/map/remove", "VLAN group mapping removed", func(r *R, b map[string]any) (M, error) {
 		return r.RemoveVlanGroupMap(pick(b, "kind", "ifIndex", "group"))
+	})
+}
+
+// Private VLAN Settings, both Multicast TV VLAN folders and Protocol
+// Handling (reads/vlanmore_write.go).
+var vlanMoreUserError = regexp.MustCompile(`must|There is no|is 0 to|is 1 to|already|can have only|can't be|is not a`)
+
+func (s *Server) vlanMoreWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("vlan-more", path, what, fn, vlanMoreUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/vlan-more/private", "Private VLAN set", func(r *R, b map[string]any) (M, error) {
+		return r.SetPrivateVlan(pick(b, "primary", "isolated", "shared"))
+	})
+	w("/api/vlan-more/private/remove", "Private VLAN removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemovePrivateVlan(pick(b, "primary"))
+	})
+	w("/api/vlan-more/tv-group/add", "Multicast groups mapped to a multicast TV VLAN", func(r *R, b map[string]any) (M, error) {
+		return r.AddTvGroup(pick(b, "vlan", "start", "size", "end"))
+	})
+	w("/api/vlan-more/tv-group/remove", "Multicast groups unmapped from a multicast TV VLAN", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveTvGroup(pick(b, "vlan", "start"))
+	})
+	w("/api/vlan-more/tv-access", "Multicast TV VLAN of an access port set", func(r *R, b map[string]any) (M, error) {
+		return r.SetAccessTvVlan(pick(b, "ifIndex", "vlan"))
+	})
+	w("/api/vlan-more/cpe/add", "CPE VLAN mapped to a multicast TV VLAN", func(r *R, b map[string]any) (M, error) {
+		return r.AddCpeVlan(pick(b, "cpe", "vlan"))
+	})
+	w("/api/vlan-more/cpe/remove", "CPE VLAN mapping removed", func(r *R, b map[string]any) (M, error) {
+		return r.RemoveCpeVlan(pick(b, "cpe"))
+	})
+	w("/api/vlan-more/tv-customer", "Multicast TV VLANs of a customer port set", func(r *R, b map[string]any) (M, error) {
+		return r.SetCustomerTvVlans(pick(b, "ifIndex", "vlans"))
+	})
+	w("/api/vlan-more/tunnel-cos", "Default tunneling CoS set", func(r *R, b map[string]any) (M, error) {
+		return r.SetTunnelCos(pick(b, "cos"))
 	})
 }
 
@@ -462,7 +503,7 @@ func (s *Server) qosWrites() {
 }
 
 // routes/port-features.js
-var portsUserError = regexp.MustCompile(`must|cannot|already|is required|is in use|Nothing to change|Name what to send|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to| is \d+ to \d+|There is no|in milliwatts|The test is|loopback check interval|is too long|10 to 25 digits|16 bytes`)
+var portsUserError = regexp.MustCompile(`must|Say on as|cannot|already|is required|is in use|Nothing to change|Name what to send|Unknown|Choose|is not in session|only port in the session|already in the session|is 0 to|is 1 to|is 30 to| is \d+ to \d+|There is no|in milliwatts|The test is|loopback check interval|is too long|10 to 25 digits|16 bytes`)
 
 func (s *Server) portWrites() {
 	w := func(path, what string, fn writeFn) { s.writeRoute("ports", path, what, fn, portsUserError, nil) }
@@ -520,6 +561,9 @@ func (s *Server) portWrites() {
 			return nil, reads.Fail("Nothing to change.")
 		}
 		return out, nil
+	})
+	w("/api/lldp/med-notify", "LLDP MED SNMP notification on a port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetLldpMedNotify(b["ifIndex"], b["on"])
 	})
 	w("/api/ports/lldp-tlvs", "What LLDP sends on a port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLldpTlvs(b["ifIndex"], M(pick(b, "basic", "dot3", "med")))
@@ -730,4 +774,26 @@ func pool(b map[string]any, keys []string) map[string]any {
 		out["lease"] = v
 	}
 	return out
+}
+
+// The Bluetooth Settings, Cisco Business Dashboard Settings and Discovery -
+// Bonjour pages (reads/adminextras_write.go).
+var adminExtrasUserError = regexp.MustCompile(`must|Name a|There is no|already|is more than`)
+
+func (s *Server) adminExtrasWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("adminExtras", path, what, fn, adminExtrasUserError, nil)
+	}
+	type M = reads.M
+	type R = reads.R
+	w("/api/bluetooth", "Bluetooth settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetBluetooth(reads.PickKeys(b, "service", "deviceName", "description", "address", "pin"))
+	})
+	w("/api/dashboard", "Dashboard settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetDashboard(reads.PickKeys(b, "probe", "logLevel", "logModules", "port", "connection"))
+	})
+	w("/api/dashboard/clear-probe", "Probe database cleared", func(r *R, b map[string]any) (M, error) { return r.ClearProbeDatabase() })
+	w("/api/bonjour", "Bonjour discovery changed", func(r *R, b map[string]any) (M, error) { return r.SetBonjour(b["enabled"]) })
+	w("/api/bonjour/interface", "Bonjour interface added", func(r *R, b map[string]any) (M, error) { return r.AddBonjourInterface(b["ifIndex"]) })
+	w("/api/bonjour/interface/delete", "Bonjour interface deleted", func(r *R, b map[string]any) (M, error) { return r.DeleteBonjourInterface(b["ifIndex"]) })
 }

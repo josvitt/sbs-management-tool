@@ -1414,6 +1414,8 @@ input.value-changed, select.value-changed, textarea.value-changed {
 .acl-fsec-body .card-sub { grid-column: 1 / -1; margin: 0 0 2px; }
 /* A field across the whole section: a login banner's text (40-access.js). */
 .acl-fsec-body .snmp-field.field-wide { grid-column: 1 / -1; }
+/* One field under the other, in the order a switch dialog lists them (the Port Settings edit form). */
+.acl-fsec-body.form-col { grid-template-columns: minmax(0, 28rem); }
 .acl-fsec-body .snmp-field textarea {
   padding: 7px 10px; background: var(--panel); color: var(--text);
   border: 1px solid var(--panel-border); border-radius: 8px; font-size: 13px;
@@ -2042,6 +2044,14 @@ td.tbl-act:has(> input[type=checkbox]) { text-align: left; width: 40px; }
 }
 .set-ctl .set-num { min-width: 0; width: 96px; }
 .set-unit { font-size: 13px; color: var(--muted); }
+/* The switch's own hint after a number box: "(Range: 5 - 32768, Default: 30)" (rangeHint). */
+.set-hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.snmp-field > .set-hint { white-space: normal; }
+/* A timer's pair (numberSet's preset): "Use Default" or "User Defined", which opens the box. */
+.set-ctl .set-pair { flex: none; }
+.set-ctl .set-pair button { min-height: 34px; }
+.set-ctl .set-num:disabled { opacity: 0.45; cursor: not-allowed; }
+.set-pair button:focus-visible { outline-offset: -2px; }
 .set-foot { margin: 10px 0 4px; }
 .set-ctl input[size] { min-width: 0; width: auto; }
 
