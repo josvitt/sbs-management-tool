@@ -102,6 +102,11 @@
     { key: 'cdpif', title: 'Interface Settings', page: 'cdpif', untitled: true, needs: () => true },
     { key: 'cdplocal', title: 'CDP Local Information', page: 'cdplocal', untitled: true, needs: () => true },
     { key: 'cdpstats', title: 'CDP Statistics', page: 'cdpstats', untitled: true, needs: () => true },
+    // Bluetooth Settings, Cisco Business Dashboard Settings and Discovery -
+    // Bonjour, from the adminextras reader (49-admin-extras.js).
+    { key: 'bluetooth', title: 'Bluetooth Settings', page: 'bluetooth', needs: () => true },
+    { key: 'cbd', title: 'Cisco Business Dashboard Settings', page: 'cbd', needs: () => true },
+    { key: 'bonjour', title: 'Discovery - Bonjour', page: 'bonjour', needs: () => true },
     // Smartport: Properties, Smartport Type Settings and Interface Settings (50-smartport.js).
     { key: 'sptprops', title: 'Properties', page: 'sptprops', untitled: true, needs: () => true },
     { key: 'spttypes', title: 'Smartport Type Settings', page: 'spttypes', untitled: true, needs: () => true },
@@ -1569,7 +1574,10 @@
     mstpprops: [],
     mstpinst: [],
     mstpif: [],
-    mstpvlan: []
+    mstpvlan: [],
+    bluetooth: [],
+    cbd: [],
+    bonjour: ['sviAddrs', 'interfaces']
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

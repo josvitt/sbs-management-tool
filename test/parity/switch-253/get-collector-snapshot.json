@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797313178117,
+   "at": 1797313918630,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:39:38.117Z",
+    "at": "2026-12-15T05:51:58.630Z",
     "scalars": {},
     "tables": {}
    },
@@ -6498,6 +6498,45 @@
      },
      "timeRanges": []
     },
+    "adminExtras": {
+     "bluetooth": {
+      "address": null,
+      "description": "",
+      "deviceName": "",
+      "donglePresent": false,
+      "ifIndex": 1800,
+      "service": true,
+      "state": "not ready"
+     },
+     "bonjour": {
+      "enabled": true,
+      "include": true,
+      "interfaces": [
+       100000
+      ]
+     },
+     "dashboard": {
+      "address": "",
+      "connected": false,
+      "connection": false,
+      "errorCode": "unavailable",
+      "errorMessage": "unavailable",
+      "keyIdSet": false,
+      "logLevel": "info",
+      "logModules": {
+       "callHome": true,
+       "discovery": true,
+       "northbound": true,
+       "services": true,
+       "southbound": true,
+       "system": true
+      },
+      "port": 443,
+      "probe": false,
+      "probeActive": false,
+      "version": "2.10.1.20250619"
+     }
+    },
     "alerts": [
      {
       "area": "Config",
@@ -7315,7 +7354,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:39:37.816Z",
+    "collectedAt": "2026-12-15T05:51:58.353Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -20287,7 +20326,7 @@
       ]
      }
     },
-    "previousElapsedMs": 542,
+    "previousElapsedMs": 519,
     "product": {
      "detected": true,
      "features": {
@@ -29686,8 +29725,8 @@
      }
     ],
     "readStats": {
-     "ms": 301,
-     "requests": 672,
+     "ms": 277,
+     "requests": 676,
      "settings": true
     },
     "routeTable": [
@@ -38852,7 +38891,7 @@
     "configSaved": false,
     "cpu": 7,
     "cpuPps": 1,
-    "ms": 2,
+    "ms": 0,
     "poeW": 13,
     "reachable": true,
     "uptime": 239218000
