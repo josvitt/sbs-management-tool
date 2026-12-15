@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797294681806,
+   "at": 1797299512928,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T00:31:21.806Z",
+    "at": "2026-12-15T01:51:52.928Z",
     "scalars": {},
     "tables": {}
    },
@@ -7315,7 +7315,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T00:31:21.564Z",
+    "collectedAt": "2026-12-15T01:51:52.657Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -11367,6 +11367,334 @@
       "index": "536871168"
      }
     ],
+    "iprouting": {
+     "accessLists": [],
+     "arpProxy": false,
+     "ipdt": {
+      "autoSource": null,
+      "enabled": true,
+      "hosts": [],
+      "hostsCapped": false,
+      "ports": [
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 1,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 2,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 3,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 4,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 5,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 6,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 7,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 8,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 9,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 10,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 11,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 12,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 13,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 14,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 15,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 16,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 17,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 18,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 19,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 20,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 21,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 22,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 23,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 24,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 49,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 50,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 51,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 52,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       },
+       {
+        "apps": [],
+        "countSet": false,
+        "enabled": false,
+        "ifIndex": 1000,
+        "intervalSet": false,
+        "maxHosts": 65535,
+        "probeCount": 3,
+        "probeInterval": 30
+       }
+      ],
+      "probeCount": 3,
+      "probeDelay": 0,
+      "probeInterval": 30
+     },
+     "pbr": {
+      "bindings": [],
+      "maxRoutes": 12,
+      "routeMaps": [],
+      "routes": []
+     },
+     "rip": {
+      "advertise": true,
+      "connected": {
+       "metric": "default",
+       "on": false
+      },
+      "defaultMetric": 1,
+      "defaultRoute": "disabled",
+      "interfaces": [],
+      "peers": [],
+      "state": "disable",
+      "static": {
+       "metric": "default",
+       "on": false
+      },
+      "stats": []
+     }
+    },
     "ipv6": {
      "addresses": [
       {
@@ -20259,7 +20587,7 @@
       ]
      }
     },
-    "previousElapsedMs": 483,
+    "previousElapsedMs": 440,
     "product": {
      "detected": true,
      "features": {
@@ -29658,8 +29986,8 @@
      }
     ],
     "readStats": {
-     "ms": 241,
-     "requests": 656,
+     "ms": 270,
+     "requests": 673,
      "settings": true
     },
     "routeTable": [

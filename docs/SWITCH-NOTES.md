@@ -2298,3 +2298,29 @@ gi1/0/4 (10 of 10 checks, RESTORED OK, unsaved 2 before and after, nothing saved
   `rlCdpInterfaceCountersClear` (`.20.0`) = an ifIndex clears that one port.
 - Running shows `no cdp enable` and `no cdp log mismatch duplex|native|voip`
   under the interface for the settings that differ from the default.
+
+## IPv4 routing pages (`reads/iprouting.go`, `49-iprouting.js`)
+
+RIPv2, Access List, ARP Proxy, Policy Based Routing and IPDT. Seen on .253
+(C1300-24MGP-4X, 4.1.9.92) by `iprouting-probe` on 15 Dec 2026, and in the
+OID survey of 11-12 Dec 2026.
+
+- As found: RIP off (`rsRipEnable` 2), ARP proxy off (`rsArpProxy` 2),
+  `ipLeakStaticToRip` 2, IPDT on globally (`.251.1` 1) with probe count 3,
+  interval 30 s, delay 0, `rsMaxIpv4PbrRoutes` 12. The RIP, standard access
+  list, route map, PBR, IPDT auto source and IPDT mapping tables were empty.
+  `rlIpStdAclFreeAceIndex` was 18 on 11 Dec and 21 on 15 Dec.
+- IPDT globals (`.251.2`, `.3`, `.4`) each take a plain SET (5, 90, 7 tried) and
+  read back.
+- IPDT per port (`.251.6.1`, ifIndex): enabled (col 2, TruthValue), maximum hosts
+  (3), probe count (4) and interval (6) went in one PDU and read back, with the
+  "user defined" columns 5 and 7 turning to 1. Writing -1 to count and interval
+  puts the port back on the global values: the switch then reads back the
+  global value itself in 4 and 6 (not -1) and 2 in 5 and 7. Columns 4 and 6
+  hold the effective value, so the app shows "global" from 5 and 7.
+- IPDT auto source (`.251.5.1`, row 1): a createAndGo with 198.18.99.5 and
+  0.0.0.255 is refused, WrongValue on the mask column: "The mask must be
+  contiguous from the high order bit. eg 0.0.0.1 255.255.255.0". The GUI calls
+  the field a wildcard mask, but the switch takes a network mask
+  (255.255.255.0). The app refuses a non-contiguous mask before the switch.
+- ARP proxy: `rsArpProxy` 1 (on) and 2 (off) both take a plain SET.

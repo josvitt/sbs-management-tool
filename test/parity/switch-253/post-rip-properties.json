@@ -1,0 +1,40 @@
+{
+ "name": "POST /api/rip/properties",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/rip/properties",
+  "body": {
+   "defaultMetric": 3,
+   "state": "enable",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ok": true,
+   "refused": [],
+   "rip": {
+    "advertise": true,
+    "connected": {
+     "metric": "default",
+     "on": false
+    },
+    "defaultMetric": 3,
+    "defaultRoute": "disabled",
+    "interfaces": [],
+    "peers": [],
+    "state": "enable",
+    "static": {
+     "metric": "default",
+     "on": false
+    },
+    "stats": []
+   },
+   "via": "default metric"
+  }
+ }
+}

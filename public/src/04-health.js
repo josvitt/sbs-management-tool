@@ -218,6 +218,19 @@
         dnshosts: { title: 'Host Mapping', parts: { IPv4: ['Host Mapping Table'] } } } },
     // Which MAC answers for each IPv4 address, and on which port (37-diagnostics.js).
     { key: 'arp', title: 'ARP', page: 'arp', needs: () => true },
+    // The IPv4 routing pages, one card each, from the iprouting reader (49-iprouting.js).
+    { key: 'ripprops', title: 'RIPv2 Properties', page: 'ripprops', needs: () => true },
+    { key: 'ripset', title: 'RIPv2 Settings', page: 'ripset', untitled: true, needs: () => true },
+    { key: 'ripstats', title: 'RIPv2 Statistics', page: 'ripstats', untitled: true, needs: () => true },
+    { key: 'rippeers', title: 'RIPv2 Peer Router Database', page: 'rippeers', untitled: true, needs: () => true },
+    { key: 'stdacl', title: 'Access List Settings', page: 'stdacl', untitled: true, needs: () => true },
+    { key: 'stdaclsrc', title: 'Source IPv4 Address List', page: 'stdaclsrc', untitled: true, needs: () => true },
+    { key: 'arpproxy', title: 'ARP Proxy', page: 'arpproxy', needs: () => true },
+    { key: 'routemaps', title: 'Route Maps', page: 'routemaps', untitled: true, needs: () => true },
+    { key: 'rmbind', title: 'Route Map Binding', page: 'rmbind', untitled: true, needs: () => true },
+    { key: 'pbroutes', title: 'Policy Based Routes', page: 'pbroutes', untitled: true, needs: () => true },
+    { key: 'ipdtmap', title: 'IP Device Tracking Mapping', page: 'ipdtmap', untitled: true, needs: () => true },
+    { key: 'ipdtset', title: 'IP Device Tracking Settings', page: 'ipdtset', needs: () => true },
     // DHCP relay, read by the server-side `dhcp` reader (37-dhcp-dos.js),
     // with DHCP snooping, its trusted ports and bindings: the switch's own
     // page puts them together. ARP inspection and IP source guard ride the
@@ -1539,7 +1552,19 @@
     mstpprops: [],
     mstpinst: [],
     mstpif: [],
-    mstpvlan: []
+    mstpvlan: [],
+    ripprops: [],
+    ripset: [],
+    ripstats: [],
+    rippeers: [],
+    stdacl: [],
+    stdaclsrc: [],
+    arpproxy: [],
+    routemaps: [],
+    rmbind: [],
+    pbroutes: [],
+    ipdtmap: [],
+    ipdtset: []
   };
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];

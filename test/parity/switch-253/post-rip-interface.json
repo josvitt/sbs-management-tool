@@ -1,0 +1,25 @@
+{
+ "name": "POST /api/rip/interface",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/rip/interface",
+  "body": {
+   "ip": "192.0.2.253",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "ip": "192.0.2.253",
+   "ok": true,
+   "refused": [
+    "createAndGo: the change does not read back"
+   ],
+   "via": "createAndGo with RIPv2 send and receive"
+  }
+ }
+}

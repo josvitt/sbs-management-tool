@@ -410,6 +410,18 @@
     if (key === 'mstpvlan') { paintMstpVlanPanel(s, body, p); return; }
     if (key === 'timerange') { paintTimeRangePanel(s, body, p); return; }
     if (key === 'recurring') { paintRecurringPanel(s, body, p); return; }
+    if (key === 'ripprops') { paintRipPropsPanel(s, body, p); return; }
+    if (key === 'ripset') { paintRipSetPanel(s, body, p); return; }
+    if (key === 'ripstats') { paintRipStatsPanel(s, body, p); return; }
+    if (key === 'rippeers') { paintRipPeersPanel(s, body, p); return; }
+    if (key === 'stdacl') { paintStdAclPanel(s, body, p); return; }
+    if (key === 'stdaclsrc') { paintStdAclSrcPanel(s, body, p); return; }
+    if (key === 'arpproxy') { paintArpProxyPanel(s, body, p); return; }
+    if (key === 'routemaps') { paintRouteMapsPanel(s, body, p); return; }
+    if (key === 'rmbind') { paintRmBindPanel(s, body, p); return; }
+    if (key === 'pbroutes') { paintPbRoutesPanel(s, body, p); return; }
+    if (key === 'ipdtmap') { paintIpdtMapPanel(s, body, p); return; }
+    if (key === 'ipdtset') { paintIpdtSetPanel(s, body, p); return; }
     const h = s.health;
     if (!h) { body.appendChild(el('div', 'card-sub', 'No SNMP data yet.')); return; }
     const sc = (k) => (h.scalars[k] ? h.scalars[k].display : null);

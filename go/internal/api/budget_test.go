@@ -31,20 +31,26 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The Administration, MAC Address Tables, MSTP and CDP pages added 15,
 	// most of it (13) for CDP: each port's CDP status, mismatch syslog
 	// choices and CDP packet counters (reads/cdp.go).
-	"switch-253": {245, 440},
+	// The IPv4 routing pages (RIPv2, Access List, ARP Proxy, Policy Based
+	// Routing, IPDT) added 17: most (about 10) for each port's and LAG's
+	// IP device tracking settings by GET, the rest one walk per table
+	// (reads/iprouting.go).
+	"switch-253": {245, 457},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
 	// The Watch > Statistics counters: +23 (802.1x is off here). The
 	// Administration, MAC Address Tables, MSTP and CDP pages: +4.
-	"switch-254": {360, 249},
+	// The IPv4 routing pages: +13.
+	"switch-254": {360, 262},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
 	// (reads/vlanextras.go): +4.
 	// The Administration, MAC Address Tables, MSTP and CDP pages: +21,
 	// mostly CDP for twice the ports.
-	"switch-stack": {170, 596},
+	// The IPv4 routing pages: +23, mostly IPDT for twice the ports.
+	"switch-stack": {170, 619},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {
