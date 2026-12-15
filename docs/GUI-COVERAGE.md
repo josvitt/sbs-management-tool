@@ -37,7 +37,7 @@ Drops and hardware.
   - Hardware Resource Utilization | Watch > Drops and hardware (Hardware Resource Utilization)
   - Health and Power | Watch > Health (Health and Power)
   - SPAN & RSPAN | Maintain > Diagnostics > SPAN & RSPAN (local SPAN sessions)
-    - RSPAN VLAN | **not in the app**
+    - RSPAN VLAN | Maintain > Diagnostics > SPAN & RSPAN (RSPAN VLAN)
     - Session Destinations | Maintain > Diagnostics > SPAN & RSPAN
     - Session Sources | Maintain > Diagnostics > SPAN & RSPAN
   - Diagnostics | **not in the app**
@@ -99,7 +99,7 @@ Drops and hardware.
     - LLDP Local Information | Administration > Discovery - LLDP > LLDP Local Information
     - LLDP Neighbor Information | Administration > Discovery - LLDP > LLDP Neighbor Information
     - LLDP Statistics | Administration > Discovery - LLDP > LLDP Statistics (Neighbour checks)
-    - LLDP Overloading | **not in the app**
+    - LLDP Overloading | Administration > Discovery - LLDP > LLDP Overloading
   - Discovery - CDP | Administration > Discovery - CDP
     - Properties | Administration > Discovery - CDP > Properties
     - Interface Settings | Administration > Discovery - CDP > Interface Settings
@@ -120,7 +120,7 @@ Drops and hardware.
   - UDLD | Port Management > UDLD
     - UDLD Global Settings | Port Management > UDLD > UDLD Global Settings
     - UDLD Interface Settings | Port Management > UDLD > UDLD Interface Settings (also port detail, Port tab)
-    - UDLD Neighbors | **not in the app**
+    - UDLD Neighbors | Port Management > UDLD > UDLD Neighbors
   - PoE | Port Management > PoE
     - Properties | Port Management > PoE > Properties
     - Settings | Port Management > PoE > Settings

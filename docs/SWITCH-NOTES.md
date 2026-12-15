@@ -2876,3 +2876,36 @@ came from.
   Web authentication customization has no language table over SNMP: the
   page shows only its image list. Locked clients (`…101.95.28.1`) are
   shown; the lab could not make one.
+
+## RSPAN VLAN, LLDP Overloading and UDLD Neighbors (`reads/linkpages.go`, `51-link-pages.js`)
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 15 Dec 2026 by the lab test
+`link-pages`.
+
+- RSPAN VLAN is `rlRspanRemoteVlan` (`…101.48.73.0`, CISCOSB-vlan), 0 for
+  none (the MIB's DEFVAL says 4094, the switch answers 0). A SET of the VLAN
+  in one PDU makes it the RSPAN VLAN (`remote-span` under the VLAN in the
+  running configuration); 0 takes it away. **The switch holds one RSPAN
+  VLAN**: a SET of another VLAN while one is set is refused ("VLAN n: cannot
+  define as remote SPAN VLAN, since another remote SPAN VLAN is already
+  defined."), so the app goes through 0 and puts the old VLAN back if the
+  second step is refused. **The switch takes a VLAN that does not exist**
+  (3996 read back as the RSPAN VLAN), though the MIB says it must be in the
+  static VLAN table, so the app refuses a VLAN with no
+  `dot1qVlanStaticRowStatus` row. The page does not offer VLAN 1 or the VLAN the app
+  reaches the switch on.
+- LLDP Overloading: `rlLldpTLVsTxOverloadingSizeTable` (`…101.110.1.3.2.1`,
+  by port: `.2` bytes in use, `.3` overloading TruthValue, `.4` bytes left)
+  has a row for every port of all 8 possible units (416 rows); the app GETs
+  only the present front ports. `rlLldpTLVsTxOverloadingTable`
+  (`.110.1.3.1.1`, by port and the group's place in the frame: `.3` group,
+  `.4` size, `.5` overloading, `.6` bytes left after it) is read for one port
+  when its details open; the sizes add up to the bytes in use (gi1/0/1: 25 +
+  34 + 8 = 67). Which groups a port lists follows what LLDP sends on it.
+- UDLD Neighbors: `rlUdldNeighborTable` (`…101.218.2.1`) is indexed by the
+  local ifIndex and two length-prefixed strings, the neighbour's device ID
+  and port ID (INDEX clause of CISCOSB-UDLD-MIB). Columns `.5` name, `.6`
+  message time, `.7` seconds left, `.8` state. The neighbour's MAC address
+  (`.4`) is not-accessible, so the page has no Device MAC column. The table
+  was empty on .253 (no UDLD neighbour in the lab), so the index decoding is
+  proven only offline, against the MIB.

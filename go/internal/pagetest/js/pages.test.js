@@ -56,7 +56,7 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
     'Cisco Business Dashboard Settings', 'PNP', 'Discovery - Bonjour', 'Discovery - LLDP', 'Discovery - CDP']);
   assert.deepEqual(folder(1, 'Administration', 'Time Settings'), ['System Time', 'SNTP Unicast', 'SNTP Multicast/Anycast', 'SNTP Authentication', 'Time Range', 'Recurring Range']);
   assert.deepEqual(folder(1, 'Administration', 'Discovery - CDP'), ['Properties', 'Interface Settings', 'CDP Local Information', 'CDP Neighbor Information', 'CDP Statistics']);
-  assert.deepEqual(folder(1, 'Administration', 'Discovery - LLDP'), ['Properties', 'Port Settings', 'LLDP MED Network Policy', 'LLDP MED Port Settings', 'LLDP Port Status', 'LLDP Local Information', 'LLDP Neighbor Information', 'LLDP Statistics']);
+  assert.deepEqual(folder(1, 'Administration', 'Discovery - LLDP'), ['Properties', 'Port Settings', 'LLDP MED Network Policy', 'LLDP MED Port Settings', 'LLDP Port Status', 'LLDP Local Information', 'LLDP Neighbor Information', 'LLDP Statistics', 'LLDP Overloading']);
   assert.deepEqual(folder(1, 'Port Management'), ['Port Settings', 'Error Recovery Settings', 'Loopback Detection Settings', 'Link Aggregation', 'UDLD', 'PoE', 'Green Ethernet']);
   assert.deepEqual(folder(1, 'Port Management', 'PoE'), ['Properties', 'Settings']);
   assert.deepEqual(folder(1, 'Smartport'), ['Properties', 'Smartport Type Settings', 'Interface Settings']);
@@ -69,7 +69,7 @@ test('the section list is Watch, Configure and Maintain; Configure is the switch
   assert.deepEqual(folder(1, 'VLAN Management', 'Auto-Surveillance VLAN'), ['ASV General Settings', 'ASV Interface Settings']);
   assert.deepEqual(folder(1, 'VLAN Management', 'VLAN Groups'), ['MAC-Based Groups', 'MAC-Based Groups to VLAN', 'Subnet-Based Groups', 'Subnet-Based Groups to VLAN',
     'Protocol-Based Groups', 'Protocol-Based Groups to VLAN']);
-  assert.deepEqual(folder(1, 'Port Management', 'UDLD'), ['UDLD Global Settings', 'UDLD Interface Settings']);
+  assert.deepEqual(folder(1, 'Port Management', 'UDLD'), ['UDLD Global Settings', 'UDLD Interface Settings', 'UDLD Neighbors']);
   assert.deepEqual(folder(1, 'Port Management', 'Green Ethernet'), ['Properties', 'Port Settings']);
   assert.deepEqual(folder(1, 'Spanning Tree'), ['STP Status & Global Settings', 'STP Interface Settings', 'MSTP', 'PVST']);
   assert.deepEqual(folder(1, 'Spanning Tree', 'MSTP'), ['MSTP Properties', 'MSTP Instance Settings', 'MSTP Interface Settings', 'VLAN to MSTP Instance']);

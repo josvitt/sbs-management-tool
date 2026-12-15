@@ -41586,6 +41586,312 @@
     "x-verified": true,
     "x-writes-switch": true
    }
+  },
+  "/api/ports/rspan-vlan": {
+   "post": {
+    "operationId": "post_api_ports_rspan_vlan",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         },
+         "vlan": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "refused": {
+           "type": "array"
+          },
+          "rspanVlan": {
+           "type": "integer"
+          },
+          "via": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ok",
+          "refused",
+          "rspanVlan",
+          "via"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      },
+      "vlan": 998
+     },
+     "status": 200,
+     "url": "/api/ports/rspan-vlan"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/lldp/overloading": {
+   "post": {
+    "operationId": "post_api_lldp_overloading",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ports": {
+           "items": {
+            "properties": {
+             "ifIndex": {
+              "type": "integer"
+             },
+             "inUseBytes": {
+              "type": "integer"
+             },
+             "leftBytes": {
+              "type": "integer"
+             },
+             "overloading": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "ifIndex",
+             "inUseBytes",
+             "leftBytes",
+             "overloading"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "ports"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/lldp/overloading"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/lldp/overloading/port": {
+   "post": {
+    "operationId": "post_api_lldp_overloading_port",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ifIndex": {
+          "type": "integer"
+         },
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "groups": {
+           "items": {
+            "properties": {
+             "group": {
+              "type": "string"
+             },
+             "leftBytes": {
+              "type": "integer"
+             },
+             "order": {
+              "type": "integer"
+             },
+             "overloading": {
+              "type": "boolean"
+             },
+             "sizeBytes": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "group",
+             "leftBytes",
+             "order",
+             "overloading",
+             "sizeBytes"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "ifIndex": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "groups",
+          "ifIndex"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "ifIndex": 1,
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/lldp/overloading/port"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
+  "/api/ports/udld/neighbours": {
+   "post": {
+    "operationId": "post_api_ports_udld_neighbours",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "target": {
+          "$ref": "#/components/schemas/Target"
+         }
+        },
+        "required": [
+         "target"
+        ],
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "neighbours": {
+           "type": "array"
+          }
+         },
+         "required": [
+          "neighbours"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": {
+      "target": {
+       "host": "192.0.2.10",
+       "port": 161,
+       "version": "2c"
+      }
+     },
+     "status": 200,
+     "url": "/api/ports/udld/neighbours"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
   }
  }
 }

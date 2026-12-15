@@ -617,6 +617,7 @@ func (s *Server) portWrites() {
 	w("/api/ports/mirror/remove", "Mirroring session removed", func(r *R, b map[string]any) (M, error) {
 		return r.RemoveMirror(arg(b, "session"))
 	})
+	w("/api/ports/rspan-vlan", "RSPAN VLAN changed", func(r *R, b map[string]any) (M, error) { return r.SetRspanVlan(b["vlan"]) })
 	w("/api/ports/loopback", "Loopback detection changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLoopback(reads.PickKeys(b, "on", "intervalSec"))
 	})
