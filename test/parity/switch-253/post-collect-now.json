@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797311136589,
+   "at": 1797313183616,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T05:05:36.589Z",
+    "at": "2026-12-15T05:39:43.616Z",
     "scalars": {},
     "tables": {}
    },
@@ -7320,7 +7320,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T05:05:36.301Z",
+    "collectedAt": "2026-12-15T05:39:43.335Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -13525,6 +13525,171 @@
        ],
        "nextBoot": "image2",
        "unit": 1
+      }
+     ]
+    },
+    "mcastcfg": {
+     "bridgeFiltering": false,
+     "igmp": {
+      "defaults": {
+       "lastMemberInterval": 1000,
+       "maxResponse": 10,
+       "queryInterval": 125,
+       "robustness": 2,
+       "version": 3
+      },
+      "interfaces": [],
+      "proxies": [],
+      "proxyRouting": false,
+      "routerMode": 1
+     },
+     "mld": {
+      "defaults": {
+       "lastMemberInterval": 1000,
+       "maxResponse": 10,
+       "queryInterval": 125,
+       "robustness": 2,
+       "version": 2
+      },
+      "interfaces": [],
+      "proxies": [],
+      "proxyRouting": false,
+      "routerMode": 1
+     },
+     "unregFiltering": [],
+     "vlans": [
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 1
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 10
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 11
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 12
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 123
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 998
+      },
+      {
+       "forwardAll": {
+        "forbidden": [],
+        "static": []
+       },
+       "ipv4": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "ipv6": {
+        "forwarding": "mac-group",
+        "routerForbidden": [],
+        "routerLearned": [],
+        "routerStatic": []
+       },
+       "vlan": 999
       }
      ]
     },
@@ -20292,7 +20457,7 @@
       ]
      }
     },
-    "previousElapsedMs": 294,
+    "previousElapsedMs": 284,
     "product": {
      "detected": true,
      "features": {
@@ -29691,8 +29856,8 @@
      }
     ],
     "readStats": {
-     "ms": 288,
-     "requests": 663,
+     "ms": 281,
+     "requests": 676,
      "settings": true
     },
     "routeTable": [
