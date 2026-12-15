@@ -26300,7 +26300,7 @@
       tmplRow('circuit', 'Circuit-ID Template', 'What option 82 says about the port the request came in on.', o.circuitId, O82_DEFAULT_CIRCUIT),
       tmplRow('remote', 'Remote-ID Template', 'What option 82 says about this switch.', o.remoteId, O82_DEFAULT_REMOTE),
       settingRow('total', 'Total Sub-Option Payload', 'The room the two templates take in a DHCP packet, of the 247 bytes there are.',
-        { v: o.circuitIdLength == null || o.remoteIdLength == null ? 'Not reported' : (Number(o.circuitIdLength) + Number(o.remoteIdLength)) + ' /247' })
+        { v: o.circuitIdLength == null || o.remoteIdLength == null ? 'Not reported' : (Number(o.circuitIdLength) + Number(o.remoteIdLength)) + ' of 247 bytes' })
     ]);
   }
 
