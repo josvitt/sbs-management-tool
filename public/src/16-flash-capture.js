@@ -127,7 +127,7 @@
     if (s._ktReconcile && p._rdShape !== shape) { s._ktStructural = true; return null; }
     p._rdShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read ' + what + ': ' + d.error))); return null; }
     return d;
   }
 
@@ -202,7 +202,7 @@
         } finally { s.writeBusy = false; }
       },
       ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
+      error: (r) => (r && r.error) || 'the switch gave no reason',
       onApplied: (r) => { if (steps.some(([url]) => CLEAN_WRITES.indexOf(url) < 0)) markConfigDirty(s); if (onApplied) onApplied(r); },
       settle: () => panelLoad(s, key)
     });
@@ -225,7 +225,7 @@
       if (ready()) build();
       else {
         const d = s[def.state].data;
-        pane.appendChild(el('div', 'sw-err', 'Could not read ' + def.words + ': ' + ((d && d.error) || 'no answer')));
+        pane.appendChild(errLine('Could not read ' + def.words + ': ' + ((d && d.error) || 'no answer')));
       }
     });
   }
@@ -269,7 +269,7 @@
     s.writeBusy = true;
     try {
       const b = await sidePost('/api/opc/fetch-flash', { target: s.target, flashFileName: fileName });
-      if (!(b && b.ok && typeof b.fileBase64 === 'string')) return { ok: false, error: (b && b.error) || 'unknown error' };
+      if (!(b && b.ok && typeof b.fileBase64 === 'string')) return { ok: false, error: (b && b.error) || 'the switch gave no reason' };
       const raw = atob(b.fileBase64);
       const bytes = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
@@ -299,7 +299,7 @@
     if (s._ktReconcile && p._flashShape !== shape) { s._ktStructural = true; return; }
     p._flashShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not list flash: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not list flash: ' + d.error))); return; }
 
     const files = d.files || [];
     if (!s._ktReconcile) {
@@ -316,7 +316,7 @@
           failLabel: on ? 'Turn off auto mirror' : 'Turn on auto mirror',
           run: async () => { s.writeBusy = true; try { return await sidePost('/api/flash/auto-mirror', { target: s.target, on: !on }); } finally { s.writeBusy = false; } },
           ok: (r) => r && r.ok,
-          error: (r) => (r && r.error) || 'unknown error',
+          error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => markConfigDirty(s),
           settle: () => flashLoad(s)
         }), { label: 'Auto mirror configuration' }))]);
@@ -333,7 +333,7 @@
           failLabel: 'Download', spinLabel: 'Fetching\u2026',
           run: () => flashDownload(s, f.name),
           ok: (r) => r && r.ok,
-          error: (r) => (r && r.error) || 'unknown error'
+          error: (r) => (r && r.error) || 'the switch gave no reason'
         }), 'primary', 'Download this file'));
       }
       if (deletable) {
@@ -341,7 +341,7 @@
           failLabel: 'Delete',
           run: async () => { s.writeBusy = true; try { return await sidePost('/api/flash/delete', { target: s.target, fileName: f.name }); } finally { s.writeBusy = false; } },
           ok: (r) => r && r.ok,
-          error: (r) => (r && r.error) || 'unknown error',
+          error: (r) => (r && r.error) || 'the switch gave no reason',
           settle: () => flashLoad(s)
         }), 'danger', 'Delete this file'));
       }
@@ -399,7 +399,7 @@
     s.writeBusy = true;
     try {
       const b = await sidePost(url, Object.assign({ target: s.target }, payload));
-      return { ok: !!(b && b.ok), error: (b && b.error) || 'unknown error', body: b };
+      return { ok: !!(b && b.ok), error: (b && b.error) || 'the switch gave no reason', body: b };
     } finally { s.writeBusy = false; }
   }
 
@@ -423,7 +423,7 @@
           if (b.flashFileName) flashLoad(s, b.flashFileName);
           return 'still writing to flash - it will appear under Maintenance, Files on flash, shortly; download it from there once it finishes';
         }
-        return (b && b.error) || 'unknown error';
+        return (b && b.error) || 'the switch gave no reason';
       },
       settle: () => {
         const fn = copy && copy.flashFileName;
@@ -445,7 +445,7 @@
     if (s._ktReconcile && p._capShape !== shape) { s._ktStructural = true; return; }
     p._capShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not list captures: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not list captures: ' + d.error))); return; }
 
     // Design v3: + New capture in the card's header.
     if (!s._ktReconcile) setHeadActions(p, headBtn('+ New capture', () => openCaptureForm(s, null), 'Set up a capture on the switch'));
@@ -457,7 +457,7 @@
           failLabel: 'Set the crash export destination',
           run: async () => { s.writeBusy = true; try { return await sidePost('/api/opc/crash-export', { target: s.target, destination: v }); } finally { s.writeBusy = false; } },
           ok: (r) => r && r.ok,
-          error: (r) => (r && r.error) || 'unknown error',
+          error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => markConfigDirty(s),
           settle: () => captureLoad(s)
         }), 'Export on crash to'), sig: 'crash:' + d.crashExport })]);
@@ -469,7 +469,7 @@
       failLabel: label,
       run: () => captureWrite(s, url, payload),
       ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
+      error: (r) => (r && r.error) || 'the switch gave no reason',
       settle: () => captureLoad(s)
     });
     mountInto(body, s, p, 'capture:list', ['Name', 'State', 'Buffer', 'Filter', 'Packets', 'Dropped', 'Used', 'Pkts/s', ''], caps.map((cap) => {
@@ -539,9 +539,9 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const nm = (nameIn.value || '').trim();
-        if (!nm) { msg.appendChild(el('div', 'sw-err', 'Enter a capture name.')); return; }
-        if (!cap && caps.some((c) => c.name === nm)) { msg.appendChild(el('div', 'sw-err', 'A capture named \u201c' + nm + '\u201d already exists.')); return; }
-        if (filterSel.value === 'acl' && !(aclIn.value || '').trim()) { msg.appendChild(el('div', 'sw-err', 'Enter the ACL name to match.')); return; }
+        if (!nm) { msg.appendChild(errLine('Enter a capture name.')); return; }
+        if (!cap && caps.some((c) => c.name === nm)) { msg.appendChild(errLine('A capture named \u201c' + nm + '\u201d already exists.')); return; }
+        if (filterSel.value === 'acl' && !(aclIn.value || '').trim()) { msg.appendChild(errLine('Enter the ACL name to match.')); return; }
         s.captureName = nm;
         runButtonAction(ev.currentTarget, {
           failLabel: cap ? 'Save capture' : 'Create capture', spinLabel: cap ? 'Saving\u2026' : 'Creating\u2026',
@@ -550,7 +550,7 @@
             filter: filterSel.value, aclName: (aclIn.value || '').trim(),
             limitDurationSec: parseInt(durIn.value, 10), limitPackets: parseInt(pktIn.value, 10), existing: !!cap }),
           ok: (r) => r && r.ok,
-          error: (r) => { const e = (r && r.error) || 'unknown error'; msg.appendChild(el('div', 'sw-err', (cap ? 'Save' : 'Create') + ' failed: ' + e)); return e; },
+          error: (r) => { const e = (r && r.error) || 'the switch gave no reason'; msg.appendChild(errLine((cap ? 'Save' : 'Create') + ' failed: ' + e)); return e; },
           settle: () => captureLoad(s).then(() => close())
         });
       });

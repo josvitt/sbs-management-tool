@@ -394,7 +394,7 @@
     if (s._ktReconcile && p._qosShape !== shape) { s._ktStructural = true; return; }
     p._qosShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the QoS settings: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the QoS settings: ' + d.error))); return; }
 
     // ---- mode and trust (design v3: setting rows) ----
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };

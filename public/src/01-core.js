@@ -404,6 +404,91 @@
     return (body && body.results) || [];
   }
 
+  // ---- an error in plain words ----
+  // The switch refuses a write with an SNMP error status and the OID it
+  // refused ("WrongValue: 1.3.6.1.4.1.9.6.1.101.87.2.1.3.449"); a read can
+  // time out; the browser can lose the app's own server. None of that means
+  // anything to the person reading it, so every error the page shows goes
+  // through plainError: each status becomes a sentence, the OID goes, and the
+  // switch's own reason (" The switch says: “...”") stays. The words as the
+  // switch gave them go to the app log, so nothing is lost for a diagnosis.
+  const SNMP_STATUS_WORDS = {
+    WrongValue: 'the switch does not take that value',
+    BadValue: 'the switch does not take that value',
+    WrongType: 'the switch does not take that kind of value',
+    WrongLength: 'that value is too long or too short for the switch',
+    WrongEncoding: 'the switch does not take that value',
+    InconsistentValue: 'the switch refused it because it clashes with another setting',
+    InconsistentName: 'the switch cannot add that entry',
+    NoCreation: 'the switch cannot add that entry',
+    NotWritable: 'the switch does not let that setting be changed',
+    ReadOnly: 'the switch does not let that setting be changed',
+    NoAccess: 'this SNMP credential may not change that; connect with a read-write one',
+    AuthorizationError: 'this SNMP credential may not change that; connect with a read-write one',
+    ResourceUnavailable: 'the switch is busy or has no room for it; try again in a moment',
+    CommitFailed: 'the switch could not apply it',
+    UndoFailed: 'the switch could not apply it, and could not put the old setting back',
+    GeneralError: 'the switch could not apply it',
+    TooBig: 'the answer was too large for one message',
+    NoSuchName: 'the switch does not have that setting',
+    NoSuchObject: 'the switch does not have that setting',
+    NoSuchInstance: 'the switch does not have that entry',
+    EndOfMibView: 'the switch does not have that setting'
+  };
+  const SNMP_STATUS_RE = new RegExp('\\b(' + Object.keys(SNMP_STATUS_WORDS).join('|') + ')(?::\\s*\\.?\\d+(?:\\.\\d+)+)?', 'g');
+  function plainError(text) {
+    const raw = text == null ? '' : String(text && text.message ? text.message : text);
+    let out = raw
+      .replace(SNMP_STATUS_RE, (m, name) => SNMP_STATUS_WORDS[name])
+      .replace(/\bRequest timed out\b\.?/gi, 'the switch did not answer in time.')
+      .replace(/\b(Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed)\b/g, 'the app’s server did not answer. Is the app still running?')
+      .replace(/\bHTTP 5\d\d\b/g, 'the app’s server could not do it')
+      .replace(/\bHTTP 4\d\d\b/g, 'the app refused the request');
+    // Words that were inside brackets lose them when they become a sentence:
+    // "(the switch does not take that value)" reads as an aside.
+    out = out.replace(/\(\s*(the switch [^()]*|this SNMP credential [^()]*|that value [^()]*)\)/g, '— $1')
+      .replace(/([a-z])( The switch says:)/g, '$1.$2')
+      .replace(/\.\s*\./g, '.').replace(/\s{2,}/g, ' ').trim();
+    // A message that is only the plain words starts as a sentence.
+    if (out && out !== raw) out = out.charAt(0).toUpperCase() + out.slice(1);
+    if (out !== raw && typeof appLog === 'function') appLog('warn', 'Error as the switch gave it', { said: raw.slice(0, 400) });
+    return out;
+  }
+  // An error line under a form: the shared red line, in plain words.
+  function errLine(text) {
+    const line = el('div', 'sw-err', plainError(text));
+    for (const go of pageLinksFor(text)) { line.appendChild(document.createTextNode(' ')); line.appendChild(go); }
+    return line;
+  }
+
+  // The pages an error sends the reader to ("Add a VLAN on the VLAN Settings
+  // page first"): each page whose name follows "on" or "on the", longest
+  // name first, so the notice can carry a link that opens it.
+  function pagesNamedIn(text) {
+    if (typeof PAGES === 'undefined' || !text) return [];
+    const t = String(text), found = [];
+    const keys = Object.keys(PAGES).filter((k) => !PAGES[k].own && PAGES[k].title && /\s/.test(PAGES[k].title))
+      .sort((a, b) => PAGES[b].title.length - PAGES[a].title.length);
+    let rest = t;
+    for (const k of keys) {
+      const title = PAGES[k].title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp('\\b[Oo]n (the )?' + title + '(?![\\w-])');
+      if (re.test(rest)) { found.push(k); rest = rest.replace(re, ''); }
+    }
+    return found.slice(0, 2);
+  }
+  // "Open <page>" buttons for the pages an error names, on the open switch.
+  function pageLinksFor(text) {
+    let s = null;
+    try { s = activeId ? switches.get(activeId) : null; } catch (e) { s = null; } // before the tabs exist
+    if (!s || typeof showPage !== 'function') return [];
+    return pagesNamedIn(text).map((k) => {
+      const go = el('button', 'link-btn err-go', 'Open ' + pageName(k)); go.type = 'button';
+      go.addEventListener('click', (e) => { e.stopPropagation(); showPage(s, k); });
+      return go;
+    });
+  }
+
   // The button the user last pressed, so an error can be said beside it.
   let lastPressed = null, lastPressedAt = 0;
   if (typeof document !== 'undefined' && document.addEventListener) {
@@ -426,9 +511,12 @@
     const host = b.closest('.tbl-acts, .snmp-form-actions, .maint-row, .tbl-add, .set-ctl') || b;
     if (!host.parentNode) return false;
     const next = host.nextElementSibling;
-    // The caller already wrote its own error line here: don't say it twice.
-    if (next && next.classList && next.classList.contains('sw-err') && !next.classList.contains('said-here') && next.textContent) return true;
-    const line = el('div', 'sw-err said-here', message);
+    // The caller already wrote its own error line here, right after the
+    // buttons or in the message box that follows them: don't say it twice.
+    const own = next && next.classList && (next.classList.contains('sw-err') ? next : next.querySelector && next.querySelector('.sw-err'));
+    if (own && !own.classList.contains('said-here') && own.textContent) return true;
+    const line = el('div', 'sw-err said-here', plainError(message));
+    for (const go of pageLinksFor(message)) { line.appendChild(document.createTextNode(' ')); line.appendChild(go); }
     line.setAttribute('role', 'alert');
     host.parentNode.insertBefore(line, host.nextSibling);
     return true;
@@ -440,18 +528,24 @@
   // A success ('ok') always floats, briefly. kind: 'error' | 'ok'. The
   // floating notice is announced to a screen reader and dismisses on a click.
   function toast(message, kind) {
+    if (kind !== 'ok') message = plainError(message);
     if (kind !== 'ok' && sayErrorHere(message)) return;
     let host = document.querySelector('.toast-host');
     if (!host) { host = el('div', 'toast-host'); document.body.appendChild(host); }
     const t = el('div', 'toast toast-' + (kind === 'ok' ? 'ok' : 'error'));
     t.setAttribute('role', kind === 'ok' ? 'status' : 'alert');
     t.appendChild(el('span', 'toast-icon', kind === 'ok' ? '\u2713' : '\u26A0'));
-    t.appendChild(el('span', 'toast-msg', message));
+    const words = el('span', 'toast-msg', message);
+    if (kind !== 'ok') for (const go of pageLinksFor(message)) { words.appendChild(document.createTextNode(' ')); words.appendChild(go); }
+    t.appendChild(words);
     host.appendChild(t);
     void t.offsetWidth; t.classList.add('toast-in');
     const dismiss = () => { t.classList.remove('toast-in'); setTimeout(() => t.remove(), 250); };
     t.addEventListener('click', dismiss);
-    setTimeout(dismiss, kind === 'ok' ? 2600 : 9000);
+    // A short "Saved." goes quickly; a notice that also says what to do next
+    // stays long enough to read it (about 60 ms a character, at most 9 s).
+    const len = String(message || '').length;
+    setTimeout(dismiss, kind === 'ok' ? Math.min(9000, Math.max(2600, len * 60)) : 9000);
   }
 
   // The words an armed button shows: always "Tap again to <what happens>",

@@ -257,7 +257,7 @@
             }
             return { ok: true };
           },
-          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => { markConfigDirty(s); done(); }, settle: () => panelLoad(s, 'portfeatures')
         });
       });
@@ -485,7 +485,7 @@
             }
             return { ok: true };
           },
-          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => { markConfigDirty(s); done(); }, settle: () => panelLoad(s, 'portfeatures')
         });
       });
@@ -533,7 +533,7 @@
       const run = (kind, label) => (e) => runButtonAction(e.currentTarget, {
         failLabel: label, spinLabel: 'Testing…',
         run: () => sidePost('/api/ports/cable-test', { target: s.target, ifIndex: ifx, kind }),
-        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
         onApplied: (r) => show(r.results || []), settle: () => panelLoad(s, 'portfeatures')
       });
       const len = el('button', 'btn btn-small', 'Measure length'); len.type = 'button';
@@ -581,7 +581,7 @@
     if (s._ktReconcile && p._portsShape !== shape) { s._ktStructural = true; return null; }
     p._portsShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read ' + what + ': ' + d.error))); return null; }
     return d;
   }
 
@@ -940,18 +940,18 @@
     apply.addEventListener('click', (e) => {
       const m = (s._ports.data && s._ports.data.mirror) || { destinations: [], sources: [] };
       const dest = Number(dst.value);
-      if (lockedUplink(dst.value)) { toast('That port faces ' + lockedUplink(dst.value) + ': turn Network traffic on to send copies there.'); return; }
+      if (lockedUplink(dst.value)) { toast('That port faces ' + lockedUplink(dst.value) + ': turn Network traffic on to send copies there.', 'error'); return; }
       let list;
       if (kind.value === 'vlan') {
         const v = Number(vlan.value);
-        if (!Number.isInteger(v) || v < 1 || v > 4094) { toast('The VLAN is 1 to 4094.'); return; }
+        if (!Number.isInteger(v) || v < 1 || v > 4094) { toast('The VLAN is 1 to 4094.', 'error'); return; }
         list = [{ vlan: v, direction: dir.value }];
       } else if (kind.value === 'remote') {
         list = [{ remoteVlan: true, direction: dir.value }];
       } else {
         list = src.values().map((v) => ({ ifIndex: Number(v), direction: dir.value }));
-        if (!list.length) { toast('Choose at least one port to copy.'); return; }
-        if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.'); return; }
+        if (!list.length) { toast('Choose at least one port to copy.', 'error'); return; }
+        if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.', 'error'); return; }
       }
       const done = () => { if (close) close(); };
       // To a port that already receives copies: add the sources to its session.
@@ -966,7 +966,7 @@
             }
             return { ok: true };
           },
-          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => markConfigDirty(s), settle: () => panelLoad(s, 'portfeatures'), onDone: done
         });
         return;
@@ -974,8 +974,8 @@
       const used = m.destinations.map((x) => x.session).concat(m.sources.map((x) => x.session));
       // The switch copies a VLAN only in session 1.
       const id = kind.value === 'vlan' ? (used.indexOf(1) < 0 ? 1 : null) : [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
-      if (!id && kind.value === 'vlan') { toast('A VLAN can be copied only in session 1, which is in use.'); return; }
-      if (!id) { toast('All four mirroring sessions are in use.'); return; }
+      if (!id && kind.value === 'vlan') { toast('A VLAN can be copied only in session 1, which is in use.', 'error'); return; }
+      if (!id) { toast('All four mirroring sessions are in use.', 'error'); return; }
       panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add',
         { session: id, dest, sources: list, remote: dtype.value === 'remote', network: net.checked }, 'Start mirroring', done);
     });

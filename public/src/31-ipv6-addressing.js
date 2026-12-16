@@ -59,7 +59,7 @@
       if (!wantOn && mgmt && row.global.some((g) => g.address === mgmt)) { toast('This app reaches the switch at ' + mgmt + ' on this interface, so IPv6 stays on here.', 'error'); return; }
       if (wantOn !== !!row.on && wantAuto !== !!row.autoconfig) {
         const r = await sidePost('/api/ipv6/autoconfig', { target: s.target, ifIndex: ifx, on: wantAuto });
-        if (!r || !r.ok) { toast('Autoconfig failed: ' + ((r && r.error) || 'unknown error'), 'error'); return; }
+        if (!r || !r.ok) { toast('Autoconfig failed: ' + ((r && r.error) || 'the switch gave no reason'), 'error'); return; }
       }
       if (wantOn !== !!row.on) panelWrite('ipv6', btn, s, '/api/ipv6/enabled', { ifIndex: ifx, on: wantOn }, 'Apply', done);
       else panelWrite('ipv6', btn, s, '/api/ipv6/autoconfig', { ifIndex: ifx, on: wantAuto }, 'Apply', done);
@@ -134,7 +134,7 @@
     if (s._ktReconcile && p._v6Shape !== shape) { s._ktStructural = true; return; }
     p._v6Shape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the IPv6 settings: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the IPv6 settings: ' + d.error))); return; }
 
     const summary = d.summary || [];
     const mgmt = v6Mgmt(s);

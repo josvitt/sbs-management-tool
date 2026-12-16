@@ -208,7 +208,7 @@
   function renderConfigHistory(host, s) {
     const h = s.cfgHist || {};
     if (h.busy) { host.appendChild(el('div', 'card-sub', h.busy)); return; }
-    if (h.error) host.appendChild(el('div', 'panel-err', h.error));
+    if (h.error) host.appendChild(el('div', 'panel-err', plainError(h.error)));
     const versions = h.versions || [];
     if (!versions.length) {
       if (h.storeFailed) {
@@ -295,7 +295,7 @@
         finally { s.writeBusy = false; }
       },
       ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
+      error: (r) => (r && r.error) || 'the switch gave no reason',
       onApplied: (r) => {
         appLog('warn', 'Stored configuration restored to startup', { host: s.host, id: v.id, dropped: r.dropped.length, added: r.added.length });
         markConfigDirty(s);

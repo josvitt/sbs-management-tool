@@ -19,7 +19,7 @@
     if (s._ktReconcile && p._srvShape !== shape) { s._ktStructural = true; return null; }
     p._srvShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the ' + words + ': ' + d.error)); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the ' + words + ': ' + d.error))); return null; }
     return d;
   }
 

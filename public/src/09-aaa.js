@@ -238,7 +238,7 @@
         failLabel: 'Apply the 802.1X settings',
         run: () => snmpSetResult(s, vbs),
         ok: (res) => res && res.ok && !(res.body && res.body.error),
-        error: (res) => { msg.appendChild(el('div', 'sw-err', 'Change failed: ' + ((res && res.body && res.body.error) || 'error'))); return (res && res.body && res.body.error) || 'error'; },
+        error: (res) => { msg.appendChild(errLine('Change failed: ' + ((res && res.body && res.body.error) || 'the switch gave no reason'))); return (res && res.body && res.body.error) || 'the switch gave no reason'; },
         onApplied: () => markConfigDirty(s, changedCtls),
         settle: () => {
           // These settings ARE scalars, so re-read just the scalar OIDs we wrote
@@ -571,7 +571,7 @@
     withConfirm(apply, (ev) => {
       clear(msg);
       const a = (addr.value || '').trim();
-      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(a)) { msg.appendChild(el('div', 'sw-err', 'Enter a valid IPv4 address.')); return; }
+      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(a)) { msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
       const payload = { address: a, edit: !!cur, priority: parseInt(prio.value, 10),
         timeout: timeout.value === '' ? undefined : parseInt(timeout.value, 10),
         useGlobalKey: gk.checked, key: gk.checked ? undefined : (key.value || undefined),
@@ -586,7 +586,7 @@
         error: (r) => {
           if (r && r.warning) { warned = true; msg.appendChild(el('div', 'sw-warn', r.warning + ' Tap ' + apply.dataset.restLabel + ' again to send it anyway.')); return 'the key would be sent in cleartext'; }
           const e = (r && r.error) || 'the switch rejected it';
-          msg.appendChild(el('div', 'sw-err', label + ' failed: ' + e));
+          msg.appendChild(errLine(label + ' failed: ' + e));
           return e;
         },
         onApplied: () => markConfigDirty(s),

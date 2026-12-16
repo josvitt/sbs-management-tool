@@ -106,7 +106,7 @@
       go.addEventListener('click', (e) => {
         const body2 = { origin: pick.value };
         if (pick.value === 'text') {
-          if (!txt.value.trim()) { toast('Enter the text for the originator.', 'warn'); return; }
+          if (!txt.value.trim()) { toast('Enter the text for the originator.', 'error'); return; }
           body2.originText = txt.value.trim();
         }
         lsWrite(body2, 'Set the originator identifier')(e.currentTarget);
@@ -273,7 +273,7 @@
       const msg = el('div', 'port-detail-msg');
       apply.addEventListener('click', (e) => {
         clear(msg);
-        if (!server.value.trim()) { msg.appendChild(el('div', 'sw-err', 'Enter the server\u2019s IPv4 address or name.')); return; }
+        if (!server.value.trim()) { msg.appendChild(errLine('Enter the server\u2019s IPv4 address or name.')); return; }
         panelWrite('logs', e.currentTarget, s, '/api/syslog/servers/add', { server: server.value.trim(), port: Number(port.value) || 514,
           facility: fac.value, description: desc.value.trim(), severity: sev.value }, 'Add remote log server', () => close());
       });
@@ -327,14 +327,14 @@
         run: () => flashFetch(s, f.name),
         ok: (x) => x && x.ok,
         onApplied: (x) => { s._fatal = { name: f.name, text: new TextDecoder().decode(x.bytes) }; },
-        error: (x) => (x && x.error) || 'unknown error',
+        error: (x) => (x && x.error) || 'the switch gave no reason',
         settle: () => { repaintPanel(s, 'restarts'); return Promise.resolve(); }
       }), 'primary', 'Copy the crash report off flash and show it');
       const dl = actBtn('Download', (e) => runButtonAction(e.currentTarget, {
         failLabel: 'Download', spinLabel: 'Fetching\u2026',
         run: () => flashDownload(s, f.name),
         ok: (x) => x && x.ok,
-        error: (x) => (x && x.error) || 'unknown error'
+        error: (x) => (x && x.error) || 'the switch gave no reason'
       }), null, 'Save the crash report');
       body.appendChild(subHead('Crash report on flash', '', [show, dl]).node);
       body.appendChild(el('div', 'card-sub', 'The switch wrote ' + bareFlashName(f.name) + (when ? ' on ' + when : '') +
