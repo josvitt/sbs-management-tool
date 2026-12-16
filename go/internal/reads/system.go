@@ -733,7 +733,7 @@ func autoProvisionFrom(s M) M {
 		"protocol": NamedOrNil(autoProtocols, s["autoProtocol"]), "scpExtension": textOrNil(s["autoScpExt"]),
 		// The backup server and the file names for when DHCP names none,
 		// and the server and configuration file used last.
-		"backupServer": inetAddrText(s["autoBackupType"], s["autoBackupServer"]), "backupConfigFile": textOrNil(s["autoCfgFile"]),
+		"backupServer": noBackupServer(inetAddrText(s["autoBackupType"], s["autoBackupServer"])), "backupConfigFile": textOrNil(s["autoCfgFile"]),
 		"backupImageFile": textOrNil(s["autoBackupImage"]),
 		"lastServer":      inetAddrText(s["autoSelServerType"], s["autoSelServer"]), "lastConfigFile": textOrNil(s["autoSelFile"]),
 	}
@@ -934,4 +934,13 @@ func inetAddrText(t, v any) any {
 		return string(b)
 	}
 	return string(b)
+}
+
+// noBackupServer reads IPv4 0.0.0.0 as no backup server: the switch takes
+// 0.0.0.0 as the only way to clear it over SNMP (4.1.9.92, 16 Dec 2026).
+func noBackupServer(v any) any {
+	if Text(v) == "0.0.0.0" {
+		return nil
+	}
+	return v
 }
