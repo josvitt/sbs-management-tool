@@ -132,5 +132,31 @@ func (r *R) ListFlash() (M, error) {
 		}
 		flash = M{"total": num(0), "free": num(1)}
 	}
-	return M{"ok": true, "files": files, "flash": flash}, nil
+	// File Directory's Auto Mirror Configuration (rlCopyMirrorEnable:
+	// 1 on, 2 off): the switch copies startup to a mirror copy by itself.
+	var mirror any
+	if v := r.GetInt(copyMirrorOID); v != nil {
+		mirror = Number(v) == 1
+	}
+	return M{"ok": true, "files": files, "flash": flash, "autoMirror": mirror}, nil
+}
+
+const copyMirrorOID = V + ".87.13.1.0"
+
+// SetAutoMirror is File Directory's Auto Mirror Configuration.
+func (r *R) SetAutoMirror(on any) (M, error) {
+	want := Truthy(on)
+	v := 2
+	if want {
+		v = 1
+	}
+	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{{I(copyMirrorOID, v)}}}}, func() (bool, error) {
+		return int(Number(r.GetInt(copyMirrorOID))) == v, nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["autoMirror"] = want
+	return out, nil
 }

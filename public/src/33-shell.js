@@ -87,6 +87,8 @@
       fact('Firmware', fw);
       // System Summary's Base MAC Address: the bridge's own address.
       fact('Base MAC address', scalarText(s, 'dot1dBaseBridgeAddress'));
+      // System Summary's System Object ID: the model's identifier.
+      fact('System object ID', scalarText(s, 'sysObjectID'));
       fact('Up for', scalarText(s, 'sysUpTime'));
       fact('Location', scalarText(s, 'sysLocation'));
     } else if (s.host) {

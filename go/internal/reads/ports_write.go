@@ -142,6 +142,13 @@ func (r *R) SetPoe(group, port any, p M) (M, error) {
 	if is(p, "forceOn") {
 		vbs = append(vbs, I(rlPeth+".29."+ix, tvOf(p["forceOn"])))
 	}
+	if _, ok := p["timeRange"]; ok {
+		tr := strings.TrimSpace(Text(p["timeRange"]))
+		if len(tr) > 32 {
+			return nil, Fail("The time range name must be up to 32 characters.")
+		}
+		vbs = append(vbs, OCT(rlPeth+".10."+ix, tr))
+	}
 	if len(vbs) == 0 {
 		return nil, Fail("Nothing to change.")
 	}
@@ -797,8 +804,57 @@ func mirrorRows(m M, k string) []M {
 	return out
 }
 
-// AddMirror is addMirror: a local mirroring session.
-func (r *R) AddMirror(sessionID, dest, sources any) (M, error) {
+// mirrorSrc is one source of a mirroring session: a port (type 1), a VLAN
+// (type 2) or the RSPAN VLAN arriving from another switch (type 4), as
+// rlSpanSrcTable indexes it (session.type.index).
+type mirrorSrc struct{ t, index, dir int }
+
+// mirrorSourceOf reads one source from a request: {ifIndex}, {vlan} or
+// {remoteVlan: true}, each with a direction (rx, tx or both).
+func (r *R) mirrorSourceOf(xm map[string]any, rspan int) (mirrorSrc, error) {
+	dir := dirOf(xm["direction"])
+	if dir == 0 {
+		return mirrorSrc{}, Fail("direction must be rx, tx or both.")
+	}
+	switch {
+	case Truthy(xm["remoteVlan"]):
+		if rspan == 0 {
+			return mirrorSrc{}, Fail("Choose an RSPAN VLAN first (RSPAN VLAN page).")
+		}
+		return mirrorSrc{4, rspan, dir}, nil
+	case xm["vlan"] != nil:
+		v := Number(xm["vlan"])
+		if !isWhole(v) || v < 1 || v > 4094 {
+			return mirrorSrc{}, Fail("The VLAN is 1 to 4094.")
+		}
+		return mirrorSrc{2, int(v), dir}, nil
+	}
+	ifx, err := checkFront(xm["ifIndex"])
+	if err != nil {
+		return mirrorSrc{}, err
+	}
+	return mirrorSrc{1, ifx, dir}, nil
+}
+
+func (x mirrorSrc) key(ids string) string {
+	return ids + "." + strconv.Itoa(x.t) + "." + strconv.Itoa(x.index)
+}
+
+func (x mirrorSrc) out() M {
+	m := M{"type": srcType[x.t], "direction": direction[x.dir]}
+	if x.t == 1 {
+		m["ifIndex"] = x.index
+	} else {
+		m["vlan"] = x.index
+	}
+	return m
+}
+
+// AddMirror is addMirror: a mirroring session. Its destination is a port
+// (Local Interface), or the RSPAN VLAN leaving through that port (Remote
+// VLAN, opts.remote: reflector rspan-start). opts.network lets the
+// destination port carry its own traffic too (Network Traffic, port type 2).
+func (r *R) AddMirror(sessionID, dest, sources any, opts M) (M, error) {
 	id := Number(sessionID)
 	if !isWhole(id) || id < 1 || id > maxSessions {
 		return nil, Fail("The session is 1 to " + strconv.Itoa(maxSessions) + ".")
@@ -809,24 +865,27 @@ func (r *R) AddMirror(sessionID, dest, sources any) (M, error) {
 	}
 	list, ok := sources.([]any)
 	if !ok || len(list) == 0 {
-		return nil, Fail("Choose at least one port to copy.")
+		return nil, Fail("Choose at least one source to copy.")
 	}
-	type src struct{ ifx, dir int }
-	srcs := []src{}
+	rspan := 0
+	if v := r.Int(rspanVlan); v != nil {
+		rspan = int(*v)
+	}
+	remote := Truthy(opts["remote"])
+	if remote && rspan == 0 {
+		return nil, Fail("Choose an RSPAN VLAN first (RSPAN VLAN page).")
+	}
+	srcs := []mirrorSrc{}
 	for _, x := range list {
 		xm, _ := x.(map[string]any)
-		ifx, err := checkFront(xm["ifIndex"])
+		sx, err := r.mirrorSourceOf(xm, rspan)
 		if err != nil {
 			return nil, err
 		}
-		if ifx == d {
+		if sx.t == 1 && sx.index == d {
 			return nil, Fail("A port cannot be copied to itself.")
 		}
-		dir := dirOf(xm["direction"])
-		if dir == 0 {
-			return nil, Fail("direction must be rx, tx or both.")
-		}
-		srcs = append(srcs, src{ifx, dir})
+		srcs = append(srcs, sx)
 	}
 	now, err := r.readMirror()
 	if err != nil {
@@ -842,15 +901,30 @@ func (r *R) AddMirror(sessionID, dest, sources any) (M, error) {
 			return nil, Fail("That port is already a mirroring destination.")
 		}
 	}
+	refl, pt := 1, 1
+	if remote {
+		refl = 2
+	}
+	if Truthy(opts["network"]) {
+		pt = 2
+	}
 	ids := NumStr(id)
 	at := func(c int) string { return spanDest + "." + strconv.Itoa(c) + "." + ids }
-	cols := []SetVBAlias{I(at(2), d), I(at(3), 1), I(at(4), 1)}
+	cols := []SetVBAlias{I(at(2), d), I(at(3), refl), I(at(4), pt)}
+	if remote {
+		cols = append(cols, I(at(5), rspan))
+	}
 	forms := []Form{
 		{"createAndGo with ifIndex, reflector, port type", [][]SetVBAlias{append([]SetVBAlias{I(at(6), RowCreateAndGo)}, cols...)}},
-		{"createAndGo with every column, as the switch-made row", [][]SetVBAlias{append(append([]SetVBAlias{I(at(6), RowCreateAndGo)}, cols...), I(at(5), 1))}},
-		{"createAndGo with the ifIndex alone", [][]SetVBAlias{{I(at(6), RowCreateAndGo), I(at(2), d)}}},
 		{"createAndWait, columns, then active", [][]SetVBAlias{{I(at(6), RowCreateAndWait)}, cols, {I(at(6), RowActive)}}},
-		{"the ifIndex alone, with no row status", [][]SetVBAlias{{I(at(2), d)}}},
+	}
+	if !remote {
+		forms = append(forms[:1], Form{"createAndGo with every column, as the switch-made row", [][]SetVBAlias{append(append([]SetVBAlias{I(at(6), RowCreateAndGo)}, cols...), I(at(5), 1))}}, forms[1])
+	}
+	if !remote && pt == 1 {
+		forms = append(forms,
+			Form{"createAndGo with the ifIndex alone", [][]SetVBAlias{{I(at(6), RowCreateAndGo), I(at(2), d)}}},
+			Form{"the ifIndex alone, with no row status", [][]SetVBAlias{{I(at(2), d)}}})
 	}
 	tried := []string{}
 	via := ""
@@ -867,7 +941,8 @@ func (r *R) AddMirror(sessionID, dest, sources any) (M, error) {
 			}
 			for _, x := range mirrorRows(m, "destinations") {
 				if jsSame(x["session"], id) {
-					if jsSame(x["ifIndex"], d) {
+					if jsSame(x["ifIndex"], d) && jsSame(x["portType"], spanPortType[pt]) &&
+						(!remote || jsSame(x["reflector"], reflector[refl])) {
 						return nil
 					}
 					break
@@ -887,33 +962,34 @@ func (r *R) AddMirror(sessionID, dest, sources any) (M, error) {
 	}
 	made := []string{}
 	for _, x := range srcs {
-		ix := ids + ".1." + strconv.Itoa(x.ifx)
+		ix := x.key(ids)
 		if err := r.SetVarbinds(I(spanSrc+".5."+ix, RowCreateAndGo), I(spanSrc+".4."+ix, x.dir)); err != nil {
 			for _, m := range made {
 				_ = r.SetVarbinds(I(spanSrc+".5."+m, RowDestroy))
 			}
 			_ = r.SetVarbinds(I(spanDest+".6."+ids, RowDestroy))
-			return nil, Fail("The switch refused a mirrored port, so the session was removed again (" + err.Error() + ").")
+			return nil, Fail("The switch refused a mirrored source, so the session was removed again (" + err.Error() + ").")
 		}
 		made = append(made, ix)
 	}
 	out := L{}
 	for _, x := range srcs {
-		out = append(out, M{"ifIndex": x.ifx, "direction": direction[x.dir]})
+		out = append(out, x.out())
 	}
-	return M{"session": id, "dest": d, "via": via, "refused": strs(tried), "sources": out}, nil
+	return M{"session": id, "dest": d, "remote": remote, "network": pt == 2, "via": via, "refused": strs(tried), "sources": out}, nil
 }
 
-// AddMirrorSource is addMirrorSource.
-func (r *R) AddMirrorSource(sessionID, ifIndex, dirIn any) (M, error) {
+// AddMirrorSource is addMirrorSource: a port, a VLAN ({vlan}) or the RSPAN
+// VLAN ({remoteVlan: true}) added to a session.
+func (r *R) AddMirrorSource(sessionID any, b map[string]any) (M, error) {
 	id := Number(sessionID)
-	ifx, err := checkFront(ifIndex)
+	rspan := 0
+	if v := r.Int(rspanVlan); v != nil {
+		rspan = int(*v)
+	}
+	sx, err := r.mirrorSourceOf(b, rspan)
 	if err != nil {
 		return nil, err
-	}
-	dir := dirOf(dirIn)
-	if dir == 0 {
-		return nil, Fail("direction must be rx, tx or both.")
 	}
 	now, err := r.readMirror()
 	if err != nil {
@@ -929,27 +1005,39 @@ func (r *R) AddMirrorSource(sessionID, ifIndex, dirIn any) (M, error) {
 	if dst == nil {
 		return nil, Fail("There is no mirroring session " + NumStr(id) + ".")
 	}
-	if jsSame(dst["ifIndex"], ifx) {
+	if sx.t == 1 && jsSame(dst["ifIndex"], sx.index) {
 		return nil, Fail("A port cannot be copied to itself.")
 	}
 	for _, x := range mirrorRows(now, "sources") {
-		if jsSame(x["session"], id) && jsSame(x["type"], "port") && jsSame(x["index"], ifx) {
-			return nil, Fail("That port is already in the session.")
+		if jsSame(x["session"], id) && jsSame(x["type"], srcType[sx.t]) && jsSame(x["index"], sx.index) {
+			return nil, Fail("That source is already in the session.")
 		}
 	}
-	ix := NumStr(id) + ".1." + strconv.Itoa(ifx)
-	if err := r.SetVarbinds(I(spanSrc+".5."+ix, RowCreateAndGo), I(spanSrc+".4."+ix, dir)); err != nil {
+	ix := sx.key(NumStr(id))
+	if err := r.SetVarbinds(I(spanSrc+".5."+ix, RowCreateAndGo), I(spanSrc+".4."+ix, sx.dir)); err != nil {
 		return nil, err
 	}
-	return M{"session": id, "ifIndex": ifx, "direction": direction[dir]}, nil
+	out := sx.out()
+	out["session"] = id
+	return out, nil
 }
 
-// RemoveMirrorSource is removeMirrorSource.
-func (r *R) RemoveMirrorSource(sessionID, ifIndex any) (M, error) {
+// RemoveMirrorSource is removeMirrorSource: a port ({ifIndex}), a VLAN
+// ({vlan}) or the RSPAN VLAN ({remoteVlan: true}) taken out of a session.
+func (r *R) RemoveMirrorSource(sessionID any, b map[string]any) (M, error) {
 	id := Number(sessionID)
-	ifx, err := checkFront(ifIndex)
-	if err != nil {
-		return nil, err
+	t, index := 1, 0
+	switch {
+	case Truthy(b["remoteVlan"]):
+		t = 4
+	case b["vlan"] != nil:
+		t, index = 2, int(Number(b["vlan"]))
+	default:
+		ifx, err := checkFront(b["ifIndex"])
+		if err != nil {
+			return nil, err
+		}
+		index = ifx
 	}
 	now, err := r.readMirror()
 	if err != nil {
@@ -959,21 +1047,23 @@ func (r *R) RemoveMirrorSource(sessionID, ifIndex any) (M, error) {
 	for _, x := range mirrorRows(now, "sources") {
 		if jsSame(x["session"], id) {
 			count++
-			if jsSame(x["type"], "port") && jsSame(x["index"], ifx) {
+			if jsSame(x["type"], srcType[t]) && (t == 4 || jsSame(x["index"], index)) {
 				in = true
+				index = int(Number(x["index"]))
 			}
 		}
 	}
 	if !in {
-		return nil, Fail("That port is not in session " + NumStr(id) + ".")
+		return nil, Fail("That source is not in session " + NumStr(id) + ".")
 	}
 	if count == 1 {
-		return nil, Fail("It is the only port in the session; remove the session instead.")
+		return nil, Fail("It is the only source in the session; remove the session instead.")
 	}
-	if err := r.SetVarbinds(I(spanSrc+".5."+NumStr(id)+".1."+strconv.Itoa(ifx), RowDestroy)); err != nil {
+	sx := mirrorSrc{t, index, 0}
+	if err := r.SetVarbinds(I(spanSrc+".5."+sx.key(NumStr(id)), RowDestroy)); err != nil {
 		return nil, err
 	}
-	return M{"session": id, "removed": ifx}, nil
+	return M{"session": id, "removed": index, "type": srcType[t]}, nil
 }
 
 // RemoveMirror is removeMirror: its sources first, then its destination.
@@ -1271,6 +1361,33 @@ func (r *R) SetVlanPortFrames(p M) (M, error) {
 		vbs = append(vbs, I(vlanPortTable+".3"+ix, tvOf(p["ingressFilter"])))
 		want["ingressFilter"] = Truthy(p["ingressFilter"])
 	}
+	if is(p, "ethertype") {
+		e := strings.ToLower(Text(p["ethertype"]))
+		hex, ok := map[string]int{"8100": 0x8100, "88a8": 0x88a8, "9100": 0x9100, "9200": 0x9200}[e]
+		if !ok {
+			return nil, Fail("ethertype must be 8100, 88a8, 9100 or 9200.")
+		}
+		oid := portEthertype + ".1" + ix
+		forms := []Form{{"the Ethertype as a number", [][]SetVBAlias{{I(oid, hex)}}}}
+		if dec, err := strconv.Atoi(e); err == nil {
+			forms = append(forms, Form{"the hex digits as a decimal number", [][]SetVBAlias{{I(oid, dec)}}})
+		}
+		if e == "8100" {
+			forms = append(forms, Form{"0, the default", [][]SetVBAlias{{I(oid, 0)}}})
+		}
+		t, err := r.TryForms(forms, func() (bool, error) {
+			return ethertypeOf(r.GetInt(oid)) == e, nil
+		}, nil, false)
+		if err != nil {
+			return nil, err
+		}
+		if len(vbs) == 0 {
+			out := t.M()
+			out["ifIndex"], out["ethertype"] = ifx, e
+			return out, nil
+		}
+		want["ethertype"] = e
+	}
 	if len(vbs) == 0 {
 		return nil, Fail("Nothing to change.")
 	}
@@ -1471,5 +1588,102 @@ func (r *R) SetCdpGlobal(p M) (M, error) {
 		}
 		out[f.key] = now
 	}
+	return out, nil
+}
+
+// SetLldpDot1 is LLDP Port Settings' 802.1 items on one port: pvid (send
+// the port VLAN ID), vlans (the VLAN IDs whose names it sends, from the
+// VLANs the switch offers on the port) and protocols (the protocol rows,
+// by index, it sends). Only the rows that change are written.
+func (r *R) SetLldpDot1(ifIndex any, w M) (M, error) {
+	ifx, err := checkFront(ifIndex)
+	if err != nil {
+		return nil, err
+	}
+	now := r.readLldpDot1([]int{ifx})[ifx]
+	if now == nil {
+		return nil, Fail("The switch reports no 802.1 LLDP items on this port.")
+	}
+	s := strconv.Itoa(ifx)
+	vbs := []SetVBAlias{}
+	type want struct {
+		oid string
+		on  bool
+	}
+	wants := []want{}
+	if is(w, "pvid") {
+		on := Truthy(w["pvid"])
+		vbs = append(vbs, I(lldpDot1Port+".1."+s, tvOf(on)))
+		wants = append(wants, want{lldpDot1Port + ".1." + s, on})
+	}
+	setList := func(key, table string, choices []int, current map[int]bool) error {
+		list, ok := w[key].([]any)
+		if !ok {
+			return Fail(key + " must be a list.")
+		}
+		on := map[int]bool{}
+		for _, x := range list {
+			n := int(Number(x))
+			found := false
+			for _, c := range choices {
+				found = found || c == n
+			}
+			if !found {
+				return Fail("This port does not offer " + key + " " + NumStr(Number(x)) + ".")
+			}
+			on[n] = true
+		}
+		for _, c := range choices {
+			if on[c] != current[c] {
+				oid := table + ".1." + s + "." + strconv.Itoa(c)
+				vbs = append(vbs, I(oid, tvOf(on[c])))
+				wants = append(wants, want{oid, on[c]})
+			}
+		}
+		return nil
+	}
+	if is(w, "vlans") {
+		choices, cur := []int{}, map[int]bool{}
+		for _, v := range now["vlanChoices"].(L) {
+			choices = append(choices, v.(int))
+		}
+		for _, v := range now["vlans"].(L) {
+			cur[v.(int)] = true
+		}
+		if err := setList("vlans", lldpDot1Vlan, choices, cur); err != nil {
+			return nil, err
+		}
+	}
+	if is(w, "protocols") {
+		choices, cur := []int{}, map[int]bool{}
+		for _, v := range now["protocols"].(L) {
+			m := v.(M)
+			choices = append(choices, m["index"].(int))
+			cur[m["index"].(int)] = Truthy(m["on"])
+		}
+		if err := setList("protocols", lldpDot1Proto, choices, cur); err != nil {
+			return nil, err
+		}
+	}
+	if len(vbs) == 0 {
+		return M{"ok": true, "ifIndex": ifx, "via": "nothing to change", "refused": L{}}, nil
+	}
+	each := [][]SetVBAlias{}
+	for _, v := range vbs {
+		each = append(each, []SetVBAlias{v})
+	}
+	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{vbs}}, {"one SET each", each}}, func() (bool, error) {
+		for _, x := range wants {
+			if Truthy(Truth(r.GetInt(x.oid))) != x.on {
+				return false, nil
+			}
+		}
+		return true, nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["ifIndex"] = ifx
 	return out, nil
 }

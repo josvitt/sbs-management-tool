@@ -477,6 +477,9 @@ func (k *collector) collect() map[string]any {
 				name = r["oid"]
 			}
 			key := trimZero(jsString(name))
+			if truthy(r["error"]) && optionalSystem[key] {
+				continue
+			}
 			if truthy(r["error"]) {
 				if !optionalScalars[key] {
 					k.fail(key, jsString(r["error"]))

@@ -5,7 +5,7 @@
 package health
 
 // The scalars, as health.js lists them.
-var systemOIDs = []string{"sysDescr.0", "sysName.0", "sysUpTime.0", "sysLocation.0", "sysContact.0"}
+var systemOIDs = []string{"sysDescr.0", "sysObjectID.0", "sysName.0", "sysUpTime.0", "sysLocation.0", "sysContact.0"}
 
 var healthScalars = []string{
 	"rlEnvSystemLed.0",
@@ -49,6 +49,10 @@ var stpScalars = []string{
 var clockScalars = []string{"rlClockStatus.0", "rlSntpUnicastAdminState.0", "rlSntpTimeSinceLastSync.0"}
 
 var optionalScalars = map[string]bool{"rlClockStatus": true, "rlSntpUnicastAdminState": true, "rlSntpTimeSinceLastSync": true}
+
+// sysObjectID (System Summary's System Object ID) is left out by some
+// recordings; its absence is not a failed read either.
+var optionalSystem = map[string]bool{"sysObjectID": true}
 
 var mstpScalars = []string{"rldot1sMstpConfigurationName.0", "rldot1sMstpConfigurationDigest.0", "rldot1sMstpDesignatedMaxHopes.0"}
 
@@ -99,7 +103,10 @@ var tableWalks = []spec{
 		"vlanVoiceUcDeviceType", "vlanVoiceUcDeviceMacAddress", "vlanVoiceUcDeviceInterface",
 		"vlanVoiceUcDeviceVid", "vlanVoiceUcDeviceVpt", "vlanVoiceUcDeviceDscp", "vlanVoiceUcDeviceIsBest"}},
 	{Key: "cdp", OID: "cdpCacheTable", MaxRows: 1000, Columns: []string{
-		"cdpCacheAddress", "cdpCacheDeviceId", "cdpCacheDevicePort", "cdpCachePlatform", "cdpCacheCapabilities"}},
+		"cdpCacheAddress", "cdpCacheDeviceId", "cdpCacheDevicePort", "cdpCachePlatform", "cdpCacheCapabilities",
+		// CDP Neighbor Information's Time to Live and CDP version: the
+		// vendor's rlCdpCacheTable, indexed as cdpCacheTable.
+		"rlCdpCacheTimeToLive", "rlCdpCacheCdpVersion"}},
 	{Key: "lldp", OID: "lldpRemTable", MaxRows: 1000, Columns: []string{
 		"lldpRemChassisId", "lldpRemPortId", "lldpRemPortDesc", "lldpRemSysName",
 		"lldpRemSysCapSupported", "lldpRemSysCapEnabled"}},
@@ -114,7 +121,14 @@ var tableWalks = []spec{
 		"rsIpAdEntIfIndex", "rsIpAdEntNetMask", "rsIpAdEntOwner"}},
 	{Key: "routeTable", OID: "ipCidrRouteTable", MaxRows: 4000, Columns: []string{
 		"ipCidrRouteDest", "ipCidrRouteMask", "ipCidrRouteNextHop",
-		"ipCidrRouteIfIndex", "ipCidrRouteType", "ipCidrRouteProto", "ipCidrRouteStatus"}},
+		"ipCidrRouteIfIndex", "ipCidrRouteType", "ipCidrRouteProto", "ipCidrRouteStatus",
+		// IPv4 Forwarding Table's Metric column.
+		"ipCidrRouteMetric1"}},
+	// The administrative distance per route source (row 1 IPv4, row 2 IPv6),
+	// for the forwarding table's Administrative Distance column.
+	{Key: "routeDistance", OID: "rlInetRoutingDistanceTable", MaxRows: 4, Columns: []string{
+		"rlInetRoutingDistanceConnected", "rlInetRoutingDistanceStatic", "rlInetRoutingDistanceRip",
+		"rlInetRoutingDistanceOspfInternal", "rlInetRoutingDistanceOspfExternal"}},
 	{Key: "staticRoutes", Settings: true, OID: "rlIpStaticRouteTable", MaxRows: 1000, Columns: []string{
 		"rlIpStaticRouteDest", "rlIpStaticRouteMask", "rlIpStaticRouteNextHop",
 		"rlIpStaticRouteType", "rlIpStaticRouteMetric", "rlIpStaticRouteOwner",

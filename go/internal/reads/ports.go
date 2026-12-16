@@ -22,9 +22,15 @@ const (
 	lldpConfig    = "1.0.8802.1.1.2.1.1"
 	lldpPorts     = lldpConfig + ".6.1"
 	lldpDot3Ports = "1.0.8802.1.1.2.1.5.4623.1.1.1.1"
-	lldpMedPorts  = "1.0.8802.1.1.2.1.5.1.1.1.2.1"
-	cdpIf         = "1.3.6.1.4.1.9.9.23.1.1.1.1"
-	lldpMedLoc    = "1.0.8802.1.1.2.1.5.1.1.2.9.1"
+	// LLDP Port Settings' 802.1 items (LLDP-EXT-DOT1-MIB): the PVID per
+	// port, the VLAN names per port and VLAN, the protocols per port.
+	lldpDot1Port     = "1.0.8802.1.1.2.1.5.32962.1.1.1.1"
+	lldpDot1Vlan     = "1.0.8802.1.1.2.1.5.32962.1.1.2.1"
+	lldpDot1Proto    = "1.0.8802.1.1.2.1.5.32962.1.1.4.1"
+	lldpDot1LocProto = "1.0.8802.1.1.2.1.5.32962.1.2.4.1"
+	lldpMedPorts     = "1.0.8802.1.1.2.1.5.1.1.1.2.1"
+	cdpIf            = "1.3.6.1.4.1.9.9.23.1.1.1.1"
+	lldpMedLoc       = "1.0.8802.1.1.2.1.5.1.1.2.9.1"
 	// lldpXMedFastStartRepeatCount (LLDP-EXT-MED-MIB, under the arc the
 	// C1300 uses for LLDP-MED; docs/SWITCH-NOTES.md "What LLDP sends").
 	lldpMedFastStart = "1.0.8802.1.1.2.1.5.1.1.1.3.0"
@@ -52,6 +58,10 @@ const (
 	// dot1qPortVlanTable, by bridge port, which is the ifIndex on these
 	// switches: 2 acceptable frame types, 3 ingress filtering.
 	vlanPortTable = "1.3.6.1.2.1.17.7.1.4.5.1"
+	// Interface Settings' Ethertype Tagging, per ifIndex
+	// (vlanMappingTunnelNniPortConfigEthTypeValue; DEFVAL 8100, and .253
+	// reads 0 for the default).
+	portEthertype = V + ".48.76.1"
 	lacpSysPrio   = V + ".65.11.0"
 	queueStats    = V + ".233.2.1"
 )
@@ -181,7 +191,7 @@ func (r *R) readPoe() (L, error) {
 	if err != nil {
 		return nil, err
 	}
-	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 13, 17, 18, 29})
+	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 10, 13, 17, 18, 29})
 	if err != nil {
 		return nil, err
 	}
@@ -224,6 +234,9 @@ func (r *R) readPoe() (L, error) {
 			"negotiatedBy": Named(poeNegOwner, x[18]),
 			// PoE Settings' Force Power (rlPethPsePortForceOn).
 			"forceOn": Truth(x[29]),
+			// PoE Settings' Time Range (rlPethPsePortTimeRangeName): the
+			// time range that powers the port; "" for always.
+			"timeRange": textOrNil(x[10]),
 		})
 	}
 	return out, nil
@@ -560,6 +573,7 @@ func (r *R) ReadPorts() (any, error) {
 	for _, w := range orEmpty(r.GetRows(lldpMedPorts, []int{1, 2, 3}, Keys(front))) {
 		medTlvs[w.Index[0]] = w.Cols
 	}
+	dot1 := r.readLldpDot1(front)
 	locations := map[int]M{}
 	locBase := lldpMedLoc + ".2"
 	locRows, err := r.WalkRaw(locBase, 600)
@@ -598,6 +612,10 @@ func (r *R) ReadPorts() (any, error) {
 	greenRows := orEmpty(r.WalkColumns(greenPorts, []int{2, 3, 4, 5}))
 	lacpRows := orEmpty(r.GetRows(lacpPorts, []int{15, 20}, Keys(front)))
 	vlanIfRows := orEmpty(r.GetRows(vlanPortTable, []int{2, 3}, Keys(ifs)))
+	ethRows := map[int]any{}
+	for _, w := range orEmpty(r.GetRows(portEthertype, []int{1}, Keys(ifs))) {
+		ethRows[w.Index[0]] = w.Cols[1]
+	}
 
 	lldpL := L{}
 	for _, w := range lldpRows {
@@ -617,6 +635,7 @@ func (r *R) ReadPorts() (any, error) {
 				"dot3":         BitNames(dot3Tlvs[p], lldpTlvDot3),
 				"med":          BitNames(med[2], lldpTlvMed),
 				"medSupported": BitNames(med[1], lldpTlvMed),
+				"dot1":         dot1[p],
 			},
 			"location":  loc,
 			"medNotify": Truth(med[3]),
@@ -644,7 +663,8 @@ func (r *R) ReadPorts() (any, error) {
 	}
 	vlanIfL := L{}
 	for _, w := range vlanIfRows {
-		vlanIfL = append(vlanIfL, M{"ifIndex": w.Index[0], "frames": Named(frameTypes, w.Cols[2]), "ingressFilter": Truth(w.Cols[3])})
+		vlanIfL = append(vlanIfL, M{"ifIndex": w.Index[0], "frames": Named(frameTypes, w.Cols[2]), "ingressFilter": Truth(w.Cols[3]),
+			"ethertype": ethertypeOf(ethRows[w.Index[0]])})
 	}
 	udldL := L{}
 	for _, w := range udldRows {
@@ -752,4 +772,92 @@ func (r *R) ReadPortErrors(ifIndex any) (any, error) {
 		}
 	}
 	return M{"ifIndex": ifx, "errors": errs, "queues": queues}, nil
+}
+
+// lldpProtoName names an 802.1 protocol identity (LLDP-EXT-DOT1-MIB
+// lldpXdot1LocProtocolId) by its LLC or Ethertype start.
+func lldpProtoName(b []byte) string {
+	h := ""
+	for _, x := range b {
+		h += strconv.FormatInt(int64(x)>>4, 16) + strconv.FormatInt(int64(x)&15, 16)
+	}
+	switch {
+	case strings.Contains(h, "424203"):
+		return "Spanning Tree"
+	case strings.HasPrefix(h, "8809") || strings.Contains(h, "88090"):
+		return "LACP"
+	case strings.Contains(h, "888e"):
+		return "802.1X"
+	case h == "":
+		return ""
+	}
+	return h
+}
+
+// readLldpDot1 is what LLDP sends from 802.1 on each front port: the
+// PVID, the VLAN names (one row per port and VLAN the switch offers) and
+// the protocol identities.
+func (r *R) readLldpDot1(front []int) map[int]M {
+	out := map[int]M{}
+	isFront := map[int]bool{}
+	for _, p := range front {
+		isFront[p] = true
+	}
+	get := func(p int) M {
+		if out[p] == nil {
+			out[p] = M{"pvid": nil, "vlans": L{}, "vlanChoices": L{}, "protocols": L{}}
+		}
+		return out[p]
+	}
+	for _, w := range orEmpty(r.GetRows(lldpDot1Port, []int{1}, Keys(front))) {
+		if w.Cols[1] != nil {
+			get(w.Index[0])["pvid"] = Truth(w.Cols[1])
+		}
+	}
+	for _, w := range orEmpty(r.WalkColumns(lldpDot1Vlan, []int{1})) {
+		if len(w.Index) < 2 || !isFront[w.Index[0]] {
+			continue
+		}
+		m := get(w.Index[0])
+		m["vlanChoices"] = append(m["vlanChoices"].(L), w.Index[1])
+		if Truthy(Truth(w.Cols[1])) {
+			m["vlans"] = append(m["vlans"].(L), w.Index[1])
+		}
+	}
+	names := map[string]string{}
+	for _, w := range orEmpty(r.WalkColumns(lldpDot1LocProto, []int{2})) {
+		if len(w.Index) >= 2 {
+			names[strconv.Itoa(w.Index[0])+"."+strconv.Itoa(w.Index[1])] = lldpProtoName(octetsOf(w.Cols[2]))
+		}
+	}
+	for _, w := range orEmpty(r.WalkColumns(lldpDot1Proto, []int{1})) {
+		if len(w.Index) < 2 || !isFront[w.Index[0]] {
+			continue
+		}
+		m := get(w.Index[0])
+		m["protocols"] = append(m["protocols"].(L), M{"index": w.Index[1],
+			"name": names[strconv.Itoa(w.Index[0])+"."+strconv.Itoa(w.Index[1])], "on": Truth(w.Cols[1])})
+	}
+	return out
+}
+
+// ethertypeOf names an Ethertype Tagging value: "8100" (802.1Q, the
+// default, read 0), "88a8", "9100" or "9200". The switch may hold the hex
+// digits as the number itself (8100) or the Ethertype (0x8100).
+func ethertypeOf(v any) any {
+	if v == nil {
+		return nil
+	}
+	n := int(Number(v))
+	switch n {
+	case 0, 8100, 0x8100:
+		return "8100"
+	case 0x88a8:
+		return "88a8"
+	case 9100, 0x9100:
+		return "9100"
+	case 9200, 0x9200:
+		return "9200"
+	}
+	return strconv.FormatInt(int64(n), 16)
 }

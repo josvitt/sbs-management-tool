@@ -103,7 +103,7 @@ func (s *Server) systemWrites() {
 		return r.SetPasswordRecovery(reads.Truthy(b["on"]))
 	})
 	w("/api/system/auto-update", "DHCP auto update settings changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetAutoUpdateProtocol(reads.PickKeys(b, "protocol", "scpExtension"))
+		return r.SetAutoUpdateProtocol(reads.PickKeys(b, "protocol", "scpExtension", "backupServer", "backupConfigFile", "backupImageFile"))
 	})
 	w("/api/system/auto-provision", "Auto-provisioning turned on or off", func(r *R, b map[string]any) (M, error) {
 		return r.SetAutoProvision(b["what"], reads.Truthy(b["on"]))
@@ -470,6 +470,21 @@ func (s *Server) securityWrites() {
 	w("/api/security/dhcp", "DHCP snooping changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetSecDhcp(pick(b, "enabled", "verifyMac", "passThrough", "file"))
 	})
+	w("/api/flash/auto-mirror", "Auto mirror configuration changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetAutoMirror(b["on"])
+	})
+	w("/api/opc/crash-export", "Crash capture destination changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetCrashExport(b["destination"])
+	})
+	w("/api/security/dhcp-binding/add", "DHCP snooping binding added", func(r *R, b map[string]any) (M, error) {
+		return r.AddDhcpBinding(reads.PickKeys(b, "vlan", "mac", "ip", "ifIndex", "kind", "leaseSec"))
+	})
+	w("/api/security/dhcp-binding/delete", "DHCP snooping binding deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteDhcpSnoopBinding(reads.PickKeys(b, "vlan", "mac"))
+	})
+	w("/api/security/dhcp-binding/clear", "DHCP snooping dynamic bindings cleared", func(r *R, b map[string]any) (M, error) {
+		return r.ClearDhcpBindings()
+	})
 	w("/api/security/dhcp-vlan", "DHCP snooping on a VLAN changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetDhcpVlan(b["vlan"], reads.Truthy(b["on"]))
 	})
@@ -582,7 +597,7 @@ func (s *Server) portWrites() {
 	type R = reads.R
 	on := func(b map[string]any) bool { return reads.Truthy(b["on"]) }
 	w("/api/ports/poe", "PoE settings changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetPoe(b["group"], b["port"], reads.PickKeys(b, "admin", "priority", "limitMw", "forceOn"))
+		return r.SetPoe(b["group"], b["port"], reads.PickKeys(b, "admin", "priority", "limitMw", "forceOn", "timeRange"))
 	})
 	w("/api/ports/security", "Port security changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetPortSecurity(b["ifIndex"], reads.PickKeys(b, "locked", "mode", "maxMacs", "action", "trap", "trapFreqSec"))
@@ -642,17 +657,20 @@ func (s *Server) portWrites() {
 	w("/api/ports/lldp-tlvs", "What LLDP sends on a port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLldpTlvs(b["ifIndex"], M(pick(b, "basic", "dot3", "med")))
 	})
+	w("/api/ports/lldp-dot1", "What LLDP sends from 802.1 on a port changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetLldpDot1(b["ifIndex"], M(pick(b, "pvid", "vlans", "protocols")))
+	})
 	w("/api/ports/lldp-location", "Phone location on a port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLldpLocation(b["ifIndex"], b["kind"], b["value"], keyOrder(b, "value"))
 	})
 	w("/api/ports/mirror/add", "Mirroring session added", func(r *R, b map[string]any) (M, error) {
-		return r.AddMirror(arg(b, "session"), arg(b, "dest"), b["sources"])
+		return r.AddMirror(arg(b, "session"), arg(b, "dest"), b["sources"], M{"remote": b["remote"], "network": b["network"]})
 	})
 	w("/api/ports/mirror/source/add", "Port added to a mirroring session", func(r *R, b map[string]any) (M, error) {
-		return r.AddMirrorSource(arg(b, "session"), arg(b, "ifIndex"), b["direction"])
+		return r.AddMirrorSource(arg(b, "session"), b)
 	})
 	w("/api/ports/mirror/source/remove", "Port taken out of a mirroring session", func(r *R, b map[string]any) (M, error) {
-		return r.RemoveMirrorSource(arg(b, "session"), arg(b, "ifIndex"))
+		return r.RemoveMirrorSource(arg(b, "session"), b)
 	})
 	w("/api/ports/mirror/remove", "Mirroring session removed", func(r *R, b map[string]any) (M, error) {
 		return r.RemoveMirror(arg(b, "session"))
@@ -675,7 +693,7 @@ func (s *Server) portWrites() {
 		return r.SetUdldPort(b["ifIndex"], b["mode"])
 	})
 	w("/api/ports/vlan-if", "VLAN interface settings changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetVlanPortFrames(reads.PickKeys(b, "ifIndex", "frames", "ingressFilter"))
+		return r.SetVlanPortFrames(reads.PickKeys(b, "ifIndex", "frames", "ingressFilter", "ethertype"))
 	})
 	w("/api/ports/lacp", "LACP settings changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLacp(reads.PickKeys(b, "systemPriority", "ifIndex", "priority", "timeout"))

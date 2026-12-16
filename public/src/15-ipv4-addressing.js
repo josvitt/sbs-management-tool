@@ -386,6 +386,15 @@
   const ROUTE_TYPE = { 1: 'other', 2: 'reject', 3: 'local', 4: 'remote' };
   // Where a route came from, in words.
   const ROUTE_PROTO_WORDS = { 2: 'Connected', 3: 'Set by hand', 8: 'RIP', 13: 'OSPF', 14: 'BGP' };
+  // The administrative distance a route gets from its source: the switch's
+  // rlInetRoutingDistanceTable row for IPv4 (index 1), by ipCidrRouteProto.
+  const ROUTE_DISTANCE_COL = { 2: 'rlInetRoutingDistanceConnected', 3: 'rlInetRoutingDistanceStatic',
+    8: 'rlInetRoutingDistanceRip', 13: 'rlInetRoutingDistanceOspfInternal' };
+  function routeDistanceOf(h, proto) {
+    const row = (h.routeDistance || []).find((d) => String(d.index) === '1');
+    const col = ROUTE_DISTANCE_COL[proto];
+    return row && col && row[col] != null ? dv(row[col]) : '\u2014';
+  }
   // CISCOSB-IPROUTER rlIpStaticRouteType: reject(1), local(2), remote(3). Not
   // the RFC ipCidrRouteType numbers: the switch refuses remote = 4 (WrongValue,
   // 2026-11-25 switch test) and its own rows read remote(3).
@@ -495,10 +504,12 @@
         return { key: 'rt:' + dest + '/' + mask + '>' + nh, cells: [
           { v: dest + '/' + (maskToPref(mask) == null ? mask : maskToPref(mask)), mono: true }, { v: nh && nh !== '0.0.0.0' ? nh : 'Direct', mono: !!(nh && nh !== '0.0.0.0') },
           { v: num(r.ipCidrRouteIfIndex) ? l3Iface(s, num(r.ipCidrRouteIfIndex)).name : '\u2014' },
-          { v: ROUTE_PROTO_WORDS[num(r.ipCidrRouteProto)] || sentenceCase(ROUTE_PROTO[num(r.ipCidrRouteProto)] || dv(r.ipCidrRouteProto)) } ] };
+          { v: ROUTE_PROTO_WORDS[num(r.ipCidrRouteProto)] || sentenceCase(ROUTE_PROTO[num(r.ipCidrRouteProto)] || dv(r.ipCidrRouteProto)) },
+          { v: r.ipCidrRouteMetric1 == null || num(r.ipCidrRouteMetric1) < 0 ? '\u2014' : dv(r.ipCidrRouteMetric1), mono: true },
+          { v: routeDistanceOf(h, num(r.ipCidrRouteProto)), mono: true } ] };
       });
       mountInto(body, s, p, 'routeTable',
-        ['Destination', 'Next hop', 'Interface', 'From'], rrows, { pageSize: 50 });
+        ['Destination', 'Next hop', 'Interface', 'From', 'Metric', 'Administrative distance'], rrows, { pageSize: 50 });
     } else { emptyNote('No routes reported.'); }
 
     // ---- Static routes (editable) ----

@@ -868,18 +868,22 @@
             if (k) { /* different device on the same port: keep both */ }
           }
           if (!hit) {
-            hit = { port, id, via: [], remotePort: '', descr: '', address: '' };
+            hit = { port, id, via: [], remotePort: '', descr: '', address: '', ttl: '' };
             neighbours.set(keyFor(port, id) + ':' + neighbours.size, hit);
           }
           if (!hit.id) hit.id = id;
           if (hit.via.indexOf(via) < 0) hit.via.push(via);
-          for (const k of ['remotePort', 'descr', 'address']) {
+          for (const k of ['remotePort', 'descr', 'address', 'ttl']) {
             if (!hit[k] && extra[k]) hit[k] = extra[k];
           }
         };
 
         for (const r of h.cdp) {
-          addNeighbour(dv(r.localPort, r.index), dv(r.cdpCacheDeviceId), 'CDP', {
+          // CDP Neighbor Information's CDP version and Time to Live.
+          const cdpV = dv(r.rlCdpCacheCdpVersion);
+          const ttl = dv(r.rlCdpCacheTimeToLive);
+          addNeighbour(dv(r.localPort, r.index), dv(r.cdpCacheDeviceId), cdpV ? 'CDP v' + cdpV : 'CDP', {
+            ttl: ttl !== '' && ttl != null ? ttl + ' s' : '',
             remotePort: dv(r.cdpCacheDevicePort),
             descr: dv(r.cdpCachePlatform),
             address: dv(r.cdpCacheAddress)
@@ -900,9 +904,9 @@
             body.appendChild(st);
           }
           const nbr = Array.from(neighbours.values());
-          mountInto(body, s, p, 'neighbours', ['Local port', 'Device', 'Via', 'Remote port', 'Details'],
+          mountInto(body, s, p, 'neighbours', ['Local port', 'Device', 'Via', 'Remote port', 'Details', 'Time to live'],
             nbr.map((n, i) => ({ key: 'nbr:' + (n.port || '') + '|' + (n.id || '') + '|' + i, cells: [
-              { v: n.port }, { v: n.id }, { v: n.via.join(' + ') }, { v: n.remotePort }, { v: n.descr || n.address }] })));
+              { v: n.port }, { v: n.id }, { v: n.via.join(' + ') }, { v: n.remotePort }, { v: n.descr || n.address }, { v: n.ttl }] })));
         }
 
         if (h.macTable.length || s.target) {

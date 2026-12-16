@@ -132,12 +132,20 @@
         sec.body.appendChild(field('Force power', force));
         sec.body.appendChild(el('div', 'card-sub', 'Force power sends power even when the switch does not detect a PoE device. Use it only for a device that needs it.'));
       }
+      // PoE Settings' Time Range: the port gives power only inside it.
+      const tr = poe.timeRange === undefined ? null : textInput(poe.timeRange || '', 'Always');
+      if (tr) {
+        tr.maxLength = 32;
+        sec.body.appendChild(field('Time range', tr));
+        sec.body.appendChild(el('div', 'card-sub', 'The name of a time range (Administration > Time Settings > Time Range). The port gives power only inside it; empty for always.'));
+      }
       const { actions, apply } = applyActions('Apply PoE');
       apply.addEventListener('click', (e) => {
         const w = Number(lim.value);
         if (!Number.isFinite(w) || w < 0) { toast('The power limit is a number of watts.', 'error'); return; }
         panelWrite('portfeatures', e.currentTarget, s, '/api/ports/poe', { group: poe.group, port: poe.port, admin: adm.value === '1',
-          priority: pri.value, limitMw: Math.round(w * 1000), ...(force && (force.value === '1') !== !!poe.forceOn ? { forceOn: force.value === '1' } : {}) }, 'Apply PoE', done);
+          priority: pri.value, limitMw: Math.round(w * 1000), ...(force && (force.value === '1') !== !!poe.forceOn ? { forceOn: force.value === '1' } : {}),
+            ...(tr && tr.value.trim() !== (poe.timeRange || '') ? { timeRange: tr.value.trim() } : {}) }, 'Apply PoE', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -301,6 +309,25 @@
         }
         sec.body.appendChild(field(title, row, 'snmp-field field-wide'));
       }
+      // LLDP Port Settings' 802.1 items: the PVID, the VLAN names and the
+      // protocols the port can announce.
+      const d1 = sends.dot1;
+      const d1Boxes = { pvid: null, vlans: {}, protocols: {} };
+      if (d1 && (d1.pvid != null || (d1.vlanChoices || []).length || (d1.protocols || []).length)) {
+        const row = el('div', 'dot1x-method-row');
+        const box = (label, on) => {
+          const lab = el('label', 'check-label');
+          const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!on;
+          cb.setAttribute('aria-label', label);
+          lab.appendChild(cb); lab.appendChild(el('span', '', label));
+          row.appendChild(lab);
+          return cb;
+        };
+        if (d1.pvid != null) d1Boxes.pvid = box('PVID', d1.pvid);
+        for (const v of d1.vlanChoices || []) d1Boxes.vlans[v] = box('VLAN ' + v + ' name', (d1.vlans || []).includes(v));
+        for (const x of d1.protocols || []) d1Boxes.protocols[x.index] = box(x.name || 'Protocol ' + x.index, x.on);
+        sec.body.appendChild(field('802.1', row, 'snmp-field field-wide'));
+      }
       sec.body.appendChild(el('div', 'card-sub', 'Phones need LLDP-MED capabilities and network policy to learn their voice VLAN. ' +
         (lldp.admin === 'rxOnly' || lldp.admin === 'disabled' ? 'LLDP does not send on this port now, so these wait until it does.' : '')));
       const { actions, apply } = applyActions('Apply what LLDP sends');
@@ -311,8 +338,19 @@
           // Items the port cannot send keep their state (none are set on .253).
           if (list.slice().sort().join() !== sends[set].filter((k) => k in boxes[set]).sort().join()) body[set] = list;
         }
-        if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
-        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/lldp-tlvs', body, 'Apply what LLDP sends', done);
+        const d1Body = { ifIndex: ifx };
+        if (d1Boxes.pvid && d1Boxes.pvid.checked !== !!d1.pvid) d1Body.pvid = d1Boxes.pvid.checked;
+        const onOf = (m) => Object.keys(m).filter((k) => m[k].checked).map(Number);
+        const vl = onOf(d1Boxes.vlans);
+        if (d1 && vl.slice().sort().join() !== (d1.vlans || []).slice().sort().join()) d1Body.vlans = vl;
+        const pr = onOf(d1Boxes.protocols);
+        if (d1 && pr.slice().sort().join() !== (d1.protocols || []).filter((x) => x.on).map((x) => x.index).sort().join()) d1Body.protocols = pr;
+        const has1 = Object.keys(d1Body).length > 1;
+        const steps = [];
+        if (Object.keys(body).length > 1) steps.push(['/api/ports/lldp-tlvs', body]);
+        if (has1) steps.push(['/api/ports/lldp-dot1', d1Body]);
+        if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+        panelWriteAll('portfeatures', e.currentTarget, s, steps, 'Apply what LLDP sends', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -736,10 +774,12 @@
     // VLAN Management > Interface Settings: each port's frame type and
     // ingress filtering. Locked on a port that faces the app's own way in.
     if ((d.vlanIf || []).length) {
-      sub('Interface Settings Table', 'Frame type says which frames a port takes in; ingress filtering drops frames from VLANs the port is not a member of. The switch changes them on General ports.');
+      sub('Interface Settings Table', 'Frame type says which frames a port takes in; ingress filtering drops frames from VLANs the port is not a member of. The switch changes them on General ports. ' +
+        'Ethertype tagging is the tag type the port uses toward a provider network; 8100 (802.1Q) is the usual one.');
+      const ETYPES = [{ label: 'dot1q-8100', value: '8100' }, { label: 'dot1ad-88a8', value: '88a8' }, { label: '9100', value: '9100' }, { label: '9200', value: '9200' }];
       const FRAMES = [{ label: 'Admit all', value: 'all' }, { label: 'Admit tagged only', value: 'tagged' }, { label: 'Admit untagged only', value: 'untagged' }];
       const viWrite = (body, label) => (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/vlan-if', body(v), label);
-      mountInto(body, s, p, 'ports:vlanif', ['Interface', 'Frame type', 'Ingress filtering'], d.vlanIf.slice().sort((a, b) => a.ifIndex - b.ifIndex).map((x) => {
+      mountInto(body, s, p, 'ports:vlanif', ['Interface', 'Frame type', 'Ingress filtering', 'Ethertype tagging'], d.vlanIf.slice().sort((a, b) => a.ifIndex - b.ifIndex).map((x) => {
         const nm = portNameOf(s, x.ifIndex);
         const up = uplinkOf(s, x.ifIndex);
         const lock = up ? { v: 'Locked: faces ' + up, sig: 'up' } : null;
@@ -749,7 +789,9 @@
             lock || (x.frames == null ? { v: 'Not reported' } : { cellNode: selectSet(FRAMES, x.frames,
               viWrite((v) => ({ ifIndex: x.ifIndex, frames: v }), 'Set the frame type of ' + nm), 'Frame type of ' + nm), sig: 'vf:' + x.frames }),
             lock || toggleCell(x.ingressFilter, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/vlan-if', { ifIndex: x.ifIndex, ingressFilter: !x.ingressFilter },
-              (x.ingressFilter ? 'Turn off' : 'Turn on') + ' ingress filtering on ' + nm), { label: 'Ingress filtering on ' + nm })]
+              (x.ingressFilter ? 'Turn off' : 'Turn on') + ' ingress filtering on ' + nm), { label: 'Ingress filtering on ' + nm }),
+            lock || (x.ethertype == null ? { v: 'Not reported' } : { cellNode: selectSet(ETYPES, x.ethertype,
+              viWrite((v) => ({ ifIndex: x.ifIndex, ethertype: v }), 'Set the Ethertype tagging of ' + nm), 'Ethertype tagging of ' + nm), sig: 've:' + x.ethertype })]
         };
       }));
     }
@@ -813,43 +855,77 @@
       return;
     }
     const DIR = { both: 'both ways', rx: 'received', tx: 'sent' };
-    mountInto(body, s, p, 'ports:mirror', ['Session', 'Copied ports', 'To port', ''], sessions.map((id) => {
+    const srcName = (x) => x.type === 'port' ? portNameOf(s, x.index) : x.type === 'remote-vlan' ? 'Remote VLAN ' + x.index : sentenceCase(x.type) + ' ' + x.index;
+    mountInto(body, s, p, 'ports:mirror', ['Session', 'Copied', 'Destination type', 'To port', 'Network traffic', ''], sessions.map((id) => {
       const dst = mirror.destinations.find((x) => x.session === id);
       const src = mirror.sources.filter((x) => x.session === id);
+      const remote = dst && dst.reflector === 'rspan-start';
       return {
         key: 'mirror:' + id,
         cells: [{ v: String(id), mono: true },
-          { v: src.map((x) => (x.type === 'port' ? portNameOf(s, x.index) : sentenceCase(x.type) + ' ' + x.index) + ' (' + (DIR[x.direction] || x.direction || '') + ')').join(', ') || '—' },
+          { v: src.map((x) => srcName(x) + ' (' + (DIR[x.direction] || x.direction || '') + ')').join(', ') || '—' },
+          { v: !dst ? '—' : remote ? 'Remote VLAN' + (dst.remoteVlan ? ' ' + dst.remoteVlan : '') : 'Local interface' },
           { v: dst ? portNameOf(s, dst.ifIndex) : 'None', mono: !!dst },
+          { v: !dst ? '—' : dst.portType === 'network' ? 'Enabled' : 'Disabled' },
           { cellNode: actGroup([actBtnConfirm('Stop', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: id }, 'Stop mirroring'), 'danger', 'Stop this mirroring session')]), sig: 'rm' }]
       };
     }));
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub set-foot', 'The port the copies go to carries only the copies while mirroring is on.'));
   }
 
-  // The Start mirroring form: which ports, which way, and to which port.
+  // The Start mirroring form: what to copy (ports, a VLAN, or the RSPAN VLAN
+  // arriving from another switch), which way, and where the copies go (a
+  // port, or the RSPAN VLAN leaving through a port), as the switch's Session
+  // Sources and Session Destinations pages offer.
   function buildMirrorForm(s, ports, pane, close) {
     const sec = formSection('Copy traffic');
     pane.appendChild(sec.sec);
+    const m0 = (s._ports.data && s._ports.data.mirror) || {};
+    const rspan = Number(m0.rspanVlan) || 0;
+    const kinds = [{ label: 'Ports', value: 'port' }, { label: 'VLAN', value: 'vlan' }];
+    if (rspan) kinds.push({ label: 'Remote VLAN ' + rspan, value: 'remote' });
+    const kind = selectInput(kinds, 'port');
     const src = checkPick(portOptions(s, ports), [], 'Copy these ports');
+    const vlan = textInput('', '1 to 4094');
+    const srcField = field('Copy these ports', src.node), vlanField = field('VLAN', vlan);
     const dst = el('select');
     for (const o of portOptions(s, ports)) {
       const b = el('option', '', o.label); b.value = o.value; dst.appendChild(b);
     }
-    const dir = selectInput([{ label: 'Both ways', value: 'both' }, { label: 'Received', value: 'rx' }, { label: 'Sent', value: 'tx' }], 'both');
-    sec.body.appendChild(field('Copy these ports', src.node));
-    sec.body.appendChild(field('Traffic', dir));
+    const dir = selectInput([{ label: 'Rx and Tx', value: 'both' }, { label: 'Rx', value: 'rx' }, { label: 'Tx', value: 'tx' }], 'both');
+    const dtypes = [{ label: 'Local interface', value: 'local' }];
+    if (rspan) dtypes.push({ label: 'Remote VLAN ' + rspan, value: 'remote' });
+    const dtype = selectInput(dtypes, 'local');
+    const net = el('input'); net.type = 'checkbox';
+    const showKind = () => { srcField.hidden = kind.value !== 'port'; vlanField.hidden = kind.value !== 'vlan'; };
+    kind.addEventListener('change', showKind); showKind();
+    sec.body.appendChild(field('Source interface', kind));
+    sec.body.appendChild(srcField);
+    sec.body.appendChild(vlanField);
+    sec.body.appendChild(field('Monitor type', dir));
+    sec.body.appendChild(field('Destination type', dtype));
     sec.body.appendChild(field('To port', dst));
-    sec.body.appendChild(el('div', 'card-sub', 'Plug a computer running a packet capture into the port the copies go to. It carries only the copies while mirroring is on.'));
+    sec.body.appendChild(field('Network traffic', net));
+    if (!rspan) sec.body.appendChild(el('div', 'card-sub', 'To send copies to another switch, choose an RSPAN VLAN first.'));
+    sec.body.appendChild(el('div', 'card-sub', 'Plug a computer running a packet capture into the port the copies go to. Unless Network traffic is on, it carries only the copies while mirroring is on.'));
     const { actions, apply, msg } = applyActions('Start mirroring');
     apply.addEventListener('click', (e) => {
       const m = (s._ports.data && s._ports.data.mirror) || { destinations: [], sources: [] };
       const dest = Number(dst.value);
-      const list = src.values().map((v) => ({ ifIndex: Number(v), direction: dir.value }));
-      if (!list.length) { toast('Choose at least one port to copy.'); return; }
-      if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.'); return; }
+      let list;
+      if (kind.value === 'vlan') {
+        const v = Number(vlan.value);
+        if (!Number.isInteger(v) || v < 1 || v > 4094) { toast('The VLAN is 1 to 4094.'); return; }
+        list = [{ vlan: v, direction: dir.value }];
+      } else if (kind.value === 'remote') {
+        list = [{ remoteVlan: true, direction: dir.value }];
+      } else {
+        list = src.values().map((v) => ({ ifIndex: Number(v), direction: dir.value }));
+        if (!list.length) { toast('Choose at least one port to copy.'); return; }
+        if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.'); return; }
+      }
       const done = () => { if (close) close(); };
-      // To a port that already receives copies: add the ports to its session.
+      // To a port that already receives copies: add the sources to its session.
       const existing = m.destinations.find((x) => x.ifIndex === dest);
       if (existing) {
         runButtonAction(e.currentTarget, {
@@ -869,7 +945,8 @@
       const used = m.destinations.map((x) => x.session).concat(m.sources.map((x) => x.session));
       const id = [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
       if (!id) { toast('All four mirroring sessions are in use.'); return; }
-      panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add', { session: id, dest, sources: list }, 'Start mirroring', done);
+      panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add',
+        { session: id, dest, sources: list, remote: dtype.value === 'remote', network: net.checked }, 'Start mirroring', done);
     });
     sec.body.appendChild(actions);
     sec.body.appendChild(msg);
