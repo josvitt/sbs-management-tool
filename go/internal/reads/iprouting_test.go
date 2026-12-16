@@ -241,3 +241,28 @@ func TestRouteMapBindingRefusedKeepsTheOldOne(t *testing.T) {
 		t.Errorf("binding after the refusal %v, want mapA", b)
 	}
 }
+
+// A RIP text password is checked as every other key the app sends is
+// (secretText): printable characters only, so a control character or a
+// letter outside ASCII never reaches the switch's configuration.
+func TestRipTextPasswordIsPrintableOnly(t *testing.T) {
+	r, sw := recorded(t, "switch-253")
+	ip := ".198.18.99.1"
+	c, x := rip2Conf+".", rsRip2Conf+"."
+	if err := r.SetVarbinds(I(ripEnable, 1),
+		OCT(c+"2"+ip, []byte{0, 0}), I(c+"3"+ip, 1), OCT(c+"4"+ip, []byte{}),
+		I(c+"5"+ip, 1), I(c+"6"+ip, 2), I(c+"7"+ip, 2), I(c+"8"+ip, 1), IPA(c+"9"+ip, "198.18.99.1"),
+		I(x+"2"+ip, 3), OCT(x+"3"+ip, []byte{}), I(x+"4"+ip, 1), I(x+"5"+ip, 1),
+		I(x+"6"+ip, 1), OCT(x+"7"+ip, []byte{}), OCT(x+"8"+ip, []byte{}), I(x+"9"+ip, 3)); err != nil {
+		t.Fatal(err)
+	}
+	sent(sw)
+	for _, bad := range []string{"pass\nword", "café", "tab\there"} {
+		if _, err := r.SetRipInterface(M{"ip": "198.18.99.1", "auth": M{"mode": "text", "key": bad}}); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+		if got := sent(sw); len(got) != 0 {
+			t.Errorf("%q reached the switch: %q", bad, got)
+		}
+	}
+}

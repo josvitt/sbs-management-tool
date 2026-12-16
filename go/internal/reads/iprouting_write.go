@@ -257,8 +257,11 @@ func (r *R) SetRipInterface(b map[string]any) (M, error) {
 		case "none":
 			vbs = []SetVBAlias{I(conf(3), 1)}
 		case "text":
-			key := jsOrEmpty(x["key"])
-			if key == "" || len(key) > 16 {
+			key, err := secretText(x["key"], "A text password", 16)
+			if err != nil {
+				return nil, err
+			}
+			if key == "" {
 				return nil, Fail("A text password must be 1 to 16 characters.")
 			}
 			vbs = []SetVBAlias{I(conf(3), 2), OCT(conf(4), key)}
