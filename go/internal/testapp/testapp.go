@@ -59,19 +59,62 @@ func Program(root string) (string, error) {
 		return p, nil
 	}
 	buildOnce.Do(func() {
+		if runtime.GOOS == "windows" {
+			built, buildErr = buildAtFixedPath(root)
+			return
+		}
 		dir, err := os.MkdirTemp("", "sbs-go-")
 		if err != nil {
 			buildErr = err
 			return
 		}
 		built = filepath.Join(dir, "sbs-server"+exe())
-		cmd := exec.Command("go", "build", "-o", built, "./cmd/sbs-server")
-		cmd.Dir = filepath.Join(root, "go")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			buildErr = fmt.Errorf("go build: %v\n%s", err, out)
-		}
+		buildErr = goBuild(root, built)
 	})
 	return built, buildErr
+}
+
+func goBuild(root, out string) error {
+	cmd := exec.Command("go", "build", "-o", out, "./cmd/sbs-server")
+	cmd.Dir = filepath.Join(root, "go")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("go build: %v\n%s", err, b)
+	}
+	return nil
+}
+
+// buildAtFixedPath builds the server at one path that stays the same from
+// run to run (%LOCALAPPDATA%\sbs-management-tool\lab\sbs-server.exe).
+// Windows Firewall keys its program rules by path: a new temp folder each
+// run asked "allow access?" every time, and each prompt left unanswered
+// added a block rule that beat the UDP 69 allow rule, so the switch's TFTP
+// copies never reached the server (Joe's PC, 16 Dec 2026: 336 such rules).
+// When the fixed copy is running (another test holds it), it is used as
+// it is only if this one can't replace it; then the build goes to a second
+// fixed name.
+func buildAtFixedPath(root string) (string, error) {
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		base = os.TempDir()
+	}
+	dir := filepath.Join(base, "sbs-management-tool", "lab")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	target := filepath.Join(dir, "sbs-server.exe")
+	fresh := filepath.Join(dir, "sbs-server-build.exe")
+	if err := goBuild(root, fresh); err != nil {
+		return "", err
+	}
+	if err := os.Rename(fresh, target); err != nil {
+		// The fixed copy is in use: run the build under its own fixed name.
+		alt := filepath.Join(dir, "sbs-server-2.exe")
+		if err2 := os.Rename(fresh, alt); err2 != nil {
+			return fresh, nil
+		}
+		return alt, nil
+	}
+	return target, nil
 }
 
 func exe() string {

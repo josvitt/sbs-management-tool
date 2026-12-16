@@ -150,6 +150,25 @@ address too (for lab .254 on the 192.168.10.0/24 network, 192.168.10.1). The
 app's error for a copy that never arrived names it, and the lab test
 `tftp-path-probe` lists the switch's addresses and routes.
 
+**The test copy of the app's server.** Each lab test starts the app's Go
+server, which receives the switch's TFTP copies, syslog and traps itself. On
+Windows it is built at one fixed path,
+`%LOCALAPPDATA%\sbs-management-tool\lab\sbs-server.exe` (or
+`sbs-server-2.exe` beside it while another test runs the first). Windows
+Firewall keys its program rules by path. When the server was built in a new
+temp folder each run, Windows asked "allow access?" each time, and every
+prompt left unanswered added a *block* rule for that program. A block rule
+beats the UDP 69 allow rule above, so the copies never arrived (Joe's PC,
+16 Dec 2026). Allow the fixed path once, from an admin PowerShell, scoped to
+the lab switches:
+
+```powershell
+foreach ($n in 'sbs-server.exe', 'sbs-server-2.exe') {
+  New-NetFirewallRule -DisplayName "SBS lab test server ($n)" -Direction Inbound -Action Allow -Profile Any `
+    -Program "$env:LOCALAPPDATA\sbs-management-tool\lab\$n" -RemoteAddress 192.168.98.253,192.168.98.254,192.168.10.1
+}
+```
+
 ### 3. Install the runner as a Windows service
 
 1. On GitHub: the repository > **Settings** > **Actions** > **Runners** >
