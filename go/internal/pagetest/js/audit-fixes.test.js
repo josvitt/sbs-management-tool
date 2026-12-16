@@ -62,3 +62,23 @@ test('locking port security on an uplink is not offered', () => {
   const src = fnSource('28-port-features.js', 'buildPortFeatures');
   assert.match(src, /const uplink = uplinkOf\(s, ifx\);\s*if \(uplink && !sec0\.locked\) lock\.disabled = true;/);
 });
+
+test('a port that faces another switch is not offered as a mirroring destination without Network traffic', () => {
+  const src = read('28-port-features.js');
+  const fn = src.slice(src.indexOf('  function mirrorDestLocked('), src.indexOf('  // The Start mirroring form'));
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext('function uplinkOf(s, ifx) { return String(ifx) === "49" ? "core-sw" : null; }\n' + fn, ctx);
+  const locked = vm.runInContext('mirrorDestLocked', ctx);
+  // The uplink as a local destination, copies only: locked.
+  assert.equal(locked({}, '49', true, false), 'core-sw');
+  // With Network traffic on, or the copies leaving in the RSPAN VLAN: offered.
+  assert.equal(locked({}, '49', true, true), null);
+  assert.equal(locked({}, '49', false, false), null);
+  // Any other port: offered.
+  assert.equal(locked({}, '5', true, false), null);
+  // The form greys the option out, says why, and Start refuses it.
+  assert.match(src, /o\.disabled = !!up;/);
+  assert.match(src, /'Not offered as the port the copies go to: '/);
+  assert.match(src, /if \(lockedUplink\(dst\.value\)\) \{ toast\(/);
+});

@@ -873,6 +873,12 @@
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub set-foot', 'The port the copies go to carries only the copies while mirroring is on.'));
   }
 
+  // What a mirroring destination port faces when it is locked as one, or
+  // null: a port facing another switch or router likely carries this app's
+  // connection, and a local destination without Network traffic carries
+  // only the copies, which would cut the app off (MODULE-STANDARD §B6).
+  function mirrorDestLocked(s, ifx, local, network) { return local && !network ? uplinkOf(s, ifx) : null; }
+
   // The Start mirroring form: what to copy (ports, a VLAN, or the RSPAN VLAN
   // arriving from another switch), which way, and where the copies go (a
   // port, or the RSPAN VLAN leaving through a port), as the switch's Session
@@ -908,10 +914,33 @@
     sec.body.appendChild(field('Network traffic', net));
     if (!rspan) sec.body.appendChild(el('div', 'card-sub', 'To send copies to another switch, choose an RSPAN VLAN first.'));
     sec.body.appendChild(el('div', 'card-sub', 'Plug a computer running a packet capture into the port the copies go to. Unless Network traffic is on, it carries only the copies while mirroring is on.'));
+    // A port that faces another switch or router likely carries this app's
+    // connection; as a local destination without Network traffic it would
+    // carry only the copies and cut the app off, so it is locked (§B6).
+    const upWarn = el('div', 'card-sub sw-warn');
+    sec.body.appendChild(upWarn);
+    const lockedUplink = (ix) => mirrorDestLocked(s, ix, dtype.value === 'local', net.checked);
+    const syncDst = () => {
+      const names = [];
+      for (const o of dst.options) {
+        const up = lockedUplink(o.value);
+        o.disabled = !!up;
+        o.textContent = portNameOf(s, o.value) + (up ? ' (faces ' + up + ')' : '');
+        if (up) names.push(portNameOf(s, o.value));
+      }
+      if (dst.selectedOptions[0] && dst.selectedOptions[0].disabled) {
+        const free = Array.from(dst.options).find((o) => !o.disabled);
+        if (free) dst.value = free.value;
+      }
+      upWarn.hidden = !names.length;
+      upWarn.textContent = names.length ? 'Not offered as the port the copies go to: ' + names.join(', ') + ' faces another switch or router, so it likely carries this app\u2019s connection to the switch. Turn Network traffic on to send copies there.' : '';
+    };
+    dtype.addEventListener('change', syncDst); net.addEventListener('change', syncDst); syncDst();
     const { actions, apply, msg } = applyActions('Start mirroring');
     apply.addEventListener('click', (e) => {
       const m = (s._ports.data && s._ports.data.mirror) || { destinations: [], sources: [] };
       const dest = Number(dst.value);
+      if (lockedUplink(dst.value)) { toast('That port faces ' + lockedUplink(dst.value) + ': turn Network traffic on to send copies there.'); return; }
       let list;
       if (kind.value === 'vlan') {
         const v = Number(vlan.value);
