@@ -216,7 +216,7 @@
     if (s._ktReconcile && p._bsShape !== shape) { s._ktStructural = true; return; }
     p._bsShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the capture buffers: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the capture buffers: ' + d.error))); return; }
     if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture point is set up. Set one up under Maintain, Diagnostics, Onboard Packet Capture.')); return; }
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'How full each capture point’s buffer is and what it captured.'));
     const kb = (v, mul) => (v == null || v === '' ? { v: '—' } : { v: grouped(Number(v) * mul), mono: true });

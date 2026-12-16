@@ -26,7 +26,9 @@ var (
 	secLevelSet = map[string]int{"noAuthNoPriv": 1, "authNoPriv": 2, "authPriv": 3}
 	addVersions = map[string][2]int{"1": {0, 1}, "2c": {1, 2}, "3": {3, 3}}
 	levelNames  = []string{"noAuthNoPriv", "authNoPriv", "authPriv"}
-	noWriteView = regexp.MustCompile(`authorizationError|notWritable|noAccess`)
+	// The status names come capitalised (snmpx errorStatus: "NotWritable"),
+	// so the match ignores case; matching only lower case it never fired.
+	noWriteView = regexp.MustCompile(`(?i)authorizationError|notWritable|noAccess`)
 	// objKeys are the names every JavaScript object answers.
 	objKeys = regexp.MustCompile(`^(__[a-zA-Z]+__|constructor|toString|toLocaleString|valueOf|hasOwnProperty|isPrototypeOf|propertyIsEnumerable)$`)
 	// destroyRef is a target-row reference Go sends as it is.
@@ -272,7 +274,7 @@ func (b *scBundle) applyPlan(steps []scStep) M {
 		}
 		if noWriteView.MatchString(e) {
 			log = append(log, M{"title": st.title, "ok": false,
-				"detail": e + ". The credential has no write view — connect with an SNMP Admin / read-write credential (a DefaultSuper write view)."})
+				"detail": "The switch refused it (" + e + "): this SNMP credential may only read. Connect with a read-write credential, one whose group has a write view such as DefaultSuper."})
 			return M{"ok": false, "log": log}
 		}
 		log = append(log, M{"title": st.title, "ok": false, "detail": "SET failed: " + e})

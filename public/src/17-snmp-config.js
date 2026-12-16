@@ -138,11 +138,11 @@
     p._snmpMode = mode;
     if (!s._ktReconcile) { p._snmpNotes = {}; p._snmpSubs = {}; }
 
-    if (mode === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', d.error)); return; }
+    if (mode === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError(d.error))); return; }
     // Access banner: shown unless the credential is a full SNMP Admin.
     if (!s._ktReconcile) {
       if (mode === 'unknown') {
-        body.appendChild(el('div', 'sw-err', 'Could not check what this credential may change: ' + (access.error || 'no answer') + '.'));
+        body.appendChild(errLine('Could not check what this credential may change: ' + (access.error || 'no answer') + '.'));
       } else if (mode !== 'full') {
         const banner = el('div', 'snmp-access-banner ' + (mode === 'limited' ? 'warn' : 'info'));
         banner.appendChild(el('span', 'snmp-access-icon', mode === 'limited' ? '\u26a0' : '\u2139'));
@@ -284,7 +284,7 @@
       failLabel, spinLabel,
       run: () => snmpWrite(s, action, payload),
       ok: (r) => r && r.ok,
-      error: (r) => { const e = (r && r.error) || 'the switch rejected it'; clear(msg); msg.appendChild(el('div', 'sw-err', failLabel + ' failed: ' + e)); return e; },
+      error: (r) => { const e = (r && r.error) || 'the switch rejected it'; clear(msg); msg.appendChild(errLine(failLabel + ' failed: ' + e)); return e; },
       onApplied: () => markConfigDirty(s),
       settle: () => snmpRefresh(s, sections).then(() => close())
     });
@@ -333,13 +333,13 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const cfg = { ip: ip.value.trim(), port: port.value.trim(), ntype: ntype.value, version: version.value };
-        if (!ipv4ToHex(cfg.ip)) { msg.appendChild(el('div', 'sw-err', 'Enter a valid IPv4 address.')); return; }
+        if (!ipv4ToHex(cfg.ip)) { msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
         if (version.value === '3') {
           cfg.user = user.value.trim(); cfg.level = level.value;
-          if (!cfg.user) { msg.appendChild(el('div', 'sw-err', 'Enter the SNMPv3 user.')); return; }
+          if (!cfg.user) { msg.appendChild(errLine('Enter the SNMPv3 user.')); return; }
         } else {
           cfg.community = community.value;
-          if (!cfg.community) { msg.appendChild(el('div', 'sw-err', 'Add a community first.')); return; }
+          if (!cfg.community) { msg.appendChild(errLine('Add a community first.')); return; }
         }
         if (ntype.value === 'inform') { cfg.timeout = timeout.value; cfg.retries = retries.value; }
         snmpSubmit(s, ev, msg, 'Add recipient', 'Adding\u2026', 'recipient-add-apply', { cfg }, ['recipients'], close);
@@ -386,8 +386,8 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const community = c ? c.community : name.value.trim();
-        if (!community) { msg.appendChild(el('div', 'sw-err', 'Enter a community string.')); return; }
-        if (!c && comms.some((x) => x.community === community)) { msg.appendChild(el('div', 'sw-err', 'A community named \u201c' + community + '\u201d already exists.')); return; }
+        if (!community) { msg.appendChild(errLine('Enter a community string.')); return; }
+        if (!c && comms.some((x) => x.community === community)) { msg.appendChild(errLine('A community named \u201c' + community + '\u201d already exists.')); return; }
         const cfg = { community, access: access.value, view: view.value };
         if (c) snmpSubmit(s, ev, msg, 'Save community', 'Saving\u2026', 'community-modify-apply', { cfg }, ['communities'], close);
         else snmpSubmit(s, ev, msg, 'Add community', 'Adding\u2026', 'community-add-apply', { cfg }, ['communities'], close);
@@ -453,8 +453,8 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const group = g ? (g.key && g.key.display) || g.group : name.value.trim();
-        if (!group) { msg.appendChild(el('div', 'sw-err', 'Enter a group name.')); return; }
-        if (!g && groups.some((x) => x.group === group)) { msg.appendChild(el('div', 'sw-err', 'A group named \u201c' + group + '\u201d already exists.')); return; }
+        if (!group) { msg.appendChild(errLine('Enter a group name.')); return; }
+        if (!g && groups.some((x) => x.group === group)) { msg.appendChild(errLine('A group named \u201c' + group + '\u201d already exists.')); return; }
         const cfg = { group, levels: grid.levels() };
         if (g) snmpSubmit(s, ev, msg, 'Save group', 'Saving\u2026', 'group-modify-apply', { cfg }, ['groups'], close);
         else snmpSubmit(s, ev, msg, 'Add group', 'Adding\u2026', 'group-add-apply', { cfg }, ['groups'], close);

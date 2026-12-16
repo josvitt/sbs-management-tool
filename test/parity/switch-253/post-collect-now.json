@@ -13,17 +13,17 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797381629065,
+   "at": 1797406369374,
    "checks": {
     "alerts": [
      {
       "area": "Config",
       "check": "saved",
-      "message": "Running configuration differs from startup - changes will be lost on reload.",
+      "message": "Changes are running but not saved to startup, so they are lost if the switch restarts.",
       "severity": "warning"
      }
     ],
-    "at": "2026-12-16T00:40:29.065Z",
+    "at": "2026-12-16T07:32:49.374Z",
     "scalars": {},
     "tables": {}
    },
@@ -6671,7 +6671,7 @@
      {
       "area": "Config",
       "check": "saved",
-      "message": "Running configuration differs from startup - changes will be lost on reload.",
+      "message": "Changes are running but not saved to startup, so they are lost if the switch restarts.",
       "severity": "warning"
      }
     ],
@@ -7638,7 +7638,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-16T00:40:28.747Z",
+    "collectedAt": "2026-12-16T07:32:48.939Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -16961,7 +16961,7 @@
        "tx": 0
       }
      ],
-     "seconds": 0
+     "seconds": 1
     },
     "ports": {
      "cableTests": [
@@ -21649,7 +21649,7 @@
      },
      "vlanIf": []
     },
-    "previousElapsedMs": 335,
+    "previousElapsedMs": 506,
     "product": {
      "detected": true,
      "features": {
@@ -31080,8 +31080,8 @@
      }
     ],
     "readStats": {
-     "ms": 317,
-     "requests": 790,
+     "ms": 434,
+     "requests": 789,
      "settings": true
     },
     "routeDistance": [

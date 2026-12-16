@@ -42,7 +42,7 @@
       failLabel: 'Reset ' + what, spinLabel: 'Resetting\u2026',
       run: () => sidePost(url || '/api/clear/counters', Object.assign({ target: s.target }, payload)),
       ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
+      error: (r) => (r && r.error) || 'the switch gave no reason',
       settle: () => panelLoad(s, key)
     }), null, 'Set ' + what + ' back to zero', { explain: 'The switch counts ' + what + ' again from zero. The old numbers are gone.' });
   }

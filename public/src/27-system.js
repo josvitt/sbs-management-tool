@@ -433,7 +433,7 @@
     if (s._ktReconcile && p._systemShape !== shape) { s._ktStructural = true; return; }
     p._systemShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the system settings: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the system settings: ' + d.error))); return; }
 
     const t = d.time || {};
     const sntp = t.sntp || {};

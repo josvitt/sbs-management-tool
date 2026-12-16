@@ -371,7 +371,7 @@
       const ago = n('rlSntpTimeSinceLastSync');
       let note;
       if (clock === 3) note = 'SNTP' + (ago ? ', ' + agoWords(ago) : '');
-      else if (sntpOn) note = 'SNTP is on, not synchronized yet';
+      else if (sntpOn) note = 'SNTP is on but has not synchronized yet';
       else note = 'SNTP is off';
       out.clock = { word: CLOCK_TILE_WORDS[clock] || 'Unknown', note,
         level: clock === 1 || (sntpOn && clock !== 3) ? 'warn' : 'good' };

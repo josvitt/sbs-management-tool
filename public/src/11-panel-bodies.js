@@ -12,7 +12,7 @@
       paintBuiltin(s, p.key, body, p);
       applyPageFilter(s, p);
     } catch (e) {
-      body.appendChild(el('div', 'panel-err', 'Could not render this panel: ' + e.message));
+      body.appendChild(el('div', 'panel-err', plainError('Could not render this panel: ' + e.message)));
       appLog('error', 'Panel render failed', { panel: p.title, message: e.message });
     }
   }
@@ -1352,7 +1352,7 @@
             runButtonAction(e.currentTarget, {
               failLabel: 'Re-auth',
               run: () => pr.then(({ ok, b }) => ({ ok: ok, body: b })),   // normalise to {ok, body}
-              error: (res) => (res && res.body && res.body.error) || 'error'
+              error: (res) => (res && res.body && res.body.error) || 'the switch gave no reason'
               // No table to settle - re-auth has no visible row change; the
               // Done confirmation on the button is the feedback.
             });
@@ -1448,7 +1448,7 @@
             try {
               for (const ch of changes) {
                 const { body: j } = await apiPost('/api/snmp-config/status-set-apply', { target: s.target, cfg: { oid: ch.oid, value: ch.value } });
-                if (!j || !j.ok) return { ok: false, error: ch.label + ': ' + ((j && j.error) || 'failed') };
+                if (!j || !j.ok) return { ok: false, error: ch.label + ': ' + ((j && j.error) || 'the switch gave no reason') };
                 if (!j.applied.ok) { const d = (j.applied.log && j.applied.log[0] && j.applied.log[0].detail) || 'change failed'; return { ok: false, error: ch.label + ' could not be changed: ' + d }; }
               }
               return { ok: true };
@@ -1456,7 +1456,7 @@
             finally { s.writeBusy = false; }
           },
           ok: (r) => r && r.ok,
-          error: (r) => { const e = (r && r.error) || 'failed'; msg.appendChild(el('div', 'sw-err', 'Save identity failed: ' + e)); return e; },
+          error: (r) => { const e = (r && r.error) || 'the switch gave no reason'; msg.appendChild(errLine('Save identity failed: ' + e)); return e; },
           onApplied: () => {
             markConfigDirty(s);
             // The switch took them: the plate and the tab say so now.

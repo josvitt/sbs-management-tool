@@ -586,7 +586,7 @@
       const bind = await readIfAclBinding(s, ifIndex, ifType);
       clear(pane);
       renderIfAclBinding(s, pane, ifIndex, ifType, aclModel(s.health).acls, bind, opts);
-    } catch (e) { clear(pane); pane.appendChild(el('div', 'sw-err', 'Could not read ACL binding: ' + e.message)); }
+    } catch (e) { clear(pane); pane.appendChild(errLine('Could not read ACL binding: ' + e.message)); }
   }
 
   function renderIfAclBinding(s, pane, ifIndex, ifType, acls, bind, opts) {
@@ -657,13 +657,13 @@
         run: () => setIfAclBinding(s, suffix, vbs).then(() => ({ ok: true }), (e) => ({ ok: false, error: e.message })),
         ok: (r) => r && r.ok,
         error: (r) => {
-          msg.appendChild(el('div', 'sw-err', 'Could not apply binding \u2014 ' + ((r && r.error) || 'failed')));
+          msg.appendChild(errLine('Could not apply binding \u2014 ' + ((r && r.error) || 'the switch gave no reason')));
           // On .253 a MAC list was refused (WrongValue) when it replaced an
           // IPv4 list in the same step while an IPv6 list was bound, and taken
           // on the port with nothing else bound.
           const macChosen = controls.some((c) => { const a = acls.find((x) => String(x.idx) === c.aclSel.value); return a && a.family === 'mac'; });
           if (macChosen) msg.appendChild(el('div', 'card-sub', 'The switch can refuse a MAC list in place of another list, or next to an IPv6 list. Set both lists to (none) and apply, then choose the MAC list on its own.'));
-          return (r && r.error) || 'failed';
+          return (r && r.error) || 'the switch gave no reason';
         },
         onApplied: () => markConfigDirty(s, changedCtls),
         // Read the binding back and re-read the ACL tables, so the form shows
@@ -1257,7 +1257,7 @@
     withConfirm(apply, (ev) => {
       const name = aclName || (nameIn ? (nameIn.value || '').trim() : '');
       clear(msg);
-      const fail = (text) => { msg.appendChild(el('div', 'sw-err', text)); };
+      const fail = (text) => { msg.appendChild(errLine(text)); };
       if (!name) return fail('Enter an ACL name.');
       if (opts.newAcl && aclModel(s.health).acls.some((a) => a.name === name)) return fail('An ACL named “' + name + '” already exists. Use its Add rule instead.');
       const addrOk = { ip: ipv4ToHex, ipv6: ipv6ToHex, mac: macToHex }[family];
@@ -1322,7 +1322,7 @@
           } catch (e) { return { ok: false, error: e.message }; }
         },
         ok: (r) => r && r.ok,
-        error: (r) => { fail((editing ? 'Could not save rule — ' : 'Could not add rule — ') + ((r && r.error) || 'failed')); return (r && r.error) || 'failed'; },
+        error: (r) => { fail((editing ? 'Could not save rule — ' : 'Could not add rule — ') + ((r && r.error) || 'the switch gave no reason')); return (r && r.error) || 'the switch gave no reason'; },
         onApplied: () => markConfigDirty(s),
         settle: () => aclRefresh(s).then(() => close())
       });

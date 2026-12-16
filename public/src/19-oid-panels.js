@@ -5,7 +5,7 @@
   // ---------- OID panel body ----------
   function paintOidPanel(s, p, body) {
     if (p.loading && !p.results) { body.appendChild(el('div', 'card-sub', 'Querying\u2026')); return; }
-    if (p.error) { body.appendChild(el('div', 'panel-err', p.error)); return; }
+    if (p.error) { body.appendChild(el('div', 'panel-err', plainError(p.error))); return; }
     if (!p.results) {
       const b = el('button', 'btn', 'Run ' + p.op.toUpperCase());
       b.type = 'button';
