@@ -69,7 +69,13 @@ const (
 	nifTip     = 0x04
 	nifInfo    = 0x10
 	niifInfo   = 0x01
+	niifWarn   = 0x02
 	niifError  = 0x03
+	// niifQuiet: Windows holds the notification back during the first hour
+	// after a new user's first sign-in, and while presenting.
+	niifQuiet = 0x80
+	// ninBalloonUserClick is the icon's message when the notification is clicked.
+	ninBalloonUserClick = 0x0405
 
 	mfString    = 0x0000
 	mfChecked   = 0x0008
@@ -150,6 +156,10 @@ type Tray struct {
 	queue chan func()
 	quit  sync.Once
 
+	// BalloonClick, when set, runs on the tray's thread when a notification
+	// it showed is clicked.
+	BalloonClick func()
+
 	lastClick time.Time
 }
 
@@ -220,16 +230,22 @@ func loadAppIcon(inst windows.Handle) windows.Handle {
 	return windows.Handle(h)
 }
 
-// notify adds, changes or removes the icon; a balloon when info is set.
-func (t *Tray) notify(op uintptr, info *[2]string) bool {
+// balloon is a notification to show: its title, text and icon.
+type balloon struct {
+	title, text string
+	flags       uint32
+}
+
+// notify adds, changes or removes the icon; a notification when info is set.
+func (t *Tray) notify(op uintptr, info *balloon) bool {
 	d := notifyIconData{wnd: t.hwnd, id: 1, flags: nifMessage | nifIcon | nifTip, callbackMessage: wmTrayCallback, icon: t.icon}
 	d.size = uint32(unsafe.Sizeof(d))
 	copyUTF16(d.tip[:], t.tip)
 	if info != nil {
 		d.flags |= nifInfo
-		copyUTF16(d.infoTitle[:], info[0])
-		copyUTF16(d.info[:], info[1])
-		d.infoFlags = niifInfo
+		copyUTF16(d.infoTitle[:], info.title)
+		copyUTF16(d.info[:], info.text)
+		d.infoFlags = info.flags
 	}
 	r, _, _ := pShellNotifyIcon.Call(op, uintptr(unsafe.Pointer(&d)))
 	return r != 0
@@ -255,9 +271,19 @@ func (t *Tray) SetTip(tip string) {
 	t.Do(func() { t.tip = tip; t.notify(nimModify, nil) })
 }
 
-// Balloon shows a notification beside the icon.
-func (t *Tray) Balloon(title, text string) {
-	t.Do(func() { t.notify(nimModify, &[2]string{title, text}) })
+// Balloon shows a notification beside the icon: Windows shows it as a
+// toast and keeps it in its notification centre. severity picks its icon:
+// "critical" (error), "warning", else information.
+func (t *Tray) Balloon(title, text, severity string) {
+	flags := uint32(niifInfo)
+	switch severity {
+	case "critical":
+		flags = niifError
+	case "warning":
+		flags = niifWarn
+	}
+	b := &balloon{title: title, text: text, flags: flags | niifQuiet}
+	t.Do(func() { t.notify(nimModify, b) })
 }
 
 // Quit removes the icon and ends RunTray.
@@ -327,6 +353,10 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 				}
 			case wmRButtonUp, wmContextMenu:
 				t.showMenu()
+			case ninBalloonUserClick:
+				if t.BalloonClick != nil {
+					t.BalloonClick()
+				}
 			}
 			return 0
 		case message == wmTrayDo:

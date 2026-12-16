@@ -1,7 +1,6 @@
 package health
 
 import (
-	"fmt"
 	"math"
 	"regexp"
 	"sort"
@@ -87,6 +86,41 @@ func num(row Row, col string) float64 {
 	return jsNumber(v)
 }
 
+// countOf is n with its noun: "1 port", "3 ports".
+func countOf(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return itoa(n) + " " + many
+}
+
+// named is a part's name led by its kind ("Fan 2"), unless the name says
+// the kind already ("Fan1", "PS1" for a power supply).
+func named(kind, name string) string {
+	low := strings.ToLower(name)
+	if strings.HasPrefix(low, strings.ToLower(kind)) || (kind == "Power supply" && (strings.HasPrefix(low, "ps") || strings.HasPrefix(low, "power"))) {
+		return name
+	}
+	return kind + " " + name
+}
+
+// times is a count of times in words: "once", "3 times".
+func times(n float64) string {
+	if n == 1 {
+		return "once"
+	}
+	return numStr(n) + " times"
+}
+
+// poePortName is a PoE port row's port name (gi1/0/5), or its index when the
+// row was not given one.
+func poePortName(row Row) string {
+	if s, ok := disp(row, "port"); ok && s != "" {
+		return s
+	}
+	return indexOf(row)
+}
+
 // buildAlerts is the findings from a full collection.
 func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 	alerts := []Alert{}
@@ -95,19 +129,19 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 	}
 
 	if c := sc(h, "rlEnvSystemLed"); c != nil && reAmber.MatchString(scDisp(h, "rlEnvSystemLed")) {
-		add("critical", "System", "Front-panel status LED is amber - the switch is reporting a fault.")
+		add("critical", "System", "The front-panel status LED is amber: the switch is reporting a fault. Events and logs shows what it reported.")
 	}
 	if cpu5 := scNum(h, "rlCpuUtilDuringLast5Minutes"); finite(cpu5) && cpu5 >= cpuWarn {
-		add("warning", "CPU", "CPU at "+numStr(cpu5)+"% averaged over 5 minutes.")
+		add("warning", "CPU", "CPU at "+numStr(cpu5)+"% averaged over 5 minutes. The switch is busy handling traffic itself; CPU input rate shows how much.")
 	}
 	total, free := scNum(h, "rlFileTotalSizeOfFlash"), scNum(h, "rlFileFreeSizeOfFlash")
 	if finite(total) && finite(free) && total > 0 {
 		if pct := free / total * 100; pct < flashFreeWarn {
-			add("warning", "Flash", "Only "+toFixed(pct, 1)+"% of flash remains free.")
+			add("warning", "Flash", "Only "+toFixed(pct, 1)+"% of flash is free. Delete files the switch no longer needs, on File Directory.")
 		}
 	}
 	if c := sc(h, "rlRunningCDBequalToStartupCDB"); c != nil && reCfgDiffers.MatchString(scDisp(h, "rlRunningCDBequalToStartupCDB")) {
-		add("warning", "Config", "Running configuration differs from startup - changes will be lost on reload.")
+		add("warning", "Config", "Changes are running but not saved to startup, so they are lost if the switch restarts.")
 	}
 	severity := func(state string) string {
 		if reSevere.MatchString(state) {
@@ -123,12 +157,12 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 	}
 	for _, p := range rowsOf(h, "psus") {
 		state := dispOr(p, "rlEnvMonSupplyState")
-		name := nameOr(p, "rlEnvMonSupplyStatusDescr", "PSU "+indexOf(p))
+		name := nameOr(p, "rlEnvMonSupplyStatusDescr", "Power supply "+indexOf(p))
 		if reNotPresentI.MatchString(state) {
 			continue
 		}
 		if !reNormal.MatchString(state) {
-			add(severity(state), "Power", name+": "+state)
+			add(severity(state), "Power", named("Power supply", name)+" reports "+state+".")
 		}
 	}
 	for _, f := range rowsOf(h, "fans") {
@@ -138,7 +172,7 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 			continue
 		}
 		if !reNormal.MatchString(state) {
-			add(severity(state), "Cooling", name+": "+state)
+			add(severity(state), "Cooling", named("Fan", name)+" reports "+state+".")
 		}
 	}
 	for _, s := range rowsOf(h, "sensors") {
@@ -154,9 +188,9 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 			name = "Unit " + jsString(u) + " sensor " + indexOf(s)
 		}
 		if v >= tempCrit {
-			add("critical", "Temperature", name+" at "+numStr(v)+"°C.")
+			add("critical", "Temperature", name+" reads "+numStr(v)+" °C, at or over the "+numStr(tempCrit)+" °C critical level.")
 		} else if v >= tempWarn {
-			add("warning", "Temperature", name+" at "+numStr(v)+"°C.")
+			add("warning", "Temperature", name+" reads "+numStr(v)+" °C, at or over the "+numStr(tempWarn)+" °C warning level.")
 		}
 	}
 	stackAlerts(h, add)
@@ -179,24 +213,24 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 			portIf = parts[len(parts)-1]
 		}
 		if reFault.MatchString(status) && !linkUp[portIf] {
-			faults = append(faults, fault{indexOf(port), status})
+			faults = append(faults, fault{poePortName(port), status})
 		}
 		if denied := num(port, "pethPsePortPowerDeniedCounter"); finite(denied) && denied > 0 {
-			add("warning", "PoE", "Port "+indexOf(port)+" has denied power "+numStr(denied)+
-				" time(s) - the port asked for more than the budget allowed.")
+			add("warning", "PoE", "Port "+poePortName(port)+": the switch refused power "+times(denied)+
+				", because the device asked for more than the port or the power budget allows.")
 		}
 	}
 	for _, f := range faults {
-		add("critical", "PoE", "Port "+f.port+" PoE detection reports "+f.status+". The port has no link, so this is a port-side fault.")
+		add("critical", "PoE", "Port "+f.port+": PoE detection reports "+f.status+" and the port has no link. Check the cable and the device.")
 	}
 	for _, p := range rowsOf(h, "poe") {
 		budget, used := num(p, "pethMainPsePower"), num(p, "pethMainPseConsumptionPower")
 		if reFaulty.MatchString(dispOr(p, "pethMainPseOperStatus")) {
-			add("critical", "PoE", "PSE "+indexOf(p)+" reports faulty.")
+			add("critical", "PoE", "PoE power source "+indexOf(p)+" reports a fault.")
 		}
 		if finite(budget) && finite(used) && budget > 0 {
 			if pct := used / budget * 100; pct >= poeUsageWarn {
-				add("warning", "PoE", "PSE "+indexOf(p)+" drawing "+numStr(used)+"W of "+numStr(budget)+"W ("+toFixed(pct, 0)+"%).")
+				add("warning", "PoE", "PoE power source "+indexOf(p)+" is supplying "+numStr(used)+" W of its "+numStr(budget)+" W ("+toFixed(pct, 0)+"%). A new device may not get power.")
 			}
 		}
 	}
@@ -216,14 +250,14 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 			}
 			parts = append(parts, m+" on "+p)
 		}
-		add("warning", "802.1x", itoa(len(locked))+" client(s) are locked out after failed authentication: "+strings.Join(parts, ", "))
+		add("warning", "802.1x", countOf(len(locked), "device is", "devices are")+" locked out after failing to sign in: "+strings.Join(parts, ", "))
 	}
 
 	since, changes := scNum(h, "dot1dStpTimeSinceTopologyChange"), scNum(h, "dot1dStpTopChanges")
 	if finite(since) && finite(changes) && changes > 0 {
 		if seconds := since / 100; seconds < 300 {
-			add("warning", "Spanning tree", "Topology changed "+numStr(jsRound(seconds))+"s ago ("+numStr(changes)+" change(s) since boot). "+
-				"Frequent changes mean a link is flapping or a device is joining and leaving.")
+			add("warning", "Spanning tree", "The spanning tree changed "+numStr(jsRound(seconds))+" seconds ago ("+countOf(int(changes), "change", "changes")+" since the switch started). "+
+				"If this keeps happening, a link is going up and down or a device keeps joining and leaving.")
 		}
 	}
 	var broken []string
@@ -233,7 +267,7 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 		}
 	}
 	if len(broken) > 0 {
-		add("critical", "Spanning tree", itoa(len(broken))+" port(s) report the spanning-tree state \"broken\": "+strings.Join(broken, ", "))
+		add("critical", "Spanning tree", countOf(len(broken), "port", "ports")+" in the spanning-tree state \"broken\", passing no traffic: "+strings.Join(broken, ", "))
 	}
 	if inc := rowsOf(h, "pvstInconsistencies"); len(inc) > 0 {
 		var parts []string
@@ -251,8 +285,8 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 			}
 			parts = append(parts, s)
 		}
-		add("critical", "Spanning tree", itoa(len(inc))+" port/VLAN pair(s) are blocked for a spanning-tree "+
-			"inconsistency: "+strings.Join(parts, ", "))
+		add("critical", "Spanning tree", countOf(len(inc), "port and VLAN pair is", "port and VLAN pairs are")+" blocked for a spanning-tree "+
+			"inconsistency: "+strings.Join(parts, ", ")+". PVST Inconsistent Ports lists them.")
 	}
 
 	type rise struct {
@@ -294,7 +328,7 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 		if len(rising) > 8 {
 			more = " …"
 		}
-		add("warning", "Interfaces", fmt.Sprintf("Error counters still rising on %d interface(s)", len(rising))+per+": "+strings.Join(parts, ", ")+more)
+		add("warning", "Interfaces", "Error counters still rising on "+countOf(len(rising), "port", "ports")+per+": "+strings.Join(parts, ", ")+more+". Often a bad cable or a speed or duplex mismatch.")
 	}
 	if len(alerts) == 0 {
 		add("ok", "System", "No problems detected in the polled health data.")

@@ -86,7 +86,7 @@
               return r;
             } finally { s.writeBusy = false; }
           },
-          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => { markConfigDirty(s); closePopoutOf(pane)(); },
           settle: () => Promise.all([panelLoad(s, 'portfeatures'), steps.some(([u]) => u.startsWith('/api/phonepower/')) ? panelLoad(s, 'phonepower') : null])
         });

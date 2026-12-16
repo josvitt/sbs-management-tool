@@ -22,7 +22,7 @@ type Check struct {
 var (
 	reLED     = regexp.MustCompile(`(?i)LED`)
 	rePort    = regexp.MustCompile(`^Port `)
-	rePSE     = regexp.MustCompile(`^PSE `)
+	rePSE     = regexp.MustCompile(`^PoE power source `)
 	reDot1x   = regexp.MustCompile(`(?i)^802\.1x$`)
 	areaIs    = func(a string) func(string, string) bool { return func(area, _ string) bool { return area == a } }
 	placeList = []string{"fast", "full", "off"}

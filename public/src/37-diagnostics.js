@@ -108,7 +108,7 @@
       runButtonAction(go, {
         failLabel: 'Ping', spinLabel: 'Pinging…', minSpinMs: 0,
         run: () => sidePost('/api/diag/ping', { target: s.target, address, count: 4 }),
-        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
         onApplied: (r) => { s._swPing = Object.assign({ at: Date.now() }, r); showSwitchPing(area, s._swPing); }
       });
     });
@@ -173,7 +173,7 @@
           showTrace(s, area, t);
           return { ok: true };
         },
-        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error'
+        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason'
       });
     });
     if (s._swTrace && s._swTrace.done) showTrace(s, out, s._swTrace);

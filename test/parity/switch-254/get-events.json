@@ -8,18 +8,19 @@
  "expect": {
   "status": 200,
   "body": {
-   "host": "192.0.2.10",
    "events": [
     {
-     "at": "2026-12-04T23:05:28.943Z",
-     "host": "192.0.2.10",
-     "type": "alert",
-     "state": "raised",
-     "severity": "warning",
      "area": "Config",
-     "message": "Running configuration differs from startup - changes will be lost on reload."
+     "at": "2026-12-16T07:43:33.311Z",
+     "host": "192.0.2.10",
+     "message": "Changes are running but not saved to startup, so they are lost if the switch restarts.",
+     "severity": "warning",
+     "state": "raised",
+     "type": "alert",
+     "initial": true
     }
-   ]
+   ],
+   "host": "192.0.2.10"
   }
  },
  "ignore": [

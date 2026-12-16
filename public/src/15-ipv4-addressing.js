@@ -104,7 +104,7 @@
     // No SVI yet: offer an explicit "Add IPv4 SVI" button.
     if (!cur && !dhcpOn) {
       pane.appendChild(el('div', 'card-sub', iface.name + ' has no IPv4 interface configured.'));
-      if (sviIfIndex == null) pane.appendChild(el('div', 'sw-err', 'Could not resolve this ' + iface.noun + '\u2019s L3 ifIndex (needed to add an address).'));
+      if (sviIfIndex == null) pane.appendChild(errLine('Could not resolve this ' + iface.noun + '\u2019s L3 ifIndex (needed to add an address).'));
       const addRow = el('div', 'snmp-form-actions'); addRow.style.marginTop = '10px';
       const addBtn = el('button', 'btn btn-small', iface.addLabel || 'Add IPv4 address'); addBtn.type = 'button';
       addBtn.disabled = sviIfIndex == null;
@@ -141,7 +141,7 @@
     withConfirm(apply, (ev) => {
       clear(msg);
       const mode = modeSel.value;
-      if (mode === 'static' && !ipv4ToHex(ipIn.value)) { msg.appendChild(el('div', 'sw-err', 'Enter a valid IPv4 address.')); return; }
+      if (mode === 'static' && !ipv4ToHex(ipIn.value)) { msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
       runButtonAction(ev.currentTarget, {
         failLabel: 'Set IPv4 interface',
         run: async () => {
@@ -160,7 +160,7 @@
           } catch (e) { return { ok: false, error: e.message }; }
         },
         ok: (r) => r && r.ok,
-        error: (r) => { msg.appendChild(el('div', 'sw-err', 'Could not set the IPv4 interface \u2014 ' + ((r && r.error) || 'failed'))); return (r && r.error) || 'failed'; },
+        error: (r) => { msg.appendChild(errLine('Could not set the IPv4 interface \u2014 ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
         onApplied: () => { markConfigDirty(s, [modeSel, ipIn, prefIn]); if (iface.vlanId != null) s._vlanFlash = iface.vlanId; },
         settle: () => refreshSvi(s).then(() => { if (done) done(); })
       });
@@ -174,7 +174,7 @@
           failLabel: 'Remove IPv4',
           run: () => removeIfAddress(s, sviIfIndex, cur, dhcpOn),
           ok: (r) => r && r.ok,
-          error: (r) => { msg.appendChild(el('div', 'sw-err', 'Could not remove the IPv4 interface \u2014 ' + ((r && r.error) || 'failed'))); return (r && r.error) || 'failed'; },
+          error: (r) => { msg.appendChild(errLine('Could not remove the IPv4 interface \u2014 ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
           onApplied: () => markConfigDirty(s),
           settle: () => refreshSvi(s).then(() => { if (done) { done(); return; } const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); })
         });
@@ -355,7 +355,7 @@
           if (mine !== token) return;
           clear(formWrap);
         }
-        if (ifx == null) { formWrap.appendChild(el('div', 'sw-err', 'Could not resolve this ' + c.iface.noun + '\u2019s L3 ifIndex (needed to add an address).')); return; }
+        if (ifx == null) { formWrap.appendChild(errLine('Could not resolve this ' + c.iface.noun + '\u2019s L3 ifIndex (needed to add an address).')); return; }
         // A VLAN read just now may turn out to carry the management address:
         // the shared editor then shows the lock instead of a form.
         if (isManagementIf(s, ifx)) { buildSviEditor(s, c.iface, ifx, formWrap, close); return; }
@@ -756,7 +756,7 @@
         const dest = destIn.value.trim(), mask = maskIn.value.trim(), nh = nhIn.value.trim();
         const metric = parseInt(metricIn.value, 10) || 1;
         if (!/^\d+\.\d+\.\d+\.\d+$/.test(dest) || !/^\d+\.\d+\.\d+\.\d+$/.test(mask) || !/^\d+\.\d+\.\d+\.\d+$/.test(nh)) {
-          clear(msg); msg.appendChild(el('div', 'sw-err', 'Destination, mask and next hop must all be valid IPv4 addresses.')); return;
+          clear(msg); msg.appendChild(errLine('Destination, mask and next hop must all be valid IPv4 addresses.')); return;
         }
         runButtonAction(e.currentTarget, {
           failLabel: 'Add route',
@@ -784,7 +784,7 @@
       const apply = el('button', 'btn btn-small', 'Add domain'); apply.type = 'button';
       apply.addEventListener('click', (e) => {
         const name = nameIn.value.trim();
-        if (!name) { clear(msg); msg.appendChild(el('div', 'sw-err', 'Enter a domain name.')); return; }
+        if (!name) { clear(msg); msg.appendChild(errLine('Enter a domain name.')); return; }
         runButtonAction(e.currentTarget, {
           failLabel: 'Add domain',
           // .253 answers the SET with no error yet may not add the domain
@@ -824,7 +824,7 @@
       apply.addEventListener('click', (e) => {
         const addr = addrIn.value.trim();
         const vbs = nameserverVarbinds(addr);
-        if (!vbs) { clear(msg); msg.appendChild(el('div', 'sw-err', 'Enter a valid IPv4 address.')); return; }
+        if (!vbs) { clear(msg); msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
         runButtonAction(e.currentTarget, {
           failLabel: 'Add nameserver',
           run: () => snmpSetResult(s, vbs),
@@ -853,7 +853,7 @@
       const apply = el('button', 'btn btn-small', 'Add mapping'); apply.type = 'button';
       apply.addEventListener('click', (e) => {
         const name = nameIn.value.trim(), addr = addrIn.value.trim();
-        if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(addr)) { clear(msg); msg.appendChild(el('div', 'sw-err', 'Enter a host name and a valid IPv4 address.')); return; }
+        if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(addr)) { clear(msg); msg.appendChild(errLine('Enter a host name and a valid IPv4 address.')); return; }
         runButtonAction(e.currentTarget, {
           failLabel: 'Add mapping',
           run: () => snmpSetResult(s, dnsHostVarbinds(name, addr)),

@@ -416,15 +416,15 @@
                 try {
                   await new Promise((res) => setTimeout(res, 300));
                   const rb = await setVb(rollbackSteps);
-                  if (!rb.ok || rb.b.error) toast('Mode change failed AND rollback failed \u2014 check the channel members manually: ' + (rb.b.error || failed), 'error');
-                  else toast('Mode change failed; the channel members were restored.', 'error');
-                } catch (e) { toast('Mode change failed AND rollback errored \u2014 verify the channel: ' + e.message, 'error'); }
+                  if (!rb.ok || rb.b.error) toast('The mode change failed, and putting the member ports back failed too. Check each member port\u2019s LACP setting on LAG Management: ' + (rb.b.error || failed), 'error');
+                  else toast('The mode change failed, so the member ports were put back as they were.', 'error');
+                } catch (e) { toast('The mode change failed, and putting the member ports back failed too. Check each member port\u2019s LACP setting on LAG Management: ' + e.message, 'error'); }
               }
               return failed ? { ok: false, error: failed } : { ok: true };
             } catch (e) { return { ok: false, error: e.message }; }
           },
           ok: (r) => r && r.ok,
-          error: (r) => { msg.appendChild(el('div', 'sw-err', 'Change failed: ' + ((r && r.error) || 'failed'))); return (r && r.error) || 'failed'; },
+          error: (r) => { msg.appendChild(errLine('Change failed: ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
           onApplied: () => { markConfigDirty(s, modeSel); },
           // LACP takes a few seconds to re-form the channel, so the spinner
           // holds for the first read-back; a short-handed channel is read once

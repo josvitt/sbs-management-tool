@@ -101,6 +101,7 @@ type swState struct {
 	lastConfigPullAt  time.Time
 	configTripPending bool
 	alertSigs         []sigAlert
+	judged            bool // alerts judged once since the app started
 	lastFullAt        time.Time
 	lastData          map[string]any
 	settingsGen       int
@@ -377,9 +378,17 @@ func (c *Collector) diffAlerts(host string, st *swState, data map[string]any) {
 	for _, x := range st.alertSigs {
 		had[x.sig] = true
 	}
+	// The first judgement since the app started finds what was already
+	// there: marked initial, so it is not notified as news.
+	initial := !st.judged
+	st.judged = true
 	for _, x := range now {
 		if !had[x.sig] {
-			c.record(host, alertEvent("raised", x.a))
+			ev := alertEvent("raised", x.a)
+			if initial {
+				ev = append(ev, obj("initial", true)...)
+			}
+			c.record(host, ev)
 		}
 	}
 	for _, x := range st.alertSigs {

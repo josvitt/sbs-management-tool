@@ -306,7 +306,7 @@
       const set = {};
       try { for (const [k, read] of Object.entries(readers)) set[k] = read(); } catch (err) { toast(err.message, 'error'); return; }
       if (pol) for (const f of FHS_POLICY_FIELDS[type]) if (set[f.key] === fhsPolicyValue(f, (pol.settings || {})[f.key])) delete set[f.key];
-      if (pol && !Object.keys(set).length) { toast('Nothing changed.', 'error'); return; }
+      if (pol && !Object.keys(set).length) { toast('Nothing changed.', 'ok'); return; }
       panelWrite('fhs', e.currentTarget, s, '/api/fhs/policy', { feature: type, name: n, set, create: !pol }, pol ? 'Apply' : 'Add the policy', closePopoutOf(pane));
     });
     pane.appendChild(actions);
@@ -617,7 +617,7 @@
       if (!got || (Date.now() - (st.at || 0) > 30000 && !st.loading)) fhsActiveLoad(s, ifIndex, vlan);
     }
     if (!got) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reading ' + portNameOf(s, ifIndex) + ' in VLAN ' + vlan + '…')); return; }
-    if (got.error) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + portNameOf(s, ifIndex) + ' in VLAN ' + vlan + ': ' + got.error)); return; }
+    if (got.error) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read ' + portNameOf(s, ifIndex) + ' in VLAN ' + vlan + ': ' + got.error))); return; }
     const on = fhsOnVlans(d);
     for (const part of FHS_STATUS_PARTS) {
       const a = (got.features || []).find((f) => f.key === part.key) || {};

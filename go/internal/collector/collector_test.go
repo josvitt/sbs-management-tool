@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/checks"
+	"github.com/josvitt/sbs-management-tool/go/internal/store"
 )
 
 // Ports of test/write-hold.test.js and test/trap-refresh.test.js: the loop
@@ -495,5 +496,31 @@ func TestWriteDropsBackgroundConfigPull(t *testing.T) {
 	defer mu.Unlock()
 	if pulls != 2 {
 		t.Fatalf("config pulls %d, want 2 (the dropped one, then its retry)", pulls)
+	}
+}
+
+// What the first judgement since the app started finds was already there:
+// its raised alerts are marked initial, later ones are not.
+func TestFirstJudgementMarksAlertsInitial(t *testing.T) {
+	ev := store.NewEvents(t.TempDir())
+	var got []store.Obj
+	ev.OnRecord = func(_ string, e store.Obj) { got = append(got, e) }
+	c := New(Deps{Events: ev})
+	st := freshState()
+	psu := map[string]any{"severity": "critical", "area": "Power", "message": "PSU 1: critical"}
+	fan := map[string]any{"severity": "critical", "area": "Cooling", "message": "Fan 1: critical"}
+	c.diffAlerts("h", st, map[string]any{"alerts": []map[string]any{psu}})
+	c.diffAlerts("h", st, map[string]any{"alerts": []map[string]any{psu, fan}})
+	c.diffAlerts("h", st, map[string]any{"alerts": []map[string]any{fan}})
+	initial := func(e store.Obj) bool {
+		for _, f := range e {
+			if f.K == "initial" {
+				return f.V == true
+			}
+		}
+		return false
+	}
+	if len(got) != 3 || !initial(got[0]) || initial(got[1]) || initial(got[2]) {
+		t.Fatalf("%v", got)
 	}
 }

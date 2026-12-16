@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   windows:
-    # The Go Windows service and starter on Windows: their own tests, then
+    # The Go Windows service, starter and icon on Windows: their own tests, then
     # the service installed for real (the runner is an administrator),
     # updated, stopped, started and removed (go/internal/wincheck).
     name: Windows service
@@ -32,7 +32,7 @@ jobs:
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
-      - run: go test ./internal/service ./internal/starter
+      - run: go test ./internal/service ./internal/starter ./internal/desktop
         working-directory: go
       - name: Build the Windows program
         shell: bash

@@ -117,7 +117,7 @@
       }
     }
     if (!got) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reading VLAN ' + vlan + '’s ports…')); return; }
-    if (got.error) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read VLAN ' + vlan + '’s ports: ' + got.error)); return; }
+    if (got.error) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read VLAN ' + vlan + '’s ports: ' + got.error))); return; }
     const n = (v) => (v == null ? '' : String(v));
     mountInto(body, s, p, 'pvst:if:' + vlan, ['Interface', 'Priority', 'Port Cost', 'State', 'Role', 'Mode', 'Inconsistency',
       'Designated Bridge ID', 'Designated Port ID', 'Designated Cost', 'Forward Transitions', ''], (got.ports || []).map((r) => {

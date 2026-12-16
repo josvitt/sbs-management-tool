@@ -416,6 +416,91 @@
     return (body && body.results) || [];
   }
 
+  // ---- an error in plain words ----
+  // The switch refuses a write with an SNMP error status and the OID it
+  // refused ("WrongValue: 1.3.6.1.4.1.9.6.1.101.87.2.1.3.449"); a read can
+  // time out; the browser can lose the app's own server. None of that means
+  // anything to the person reading it, so every error the page shows goes
+  // through plainError: each status becomes a sentence, the OID goes, and the
+  // switch's own reason (" The switch says: “...”") stays. The words as the
+  // switch gave them go to the app log, so nothing is lost for a diagnosis.
+  const SNMP_STATUS_WORDS = {
+    WrongValue: 'the switch does not take that value',
+    BadValue: 'the switch does not take that value',
+    WrongType: 'the switch does not take that kind of value',
+    WrongLength: 'that value is too long or too short for the switch',
+    WrongEncoding: 'the switch does not take that value',
+    InconsistentValue: 'the switch refused it because it clashes with another setting',
+    InconsistentName: 'the switch cannot add that entry',
+    NoCreation: 'the switch cannot add that entry',
+    NotWritable: 'the switch does not let that setting be changed',
+    ReadOnly: 'the switch does not let that setting be changed',
+    NoAccess: 'this SNMP credential may not change that; connect with a read-write one',
+    AuthorizationError: 'this SNMP credential may not change that; connect with a read-write one',
+    ResourceUnavailable: 'the switch is busy or has no room for it; try again in a moment',
+    CommitFailed: 'the switch could not apply it',
+    UndoFailed: 'the switch could not apply it, and could not put the old setting back',
+    GeneralError: 'the switch could not apply it',
+    TooBig: 'the answer was too large for one message',
+    NoSuchName: 'the switch does not have that setting',
+    NoSuchObject: 'the switch does not have that setting',
+    NoSuchInstance: 'the switch does not have that entry',
+    EndOfMibView: 'the switch does not have that setting'
+  };
+  const SNMP_STATUS_RE = new RegExp('\\b(' + Object.keys(SNMP_STATUS_WORDS).join('|') + ')(?::\\s*\\.?\\d+(?:\\.\\d+)+)?', 'g');
+  function plainError(text) {
+    const raw = text == null ? '' : String(text && text.message ? text.message : text);
+    let out = raw
+      .replace(SNMP_STATUS_RE, (m, name) => SNMP_STATUS_WORDS[name])
+      .replace(/\bRequest timed out\b\.?/gi, 'the switch did not answer in time.')
+      .replace(/\b(Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed)\b/g, 'the app’s server did not answer. Is the app still running?')
+      .replace(/\bHTTP 5\d\d\b/g, 'the app’s server could not do it')
+      .replace(/\bHTTP 4\d\d\b/g, 'the app refused the request');
+    // Words that were inside brackets lose them when they become a sentence:
+    // "(the switch does not take that value)" reads as an aside.
+    out = out.replace(/\(\s*(the switch [^()]*|this SNMP credential [^()]*|that value [^()]*)\)/g, '— $1')
+      .replace(/([a-z])( The switch says:)/g, '$1.$2')
+      .replace(/\.\s*\./g, '.').replace(/\s{2,}/g, ' ').trim();
+    // A message that is only the plain words starts as a sentence.
+    if (out && out !== raw) out = out.charAt(0).toUpperCase() + out.slice(1);
+    if (out !== raw && typeof appLog === 'function') appLog('warn', 'Error as the switch gave it', { said: raw.slice(0, 400) });
+    return out;
+  }
+  // An error line under a form: the shared red line, in plain words.
+  function errLine(text) {
+    const line = el('div', 'sw-err', plainError(text));
+    for (const go of pageLinksFor(text)) { line.appendChild(document.createTextNode(' ')); line.appendChild(go); }
+    return line;
+  }
+
+  // The pages an error sends the reader to ("Add a VLAN on the VLAN Settings
+  // page first"): each page whose name follows "on" or "on the", longest
+  // name first, so the notice can carry a link that opens it.
+  function pagesNamedIn(text) {
+    if (typeof PAGES === 'undefined' || !text) return [];
+    const t = String(text), found = [];
+    const keys = Object.keys(PAGES).filter((k) => !PAGES[k].own && PAGES[k].title && /\s/.test(PAGES[k].title))
+      .sort((a, b) => PAGES[b].title.length - PAGES[a].title.length);
+    let rest = t;
+    for (const k of keys) {
+      const title = PAGES[k].title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp('\\b[Oo]n (the )?' + title + '(?![\\w-])');
+      if (re.test(rest)) { found.push(k); rest = rest.replace(re, ''); }
+    }
+    return found.slice(0, 2);
+  }
+  // "Open <page>" buttons for the pages an error names, on the open switch.
+  function pageLinksFor(text) {
+    let s = null;
+    try { s = activeId ? switches.get(activeId) : null; } catch (e) { s = null; } // before the tabs exist
+    if (!s || typeof showPage !== 'function') return [];
+    return pagesNamedIn(text).map((k) => {
+      const go = el('button', 'link-btn err-go', 'Open ' + pageName(k)); go.type = 'button';
+      go.addEventListener('click', (e) => { e.stopPropagation(); showPage(s, k); });
+      return go;
+    });
+  }
+
   // The button the user last pressed, so an error can be said beside it.
   let lastPressed = null, lastPressedAt = 0;
   if (typeof document !== 'undefined' && document.addEventListener) {
@@ -438,9 +523,12 @@
     const host = b.closest('.tbl-acts, .snmp-form-actions, .maint-row, .tbl-add, .set-ctl') || b;
     if (!host.parentNode) return false;
     const next = host.nextElementSibling;
-    // The caller already wrote its own error line here: don't say it twice.
-    if (next && next.classList && next.classList.contains('sw-err') && !next.classList.contains('said-here') && next.textContent) return true;
-    const line = el('div', 'sw-err said-here', message);
+    // The caller already wrote its own error line here, right after the
+    // buttons or in the message box that follows them: don't say it twice.
+    const own = next && next.classList && (next.classList.contains('sw-err') ? next : next.querySelector && next.querySelector('.sw-err'));
+    if (own && !own.classList.contains('said-here') && own.textContent) return true;
+    const line = el('div', 'sw-err said-here', plainError(message));
+    for (const go of pageLinksFor(message)) { line.appendChild(document.createTextNode(' ')); line.appendChild(go); }
     line.setAttribute('role', 'alert');
     host.parentNode.insertBefore(line, host.nextSibling);
     return true;
@@ -452,18 +540,24 @@
   // A success ('ok') always floats, briefly. kind: 'error' | 'ok'. The
   // floating notice is announced to a screen reader and dismisses on a click.
   function toast(message, kind) {
+    if (kind !== 'ok') message = plainError(message);
     if (kind !== 'ok' && sayErrorHere(message)) return;
     let host = document.querySelector('.toast-host');
     if (!host) { host = el('div', 'toast-host'); document.body.appendChild(host); }
     const t = el('div', 'toast toast-' + (kind === 'ok' ? 'ok' : 'error'));
     t.setAttribute('role', kind === 'ok' ? 'status' : 'alert');
     t.appendChild(el('span', 'toast-icon', kind === 'ok' ? '\u2713' : '\u26A0'));
-    t.appendChild(el('span', 'toast-msg', message));
+    const words = el('span', 'toast-msg', message);
+    if (kind !== 'ok') for (const go of pageLinksFor(message)) { words.appendChild(document.createTextNode(' ')); words.appendChild(go); }
+    t.appendChild(words);
     host.appendChild(t);
     void t.offsetWidth; t.classList.add('toast-in');
     const dismiss = () => { t.classList.remove('toast-in'); setTimeout(() => t.remove(), 250); };
     t.addEventListener('click', dismiss);
-    setTimeout(dismiss, kind === 'ok' ? 2600 : 9000);
+    // A short "Saved." goes quickly; a notice that also says what to do next
+    // stays long enough to read it (about 60 ms a character, at most 9 s).
+    const len = String(message || '').length;
+    setTimeout(dismiss, kind === 'ok' ? Math.min(9000, Math.max(2600, len * 60)) : 9000);
   }
 
   // The words an armed button shows: always "Tap again to <what happens>",
@@ -1501,7 +1595,7 @@
   }
 
   function showErr(node, text) {
-    node.textContent = text || '';
+    node.textContent = text ? plainError(text) : '';
     node.style.display = text ? 'block' : 'none';
   }
 
@@ -3609,13 +3703,13 @@
         s.refreshBtn.disabled = false;
         showSpinner(s, false);
         if (!ok || body.error) {
-          const m = (body && body.error) || 'Health collection failed.';
+          const m = (body && body.error) || 'it gave no answer.';
           appLog('error', 'Health collection failed', { host: s.host, message: m });
           setTab(s, 'critical', s.host);
           subDot(s, 'overview', 'err');
           subTint(s, 'overview', 'critical');
-          s.healthStatus.textContent = 'error: ' + m;
-          if (!s.health) { clear(s.grid); s.grid.appendChild(el('div', 'empty-state', m)); }
+          s.healthStatus.textContent = 'Could not read the switch: ' + plainError(m);
+          if (!s.health) { clear(s.grid); s.grid.appendChild(el('div', 'empty-state', 'Could not read the switch: ' + plainError(m))); }
           return;
         }
         // Render exactly as a snapshot read does. History is the server's job
@@ -3629,7 +3723,7 @@
         showSpinner(s, false);
         appLog('error', 'Health request failed', { host: s.host, message: e.message });
         subDot(s, 'overview', 'err');
-        s.healthStatus.textContent = 'request failed: ' + e.message;
+        s.healthStatus.textContent = 'Could not read the switch: ' + plainError(e.message);
       })
       .finally(() => { s._healthInFlight = false; s._lastFullHealth = Date.now(); });
   }
@@ -4191,7 +4285,7 @@
     // Unsaved changes are a step still to take, not a problem with the
     // switch: the unsaved bar says so on every page, so it is not a warning.
     if (switchSaysUnsaved(s)) {
-      list.push({ severity: 'info', area: 'Config', message: 'Running configuration differs from startup - changes will be lost on reload.' });
+      list.push({ severity: 'info', area: 'Config', message: 'Changes are running but not saved to startup, so they are lost if the switch restarts.' });
     }
     return list;
   }
@@ -4548,7 +4642,7 @@
         setWrap.appendChild(el('div', 'card-sub', 'Loading settings\u2026'));
         pane.appendChild(setWrap);
         fetchIfSettings(s, detail.ifIndex).then((st) => { clear(setWrap); setWrap.appendChild(buildInterfaceSettings(s, detail, st)); })
-          .catch((e) => { clear(setWrap); setWrap.appendChild(el('div', 'sw-err', 'Could not read settings: ' + e.message)); });
+          .catch((e) => { clear(setWrap); setWrap.appendChild(errLine('Could not read settings: ' + e.message)); });
       }
       if (!defs.children.length && !hasIf) pane.appendChild(el('div', 'card-sub', 'No port details available.'));
       // Protected port (Port Settings on the switch), then, in the full
@@ -4577,7 +4671,7 @@
       pane.appendChild(wrap);
       fetchIfSettings(s, detail.ifIndex, ['voiceEnable', 'voiceSecure', 'voiceQos', 'voiceMembership'])
         .then((st) => { clear(wrap); wrap.appendChild(buildVoiceVlanEditor(s, detail, st)); })
-        .catch((e) => { clear(wrap); wrap.appendChild(el('div', 'sw-err', 'Could not read Voice VLAN settings: ' + e.message)); });
+        .catch((e) => { clear(wrap); wrap.appendChild(errLine('Could not read Voice VLAN settings: ' + e.message)); });
     };
     if (hasIf && detail.sw) {
       tabs.push({ key: 'vlans', label: 'VLANs', fill: (pane) => {
@@ -4637,7 +4731,7 @@
             failLabel: 'Clear counters', spinLabel: 'Clearing\u2026',
             run: () => clearPortCounters(s, detail.ifIndex),
             ok: (res) => res && res.ok,
-            error: (res) => { cMsg.appendChild(el('div', 'sw-err', 'Could not clear counters: ' + ((res && res.error) || 'failed'))); return (res && res.error) || 'failed'; },
+            error: (res) => { cMsg.appendChild(errLine('Could not clear counters: ' + ((res && res.error) || 'the switch gave no reason'))); return (res && res.error) || 'the switch gave no reason'; },
             settle: () => { clear(ctrWrap); ctrWrap.appendChild(el('div', 'card-sub', 'Loading live counters\u2026')); setTimeout(() => fetchPortCounters(s, detail.ifIndex, ctrWrap), 800); return Promise.resolve(); }
           });
         });
@@ -4817,16 +4911,16 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const mac = (macIn.value || '').trim();
-        if (!isValidMac(mac)) { msg.appendChild(el('div', 'sw-err', 'Enter a MAC like AA:BB:CC:DD:EE:FF.')); return; }
+        if (!isValidMac(mac)) { msg.appendChild(errLine('Enter a MAC like AA:BB:CC:DD:EE:FF.')); return; }
         const vlan = parseInt(vlanSel.value, 10);
         const bp = parseInt(portSel.value, 10);
-        if (!Number.isFinite(vlan) || !Number.isFinite(bp)) { msg.appendChild(el('div', 'sw-err', 'Choose a VLAN and port.')); return; }
+        if (!Number.isFinite(vlan) || !Number.isFinite(bp)) { msg.appendChild(errLine('Choose a VLAN and port.')); return; }
         const status = parseInt(statusSel.value, 10) || 3;
         runButtonAction(ev.currentTarget, {
           failLabel: 'Add static MAC', spinLabel: 'Adding\u2026',
           run: () => addStaticMac(s, vlan, mac, bp, status).then(() => ({ ok: true }), (e) => ({ ok: false, error: e.message })),
           ok: (r) => r && r.ok,
-          error: (r) => { msg.appendChild(el('div', 'sw-err', 'Could not add static MAC \u2014 ' + ((r && r.error) || 'failed'))); return (r && r.error) || 'failed'; },
+          error: (r) => { msg.appendChild(errLine('Could not add static MAC \u2014 ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
           onApplied: () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); markConfigDirty(s); s._macFetchedAt = 0; },
           settle: () => new Promise((res) => setTimeout(() => refreshTables(s, ['macTable']).then(res, res), 800))
         });
@@ -5208,7 +5302,7 @@
         error: (res) => {
           const list = (res && res.failures) || [];
           const text = 'Some changes were rejected \u2014 ' + list.join('; ');
-          msg.appendChild(el('div', 'sw-err', text));
+          msg.appendChild(errLine(text));
           return text;
         },
         onApplied: (res) => markConfigDirty(s, res.changedControls),
@@ -5308,7 +5402,7 @@
           } catch (e) { return { ok: false, failures: [e.message] }; }
         },
         ok: (res) => res && res.ok,
-        error: (res) => { const t = 'Some changes were rejected \u2014 ' + ((res && res.failures) || []).join('; '); msg.appendChild(el('div', 'sw-err', t)); return t; },
+        error: (res) => { const t = 'Some changes were rejected \u2014 ' + ((res && res.failures) || []).join('; '); msg.appendChild(errLine(t)); return t; },
         onApplied: () => markConfigDirty(s),
         settle: () => fetchIfSettings(s, ix, ['voiceEnable', 'voiceSecure', 'voiceQos', 'voiceMembership']).then((fresh) => {
           for (const k of ['voiceEnable', 'voiceSecure', 'voiceQos', 'voiceMembership']) if (fresh[k] !== null && fresh[k] !== undefined) st[k] = fresh[k];
@@ -5464,7 +5558,7 @@
             : res && res.restored === false
               ? 'The switch refused the change, and putting the port back failed too. Check this port:'
               : 'Some steps failed:'));
-          const pre = el('pre'); pre.className = 'diff'; pre.textContent = (res && res.log ? res.log.join('\n') : 'unknown error');
+          const pre = el('pre'); pre.className = 'diff'; pre.textContent = (res && res.log ? res.log.join('\n') : 'The switch gave no reason.');
           box2.appendChild(pre); msg.appendChild(box2);
           return 'some steps failed';
         },
@@ -5766,7 +5860,7 @@
           } catch (e) { s.writeBusy = false; return { ok: false, error: e.message }; }
         },
         ok: (r) => r && r.ok,
-        error: (r) => { msg.appendChild(el('div', 'sw-err', '802.1X change failed: ' + ((r && r.error) || 'failed'))); reread(); return (r && r.error) || 'failed'; },
+        error: (r) => { msg.appendChild(errLine('802.1X change failed: ' + ((r && r.error) || 'the switch gave no reason'))); reread(); return (r && r.error) || 'the switch gave no reason'; },
         onApplied: (r) => markConfigDirty(s, r.changedControls),
         settle: async (r) => {
           await reread();
@@ -6182,7 +6276,7 @@
           failLabel: 'Rename VLAN',
           run: () => renameVlan(s, vlan.id, nameIn.value),
           ok: (r) => r && r.ok,
-          error: (r) => { msg.appendChild(el('div', 'sw-err', 'Could not rename \u2014 ' + ((r && r.error) || 'failed'))); return (r && r.error) || 'failed'; },
+          error: (r) => { msg.appendChild(errLine('Could not rename \u2014 ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
           onApplied: () => { markConfigDirty(s, nameIn); s._vlanFlash = vlan.id; },
           settle: () => refreshVlanPanels(s, { vlansOnly: true })
         });
@@ -6255,14 +6349,14 @@
       apply.addEventListener('click', (ev) => {
         const id = parseInt(idIn.value, 10);
         clear(msg);
-        if (!Number.isFinite(id) || id < 2 || id > 4094) { msg.appendChild(el('div', 'sw-err', 'Enter a VLAN id between 2 and 4094.')); return; }
-        if ((s.health && s.health.vlans || []).some((v) => Number(v.index) === id)) { msg.appendChild(el('div', 'sw-err', 'VLAN ' + id + ' already exists.')); return; }
+        if (!Number.isFinite(id) || id < 2 || id > 4094) { msg.appendChild(errLine('Enter a VLAN id between 2 and 4094.')); return; }
+        if ((s.health && s.health.vlans || []).some((v) => Number(v.index) === id)) { msg.appendChild(errLine('VLAN ' + id + ' already exists.')); return; }
         const nm = (nameIn.value || '').trim();
         runButtonAction(ev.currentTarget, {
           failLabel: 'Create VLAN', spinLabel: 'Creating\u2026',
           run: () => createVlan(s, id, nm),
           ok: (res) => res && res.ok,
-          error: (res) => { msg.appendChild(el('div', 'sw-err', 'Could not create VLAN: ' + ((res && res.error) || 'failed'))); return (res && res.error) || 'failed'; },
+          error: (res) => { msg.appendChild(errLine('Could not create VLAN: ' + ((res && res.error) || 'the switch gave no reason'))); return (res && res.error) || 'the switch gave no reason'; },
           onApplied: () => {
             markConfigDirty(s); s._vlanFlash = id;
             close();
@@ -6294,7 +6388,7 @@
       apply.addEventListener('click', (e) => {
         clear(msg);
         const idx = ouiToOidIndex(ouiIn.value);
-        if (!idx) { msg.appendChild(el('div', 'sw-err', 'Enter an OUI as 3 hex octets, e.g. 00-11-22.')); return; }
+        if (!idx) { msg.appendChild(errLine('Enter an OUI as 3 hex octets, e.g. 00-11-22.')); return; }
         const descr = (descIn.value || '').trim();
         runButtonAction(e.currentTarget, {
           failLabel: 'Add OUI',
@@ -6326,7 +6420,7 @@
         deleteVlan(s, info.id).then((res) => {
           // On success the VLAN row disappears on refresh - the change made visible.
           if (res.ok) { markConfigDirty(s); refreshVlanPanels(s); }
-          else { clear(td); const e = el('div', 'sw-err', res.error); td.appendChild(e); td.appendChild(actGroup([actBtn('Back', paint)])); }
+          else { clear(td); const e = errLine(res.error); td.appendChild(e); td.appendChild(actGroup([actBtn('Back', paint)])); }
         });
       }, 'danger', 'Delete VLAN ' + info.id + (info.name ? ' (' + info.name + ')' : '') + ' — ports using it will lose this VLAN')]));
     };
@@ -6843,7 +6937,7 @@
         failLabel: 'Apply the 802.1X settings',
         run: () => snmpSetResult(s, vbs),
         ok: (res) => res && res.ok && !(res.body && res.body.error),
-        error: (res) => { msg.appendChild(el('div', 'sw-err', 'Change failed: ' + ((res && res.body && res.body.error) || 'error'))); return (res && res.body && res.body.error) || 'error'; },
+        error: (res) => { msg.appendChild(errLine('Change failed: ' + ((res && res.body && res.body.error) || 'the switch gave no reason'))); return (res && res.body && res.body.error) || 'the switch gave no reason'; },
         onApplied: () => markConfigDirty(s, changedCtls),
         settle: () => {
           // These settings ARE scalars, so re-read just the scalar OIDs we wrote
@@ -7176,7 +7270,7 @@
     withConfirm(apply, (ev) => {
       clear(msg);
       const a = (addr.value || '').trim();
-      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(a)) { msg.appendChild(el('div', 'sw-err', 'Enter a valid IPv4 address.')); return; }
+      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(a)) { msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
       const payload = { address: a, edit: !!cur, priority: parseInt(prio.value, 10),
         timeout: timeout.value === '' ? undefined : parseInt(timeout.value, 10),
         useGlobalKey: gk.checked, key: gk.checked ? undefined : (key.value || undefined),
@@ -7191,7 +7285,7 @@
         error: (r) => {
           if (r && r.warning) { warned = true; msg.appendChild(el('div', 'sw-warn', r.warning + ' Tap ' + apply.dataset.restLabel + ' again to send it anyway.')); return 'the key would be sent in cleartext'; }
           const e = (r && r.error) || 'the switch rejected it';
-          msg.appendChild(el('div', 'sw-err', label + ' failed: ' + e));
+          msg.appendChild(errLine(label + ' failed: ' + e));
           return e;
         },
         onApplied: () => markConfigDirty(s),
@@ -7622,15 +7716,15 @@
                 try {
                   await new Promise((res) => setTimeout(res, 300));
                   const rb = await setVb(rollbackSteps);
-                  if (!rb.ok || rb.b.error) toast('Mode change failed AND rollback failed \u2014 check the channel members manually: ' + (rb.b.error || failed), 'error');
-                  else toast('Mode change failed; the channel members were restored.', 'error');
-                } catch (e) { toast('Mode change failed AND rollback errored \u2014 verify the channel: ' + e.message, 'error'); }
+                  if (!rb.ok || rb.b.error) toast('The mode change failed, and putting the member ports back failed too. Check each member port\u2019s LACP setting on LAG Management: ' + (rb.b.error || failed), 'error');
+                  else toast('The mode change failed, so the member ports were put back as they were.', 'error');
+                } catch (e) { toast('The mode change failed, and putting the member ports back failed too. Check each member port\u2019s LACP setting on LAG Management: ' + e.message, 'error'); }
               }
               return failed ? { ok: false, error: failed } : { ok: true };
             } catch (e) { return { ok: false, error: e.message }; }
           },
           ok: (r) => r && r.ok,
-          error: (r) => { msg.appendChild(el('div', 'sw-err', 'Change failed: ' + ((r && r.error) || 'failed'))); return (r && r.error) || 'failed'; },
+          error: (r) => { msg.appendChild(errLine('Change failed: ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
           onApplied: () => { markConfigDirty(s, modeSel); },
           // LACP takes a few seconds to re-form the channel, so the spinner
           // holds for the first read-back; a short-handed channel is read once
@@ -7677,7 +7771,7 @@
       paintBuiltin(s, p.key, body, p);
       applyPageFilter(s, p);
     } catch (e) {
-      body.appendChild(el('div', 'panel-err', 'Could not render this panel: ' + e.message));
+      body.appendChild(el('div', 'panel-err', plainError('Could not render this panel: ' + e.message)));
       appLog('error', 'Panel render failed', { panel: p.title, message: e.message });
     }
   }
@@ -9017,7 +9111,7 @@
             runButtonAction(e.currentTarget, {
               failLabel: 'Re-auth',
               run: () => pr.then(({ ok, b }) => ({ ok: ok, body: b })),   // normalise to {ok, body}
-              error: (res) => (res && res.body && res.body.error) || 'error'
+              error: (res) => (res && res.body && res.body.error) || 'the switch gave no reason'
               // No table to settle - re-auth has no visible row change; the
               // Done confirmation on the button is the feedback.
             });
@@ -9113,7 +9207,7 @@
             try {
               for (const ch of changes) {
                 const { body: j } = await apiPost('/api/snmp-config/status-set-apply', { target: s.target, cfg: { oid: ch.oid, value: ch.value } });
-                if (!j || !j.ok) return { ok: false, error: ch.label + ': ' + ((j && j.error) || 'failed') };
+                if (!j || !j.ok) return { ok: false, error: ch.label + ': ' + ((j && j.error) || 'the switch gave no reason') };
                 if (!j.applied.ok) { const d = (j.applied.log && j.applied.log[0] && j.applied.log[0].detail) || 'change failed'; return { ok: false, error: ch.label + ' could not be changed: ' + d }; }
               }
               return { ok: true };
@@ -9121,7 +9215,7 @@
             finally { s.writeBusy = false; }
           },
           ok: (r) => r && r.ok,
-          error: (r) => { const e = (r && r.error) || 'failed'; msg.appendChild(el('div', 'sw-err', 'Save identity failed: ' + e)); return e; },
+          error: (r) => { const e = (r && r.error) || 'the switch gave no reason'; msg.appendChild(errLine('Save identity failed: ' + e)); return e; },
           onApplied: () => {
             markConfigDirty(s);
             // The switch took them: the plate and the tab say so now.
@@ -9766,7 +9860,7 @@
   function renderConfigHistory(host, s) {
     const h = s.cfgHist || {};
     if (h.busy) { host.appendChild(el('div', 'card-sub', h.busy)); return; }
-    if (h.error) host.appendChild(el('div', 'panel-err', h.error));
+    if (h.error) host.appendChild(el('div', 'panel-err', plainError(h.error)));
     const versions = h.versions || [];
     if (!versions.length) {
       if (h.storeFailed) {
@@ -9853,7 +9947,7 @@
         finally { s.writeBusy = false; }
       },
       ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
+      error: (r) => (r && r.error) || 'the switch gave no reason',
       onApplied: (r) => {
         appLog('warn', 'Stored configuration restored to startup', { host: s.host, id: v.id, dropped: r.dropped.length, added: r.added.length });
         markConfigDirty(s);
@@ -10951,7 +11045,7 @@
       const bind = await readIfAclBinding(s, ifIndex, ifType);
       clear(pane);
       renderIfAclBinding(s, pane, ifIndex, ifType, aclModel(s.health).acls, bind, opts);
-    } catch (e) { clear(pane); pane.appendChild(el('div', 'sw-err', 'Could not read ACL binding: ' + e.message)); }
+    } catch (e) { clear(pane); pane.appendChild(errLine('Could not read ACL binding: ' + e.message)); }
   }
 
   function renderIfAclBinding(s, pane, ifIndex, ifType, acls, bind, opts) {
@@ -11022,13 +11116,13 @@
         run: () => setIfAclBinding(s, suffix, vbs).then(() => ({ ok: true }), (e) => ({ ok: false, error: e.message })),
         ok: (r) => r && r.ok,
         error: (r) => {
-          msg.appendChild(el('div', 'sw-err', 'Could not apply binding \u2014 ' + ((r && r.error) || 'failed')));
+          msg.appendChild(errLine('Could not apply binding \u2014 ' + ((r && r.error) || 'the switch gave no reason')));
           // On .253 a MAC list was refused (WrongValue) when it replaced an
           // IPv4 list in the same step while an IPv6 list was bound, and taken
           // on the port with nothing else bound.
           const macChosen = controls.some((c) => { const a = acls.find((x) => String(x.idx) === c.aclSel.value); return a && a.family === 'mac'; });
           if (macChosen) msg.appendChild(el('div', 'card-sub', 'The switch can refuse a MAC list in place of another list, or next to an IPv6 list. Set both lists to (none) and apply, then choose the MAC list on its own.'));
-          return (r && r.error) || 'failed';
+          return (r && r.error) || 'the switch gave no reason';
         },
         onApplied: () => markConfigDirty(s, changedCtls),
         // Read the binding back and re-read the ACL tables, so the form shows
@@ -11622,7 +11716,7 @@
     withConfirm(apply, (ev) => {
       const name = aclName || (nameIn ? (nameIn.value || '').trim() : '');
       clear(msg);
-      const fail = (text) => { msg.appendChild(el('div', 'sw-err', text)); };
+      const fail = (text) => { msg.appendChild(errLine(text)); };
       if (!name) return fail('Enter an ACL name.');
       if (opts.newAcl && aclModel(s.health).acls.some((a) => a.name === name)) return fail('An ACL named “' + name + '” already exists. Use its Add rule instead.');
       const addrOk = { ip: ipv4ToHex, ipv6: ipv6ToHex, mac: macToHex }[family];
@@ -11687,7 +11781,7 @@
           } catch (e) { return { ok: false, error: e.message }; }
         },
         ok: (r) => r && r.ok,
-        error: (r) => { fail((editing ? 'Could not save rule — ' : 'Could not add rule — ') + ((r && r.error) || 'failed')); return (r && r.error) || 'failed'; },
+        error: (r) => { fail((editing ? 'Could not save rule — ' : 'Could not add rule — ') + ((r && r.error) || 'the switch gave no reason')); return (r && r.error) || 'the switch gave no reason'; },
         onApplied: () => markConfigDirty(s),
         settle: () => aclRefresh(s).then(() => close())
       });
@@ -11802,7 +11896,7 @@
     // No SVI yet: offer an explicit "Add IPv4 SVI" button.
     if (!cur && !dhcpOn) {
       pane.appendChild(el('div', 'card-sub', iface.name + ' has no IPv4 interface configured.'));
-      if (sviIfIndex == null) pane.appendChild(el('div', 'sw-err', 'Could not resolve this ' + iface.noun + '\u2019s L3 ifIndex (needed to add an address).'));
+      if (sviIfIndex == null) pane.appendChild(errLine('Could not resolve this ' + iface.noun + '\u2019s L3 ifIndex (needed to add an address).'));
       const addRow = el('div', 'snmp-form-actions'); addRow.style.marginTop = '10px';
       const addBtn = el('button', 'btn btn-small', iface.addLabel || 'Add IPv4 address'); addBtn.type = 'button';
       addBtn.disabled = sviIfIndex == null;
@@ -11839,7 +11933,7 @@
     withConfirm(apply, (ev) => {
       clear(msg);
       const mode = modeSel.value;
-      if (mode === 'static' && !ipv4ToHex(ipIn.value)) { msg.appendChild(el('div', 'sw-err', 'Enter a valid IPv4 address.')); return; }
+      if (mode === 'static' && !ipv4ToHex(ipIn.value)) { msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
       runButtonAction(ev.currentTarget, {
         failLabel: 'Set IPv4 interface',
         run: async () => {
@@ -11858,7 +11952,7 @@
           } catch (e) { return { ok: false, error: e.message }; }
         },
         ok: (r) => r && r.ok,
-        error: (r) => { msg.appendChild(el('div', 'sw-err', 'Could not set the IPv4 interface \u2014 ' + ((r && r.error) || 'failed'))); return (r && r.error) || 'failed'; },
+        error: (r) => { msg.appendChild(errLine('Could not set the IPv4 interface \u2014 ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
         onApplied: () => { markConfigDirty(s, [modeSel, ipIn, prefIn]); if (iface.vlanId != null) s._vlanFlash = iface.vlanId; },
         settle: () => refreshSvi(s).then(() => { if (done) done(); })
       });
@@ -11872,7 +11966,7 @@
           failLabel: 'Remove IPv4',
           run: () => removeIfAddress(s, sviIfIndex, cur, dhcpOn),
           ok: (r) => r && r.ok,
-          error: (r) => { msg.appendChild(el('div', 'sw-err', 'Could not remove the IPv4 interface \u2014 ' + ((r && r.error) || 'failed'))); return (r && r.error) || 'failed'; },
+          error: (r) => { msg.appendChild(errLine('Could not remove the IPv4 interface \u2014 ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
           onApplied: () => markConfigDirty(s),
           settle: () => refreshSvi(s).then(() => { if (done) { done(); return; } const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); })
         });
@@ -12053,7 +12147,7 @@
           if (mine !== token) return;
           clear(formWrap);
         }
-        if (ifx == null) { formWrap.appendChild(el('div', 'sw-err', 'Could not resolve this ' + c.iface.noun + '\u2019s L3 ifIndex (needed to add an address).')); return; }
+        if (ifx == null) { formWrap.appendChild(errLine('Could not resolve this ' + c.iface.noun + '\u2019s L3 ifIndex (needed to add an address).')); return; }
         // A VLAN read just now may turn out to carry the management address:
         // the shared editor then shows the lock instead of a form.
         if (isManagementIf(s, ifx)) { buildSviEditor(s, c.iface, ifx, formWrap, close); return; }
@@ -12454,7 +12548,7 @@
         const dest = destIn.value.trim(), mask = maskIn.value.trim(), nh = nhIn.value.trim();
         const metric = parseInt(metricIn.value, 10) || 1;
         if (!/^\d+\.\d+\.\d+\.\d+$/.test(dest) || !/^\d+\.\d+\.\d+\.\d+$/.test(mask) || !/^\d+\.\d+\.\d+\.\d+$/.test(nh)) {
-          clear(msg); msg.appendChild(el('div', 'sw-err', 'Destination, mask and next hop must all be valid IPv4 addresses.')); return;
+          clear(msg); msg.appendChild(errLine('Destination, mask and next hop must all be valid IPv4 addresses.')); return;
         }
         runButtonAction(e.currentTarget, {
           failLabel: 'Add route',
@@ -12482,7 +12576,7 @@
       const apply = el('button', 'btn btn-small', 'Add domain'); apply.type = 'button';
       apply.addEventListener('click', (e) => {
         const name = nameIn.value.trim();
-        if (!name) { clear(msg); msg.appendChild(el('div', 'sw-err', 'Enter a domain name.')); return; }
+        if (!name) { clear(msg); msg.appendChild(errLine('Enter a domain name.')); return; }
         runButtonAction(e.currentTarget, {
           failLabel: 'Add domain',
           // .253 answers the SET with no error yet may not add the domain
@@ -12522,7 +12616,7 @@
       apply.addEventListener('click', (e) => {
         const addr = addrIn.value.trim();
         const vbs = nameserverVarbinds(addr);
-        if (!vbs) { clear(msg); msg.appendChild(el('div', 'sw-err', 'Enter a valid IPv4 address.')); return; }
+        if (!vbs) { clear(msg); msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
         runButtonAction(e.currentTarget, {
           failLabel: 'Add nameserver',
           run: () => snmpSetResult(s, vbs),
@@ -12551,7 +12645,7 @@
       const apply = el('button', 'btn btn-small', 'Add mapping'); apply.type = 'button';
       apply.addEventListener('click', (e) => {
         const name = nameIn.value.trim(), addr = addrIn.value.trim();
-        if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(addr)) { clear(msg); msg.appendChild(el('div', 'sw-err', 'Enter a host name and a valid IPv4 address.')); return; }
+        if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(addr)) { clear(msg); msg.appendChild(errLine('Enter a host name and a valid IPv4 address.')); return; }
         runButtonAction(e.currentTarget, {
           failLabel: 'Add mapping',
           run: () => snmpSetResult(s, dnsHostVarbinds(name, addr)),
@@ -12696,7 +12790,7 @@
     if (s._ktReconcile && p._rdShape !== shape) { s._ktStructural = true; return null; }
     p._rdShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read ' + what + ': ' + d.error))); return null; }
     return d;
   }
 
@@ -12771,7 +12865,7 @@
         } finally { s.writeBusy = false; }
       },
       ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
+      error: (r) => (r && r.error) || 'the switch gave no reason',
       onApplied: (r) => { if (steps.some(([url]) => CLEAN_WRITES.indexOf(url) < 0)) markConfigDirty(s); if (onApplied) onApplied(r); },
       settle: () => panelLoad(s, key)
     });
@@ -12794,7 +12888,7 @@
       if (ready()) build();
       else {
         const d = s[def.state].data;
-        pane.appendChild(el('div', 'sw-err', 'Could not read ' + def.words + ': ' + ((d && d.error) || 'no answer')));
+        pane.appendChild(errLine('Could not read ' + def.words + ': ' + ((d && d.error) || 'no answer')));
       }
     });
   }
@@ -12838,7 +12932,7 @@
     s.writeBusy = true;
     try {
       const b = await sidePost('/api/opc/fetch-flash', { target: s.target, flashFileName: fileName });
-      if (!(b && b.ok && typeof b.fileBase64 === 'string')) return { ok: false, error: (b && b.error) || 'unknown error' };
+      if (!(b && b.ok && typeof b.fileBase64 === 'string')) return { ok: false, error: (b && b.error) || 'the switch gave no reason' };
       const raw = atob(b.fileBase64);
       const bytes = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
@@ -12868,7 +12962,7 @@
     if (s._ktReconcile && p._flashShape !== shape) { s._ktStructural = true; return; }
     p._flashShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not list flash: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not list flash: ' + d.error))); return; }
 
     const files = d.files || [];
     if (!s._ktReconcile) {
@@ -12885,7 +12979,7 @@
           failLabel: on ? 'Turn off auto mirror' : 'Turn on auto mirror',
           run: async () => { s.writeBusy = true; try { return await sidePost('/api/flash/auto-mirror', { target: s.target, on: !on }); } finally { s.writeBusy = false; } },
           ok: (r) => r && r.ok,
-          error: (r) => (r && r.error) || 'unknown error',
+          error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => markConfigDirty(s),
           settle: () => flashLoad(s)
         }), { label: 'Auto mirror configuration' }))]);
@@ -12902,7 +12996,7 @@
           failLabel: 'Download', spinLabel: 'Fetching\u2026',
           run: () => flashDownload(s, f.name),
           ok: (r) => r && r.ok,
-          error: (r) => (r && r.error) || 'unknown error'
+          error: (r) => (r && r.error) || 'the switch gave no reason'
         }), 'primary', 'Download this file'));
       }
       if (deletable) {
@@ -12910,7 +13004,7 @@
           failLabel: 'Delete',
           run: async () => { s.writeBusy = true; try { return await sidePost('/api/flash/delete', { target: s.target, fileName: f.name }); } finally { s.writeBusy = false; } },
           ok: (r) => r && r.ok,
-          error: (r) => (r && r.error) || 'unknown error',
+          error: (r) => (r && r.error) || 'the switch gave no reason',
           settle: () => flashLoad(s)
         }), 'danger', 'Delete this file'));
       }
@@ -12968,7 +13062,7 @@
     s.writeBusy = true;
     try {
       const b = await sidePost(url, Object.assign({ target: s.target }, payload));
-      return { ok: !!(b && b.ok), error: (b && b.error) || 'unknown error', body: b };
+      return { ok: !!(b && b.ok), error: (b && b.error) || 'the switch gave no reason', body: b };
     } finally { s.writeBusy = false; }
   }
 
@@ -12992,7 +13086,7 @@
           if (b.flashFileName) flashLoad(s, b.flashFileName);
           return 'still writing to flash - it will appear under Maintenance, Files on flash, shortly; download it from there once it finishes';
         }
-        return (b && b.error) || 'unknown error';
+        return (b && b.error) || 'the switch gave no reason';
       },
       settle: () => {
         const fn = copy && copy.flashFileName;
@@ -13014,7 +13108,7 @@
     if (s._ktReconcile && p._capShape !== shape) { s._ktStructural = true; return; }
     p._capShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not list captures: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not list captures: ' + d.error))); return; }
 
     // Design v3: + New capture in the card's header.
     if (!s._ktReconcile) setHeadActions(p, headBtn('+ New capture', () => openCaptureForm(s, null), 'Set up a capture on the switch'));
@@ -13026,7 +13120,7 @@
           failLabel: 'Set the crash export destination',
           run: async () => { s.writeBusy = true; try { return await sidePost('/api/opc/crash-export', { target: s.target, destination: v }); } finally { s.writeBusy = false; } },
           ok: (r) => r && r.ok,
-          error: (r) => (r && r.error) || 'unknown error',
+          error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => markConfigDirty(s),
           settle: () => captureLoad(s)
         }), 'Export on crash to'), sig: 'crash:' + d.crashExport })]);
@@ -13038,7 +13132,7 @@
       failLabel: label,
       run: () => captureWrite(s, url, payload),
       ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
+      error: (r) => (r && r.error) || 'the switch gave no reason',
       settle: () => captureLoad(s)
     });
     mountInto(body, s, p, 'capture:list', ['Name', 'State', 'Buffer', 'Filter', 'Packets', 'Dropped', 'Used', 'Pkts/s', ''], caps.map((cap) => {
@@ -13108,9 +13202,9 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const nm = (nameIn.value || '').trim();
-        if (!nm) { msg.appendChild(el('div', 'sw-err', 'Enter a capture name.')); return; }
-        if (!cap && caps.some((c) => c.name === nm)) { msg.appendChild(el('div', 'sw-err', 'A capture named \u201c' + nm + '\u201d already exists.')); return; }
-        if (filterSel.value === 'acl' && !(aclIn.value || '').trim()) { msg.appendChild(el('div', 'sw-err', 'Enter the ACL name to match.')); return; }
+        if (!nm) { msg.appendChild(errLine('Enter a capture name.')); return; }
+        if (!cap && caps.some((c) => c.name === nm)) { msg.appendChild(errLine('A capture named \u201c' + nm + '\u201d already exists.')); return; }
+        if (filterSel.value === 'acl' && !(aclIn.value || '').trim()) { msg.appendChild(errLine('Enter the ACL name to match.')); return; }
         s.captureName = nm;
         runButtonAction(ev.currentTarget, {
           failLabel: cap ? 'Save capture' : 'Create capture', spinLabel: cap ? 'Saving\u2026' : 'Creating\u2026',
@@ -13119,7 +13213,7 @@
             filter: filterSel.value, aclName: (aclIn.value || '').trim(),
             limitDurationSec: parseInt(durIn.value, 10), limitPackets: parseInt(pktIn.value, 10), existing: !!cap }),
           ok: (r) => r && r.ok,
-          error: (r) => { const e = (r && r.error) || 'unknown error'; msg.appendChild(el('div', 'sw-err', (cap ? 'Save' : 'Create') + ' failed: ' + e)); return e; },
+          error: (r) => { const e = (r && r.error) || 'the switch gave no reason'; msg.appendChild(errLine((cap ? 'Save' : 'Create') + ' failed: ' + e)); return e; },
           settle: () => captureLoad(s).then(() => close())
         });
       });
@@ -13269,11 +13363,11 @@
     p._snmpMode = mode;
     if (!s._ktReconcile) { p._snmpNotes = {}; p._snmpSubs = {}; }
 
-    if (mode === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', d.error)); return; }
+    if (mode === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError(d.error))); return; }
     // Access banner: shown unless the credential is a full SNMP Admin.
     if (!s._ktReconcile) {
       if (mode === 'unknown') {
-        body.appendChild(el('div', 'sw-err', 'Could not check what this credential may change: ' + (access.error || 'no answer') + '.'));
+        body.appendChild(errLine('Could not check what this credential may change: ' + (access.error || 'no answer') + '.'));
       } else if (mode !== 'full') {
         const banner = el('div', 'snmp-access-banner ' + (mode === 'limited' ? 'warn' : 'info'));
         banner.appendChild(el('span', 'snmp-access-icon', mode === 'limited' ? '\u26a0' : '\u2139'));
@@ -13415,7 +13509,7 @@
       failLabel, spinLabel,
       run: () => snmpWrite(s, action, payload),
       ok: (r) => r && r.ok,
-      error: (r) => { const e = (r && r.error) || 'the switch rejected it'; clear(msg); msg.appendChild(el('div', 'sw-err', failLabel + ' failed: ' + e)); return e; },
+      error: (r) => { const e = (r && r.error) || 'the switch rejected it'; clear(msg); msg.appendChild(errLine(failLabel + ' failed: ' + e)); return e; },
       onApplied: () => markConfigDirty(s),
       settle: () => snmpRefresh(s, sections).then(() => close())
     });
@@ -13464,13 +13558,13 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const cfg = { ip: ip.value.trim(), port: port.value.trim(), ntype: ntype.value, version: version.value };
-        if (!ipv4ToHex(cfg.ip)) { msg.appendChild(el('div', 'sw-err', 'Enter a valid IPv4 address.')); return; }
+        if (!ipv4ToHex(cfg.ip)) { msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
         if (version.value === '3') {
           cfg.user = user.value.trim(); cfg.level = level.value;
-          if (!cfg.user) { msg.appendChild(el('div', 'sw-err', 'Enter the SNMPv3 user.')); return; }
+          if (!cfg.user) { msg.appendChild(errLine('Enter the SNMPv3 user.')); return; }
         } else {
           cfg.community = community.value;
-          if (!cfg.community) { msg.appendChild(el('div', 'sw-err', 'Add a community first.')); return; }
+          if (!cfg.community) { msg.appendChild(errLine('Add a community first.')); return; }
         }
         if (ntype.value === 'inform') { cfg.timeout = timeout.value; cfg.retries = retries.value; }
         snmpSubmit(s, ev, msg, 'Add recipient', 'Adding\u2026', 'recipient-add-apply', { cfg }, ['recipients'], close);
@@ -13517,8 +13611,8 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const community = c ? c.community : name.value.trim();
-        if (!community) { msg.appendChild(el('div', 'sw-err', 'Enter a community string.')); return; }
-        if (!c && comms.some((x) => x.community === community)) { msg.appendChild(el('div', 'sw-err', 'A community named \u201c' + community + '\u201d already exists.')); return; }
+        if (!community) { msg.appendChild(errLine('Enter a community string.')); return; }
+        if (!c && comms.some((x) => x.community === community)) { msg.appendChild(errLine('A community named \u201c' + community + '\u201d already exists.')); return; }
         const cfg = { community, access: access.value, view: view.value };
         if (c) snmpSubmit(s, ev, msg, 'Save community', 'Saving\u2026', 'community-modify-apply', { cfg }, ['communities'], close);
         else snmpSubmit(s, ev, msg, 'Add community', 'Adding\u2026', 'community-add-apply', { cfg }, ['communities'], close);
@@ -13584,8 +13678,8 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const group = g ? (g.key && g.key.display) || g.group : name.value.trim();
-        if (!group) { msg.appendChild(el('div', 'sw-err', 'Enter a group name.')); return; }
-        if (!g && groups.some((x) => x.group === group)) { msg.appendChild(el('div', 'sw-err', 'A group named \u201c' + group + '\u201d already exists.')); return; }
+        if (!group) { msg.appendChild(errLine('Enter a group name.')); return; }
+        if (!g && groups.some((x) => x.group === group)) { msg.appendChild(errLine('A group named \u201c' + group + '\u201d already exists.')); return; }
         const cfg = { group, levels: grid.levels() };
         if (g) snmpSubmit(s, ev, msg, 'Save group', 'Saving\u2026', 'group-modify-apply', { cfg }, ['groups'], close);
         else snmpSubmit(s, ev, msg, 'Add group', 'Adding\u2026', 'group-add-apply', { cfg }, ['groups'], close);
@@ -13882,7 +13976,7 @@
   // ---------- OID panel body ----------
   function paintOidPanel(s, p, body) {
     if (p.loading && !p.results) { body.appendChild(el('div', 'card-sub', 'Querying\u2026')); return; }
-    if (p.error) { body.appendChild(el('div', 'panel-err', p.error)); return; }
+    if (p.error) { body.appendChild(el('div', 'panel-err', plainError(p.error))); return; }
     if (!p.results) {
       const b = el('button', 'btn', 'Run ' + p.op.toUpperCase());
       b.type = 'button';
@@ -14271,7 +14365,7 @@
           return;
         }
         if (info.error) {
-          s.serialStatus.textContent = 'Could not list ports: ' + info.error;
+          s.serialStatus.textContent = 'Could not list ports: ' + plainError(info.error);
         } else if (!info.ports.length) {
           s.serialStatus.textContent = 'No serial ports found. Plug in the console cable and reload.';
         } else {
@@ -14284,7 +14378,7 @@
             port.path));
         }
         applyConsoleChoice(s);
-      }).catch((e) => { s.serialStatus.textContent = 'Could not read the port list: ' + e.message; });
+      }).catch((e) => { s.serialStatus.textContent = 'Could not read the port list: ' + plainError(e.message); });
     };
     loadPorts();
 
@@ -14721,7 +14815,7 @@
           appLog('error', msg.message, { host });
           cancelTechPending(s);
           subDot(s, 'ssh', 'err');
-          s.sshStatus.textContent = 'error: ' + msg.message;
+          s.sshStatus.textContent = 'Error: ' + plainError(msg.message);
           showErr(s.sshError, msg.message);
           enableConnectButtons(s);
           s.disconnectBtn.style.display = 'none';
@@ -16652,11 +16746,11 @@
         finally { s.writeBusy = false; }
       },
       ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
+      error: (r) => (r && r.error) || 'the switch gave no reason',
       onApplied: (r) => {
         appLog('warn', 'Reboot requested', { host: s.host, inSeconds: r.inSeconds });
         toast(seconds ? switchLabel(s) + ' will reboot in ' + inWords(r.inSeconds) + '.'
-          : switchLabel(s) + ' is rebooting. It is usually back in two to three minutes.', 'info');
+          : switchLabel(s) + ' is rebooting. It is usually back in two to three minutes.', 'ok');
       },
       settle: () => (seconds ? panelLoad(s, 'maint') : null)
     });
@@ -16694,7 +16788,7 @@
     if (s._ktReconcile && p._maintShape !== shape) { s._ktStructural = true; return; }
     p._maintShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the firmware and reboot state: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the firmware and reboot state: ' + d.error))); return; }
 
     // ---- Firmware (design v3: sub-heading, then the install as a setting row) ----
     if (!s._ktReconcile) {
@@ -16718,7 +16812,7 @@
             failLabel: 'Start this next',
             run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/next-boot', { target: s.target, unit: u.unit, image: img.slot }); } finally { s.writeBusy = false; } },
             ok: (r) => r && r.ok,
-            error: (r) => (r && r.error) || 'unknown error',
+            error: (r) => (r && r.error) || 'the switch gave no reason',
             settle: () => panelLoad(s, 'maint')
           }), null, 'Make this the image the switch starts after its next reboot'));
         }
@@ -16748,8 +16842,8 @@
         minSpinMs: 0,
         run: () => installFirmware(s, file.files[0]),
         ok: (r) => r && r.ok,
-        error: (r) => (r && r.error) || 'unknown error',
-        onApplied: () => { file.value = ''; go.disabled = true; toast('Firmware installed on ' + switchLabel(s) + '. Check which image starts next, then reboot.', 'info'); },
+        error: (r) => (r && r.error) || 'the switch gave no reason',
+        onApplied: () => { file.value = ''; go.disabled = true; toast('Firmware installed on ' + switchLabel(s) + '. Check which image starts next, then reboot.', 'ok'); },
         settle: () => { sideRepaint(s, 'maint'); return null; }
       }), { danger: false, confirmText: () => 'Tap again to install on ' + switchLabel(s) });
       ctl.appendChild(file); ctl.appendChild(go);
@@ -16775,7 +16869,7 @@
     if (s._ktReconcile && p._rbShape !== shape) { s._ktStructural = true; return; }
     p._rbShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the reboot schedule: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the reboot schedule: ' + d.error))); return; }
     if (!s._ktReconcile) {
       p._maintUnsaved = el('div', 'sw-warn', '');
       body.appendChild(p._maintUnsaved);
@@ -16799,7 +16893,7 @@
         failLabel: 'Cancel reboot',
         run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/reboot/cancel', { target: s.target }); } finally { s.writeBusy = false; } },
         ok: (r) => r && r.ok,
-        error: (r) => (r && r.error) || 'unknown error',
+        error: (r) => (r && r.error) || 'the switch gave no reason',
         settle: () => panelLoad(s, 'maint')
       }));
       const w = el('span', 'set-ctl');
@@ -17253,7 +17347,7 @@
     if (s._ktReconcile && p._systemShape !== shape) { s._ktStructural = true; return; }
     p._systemShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the system settings: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the system settings: ' + d.error))); return; }
 
     const t = d.time || {};
     const sntp = t.sntp || {};
@@ -17911,7 +18005,7 @@
             }
             return { ok: true };
           },
-          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => { markConfigDirty(s); done(); }, settle: () => panelLoad(s, 'portfeatures')
         });
       });
@@ -18139,7 +18233,7 @@
             }
             return { ok: true };
           },
-          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => { markConfigDirty(s); done(); }, settle: () => panelLoad(s, 'portfeatures')
         });
       });
@@ -18187,7 +18281,7 @@
       const run = (kind, label) => (e) => runButtonAction(e.currentTarget, {
         failLabel: label, spinLabel: 'Testing…',
         run: () => sidePost('/api/ports/cable-test', { target: s.target, ifIndex: ifx, kind }),
-        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
         onApplied: (r) => show(r.results || []), settle: () => panelLoad(s, 'portfeatures')
       });
       const len = el('button', 'btn btn-small', 'Measure length'); len.type = 'button';
@@ -18235,7 +18329,7 @@
     if (s._ktReconcile && p._portsShape !== shape) { s._ktStructural = true; return null; }
     p._portsShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read ' + what + ': ' + d.error))); return null; }
     return d;
   }
 
@@ -18594,18 +18688,18 @@
     apply.addEventListener('click', (e) => {
       const m = (s._ports.data && s._ports.data.mirror) || { destinations: [], sources: [] };
       const dest = Number(dst.value);
-      if (lockedUplink(dst.value)) { toast('That port faces ' + lockedUplink(dst.value) + ': turn Network traffic on to send copies there.'); return; }
+      if (lockedUplink(dst.value)) { toast('That port faces ' + lockedUplink(dst.value) + ': turn Network traffic on to send copies there.', 'error'); return; }
       let list;
       if (kind.value === 'vlan') {
         const v = Number(vlan.value);
-        if (!Number.isInteger(v) || v < 1 || v > 4094) { toast('The VLAN is 1 to 4094.'); return; }
+        if (!Number.isInteger(v) || v < 1 || v > 4094) { toast('The VLAN is 1 to 4094.', 'error'); return; }
         list = [{ vlan: v, direction: dir.value }];
       } else if (kind.value === 'remote') {
         list = [{ remoteVlan: true, direction: dir.value }];
       } else {
         list = src.values().map((v) => ({ ifIndex: Number(v), direction: dir.value }));
-        if (!list.length) { toast('Choose at least one port to copy.'); return; }
-        if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.'); return; }
+        if (!list.length) { toast('Choose at least one port to copy.', 'error'); return; }
+        if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.', 'error'); return; }
       }
       const done = () => { if (close) close(); };
       // To a port that already receives copies: add the sources to its session.
@@ -18620,7 +18714,7 @@
             }
             return { ok: true };
           },
-          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => markConfigDirty(s), settle: () => panelLoad(s, 'portfeatures'), onDone: done
         });
         return;
@@ -18628,8 +18722,8 @@
       const used = m.destinations.map((x) => x.session).concat(m.sources.map((x) => x.session));
       // The switch copies a VLAN only in session 1.
       const id = kind.value === 'vlan' ? (used.indexOf(1) < 0 ? 1 : null) : [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
-      if (!id && kind.value === 'vlan') { toast('A VLAN can be copied only in session 1, which is in use.'); return; }
-      if (!id) { toast('All four mirroring sessions are in use.'); return; }
+      if (!id && kind.value === 'vlan') { toast('A VLAN can be copied only in session 1, which is in use.', 'error'); return; }
+      if (!id) { toast('All four mirroring sessions are in use.', 'error'); return; }
       panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add',
         { session: id, dest, sources: list, remote: dtype.value === 'remote', network: net.checked }, 'Start mirroring', done);
     });
@@ -18790,7 +18884,7 @@
     if (s._ktReconcile && p._stpSetShape !== shape) { s._ktStructural = true; return; }
     p._stpSetShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the spanning tree settings: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the spanning tree settings: ' + d.error))); return; }
 
     // ---- switch-wide (design v3: setting rows) ----
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
@@ -19083,7 +19177,7 @@
     if (s._ktReconcile && p._secShape !== shape) { s._ktStructural = true; return null; }
     p._secShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the switching security settings: ' + d.error)); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the switching security settings: ' + d.error))); return null; }
     return d;
   }
 
@@ -19463,7 +19557,7 @@
       if (!wantOn && mgmt && row.global.some((g) => g.address === mgmt)) { toast('This app reaches the switch at ' + mgmt + ' on this interface, so IPv6 stays on here.', 'error'); return; }
       if (wantOn !== !!row.on && wantAuto !== !!row.autoconfig) {
         const r = await sidePost('/api/ipv6/autoconfig', { target: s.target, ifIndex: ifx, on: wantAuto });
-        if (!r || !r.ok) { toast('Autoconfig failed: ' + ((r && r.error) || 'unknown error'), 'error'); return; }
+        if (!r || !r.ok) { toast('Autoconfig failed: ' + ((r && r.error) || 'the switch gave no reason'), 'error'); return; }
       }
       if (wantOn !== !!row.on) panelWrite('ipv6', btn, s, '/api/ipv6/enabled', { ifIndex: ifx, on: wantOn }, 'Apply', done);
       else panelWrite('ipv6', btn, s, '/api/ipv6/autoconfig', { ifIndex: ifx, on: wantAuto }, 'Apply', done);
@@ -19538,7 +19632,7 @@
     if (s._ktReconcile && p._v6Shape !== shape) { s._ktStructural = true; return; }
     p._v6Shape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the IPv6 settings: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the IPv6 settings: ' + d.error))); return; }
 
     const summary = d.summary || [];
     const mgmt = v6Mgmt(s);
@@ -20057,7 +20151,7 @@
     if (s._ktReconcile && p._qosShape !== shape) { s._ktStructural = true; return; }
     p._qosShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the QoS settings: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the QoS settings: ' + d.error))); return; }
 
     // ---- mode and trust (design v3: setting rows) ----
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
@@ -20568,7 +20662,7 @@
       const ago = n('rlSntpTimeSinceLastSync');
       let note;
       if (clock === 3) note = 'SNTP' + (ago ? ', ' + agoWords(ago) : '');
-      else if (sntpOn) note = 'SNTP is on, not synchronized yet';
+      else if (sntpOn) note = 'SNTP is on but has not synchronized yet';
       else note = 'SNTP is off';
       out.clock = { word: CLOCK_TILE_WORDS[clock] || 'Unknown', note,
         level: clock === 1 || (sntpOn && clock !== 3) ? 'warn' : 'good' };
@@ -22883,7 +22977,7 @@
 
   /** The page where what a check found is changed, or null. */
   function checkFixPage(r) {
-    return ({ saved: 'config', clock: 'system', poeFaults: 'poeset', poeBudget: 'poe', stp: 'stp', dot1x: 'who',
+    return ({ saved: 'config', clock: 'system', led: 'activity', poeFaults: 'poeset', poeBudget: 'poe', stp: 'stp', dot1x: 'who',
       portErrors: 'ports', flash: 'flash' })[r.id] || null;
   }
 
@@ -23505,7 +23599,7 @@
     if (s._ktReconcile && p._srvShape !== shape) { s._ktStructural = true; return null; }
     p._srvShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the ' + words + ': ' + d.error)); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the ' + words + ': ' + d.error))); return null; }
     return d;
   }
 
@@ -23776,7 +23870,7 @@
       runButtonAction(go, {
         failLabel: 'Ping', spinLabel: 'Pinging…', minSpinMs: 0,
         run: () => sidePost('/api/diag/ping', { target: s.target, address, count: 4 }),
-        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
         onApplied: (r) => { s._swPing = Object.assign({ at: Date.now() }, r); showSwitchPing(area, s._swPing); }
       });
     });
@@ -23841,7 +23935,7 @@
           showTrace(s, area, t);
           return { ok: true };
         },
-        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error'
+        ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason'
       });
     });
     if (s._swTrace && s._swTrace.done) showTrace(s, out, s._swTrace);
@@ -23883,7 +23977,7 @@
     if (s._ktReconcile && p._monShape !== shape) { s._ktStructural = true; return null; }
     p._monShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read ' + what + ': ' + d.error))); return null; }
     return d;
   }
 
@@ -24049,7 +24143,7 @@
       pane.appendChild(el('div', 'card-sub', 'Reading the samples…'));
       sidePost('/api/monitor/history/samples', { target: s.target, index: h.index }).then((b) => {
         clear(pane);
-        if (!b || b.error) { pane.appendChild(el('div', 'sw-err', 'Could not read the samples: ' + ((b && b.error) || 'no answer'))); return; }
+        if (!b || b.error) { pane.appendChild(errLine('Could not read the samples: ' + ((b && b.error) || 'no answer'))); return; }
         if (!b.samples.length) { pane.appendChild(el('div', 'card-sub', 'No sample yet. The first one comes after one interval.')); return; }
         const up = uptimeTicks(s);
         pane.appendChild(plainTable(s, ['Ended', 'Packets', 'Bytes', 'Load', 'Errors', 'Dropped'], b.samples.slice(0, 100).map((x) => [
@@ -24275,7 +24369,7 @@
       go.addEventListener('click', (e) => {
         const body2 = { origin: pick.value };
         if (pick.value === 'text') {
-          if (!txt.value.trim()) { toast('Enter the text for the originator.', 'warn'); return; }
+          if (!txt.value.trim()) { toast('Enter the text for the originator.', 'error'); return; }
           body2.originText = txt.value.trim();
         }
         lsWrite(body2, 'Set the originator identifier')(e.currentTarget);
@@ -24442,7 +24536,7 @@
       const msg = el('div', 'port-detail-msg');
       apply.addEventListener('click', (e) => {
         clear(msg);
-        if (!server.value.trim()) { msg.appendChild(el('div', 'sw-err', 'Enter the server\u2019s IPv4 address or name.')); return; }
+        if (!server.value.trim()) { msg.appendChild(errLine('Enter the server\u2019s IPv4 address or name.')); return; }
         panelWrite('logs', e.currentTarget, s, '/api/syslog/servers/add', { server: server.value.trim(), port: Number(port.value) || 514,
           facility: fac.value, description: desc.value.trim(), severity: sev.value }, 'Add remote log server', () => close());
       });
@@ -24496,14 +24590,14 @@
         run: () => flashFetch(s, f.name),
         ok: (x) => x && x.ok,
         onApplied: (x) => { s._fatal = { name: f.name, text: new TextDecoder().decode(x.bytes) }; },
-        error: (x) => (x && x.error) || 'unknown error',
+        error: (x) => (x && x.error) || 'the switch gave no reason',
         settle: () => { repaintPanel(s, 'restarts'); return Promise.resolve(); }
       }), 'primary', 'Copy the crash report off flash and show it');
       const dl = actBtn('Download', (e) => runButtonAction(e.currentTarget, {
         failLabel: 'Download', spinLabel: 'Fetching\u2026',
         run: () => flashDownload(s, f.name),
         ok: (x) => x && x.ok,
-        error: (x) => (x && x.error) || 'unknown error'
+        error: (x) => (x && x.error) || 'the switch gave no reason'
       }), null, 'Save the crash report');
       body.appendChild(subHead('Crash report on flash', '', [show, dl]).node);
       body.appendChild(el('div', 'card-sub', 'The switch wrote ' + bareFlashName(f.name) + (when ? ' on ' + when : '') +
@@ -24556,7 +24650,7 @@
       failLabel: 'Reset ' + what, spinLabel: 'Resetting\u2026',
       run: () => sidePost(url || '/api/clear/counters', Object.assign({ target: s.target }, payload)),
       ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
+      error: (r) => (r && r.error) || 'the switch gave no reason',
       settle: () => panelLoad(s, key)
     }), null, 'Set ' + what + ' back to zero', { explain: 'The switch counts ' + what + ' again from zero. The old numbers are gone.' });
   }
@@ -26290,7 +26384,7 @@
       const set = {};
       try { for (const [k, read] of Object.entries(readers)) set[k] = read(); } catch (err) { toast(err.message, 'error'); return; }
       if (pol) for (const f of FHS_POLICY_FIELDS[type]) if (set[f.key] === fhsPolicyValue(f, (pol.settings || {})[f.key])) delete set[f.key];
-      if (pol && !Object.keys(set).length) { toast('Nothing changed.', 'error'); return; }
+      if (pol && !Object.keys(set).length) { toast('Nothing changed.', 'ok'); return; }
       panelWrite('fhs', e.currentTarget, s, '/api/fhs/policy', { feature: type, name: n, set, create: !pol }, pol ? 'Apply' : 'Add the policy', closePopoutOf(pane));
     });
     pane.appendChild(actions);
@@ -26601,7 +26695,7 @@
       if (!got || (Date.now() - (st.at || 0) > 30000 && !st.loading)) fhsActiveLoad(s, ifIndex, vlan);
     }
     if (!got) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reading ' + portNameOf(s, ifIndex) + ' in VLAN ' + vlan + '…')); return; }
-    if (got.error) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + portNameOf(s, ifIndex) + ' in VLAN ' + vlan + ': ' + got.error)); return; }
+    if (got.error) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read ' + portNameOf(s, ifIndex) + ' in VLAN ' + vlan + ': ' + got.error))); return; }
     const on = fhsOnVlans(d);
     for (const part of FHS_STATUS_PARTS) {
       const a = (got.features || []).find((f) => f.key === part.key) || {};
@@ -27212,7 +27306,7 @@
     if (s._ktReconcile && p._bsShape !== shape) { s._ktStructural = true; return; }
     p._bsShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the capture buffers: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the capture buffers: ' + d.error))); return; }
     if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture point is set up. Set one up under Maintain, Diagnostics, Onboard Packet Capture.')); return; }
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'How full each capture point’s buffer is and what it captured.'));
     const kb = (v, mul) => (v == null || v === '' ? { v: '—' } : { v: grouped(Number(v) * mul), mono: true });
@@ -27950,7 +28044,7 @@
       }
     }
     if (!got) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reading VLAN ' + vlan + '’s ports…')); return; }
-    if (got.error) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read VLAN ' + vlan + '’s ports: ' + got.error)); return; }
+    if (got.error) { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read VLAN ' + vlan + '’s ports: ' + got.error))); return; }
     const n = (v) => (v == null ? '' : String(v));
     mountInto(body, s, p, 'pvst:if:' + vlan, ['Interface', 'Priority', 'Port Cost', 'State', 'Role', 'Mode', 'Inconsistency',
       'Designated Bridge ID', 'Designated Port ID', 'Designated Cost', 'Forward Transitions', ''], (got.ports || []).map((r) => {
@@ -29401,7 +29495,7 @@
         failLabel: 'Change the password on the SSH server',
         run: () => sidePost('/api/advsec/ssh-client/change-password', { target: s.target, address: addr.value.trim(), username: user.value.trim(), oldPassword: oldPw.value, newPassword: newPw.value }),
         ok: (r) => r && r.ok,
-        error: (r) => (r && r.error) || 'unknown error',
+        error: (r) => (r && r.error) || 'the switch gave no reason',
         onApplied: (r) => {
           oldPw.value = newPw.value = again.value = '';
           msg.textContent = r.changed ? 'The server took the new password.' : 'The server did not take it' + (r.reason ? ': ' + r.reason : '.');
@@ -29557,7 +29651,7 @@
     if (!p._ca || !box) return;
     if (!s._ktReconcile) {
       clear(box);
-      if (p._caErr) { box.appendChild(el('div', 'panel-err', 'Could not read the CA certificates: ' + p._caErr)); return; }
+      if (p._caErr) { box.appendChild(el('div', 'panel-err', plainError('Could not read the CA certificates: ' + p._caErr))); return; }
       box.appendChild(subHead('CA Certificate Table', nOf(p._ca.length, 'certificate', 'certificates'), [headBtn('Refresh', () => { p._ca = null; repaintPanel(s, p.key); }, 'Read the certificates again')]).node);
     }
     mountInto(box, s, p, 'ca:list', ['Certificate Name', 'Type', 'CA Type', 'Owner', 'Valid From', 'Valid To', 'Status'], p._ca.map((c) => ({
@@ -31671,7 +31765,7 @@
               return r;
             } finally { s.writeBusy = false; }
           },
-          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'unknown error',
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => { markConfigDirty(s); closePopoutOf(pane)(); },
           settle: () => Promise.all([panelLoad(s, 'portfeatures'), steps.some(([u]) => u.startsWith('/api/phonepower/')) ? panelLoad(s, 'phonepower') : null])
         });

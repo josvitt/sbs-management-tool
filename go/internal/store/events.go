@@ -21,6 +21,9 @@ var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]`)
 type Events struct {
 	Dir string
 	Now func() time.Time
+	// OnRecord, when set, is given every event as it is recorded (the
+	// notifications, internal/notify). It must not wait on the collector.
+	OnRecord func(host string, event Obj)
 }
 
 // NewEvents is the event log under appDir/logs/events.
@@ -47,6 +50,9 @@ func (e *Events) Record(host string, event Obj) Obj {
 	rec := append(Obj{{K: "at", V: ISO(e.Now())}, {K: "host", V: host}}, event...)
 	if b, err := Marshal(rec); err == nil {
 		AppendLine(e.FileFor(host), string(b), eventsMaxBytes, eventsKeep)
+	}
+	if e.OnRecord != nil {
+		e.OnRecord(host, event)
 	}
 	return rec
 }
