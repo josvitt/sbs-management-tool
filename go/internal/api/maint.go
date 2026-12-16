@@ -6,9 +6,8 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
-	"strings"
-	"unicode/utf16"
 
+	"github.com/josvitt/sbs-management-tool/go/internal/cfgcopy"
 	"github.com/josvitt/sbs-management-tool/go/internal/reads"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
@@ -145,12 +144,7 @@ func (s *Server) flashDelete(w http.ResponseWriter, b map[string]any) {
 	}
 	end := s.hold(b)
 	defer end()
-	units := utf16.Encode([]rune(reads.String(b["fileName"])))
-	parts := make([]string, len(units))
-	for i, u := range units {
-		parts[i] = strconv.Itoa(int(u & 0xff))
-	}
-	oid := "1.3.6.1.4.1.9.6.1.101.96.2.1.6." + strings.Join(parts, ".")
+	oid := cfgcopy.FlashFileStatusOID(reads.String(b["fileName"]))
 	host := t["host"].(string)
 	_, err := s.withWriteSession(t, func(r *reads.R) (reads.M, error) { return nil, r.SetVarbinds(reads.I(oid, 6)) })
 	if err != nil {

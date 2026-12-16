@@ -360,6 +360,17 @@ func runVlans(k *labkit.Kit, a Args) int {
 
 			// Phone-maker (OUI) mode: a phone maker added and deleted, and
 			// the port's own voice VLAN on and off (the port editor's one-PDU row).
+			// .253 refuses phone-maker mode while the voice VLAN is the
+			// default VLAN ("Voice VLAN OUI cannot be enabled on Default
+			// VLAN", 16 Dec 2026): it goes to the test VLAN first.
+			vidOUI, _ := scal("adminVid")
+			movedForOUI := false
+			if vidOUI == 1 && len(created) > 0 {
+				to := int64(created[0])
+				mv := setR(vb(voice["adminVid"]+".0", "Integer", to))
+				nowV, _ := scal("adminVid")
+				movedForOUI = k.Check("voice VLAN 1 -> "+itoa(created[0])+" for phone-maker mode", setOk(mv) && nowV == to, orStr(setErr(mv), "reads "+strconv.FormatInt(nowV, 10)))
+			}
 			r3 := setVoiceMode(3)
 			now3, _ := scal("adminState")
 			if k.Check("voice mode -> 3 (phone maker)", setOk(r3) && now3 == 3, orStr(setErr(r3), "reads "+strconv.FormatInt(now3, 10))) {
@@ -404,6 +415,11 @@ func runVlans(k *labkit.Kit, a Args) int {
 			back := setVoiceMode(mode0)
 			nowB, _ := scal("adminState")
 			k.Check("voice mode back to "+ms, setOk(back) && nowB == mode0, orStr(setErr(back), "reads "+strconv.FormatInt(nowB, 10)))
+			if movedForOUI {
+				b := setR(vb(voice["adminVid"]+".0", "Integer", vidOUI))
+				nowV, _ := scal("adminVid")
+				k.Check("voice VLAN back to "+strconv.FormatInt(vidOUI, 10), setOk(b) && nowV == vidOUI, orStr(setErr(b), "reads "+strconv.FormatInt(nowV, 10)))
+			}
 		}
 		return nil
 	})

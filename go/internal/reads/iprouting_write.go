@@ -910,8 +910,17 @@ func (r *R) ClearIpdt(ifIndex any) (M, error) {
 		ifx = int(n)
 	}
 	col := func(c int) string { return ipdtClear + "." + strconv.Itoa(c) + ".1" }
-	if err := r.SetVarbinds(I(col(2), ifx), OCT(col(3), make([]byte, 6)), I(col(4), 0), OCT(col(5), []byte{})); err != nil {
+	// .253 (4.1.9.92, 16 Dec 2026) refuses an empty address of type unknown
+	// ("out of range or of unsupported IP address type"); IPv4 0.0.0.0 is
+	// "any address". The unknown form is kept for switches that want it.
+	t, err := r.TryForms([]Form{
+		{"IPv4 any address", [][]SetVBAlias{{I(col(2), ifx), OCT(col(3), make([]byte, 6)), I(col(4), 1), OCT(col(5), make([]byte, 4))}}},
+		{"no address", [][]SetVBAlias{{I(col(2), ifx), OCT(col(3), make([]byte, 6)), I(col(4), 0), OCT(col(5), []byte{})}}},
+	}, func() (bool, error) { return true, nil }, nil, false)
+	if err != nil {
 		return nil, err
 	}
-	return M{"ifIndex": ifx, "cleared": true}, nil
+	out := t.M()
+	out["ifIndex"], out["cleared"] = ifx, true
+	return out, nil
 }

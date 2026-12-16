@@ -1137,8 +1137,10 @@ func (r *R) RemoveMirror(sessionID any) (M, error) {
 }
 
 // CableTestWait is how long a cable test waits for its results, and how
-// often it looks (cableTest opts: 20 s, 1 s).
-var CableTestWait, CableTestStep = 20 * time.Second, time.Second
+// often it looks.
+// .253 (4.1.9.92) took about 30 s on a port with no link (14 Dec 2026), and
+// while the test runs it may not answer SNMP for a while (16 Dec 2026).
+var CableTestWait, CableTestStep = 45 * time.Second, time.Second
 
 // CableTest is cableTest: start a test on one port and wait for new results.
 func (r *R) CableTest(ifIndex, kind any) (M, error) {
@@ -1181,8 +1183,11 @@ func (r *R) CableTest(ifIndex, kind any) (M, error) {
 		return nil, err
 	}
 	before := stamp(b0)
-	if err := r.SetVarbinds(I(phySet+"."+strconv.Itoa(ifx), typ)); err != nil {
-		return nil, err
+	// A SET whose answer never came may still have started the test: the
+	// results decide. Any other refusal is the switch's answer.
+	setErr := r.SetVarbinds(I(phySet+"."+strconv.Itoa(ifx), typ))
+	if setErr != nil && !strings.Contains(setErr.Error(), "timed out") {
+		return nil, setErr
 	}
 	until := time.Now().Add(CableTestWait)
 	var results L
@@ -1190,6 +1195,10 @@ func (r *R) CableTest(ifIndex, kind any) (M, error) {
 	for {
 		time.Sleep(CableTestStep)
 		if results, err = mine(); err != nil {
+			// The switch is busy testing: look again until the wait ends.
+			if strings.Contains(err.Error(), "timed out") && time.Now().Before(until) {
+				continue
+			}
 			return nil, err
 		}
 		busy := false
@@ -1202,6 +1211,9 @@ func (r *R) CableTest(ifIndex, kind any) (M, error) {
 		if fresh || time.Now().After(until) {
 			break
 		}
+	}
+	if !fresh && setErr != nil {
+		return nil, setErr
 	}
 	if !fresh {
 		return nil, Fail("The switch took the test but gave no new results within " + strconv.Itoa(int(math.Round(CableTestWait.Seconds()))) + " s.")
