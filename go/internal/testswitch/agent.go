@@ -30,6 +30,11 @@ type Switch struct {
 	sorted []string
 	sets   [][]Varbind
 	sent   []string
+
+	// Refuse, when set, is asked about every SET before the switch's own
+	// rules: a non-empty answer refuses it with that error, as a switch
+	// refuses what a test needs refused.
+	Refuse func(vbs []Varbind) string
 }
 
 // Root is the repository's folder: the nearest one up from here that holds
@@ -239,6 +244,11 @@ func (s *Switch) Set(vbs []Varbind) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sets = append(s.sets, append([]Varbind{}, vbs...))
+	if s.Refuse != nil {
+		if why := s.Refuse(vbs); why != "" {
+			return errors.New(why)
+		}
+	}
 	if why := refuse(vbs); why != "" {
 		return errors.New(why)
 	}

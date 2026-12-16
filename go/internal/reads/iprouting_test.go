@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
+	"github.com/josvitt/sbs-management-tool/go/internal/testswitch"
 )
 
 // The recorded .253 has IP device tracking on globally (count 3, interval
@@ -194,3 +195,74 @@ func TestRipReadsTheRowsTheSwitchMade(t *testing.T) {
 
 // IPA is an IpAddress varbind, for seeding rows in these tests.
 func IPA(oid, ip string) snmpx.SetVB { return snmpx.SetVB{OID: oid, Type: 64, Value: ip} }
+
+// refuseBytes refuses any SET that writes these bytes to oid.
+func refuseBytes(oid string, b []byte) func([]testswitch.Varbind) string {
+	return func(vbs []testswitch.Varbind) string {
+		for _, vb := range vbs {
+			if vb.OID == oid && string(vb.Bytes) == string(b) {
+				return "WrongValue: refused for the test"
+			}
+		}
+		return ""
+	}
+}
+
+// A replace keeps what was there (MODULE-STANDARD §B6): when the switch
+// refuses a new auto source, after the destroy-and-make-again form took the
+// old row away, the old auto source is put back.
+func TestIpdtAutoSourceRefusedKeepsTheOldOne(t *testing.T) {
+	r, sw := recorded(t, "switch-253")
+	if _, err := r.SetIpdt(M{"autoSource": M{"ip": "198.18.99.5", "mask": "255.255.255.0"}}); err != nil {
+		t.Fatal(err)
+	}
+	sw.Refuse = refuseBytes(ipdtAuto+".3.1", []byte{0, 0, 0, 7})
+	if _, err := r.SetIpdt(M{"autoSource": M{"ip": "198.18.99.7", "mask": "255.255.255.0"}}); err == nil {
+		t.Fatal("a refused auto source was reported as set")
+	}
+	a, _ := ipdtOf(r.readOne())["autoSource"].(M)
+	if a == nil || a["ip"] != "0.0.0.5" || a["mask"] != "255.255.255.0" {
+		t.Errorf("auto source after the refusal %v, want the old 0.0.0.5/255.255.255.0", a)
+	}
+}
+
+// The same for a route map binding: a refused new route map leaves the old
+// one bound.
+func TestRouteMapBindingRefusedKeepsTheOldOne(t *testing.T) {
+	r, sw := recorded(t, "switch-253")
+	if _, err := r.SetRouteMapBinding(M{"ifIndex": 100000.0, "ipv4": "mapA"}); err != nil {
+		t.Fatal(err)
+	}
+	sw.Refuse = refuseBytes(pbrTable+".3.100000.1", []byte("mapB"))
+	if _, err := r.SetRouteMapBinding(M{"ifIndex": 100000.0, "ipv4": "mapB"}); err == nil {
+		t.Fatal("a refused route map was reported as bound")
+	}
+	if b := pbrBinding(r.readOne(), 100000, 1); b == nil || b["routeMap"] != "mapA" {
+		t.Errorf("binding after the refusal %v, want mapA", b)
+	}
+}
+
+// A RIP text password is checked as every other key the app sends is
+// (secretText): printable characters only, so a control character or a
+// letter outside ASCII never reaches the switch's configuration.
+func TestRipTextPasswordIsPrintableOnly(t *testing.T) {
+	r, sw := recorded(t, "switch-253")
+	ip := ".198.18.99.1"
+	c, x := rip2Conf+".", rsRip2Conf+"."
+	if err := r.SetVarbinds(I(ripEnable, 1),
+		OCT(c+"2"+ip, []byte{0, 0}), I(c+"3"+ip, 1), OCT(c+"4"+ip, []byte{}),
+		I(c+"5"+ip, 1), I(c+"6"+ip, 2), I(c+"7"+ip, 2), I(c+"8"+ip, 1), IPA(c+"9"+ip, "198.18.99.1"),
+		I(x+"2"+ip, 3), OCT(x+"3"+ip, []byte{}), I(x+"4"+ip, 1), I(x+"5"+ip, 1),
+		I(x+"6"+ip, 1), OCT(x+"7"+ip, []byte{}), OCT(x+"8"+ip, []byte{}), I(x+"9"+ip, 3)); err != nil {
+		t.Fatal(err)
+	}
+	sent(sw)
+	for _, bad := range []string{"pass\nword", "café", "tab\there"} {
+		if _, err := r.SetRipInterface(M{"ip": "198.18.99.1", "auth": M{"mode": "text", "key": bad}}); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+		if got := sent(sw); len(got) != 0 {
+			t.Errorf("%q reached the switch: %q", bad, got)
+		}
+	}
+}

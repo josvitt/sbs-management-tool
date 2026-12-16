@@ -257,8 +257,11 @@ func (r *R) SetRipInterface(b map[string]any) (M, error) {
 		case "none":
 			vbs = []SetVBAlias{I(conf(3), 1)}
 		case "text":
-			key := jsOrEmpty(x["key"])
-			if key == "" || len(key) > 16 {
+			key, err := secretText(x["key"], "A text password", 16)
+			if err != nil {
+				return nil, err
+			}
+			if key == "" {
 				return nil, Fail("A text password must be 1 to 16 characters.")
 			}
 			vbs = []SetVBAlias{I(conf(3), 2), OCT(conf(4), key)}
@@ -681,6 +684,15 @@ func (r *R) SetRouteMapBinding(b map[string]any) (M, error) {
 			if have != nil {
 				forms = []Form{{"the route map", [][]SetVBAlias{{OCT(nameOID, want)}}},
 					{"destroy, then createAndGo", [][]SetVBAlias{{I(statusOID, RowDestroy)}, {OCT(nameOID, want), I(statusOID, RowCreateAndGo)}}}}
+				// A replace keeps what was bound (MODULE-STANDARD §B6): when
+				// the new binding is refused after the old row went, the old
+				// route map is bound again.
+				old := Text(have["routeMap"])
+				undo = func() {
+					if pbrBinding(r.readOne(), ifx, typ) == nil {
+						_ = r.SetVarbinds(OCT(nameOID, old), I(statusOID, RowCreateAndGo))
+					}
+				}
 			} else {
 				forms = []Form{{"createAndGo with the route map", [][]SetVBAlias{{OCT(nameOID, want), I(statusOID, RowCreateAndGo)}}},
 					{"createAndWait, the route map, then active", [][]SetVBAlias{{I(statusOID, RowCreateAndWait)}, {OCT(nameOID, want)}, {I(statusOID, RowActive)}}}}
@@ -764,9 +776,20 @@ func (r *R) SetIpdt(b map[string]any) (M, error) {
 			ipT, maskT := net.IP(ip).String(), net.IP(mask).String()
 			forms := []Form{{"createAndGo", [][]SetVBAlias{append(append([]SetVBAlias{}, cols...), I(col(6), RowCreateAndGo))}}}
 			var undo func()
-			if ipdtOf(r.readOne())["autoSource"] != nil {
+			if was, _ := ipdtOf(r.readOne())["autoSource"].(M); was != nil {
 				forms = []Form{{"the address and mask", [][]SetVBAlias{cols}},
 					{"destroy, then createAndGo", [][]SetVBAlias{{I(col(6), RowDestroy)}, append(append([]SetVBAlias{}, cols...), I(col(6), RowCreateAndGo))}}}
+				// A replace keeps the old auto source (MODULE-STANDARD §B6):
+				// when the new one is refused after the old row went, the old
+				// one is made again.
+				oldIP, oldMask := net.ParseIP(Text(was["ip"])).To4(), net.ParseIP(Text(was["mask"])).To4()
+				if oldIP != nil && oldMask != nil {
+					undo = func() {
+						if ipdtOf(r.readOne())["autoSource"] == nil {
+							_ = r.SetVarbinds(I(col(2), 1), OCT(col(3), []byte(oldIP)), I(col(4), 1), OCT(col(5), []byte(oldMask)), I(col(6), RowCreateAndGo))
+						}
+					}
+				}
 			} else {
 				undo = func() { _ = r.SetVarbinds(I(col(6), RowDestroy)) }
 			}
