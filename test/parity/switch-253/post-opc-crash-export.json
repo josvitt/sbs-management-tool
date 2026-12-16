@@ -1,0 +1,23 @@
+{
+ "name": "POST /api/opc/crash-export",
+ "recording": "switch-253",
+ "request": {
+  "method": "POST",
+  "url": "/api/opc/crash-export",
+  "body": {
+   "destination": "flash",
+   "target": {
+    "host": "192.0.2.10"
+   }
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "crashExport": "flash",
+   "ok": true,
+   "refused": [],
+   "via": "one PDU"
+  }
+ }
+}

@@ -13,8 +13,9 @@
  "expect": {
   "status": 200,
   "body": {
-   "ok": true,
-   "captures": []
+   "captures": [],
+   "crashExport": "flash",
+   "ok": true
   }
  }
 }

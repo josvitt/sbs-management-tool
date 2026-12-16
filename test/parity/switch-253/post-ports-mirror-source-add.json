@@ -4,6 +4,8 @@
  "setup": {
   "before": [
    {
+    "method": "POST",
+    "url": "/api/ports/mirror/add",
     "body": {
      "dest": 2,
      "session": 4,
@@ -16,9 +18,7 @@
      "target": {
       "host": "192.0.2.10"
      }
-    },
-    "method": "POST",
-    "url": "/api/ports/mirror/add"
+    }
    }
   ]
  },
@@ -37,10 +37,11 @@
  "expect": {
   "status": 200,
   "body": {
+   "direction": "rx",
+   "ifIndex": 3,
    "ok": true,
    "session": 4,
-   "ifIndex": 3,
-   "direction": "rx"
+   "type": "port"
   }
  }
 }

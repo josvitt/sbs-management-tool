@@ -21,17 +21,20 @@
  "expect": {
   "status": 200,
   "body": {
-   "ok": true,
-   "session": 4,
    "dest": 2,
-   "via": "createAndGo with ifIndex, reflector, port type",
+   "network": false,
+   "ok": true,
    "refused": [],
+   "remote": false,
+   "session": 4,
    "sources": [
     {
+     "direction": "both",
      "ifIndex": 1,
-     "direction": "both"
+     "type": "port"
     }
-   ]
+   ],
+   "via": "createAndGo with ifIndex, reflector, port type"
   }
  }
 }

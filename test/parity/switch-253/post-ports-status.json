@@ -1259,6 +1259,7 @@
       "port": 1,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1286,6 +1287,7 @@
       "port": 2,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1313,6 +1315,7 @@
       "port": 3,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1340,6 +1343,7 @@
       "port": 4,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1367,6 +1371,7 @@
       "port": 5,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1394,6 +1399,7 @@
       "port": 6,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1421,6 +1427,7 @@
       "port": 7,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1448,6 +1455,7 @@
       "port": 8,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1475,6 +1483,7 @@
       "port": 9,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1502,6 +1511,7 @@
       "port": 10,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1529,6 +1539,7 @@
       "port": 11,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1556,6 +1567,7 @@
       "port": 12,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1583,6 +1595,7 @@
       "port": 13,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1610,6 +1623,7 @@
       "port": 14,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1637,6 +1651,7 @@
       "port": 15,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1664,6 +1679,7 @@
       "port": 16,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1691,6 +1707,7 @@
       "port": 17,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1718,6 +1735,7 @@
       "port": 18,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1745,6 +1763,7 @@
       "port": 19,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1772,6 +1791,7 @@
       "port": 20,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1799,6 +1819,7 @@
       "port": 21,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1826,6 +1847,7 @@
       "port": 22,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1853,6 +1875,7 @@
       "port": 23,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1880,6 +1903,7 @@
       "port": 24,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1907,6 +1931,7 @@
       "port": 49,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1934,6 +1959,7 @@
       "port": 50,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1961,6 +1987,7 @@
       "port": 51,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -1988,6 +2015,7 @@
       "port": 52,
       "sends": {
        "basic": null,
+       "dot1": null,
        "dot3": [
         "power"
        ],
@@ -2033,14 +2061,16 @@
       "index": 1,
       "rowStatus": 1,
       "session": 1,
-      "type": "port"
+      "type": "port",
+      "vlan": null
      },
      {
       "direction": "both",
       "index": 24,
       "rowStatus": 1,
       "session": 1,
-      "type": "port"
+      "type": "port",
+      "vlan": null
      }
     ]
    },
@@ -2083,7 +2113,8 @@
      "port": 1,
      "powerClass": 2,
      "powerMw": 3160,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": ""
     },
     {
      "admin": true,
@@ -2123,7 +2154,8 @@
      "port": 2,
      "powerClass": 2,
      "powerMw": 2135,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": ""
     },
     {
      "admin": true,
@@ -2163,7 +2195,8 @@
      "port": 3,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": ""
     },
     {
      "admin": true,
@@ -2203,7 +2236,8 @@
      "port": 4,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": ""
     },
     {
      "admin": true,
@@ -2243,7 +2277,8 @@
      "port": 5,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": ""
     },
     {
      "admin": true,
@@ -2283,7 +2318,8 @@
      "port": 6,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": ""
     },
     {
      "admin": true,
@@ -2323,7 +2359,8 @@
      "port": 7,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2363,7 +2400,8 @@
      "port": 8,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2403,7 +2441,8 @@
      "port": 9,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2443,7 +2482,8 @@
      "port": 10,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2483,7 +2523,8 @@
      "port": 11,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2523,7 +2564,8 @@
      "port": 12,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2563,7 +2605,8 @@
      "port": 13,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2603,7 +2646,8 @@
      "port": 14,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2643,7 +2687,8 @@
      "port": 15,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2683,7 +2728,8 @@
      "port": 16,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2723,7 +2769,8 @@
      "port": 17,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2763,7 +2810,8 @@
      "port": 18,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2803,7 +2851,8 @@
      "port": 19,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2843,7 +2892,8 @@
      "port": 20,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2883,7 +2933,8 @@
      "port": 21,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2923,7 +2974,8 @@
      "port": 22,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -2963,7 +3015,8 @@
      "port": 23,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     },
     {
      "admin": true,
@@ -3003,7 +3056,8 @@
      "port": 24,
      "powerClass": 0,
      "powerMw": 0,
-     "priority": "low"
+     "priority": "low",
+     "timeRange": null
     }
    ],
    "ports": [
