@@ -70,6 +70,9 @@ in view). Click the icon to open the dashboard, or right-click it for:
 
 - **Open the dashboard**
 - **Open the logs folder**
+- **Show notifications**, ticked to show a Windows notification when a
+  switch stops answering or answers again, restarts, or reports a critical
+  problem (and when that clears). Click a notification to open the dashboard.
 - **Start when I sign in**, to start the app each time you sign in to
   Windows
 - **Install as a Windows service...**, see below
@@ -118,7 +121,8 @@ starts again after a reboot, before anyone signs in.
    printed.
 
 The service is called "SBS Management Tool". It runs with no window under
-Windows' limited **LocalService** account.
+Windows' limited **LocalService** account. With no icon, it shows no
+Windows notifications; the dashboard's Events page still lists everything.
 
 **Installing the service makes its folder private.** Only administrators and
 the service itself can open it, because it holds your saved switch

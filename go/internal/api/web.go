@@ -22,6 +22,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/confighist"
 	"github.com/josvitt/sbs-management-tool/go/internal/health"
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
+	"github.com/josvitt/sbs-management-tool/go/internal/notify"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 	"github.com/josvitt/sbs-management-tool/go/internal/streams"
 	"github.com/josvitt/sbs-management-tool/go/internal/terminal"
@@ -39,6 +40,7 @@ type Server struct {
 
 	History    *store.History
 	Events     *store.Events
+	Notify     *notify.Feed // the icon's notifications (internal/notify)
 	Collector  *collector.Collector
 	TFTP       *tftp.Server        // the app's TFTP server (tftp.js)
 	ConfigHist *confighist.History // config-history.js
@@ -110,6 +112,8 @@ func New(appDir string) *Server {
 	health.SetAppDir(appDir)
 	s.History = store.NewHistory(appDir)
 	s.Events = store.NewEvents(appDir)
+	s.Notify = notify.New()
+	s.Events.OnRecord = s.Notify.Offer
 	s.Collector = s.newCollector()
 	s.newStreams()
 	// Every SET the switch takes is read back onto the snapshot (§3f).

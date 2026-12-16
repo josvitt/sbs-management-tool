@@ -104,16 +104,16 @@
       apply.addEventListener('click', (ev) => {
         clear(msg);
         const mac = (macIn.value || '').trim();
-        if (!isValidMac(mac)) { msg.appendChild(el('div', 'sw-err', 'Enter a MAC like AA:BB:CC:DD:EE:FF.')); return; }
+        if (!isValidMac(mac)) { msg.appendChild(errLine('Enter a MAC like AA:BB:CC:DD:EE:FF.')); return; }
         const vlan = parseInt(vlanSel.value, 10);
         const bp = parseInt(portSel.value, 10);
-        if (!Number.isFinite(vlan) || !Number.isFinite(bp)) { msg.appendChild(el('div', 'sw-err', 'Choose a VLAN and port.')); return; }
+        if (!Number.isFinite(vlan) || !Number.isFinite(bp)) { msg.appendChild(errLine('Choose a VLAN and port.')); return; }
         const status = parseInt(statusSel.value, 10) || 3;
         runButtonAction(ev.currentTarget, {
           failLabel: 'Add static MAC', spinLabel: 'Adding\u2026',
           run: () => addStaticMac(s, vlan, mac, bp, status).then(() => ({ ok: true }), (e) => ({ ok: false, error: e.message })),
           ok: (r) => r && r.ok,
-          error: (r) => { msg.appendChild(el('div', 'sw-err', 'Could not add static MAC \u2014 ' + ((r && r.error) || 'failed'))); return (r && r.error) || 'failed'; },
+          error: (r) => { msg.appendChild(errLine('Could not add static MAC \u2014 ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
           onApplied: () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); markConfigDirty(s); s._macFetchedAt = 0; },
           settle: () => new Promise((res) => setTimeout(() => refreshTables(s, ['macTable']).then(res, res), 800))
         });
@@ -495,7 +495,7 @@
         error: (res) => {
           const list = (res && res.failures) || [];
           const text = 'Some changes were rejected \u2014 ' + list.join('; ');
-          msg.appendChild(el('div', 'sw-err', text));
+          msg.appendChild(errLine(text));
           return text;
         },
         onApplied: (res) => markConfigDirty(s, res.changedControls),
@@ -595,7 +595,7 @@
           } catch (e) { return { ok: false, failures: [e.message] }; }
         },
         ok: (res) => res && res.ok,
-        error: (res) => { const t = 'Some changes were rejected \u2014 ' + ((res && res.failures) || []).join('; '); msg.appendChild(el('div', 'sw-err', t)); return t; },
+        error: (res) => { const t = 'Some changes were rejected \u2014 ' + ((res && res.failures) || []).join('; '); msg.appendChild(errLine(t)); return t; },
         onApplied: () => markConfigDirty(s),
         settle: () => fetchIfSettings(s, ix, ['voiceEnable', 'voiceSecure', 'voiceQos', 'voiceMembership']).then((fresh) => {
           for (const k of ['voiceEnable', 'voiceSecure', 'voiceQos', 'voiceMembership']) if (fresh[k] !== null && fresh[k] !== undefined) st[k] = fresh[k];
@@ -751,7 +751,7 @@
             : res && res.restored === false
               ? 'The switch refused the change, and putting the port back failed too. Check this port:'
               : 'Some steps failed:'));
-          const pre = el('pre'); pre.className = 'diff'; pre.textContent = (res && res.log ? res.log.join('\n') : 'unknown error');
+          const pre = el('pre'); pre.className = 'diff'; pre.textContent = (res && res.log ? res.log.join('\n') : 'The switch gave no reason.');
           box2.appendChild(pre); msg.appendChild(box2);
           return 'some steps failed';
         },
@@ -1053,7 +1053,7 @@
           } catch (e) { s.writeBusy = false; return { ok: false, error: e.message }; }
         },
         ok: (r) => r && r.ok,
-        error: (r) => { msg.appendChild(el('div', 'sw-err', '802.1X change failed: ' + ((r && r.error) || 'failed'))); reread(); return (r && r.error) || 'failed'; },
+        error: (r) => { msg.appendChild(errLine('802.1X change failed: ' + ((r && r.error) || 'the switch gave no reason'))); reread(); return (r && r.error) || 'the switch gave no reason'; },
         onApplied: (r) => markConfigDirty(s, r.changedControls),
         settle: async (r) => {
           await reread();

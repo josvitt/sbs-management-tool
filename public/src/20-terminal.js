@@ -103,7 +103,7 @@
           return;
         }
         if (info.error) {
-          s.serialStatus.textContent = 'Could not list ports: ' + info.error;
+          s.serialStatus.textContent = 'Could not list ports: ' + plainError(info.error);
         } else if (!info.ports.length) {
           s.serialStatus.textContent = 'No serial ports found. Plug in the console cable and reload.';
         } else {
@@ -116,7 +116,7 @@
             port.path));
         }
         applyConsoleChoice(s);
-      }).catch((e) => { s.serialStatus.textContent = 'Could not read the port list: ' + e.message; });
+      }).catch((e) => { s.serialStatus.textContent = 'Could not read the port list: ' + plainError(e.message); });
     };
     loadPorts();
 
@@ -553,7 +553,7 @@
           appLog('error', msg.message, { host });
           cancelTechPending(s);
           subDot(s, 'ssh', 'err');
-          s.sshStatus.textContent = 'error: ' + msg.message;
+          s.sshStatus.textContent = 'Error: ' + plainError(msg.message);
           showErr(s.sshError, msg.message);
           enableConnectButtons(s);
           s.disconnectBtn.style.display = 'none';

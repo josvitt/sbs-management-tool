@@ -177,7 +177,7 @@
           failLabel: 'Rename VLAN',
           run: () => renameVlan(s, vlan.id, nameIn.value),
           ok: (r) => r && r.ok,
-          error: (r) => { msg.appendChild(el('div', 'sw-err', 'Could not rename \u2014 ' + ((r && r.error) || 'failed'))); return (r && r.error) || 'failed'; },
+          error: (r) => { msg.appendChild(errLine('Could not rename \u2014 ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
           onApplied: () => { markConfigDirty(s, nameIn); s._vlanFlash = vlan.id; },
           settle: () => refreshVlanPanels(s, { vlansOnly: true })
         });
@@ -250,14 +250,14 @@
       apply.addEventListener('click', (ev) => {
         const id = parseInt(idIn.value, 10);
         clear(msg);
-        if (!Number.isFinite(id) || id < 2 || id > 4094) { msg.appendChild(el('div', 'sw-err', 'Enter a VLAN id between 2 and 4094.')); return; }
-        if ((s.health && s.health.vlans || []).some((v) => Number(v.index) === id)) { msg.appendChild(el('div', 'sw-err', 'VLAN ' + id + ' already exists.')); return; }
+        if (!Number.isFinite(id) || id < 2 || id > 4094) { msg.appendChild(errLine('Enter a VLAN id between 2 and 4094.')); return; }
+        if ((s.health && s.health.vlans || []).some((v) => Number(v.index) === id)) { msg.appendChild(errLine('VLAN ' + id + ' already exists.')); return; }
         const nm = (nameIn.value || '').trim();
         runButtonAction(ev.currentTarget, {
           failLabel: 'Create VLAN', spinLabel: 'Creating\u2026',
           run: () => createVlan(s, id, nm),
           ok: (res) => res && res.ok,
-          error: (res) => { msg.appendChild(el('div', 'sw-err', 'Could not create VLAN: ' + ((res && res.error) || 'failed'))); return (res && res.error) || 'failed'; },
+          error: (res) => { msg.appendChild(errLine('Could not create VLAN: ' + ((res && res.error) || 'the switch gave no reason'))); return (res && res.error) || 'the switch gave no reason'; },
           onApplied: () => {
             markConfigDirty(s); s._vlanFlash = id;
             close();
@@ -289,7 +289,7 @@
       apply.addEventListener('click', (e) => {
         clear(msg);
         const idx = ouiToOidIndex(ouiIn.value);
-        if (!idx) { msg.appendChild(el('div', 'sw-err', 'Enter an OUI as 3 hex octets, e.g. 00-11-22.')); return; }
+        if (!idx) { msg.appendChild(errLine('Enter an OUI as 3 hex octets, e.g. 00-11-22.')); return; }
         const descr = (descIn.value || '').trim();
         runButtonAction(e.currentTarget, {
           failLabel: 'Add OUI',
@@ -321,7 +321,7 @@
         deleteVlan(s, info.id).then((res) => {
           // On success the VLAN row disappears on refresh - the change made visible.
           if (res.ok) { markConfigDirty(s); refreshVlanPanels(s); }
-          else { clear(td); const e = el('div', 'sw-err', res.error); td.appendChild(e); td.appendChild(actGroup([actBtn('Back', paint)])); }
+          else { clear(td); const e = errLine(res.error); td.appendChild(e); td.appendChild(actGroup([actBtn('Back', paint)])); }
         });
       }, 'danger', 'Delete VLAN ' + info.id + (info.name ? ' (' + info.name + ')' : '') + ' — ports using it will lose this VLAN')]));
     };

@@ -34,7 +34,7 @@
     if (s._ktReconcile && p._monShape !== shape) { s._ktStructural = true; return null; }
     p._monShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return null; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read ' + what + ': ' + d.error)); return null; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read ' + what + ': ' + d.error))); return null; }
     return d;
   }
 
@@ -200,7 +200,7 @@
       pane.appendChild(el('div', 'card-sub', 'Reading the samples…'));
       sidePost('/api/monitor/history/samples', { target: s.target, index: h.index }).then((b) => {
         clear(pane);
-        if (!b || b.error) { pane.appendChild(el('div', 'sw-err', 'Could not read the samples: ' + ((b && b.error) || 'no answer'))); return; }
+        if (!b || b.error) { pane.appendChild(errLine('Could not read the samples: ' + ((b && b.error) || 'no answer'))); return; }
         if (!b.samples.length) { pane.appendChild(el('div', 'card-sub', 'No sample yet. The first one comes after one interval.')); return; }
         const up = uptimeTicks(s);
         pane.appendChild(plainTable(s, ['Ended', 'Packets', 'Bytes', 'Load', 'Errors', 'Dropped'], b.samples.slice(0, 100).map((x) => [

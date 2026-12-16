@@ -2084,13 +2084,13 @@
         s.refreshBtn.disabled = false;
         showSpinner(s, false);
         if (!ok || body.error) {
-          const m = (body && body.error) || 'Health collection failed.';
+          const m = (body && body.error) || 'it gave no answer.';
           appLog('error', 'Health collection failed', { host: s.host, message: m });
           setTab(s, 'critical', s.host);
           subDot(s, 'overview', 'err');
           subTint(s, 'overview', 'critical');
-          s.healthStatus.textContent = 'error: ' + m;
-          if (!s.health) { clear(s.grid); s.grid.appendChild(el('div', 'empty-state', m)); }
+          s.healthStatus.textContent = 'Could not read the switch: ' + plainError(m);
+          if (!s.health) { clear(s.grid); s.grid.appendChild(el('div', 'empty-state', 'Could not read the switch: ' + plainError(m))); }
           return;
         }
         // Render exactly as a snapshot read does. History is the server's job
@@ -2104,7 +2104,7 @@
         showSpinner(s, false);
         appLog('error', 'Health request failed', { host: s.host, message: e.message });
         subDot(s, 'overview', 'err');
-        s.healthStatus.textContent = 'request failed: ' + e.message;
+        s.healthStatus.textContent = 'Could not read the switch: ' + plainError(e.message);
       })
       .finally(() => { s._healthInFlight = false; s._lastFullHealth = Date.now(); });
   }

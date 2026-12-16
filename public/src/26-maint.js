@@ -42,11 +42,11 @@
         finally { s.writeBusy = false; }
       },
       ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'unknown error',
+      error: (r) => (r && r.error) || 'the switch gave no reason',
       onApplied: (r) => {
         appLog('warn', 'Reboot requested', { host: s.host, inSeconds: r.inSeconds });
         toast(seconds ? switchLabel(s) + ' will reboot in ' + inWords(r.inSeconds) + '.'
-          : switchLabel(s) + ' is rebooting. It is usually back in two to three minutes.', 'info');
+          : switchLabel(s) + ' is rebooting. It is usually back in two to three minutes.', 'ok');
       },
       settle: () => (seconds ? panelLoad(s, 'maint') : null)
     });
@@ -84,7 +84,7 @@
     if (s._ktReconcile && p._maintShape !== shape) { s._ktStructural = true; return; }
     p._maintShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the firmware and reboot state: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the firmware and reboot state: ' + d.error))); return; }
 
     // ---- Firmware (design v3: sub-heading, then the install as a setting row) ----
     if (!s._ktReconcile) {
@@ -108,7 +108,7 @@
             failLabel: 'Start this next',
             run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/next-boot', { target: s.target, unit: u.unit, image: img.slot }); } finally { s.writeBusy = false; } },
             ok: (r) => r && r.ok,
-            error: (r) => (r && r.error) || 'unknown error',
+            error: (r) => (r && r.error) || 'the switch gave no reason',
             settle: () => panelLoad(s, 'maint')
           }), null, 'Make this the image the switch starts after its next reboot'));
         }
@@ -138,8 +138,8 @@
         minSpinMs: 0,
         run: () => installFirmware(s, file.files[0]),
         ok: (r) => r && r.ok,
-        error: (r) => (r && r.error) || 'unknown error',
-        onApplied: () => { file.value = ''; go.disabled = true; toast('Firmware installed on ' + switchLabel(s) + '. Check which image starts next, then reboot.', 'info'); },
+        error: (r) => (r && r.error) || 'the switch gave no reason',
+        onApplied: () => { file.value = ''; go.disabled = true; toast('Firmware installed on ' + switchLabel(s) + '. Check which image starts next, then reboot.', 'ok'); },
         settle: () => { sideRepaint(s, 'maint'); return null; }
       }), { danger: false, confirmText: () => 'Tap again to install on ' + switchLabel(s) });
       ctl.appendChild(file); ctl.appendChild(go);
@@ -165,7 +165,7 @@
     if (s._ktReconcile && p._rbShape !== shape) { s._ktStructural = true; return; }
     p._rbShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', 'Could not read the reboot schedule: ' + d.error)); return; }
+    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the reboot schedule: ' + d.error))); return; }
     if (!s._ktReconcile) {
       p._maintUnsaved = el('div', 'sw-warn', '');
       body.appendChild(p._maintUnsaved);
@@ -189,7 +189,7 @@
         failLabel: 'Cancel reboot',
         run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/reboot/cancel', { target: s.target }); } finally { s.writeBusy = false; } },
         ok: (r) => r && r.ok,
-        error: (r) => (r && r.error) || 'unknown error',
+        error: (r) => (r && r.error) || 'the switch gave no reason',
         settle: () => panelLoad(s, 'maint')
       }));
       const w = el('span', 'set-ctl');

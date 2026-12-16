@@ -591,7 +591,7 @@
         failLabel: 'Change the password on the SSH server',
         run: () => sidePost('/api/advsec/ssh-client/change-password', { target: s.target, address: addr.value.trim(), username: user.value.trim(), oldPassword: oldPw.value, newPassword: newPw.value }),
         ok: (r) => r && r.ok,
-        error: (r) => (r && r.error) || 'unknown error',
+        error: (r) => (r && r.error) || 'the switch gave no reason',
         onApplied: (r) => {
           oldPw.value = newPw.value = again.value = '';
           msg.textContent = r.changed ? 'The server took the new password.' : 'The server did not take it' + (r.reason ? ': ' + r.reason : '.');
@@ -747,7 +747,7 @@
     if (!p._ca || !box) return;
     if (!s._ktReconcile) {
       clear(box);
-      if (p._caErr) { box.appendChild(el('div', 'panel-err', 'Could not read the CA certificates: ' + p._caErr)); return; }
+      if (p._caErr) { box.appendChild(el('div', 'panel-err', plainError('Could not read the CA certificates: ' + p._caErr))); return; }
       box.appendChild(subHead('CA Certificate Table', nOf(p._ca.length, 'certificate', 'certificates'), [headBtn('Refresh', () => { p._ca = null; repaintPanel(s, p.key); }, 'Read the certificates again')]).node);
     }
     mountInto(box, s, p, 'ca:list', ['Certificate Name', 'Type', 'CA Type', 'Owner', 'Valid From', 'Valid To', 'Status'], p._ca.map((c) => ({

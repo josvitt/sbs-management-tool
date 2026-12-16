@@ -59,7 +59,7 @@
     // Unsaved changes are a step still to take, not a problem with the
     // switch: the unsaved bar says so on every page, so it is not a warning.
     if (switchSaysUnsaved(s)) {
-      list.push({ severity: 'info', area: 'Config', message: 'Running configuration differs from startup - changes will be lost on reload.' });
+      list.push({ severity: 'info', area: 'Config', message: 'Changes are running but not saved to startup, so they are lost if the switch restarts.' });
     }
     return list;
   }
@@ -416,7 +416,7 @@
         setWrap.appendChild(el('div', 'card-sub', 'Loading settings\u2026'));
         pane.appendChild(setWrap);
         fetchIfSettings(s, detail.ifIndex).then((st) => { clear(setWrap); setWrap.appendChild(buildInterfaceSettings(s, detail, st)); })
-          .catch((e) => { clear(setWrap); setWrap.appendChild(el('div', 'sw-err', 'Could not read settings: ' + e.message)); });
+          .catch((e) => { clear(setWrap); setWrap.appendChild(errLine('Could not read settings: ' + e.message)); });
       }
       if (!defs.children.length && !hasIf) pane.appendChild(el('div', 'card-sub', 'No port details available.'));
       // Protected port (Port Settings on the switch), then, in the full
@@ -445,7 +445,7 @@
       pane.appendChild(wrap);
       fetchIfSettings(s, detail.ifIndex, ['voiceEnable', 'voiceSecure', 'voiceQos', 'voiceMembership'])
         .then((st) => { clear(wrap); wrap.appendChild(buildVoiceVlanEditor(s, detail, st)); })
-        .catch((e) => { clear(wrap); wrap.appendChild(el('div', 'sw-err', 'Could not read Voice VLAN settings: ' + e.message)); });
+        .catch((e) => { clear(wrap); wrap.appendChild(errLine('Could not read Voice VLAN settings: ' + e.message)); });
     };
     if (hasIf && detail.sw) {
       tabs.push({ key: 'vlans', label: 'VLANs', fill: (pane) => {
@@ -505,7 +505,7 @@
             failLabel: 'Clear counters', spinLabel: 'Clearing\u2026',
             run: () => clearPortCounters(s, detail.ifIndex),
             ok: (res) => res && res.ok,
-            error: (res) => { cMsg.appendChild(el('div', 'sw-err', 'Could not clear counters: ' + ((res && res.error) || 'failed'))); return (res && res.error) || 'failed'; },
+            error: (res) => { cMsg.appendChild(errLine('Could not clear counters: ' + ((res && res.error) || 'the switch gave no reason'))); return (res && res.error) || 'the switch gave no reason'; },
             settle: () => { clear(ctrWrap); ctrWrap.appendChild(el('div', 'card-sub', 'Loading live counters\u2026')); setTimeout(() => fetchPortCounters(s, detail.ifIndex, ctrWrap), 800); return Promise.resolve(); }
           });
         });

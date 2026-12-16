@@ -592,7 +592,7 @@
   }
 
   function showErr(node, text) {
-    node.textContent = text || '';
+    node.textContent = text ? plainError(text) : '';
     node.style.display = text ? 'block' : 'none';
   }
 

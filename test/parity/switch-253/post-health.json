@@ -6103,7 +6103,7 @@
     {
      "area": "Config",
      "check": "saved",
-     "message": "Running configuration differs from startup - changes will be lost on reload.",
+     "message": "Changes are running but not saved to startup, so they are lost if the switch restarts.",
      "severity": "warning"
     }
    ],
@@ -6286,7 +6286,7 @@
     }
    ],
    "cdp": [],
-   "collectedAt": "2026-12-16T00:40:55.298Z",
+   "collectedAt": "2026-12-16T07:33:23.370Z",
    "complete": true,
    "dnsDomains": [],
    "dnsHosts": [],
@@ -12790,7 +12790,7 @@
     ],
     "seconds": 0
    },
-   "previousElapsedMs": 339,
+   "previousElapsedMs": 534,
    "product": {
     "detected": true,
     "features": {

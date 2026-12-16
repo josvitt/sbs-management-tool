@@ -1000,7 +1000,7 @@
 
   /** The page where what a check found is changed, or null. */
   function checkFixPage(r) {
-    return ({ saved: 'config', clock: 'system', poeFaults: 'poeset', poeBudget: 'poe', stp: 'stp', dot1x: 'who',
+    return ({ saved: 'config', clock: 'system', led: 'activity', poeFaults: 'poeset', poeBudget: 'poe', stp: 'stp', dot1x: 'who',
       portErrors: 'ports', flash: 'flash' })[r.id] || null;
   }
 
