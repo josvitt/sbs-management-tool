@@ -127,6 +127,17 @@ func SendsFrom(r *reads.R, host, localIP string) string {
 	return sendsFrom(ifs, host, localIP)
 }
 
+// FlashFileStatusOID is rlFileRowStatus of a file on flash, indexed by its
+// name's bytes (latin1), as /api/flash/delete destroys it.
+func FlashFileStatusOID(name string) string {
+	units := utf16.Encode([]rune(name))
+	parts := make([]string, len(units))
+	for i, u := range units {
+		parts[i] = strconv.Itoa(int(u & 0xff))
+	}
+	return "1.3.6.1.4.1.9.6.1.101.96.2.1.6." + strings.Join(parts, ".")
+}
+
 // ipAdEntNetMask is ipAddrTable's mask column, indexed by the address.
 const ipAdEntNetMask = "1.3.6.1.2.1.4.20.1.3"
 
@@ -140,7 +151,10 @@ func sendsFrom(ifs []Iface, host, localIP string) string {
 	}
 	for _, f := range ifs {
 		a, m := f.Addr.To4(), f.Mask.To4()
-		if a == nil || m == nil || a.Equal(local) {
+		// 0.x.x.x ("this network") and loopback addresses are the switch's
+		// internal ones (.253 lists 0.255.255.1, 16 Dec 2026), and a mask
+		// of 0.0.0.0 would take in every address.
+		if a == nil || m == nil || a.Equal(local) || a[0] == 0 || a.IsLoopback() || net.IPMask(m).String() == "00000000" {
 			continue
 		}
 		n := &net.IPNet{IP: a.Mask(net.IPMask(m)), Mask: net.IPMask(m)}
@@ -1405,7 +1419,23 @@ func (c *Copier) CopyCaptureToFlash(captureName, flashFileName string, unit int,
 	if timeout <= 0 {
 		timeout = 600 * time.Second
 	}
-	done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, Ceiling: timeout, Poll: 2 * time.Second, Trap: trap})
+	// .253 (4.1.9.92, 16 Dec 2026) removes the copy row when the capture
+	// is on flash, and may do so before the first poll: then the file on
+	// flash says it finished.
+	onFlash := func() *bool {
+		yes := true
+		if v := r.GetOne(oid(colOperationState, index)); v != nil {
+			if int(reads.Number(v.Value)) == 5 { // finished
+				return &yes
+			}
+			return nil
+		}
+		if r.GetOne(FlashFileStatusOID(flashName)) == nil {
+			return nil
+		}
+		return &yes
+	}
+	done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, Ceiling: timeout, Poll: 2 * time.Second, Trap: trap, Saved: onFlash})
 	cancel()
 	via := "completion via: " + done.Via
 	var state any

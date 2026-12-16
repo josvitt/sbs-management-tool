@@ -59,6 +59,7 @@ func runRouteGaps(k *labkit.Kit, a Args) int {
 		k.Check("clear RIP statistics", took(r), detail(r))
 		r = k.Post("/api/ipdt/clear", labkit.M{"ifIndex": 4})
 		k.Check("clear IP device tracking on gi1/0/4", took(r) && r.J("ifIndex").Eq(4), detail(r))
+		k.Say("  taken as: " + via(r))
 		r = k.Post("/api/ipdt/clear", nil)
 		k.Check("clear IP device tracking on every port", took(r) && r.J("ifIndex").Eq(0), detail(r))
 		for _, what := range []string{"accounting", "rejected", "unknownNas", "statistics"} {
@@ -210,6 +211,20 @@ func runRouteGaps(k *labkit.Kit, a Args) int {
 			k.Say("SKIP: a capture point named " + name + " is already there")
 			return nil
 		}
+		// Files an earlier run left on flash (cap_sbsgap_*.pcap) go first.
+		ours := func() []string {
+			var out []string
+			for _, f := range k.Post("/api/flash/list", nil).J("files").L() {
+				if n := f.G("name").S(); strings.HasPrefix(n, "cap_"+name+"_") && strings.HasSuffix(n, ".pcap") {
+					out = append(out, n)
+				}
+			}
+			return out
+		}
+		for _, f := range ours() {
+			fd := k.Post("/api/flash/delete", labkit.M{"fileName": f})
+			k.Check("an earlier run's "+f+" deleted from flash", took(fd), detail(fd))
+		}
 		mk := k.Post("/api/opc/configure", labkit.M{"name": name, "bufferType": "linear", "filter": "any", "bufferSizeMb": 1, "direction": "both"})
 		if !k.Check("capture point made", took(mk), detail(mk)) {
 			return nil
@@ -231,16 +246,15 @@ func runRouteGaps(k *labkit.Kit, a Args) int {
 		cp := k.Post("/api/copy/capture-to-flash", labkit.M{"name": name, "confirm": true})
 		file := cp.J("flashFileName").S()
 		k.Check("copied to flash", took(cp) && cp.J("ok").IsTrue() && file != "", trunc(detail(cp), 400))
-		if file == "" {
-			return nil
+		k.Say("  " + cp.J("steps").String())
+		// Whatever the answer, no file of this test stays on flash.
+		files := ours()
+		k.Check("the file is in flash", file != "" && strings.Contains(strings.Join(files, " "), file), strings.Join(files, " "))
+		for _, f := range files {
+			fd := k.Post("/api/flash/delete", labkit.M{"fileName": f})
+			k.Check(f+" deleted (/api/flash/delete)", took(fd), detail(fd))
 		}
-		inFlash := func() bool {
-			return k.Post("/api/flash/list", nil).J("files").Some(func(f labkit.J) bool { return f.G("name").S() == file })
-		}
-		k.Check("the file is in flash", inFlash(), file)
-		fd := k.Post("/api/flash/delete", labkit.M{"fileName": file})
-		k.Check("file deleted (/api/flash/delete)", took(fd), detail(fd))
-		k.Check("the file is gone", !inFlash(), file)
+		k.Check("no file of this test is left on flash", len(ours()) == 0, strings.Join(ours(), " "))
 		return nil
 	})
 

@@ -515,11 +515,28 @@ func (r *R) SetDhcpHost(b map[string]any, change bool) (M, error) {
 	if old == ip {
 		t, err = r.TryForms([]Form{{"the host together", [][]SetVBAlias{vbs[:4]}}}, readsBack, nil, false)
 	} else {
-		// The address is the row's index: a new row first, then the old one goes.
-		t, err = r.TryForms([]Form{
-			{"createAndGo with the host", [][]SetVBAlias{append([]SetVBAlias{I(status, RowCreateAndGo)}, vbs...)}},
-		}, readsBack, r.UndoPDU(I(status, RowDestroy)), false)
-		if err == nil && old != "" {
+		// The address is the row's index: a new row first, then the old one
+		// goes. .253 (4.1.9.92) refuses a second row with the host's name
+		// ("DHCP pool name is in use", 16 Dec 2026), so then the old row goes
+		// first and, if the new one is refused, comes back as it was.
+		create := append([]SetVBAlias{I(status, RowCreateAndGo)}, vbs...)
+		forms := []Form{{"createAndGo with the host", [][]SetVBAlias{create}}}
+		var restoreOld []SetVBAlias
+		if old != "" {
+			restoreOld = r.hostRowAgain(old)
+			if restoreOld != nil {
+				forms = append(forms, Form{"the old address out first, then createAndGo with the host",
+					[][]SetVBAlias{{I(dsrvIPAddr+".10."+old, RowDestroy)}, create}})
+			}
+		}
+		undo := func() {
+			_ = r.SetVarbinds(I(status, RowDestroy))
+			if restoreOld != nil && r.Int(dsrvIPAddr+".10."+old) == nil {
+				_ = r.SetVarbinds(restoreOld...)
+			}
+		}
+		t, err = r.TryForms(forms, readsBack, undo, false)
+		if err == nil && old != "" && r.Int(dsrvIPAddr+".10."+old) != nil {
 			_ = r.SetVarbinds(I(dsrvIPAddr+".10."+old, RowDestroy))
 		}
 	}
@@ -543,6 +560,28 @@ func (r *R) SetDhcpHost(b map[string]any, change bool) (M, error) {
 	out := t.M()
 	out["name"], out["ip"], out["optionsVia"] = name, ip, conf.Via
 	return out, nil
+}
+
+// hostRowAgain is the createAndGo PDU that makes a static host's row at ip
+// again with the columns it has now, or nil when they can't all be read.
+func (r *R) hostRowAgain(ip string) []SetVBAlias {
+	col := func(c int) *VB { return r.GetOne(dsrvIPAddr + "." + strconv.Itoa(c) + "." + ip) }
+	mask, id, idType, client, name := col(2), col(3), col(4), col(5), col(8)
+	if mask == nil || id == nil || idType == nil || name == nil {
+		return nil
+	}
+	m, _ := ipOf(mask.Value).(string)
+	if m == "" {
+		return nil
+	}
+	var cl []byte
+	if client != nil {
+		cl = BytesOf(client.Value)
+	}
+	n := BytesOf(name.Value)
+	return []SetVBAlias{I(dsrvIPAddr+".10."+ip, RowCreateAndGo), ipVB(dsrvIPAddr+".2."+ip, m), OCT(dsrvIPAddr+".3."+ip, BytesOf(id.Value)),
+		I(dsrvIPAddr+".4."+ip, int(Number(idType.Value))), OCT(dsrvIPAddr+".5."+ip, cl), I(dsrvIPAddr+".6."+ip, 1),
+		OCT(dsrvIPAddr+".8."+ip, n), OCT(dsrvIPAddr+".9."+ip, n)}
 }
 
 // DeleteDhcpHost deletes a static host and its options.

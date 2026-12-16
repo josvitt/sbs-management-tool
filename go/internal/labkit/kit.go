@@ -92,7 +92,14 @@ func (k *Kit) Hide(s string) string {
 	if k.Community == "" {
 		return s
 	}
-	return strings.ReplaceAll(s, k.Community, "<C>")
+	s = strings.ReplaceAll(s, k.Community, "<C>")
+	// As it appears inside JSON, where &, < and > and quotes are escaped.
+	if raw, err := json.Marshal(k.Community); err == nil {
+		if esc := string(raw[1 : len(raw)-1]); esc != k.Community {
+			s = strings.ReplaceAll(s, esc, "<C>")
+		}
+	}
+	return s
 }
 
 // Sayf logs a formatted line.

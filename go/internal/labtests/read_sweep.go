@@ -122,9 +122,20 @@ func runReadSweep(k *labkit.Kit, a Args) int {
 			continue
 		}
 		okv, has := rep.M["ok"]
-		k.Check(r.Path+" answers with data", rep.HTTPOK && rep.Error() == "" && len(rep.M) > 0 && (!has || okv != false),
-			fmt.Sprintf("%s in %s: %s", httpText(rep), took, trunc(detail(rep), 300)))
+		good := rep.HTTPOK && rep.Error() == "" && len(rep.M) > 0 && (!has || okv != false)
+		// The SNMP settings lists hold the switch's communities: their
+		// bodies are never written out, only whether they answered.
+		shown := rep.Error()
+		if shown == "" && !strings.HasPrefix(r.Path, "/api/snmp-config/") {
+			shown = trunc(detail(rep), 300)
+		}
+		k.Check(r.Path+" answers with data", good, fmt.Sprintf("%s in %s: %s", httpText(rep), took, shown))
 		found := innerErrors("", map[string]any(rep.M))
+		if strings.HasPrefix(r.Path, "/api/snmp-config/") {
+			for i := range found {
+				found[i], _, _ = strings.Cut(found[i], ":")
+			}
+		}
 		for _, e := range found {
 			inner = append(inner, r.Path+" "+e)
 		}
