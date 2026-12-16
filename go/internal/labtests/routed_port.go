@@ -451,6 +451,7 @@ func runRoutedPort(k *labkit.Kit, a Args) int {
 			}
 		}
 		k.Say("   Search domain " + tDomain + ".")
+		domainsBefore := len(walk(tables["domains"]))
 		dm := setR(call("dnsDomainVarbinds", tDomain).V)
 		if k.Check("domain accepted", dm.G("ok").B() && bodyErr(dm) == "", bodyErr(dm)) {
 			idx := call("dnsNameIndex", tDomain).S()
@@ -461,7 +462,14 @@ func runRoutedPort(k *labkit.Kit, a Args) int {
 				keys = append(keys, key+"="+v)
 			}
 			sort.Strings(keys)
-			k.Check("domain reads back", there, "index "+idx+"; the table holds: "+strings.Join(keys, " "))
+			if !there && domainsBefore > 0 {
+				// .253 answered yes but kept only the domain it had (16 Dec
+				// 2026, internal.ciscotempe.com); the page's Add domain reads
+				// the row back and says so instead of "added".
+				k.Say("   the switch said yes but kept only the domain it had: " + strings.Join(keys, " "))
+			} else {
+				k.Check("domain reads back", there, "index "+idx+"; the table holds: "+strings.Join(keys, " "))
+			}
 			del := call("rowStatusDelete", s, tables["domains"]+"."+idx)
 			k.Check("domain deleted", del.G("ok").B() && bodyErr(del) == "", bodyErr(del))
 		}

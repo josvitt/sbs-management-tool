@@ -215,7 +215,8 @@ func runRouteGaps(k *labkit.Kit, a Args) int {
 		ours := func() []string {
 			var out []string
 			for _, f := range k.Post("/api/flash/list", nil).J("files").L() {
-				if n := f.G("name").S(); strings.HasPrefix(n, "cap_"+name+"_") && strings.HasSuffix(n, ".pcap") {
+				n, full := f.G("name").S(), f.G("fullName").S()
+				if strings.Contains(n+" "+full, "cap_"+name+"_") {
 					out = append(out, n)
 				}
 			}
@@ -251,10 +252,14 @@ func runRouteGaps(k *labkit.Kit, a Args) int {
 		files := ours()
 		for _, f := range k.Post("/api/flash/list", nil).J("files").L() {
 			if strings.Contains(f.G("name").S(), name) {
-				k.Say("  on flash: " + f.String())
+				k.Sayf("  on flash: name %q, full name %q", f.G("name").S(), f.G("fullName").S())
 			}
 		}
-		k.Check("the file is in flash", file != "" && strings.Contains(strings.Join(files, " "), file), strings.Join(files, " "))
+		found := false
+		for _, f := range files {
+			found = found || (file != "" && strings.Contains(f, strings.TrimSuffix(file, ".pcap")))
+		}
+		k.Check("the file is in flash", found, file+" among "+strings.Join(files, " "))
 		for _, f := range files {
 			fd := k.Post("/api/flash/delete", labkit.M{"fileName": f})
 			k.Check(f+" deleted (/api/flash/delete)", took(fd), detail(fd))

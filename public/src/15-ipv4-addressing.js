@@ -787,7 +787,19 @@
         if (!name) { clear(msg); msg.appendChild(el('div', 'sw-err', 'Enter a domain name.')); return; }
         runButtonAction(e.currentTarget, {
           failLabel: 'Add domain',
-          run: () => snmpSetResult(s, dnsDomainVarbinds(name)),
+          // .253 answers the SET with no error yet may not add the domain
+          // (16 Dec 2026, a domain learned by DHCP already listed), so the
+          // row must read back before the page says it was added.
+          run: async () => {
+            const res = await snmpSetResult(s, dnsDomainVarbinds(name));
+            if (!res || !res.ok || (res.body && res.body.error)) return res;
+            const got = await snmpGet(s, DNS_ROUTE.domRowStatus + '.' + dnsNameIndex(name)).catch(() => []);
+            const v = got[0];
+            if (!v || v.error || v.value == null) {
+              return { ok: false, body: { error: 'the switch said yes but did not add ' + name + ' to the list' } };
+            }
+            return res;
+          },
           ok: (res) => res && res.ok && !(res.body && res.body.error),
           onApplied: () => markConfigDirty(s),
           settle: () => routingRefresh(s).then(() => close())

@@ -127,6 +127,25 @@ func SendsFrom(r *reads.R, host, localIP string) string {
 	return sendsFrom(ifs, host, localIP)
 }
 
+// onFlashNamed says whether flash lists a file whose name or full name holds
+// name (without its .pcap: the switch may keep it otherwise).
+func onFlashNamed(r *reads.R, name string) bool {
+	l, err := r.ListFlash()
+	if err != nil {
+		return false
+	}
+	files, _ := l["files"].(reads.L)
+	for _, f := range files {
+		m, _ := f.(reads.M)
+		for _, k := range []string{"name", "fullName"} {
+			if v := reads.String(m[k]); v != "" && strings.Contains(v, strings.TrimSuffix(name, ".pcap")) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // FlashFileStatusOID is rlFileRowStatus of a file on flash, indexed by its
 // name's bytes (latin1), as /api/flash/delete destroys it.
 func FlashFileStatusOID(name string) string {
@@ -1430,10 +1449,12 @@ func (c *Copier) CopyCaptureToFlash(captureName, flashFileName string, unit int,
 			}
 			return nil
 		}
-		if r.GetOne(FlashFileStatusOID(flashName)) == nil {
-			return nil
+		// The file list, not a GET of the file's row: the name the switch
+		// keeps may not be the one asked for byte for byte.
+		if onFlashNamed(r, flashName) {
+			return &yes
 		}
-		return &yes
+		return nil
 	}
 	done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, Ceiling: timeout, Poll: 2 * time.Second, Trap: trap, Saved: onFlash})
 	cancel()
