@@ -2628,5 +2628,44 @@
   "body": {
    "protocol": "auto"
   }
+ },
+ "POST /api/ports/lldp-dot1": {
+  "body": {
+   "ifIndex": 4,
+   "pvid": true
+  }
+ },
+ "POST /api/flash/auto-mirror": {
+  "body": {
+   "on": true
+  }
+ },
+ "POST /api/opc/crash-export": {
+  "body": {
+   "destination": "flash"
+  }
+ },
+ "POST /api/security/dhcp-binding/add": {
+  "body": {
+   "vlan": 1,
+   "mac": "00:11:22:33:39:91",
+   "ip": "192.0.2.91",
+   "ifIndex": 4,
+   "kind": "static"
+  }
+ },
+ "POST /api/security/dhcp-binding/delete": {
+  "body": {
+   "vlan": 1,
+   "mac": "00:11:22:33:39:91"
+  },
+  "before": [
+   {
+    "route": "POST /api/security/dhcp-binding/add"
+   }
+  ]
+ },
+ "POST /api/security/dhcp-binding/clear": {
+  "body": {}
  }
 }
