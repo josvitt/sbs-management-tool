@@ -154,7 +154,7 @@ func sendsFrom(ifs []Iface, host, localIP string) string {
 		// 0.x.x.x ("this network") and loopback addresses are the switch's
 		// internal ones (.253 lists 0.255.255.1, 16 Dec 2026), and a mask
 		// of 0.0.0.0 would take in every address.
-		if a == nil || m == nil || a.Equal(local) || a[0] == 0 || a.IsLoopback() || net.IPMask(m).String() == "00000000" {
+		if a == nil || m == nil || a.Equal(local) || a[0] == 0 || a.IsLoopback() || a.IsLinkLocalUnicast() || net.IPMask(m).String() == "00000000" {
 			continue
 		}
 		n := &net.IPNet{IP: a.Mask(net.IPMask(m)), Mask: net.IPMask(m)}

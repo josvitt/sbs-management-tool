@@ -454,8 +454,14 @@ func runRoutedPort(k *labkit.Kit, a Args) int {
 		dm := setR(call("dnsDomainVarbinds", tDomain).V)
 		if k.Check("domain accepted", dm.G("ok").B() && bodyErr(dm) == "", bodyErr(dm)) {
 			idx := call("dnsNameIndex", tDomain).S()
-			_, there := walk(tables["domains"])[idx]
-			k.Check("domain reads back", there)
+			rows := walk(tables["domains"])
+			_, there := rows[idx]
+			var keys []string
+			for key, v := range rows {
+				keys = append(keys, key+"="+v)
+			}
+			sort.Strings(keys)
+			k.Check("domain reads back", there, "index "+idx+"; the table holds: "+strings.Join(keys, " "))
 			del := call("rowStatusDelete", s, tables["domains"]+"."+idx)
 			k.Check("domain deleted", del.G("ok").B() && bodyErr(del) == "", bodyErr(del))
 		}

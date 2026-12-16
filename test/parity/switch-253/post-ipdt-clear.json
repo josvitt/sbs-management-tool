@@ -15,7 +15,9 @@
   "body": {
    "cleared": true,
    "ifIndex": 0,
-   "ok": true
+   "ok": true,
+   "refused": [],
+   "via": "IPv4 any address"
   }
  }
 }

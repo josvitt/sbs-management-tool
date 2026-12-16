@@ -243,12 +243,17 @@ func runRouteGaps(k *labkit.Kit, a Args) int {
 		k.Check("stopped", took(sp), detail(sp))
 		bad := k.Post("/api/copy/capture-to-flash", labkit.M{"name": name})
 		k.Check("not confirmed is refused with 400", bad.Status == 400, bad.Error())
-		cp := k.Post("/api/copy/capture-to-flash", labkit.M{"name": name, "confirm": true})
+		cp := k.Post("/api/copy/capture-to-flash", labkit.M{"name": name, "confirm": true, "waitSeconds": 120})
 		file := cp.J("flashFileName").S()
 		k.Check("copied to flash", took(cp) && cp.J("ok").IsTrue() && file != "", trunc(detail(cp), 400))
-		k.Say("  " + cp.J("steps").String())
+		k.Say("  steps " + cp.J("steps").String() + ", state " + cp.J("state").String())
 		// Whatever the answer, no file of this test stays on flash.
 		files := ours()
+		for _, f := range k.Post("/api/flash/list", nil).J("files").L() {
+			if strings.Contains(f.G("name").S(), name) {
+				k.Say("  on flash: " + f.String())
+			}
+		}
 		k.Check("the file is in flash", file != "" && strings.Contains(strings.Join(files, " "), file), strings.Join(files, " "))
 		for _, f := range files {
 			fd := k.Post("/api/flash/delete", labkit.M{"fileName": f})

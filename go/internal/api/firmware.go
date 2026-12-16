@@ -194,6 +194,11 @@ func (s *Server) firmwareRoutes() {
 			fail(w, 400, "Not confirmed.")
 			return
 		}
-		writeJSON(w, 200, s.copier(t, -1).CopyCaptureToFlash(reads.String(b["name"]), "", 0, 0))
+		// waitSeconds (1 to 600, default 600) caps how long the copy is waited for.
+		wait := time.Duration(0)
+		if n := reads.Number(b["waitSeconds"]); n >= 1 && n <= 600 {
+			wait = time.Duration(n) * time.Second
+		}
+		writeJSON(w, 200, s.copier(t, -1).CopyCaptureToFlash(reads.String(b["name"]), "", 0, wait))
 	}))
 }
