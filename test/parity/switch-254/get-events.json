@@ -17,7 +17,8 @@
      "state": "raised",
      "severity": "warning",
      "area": "Config",
-     "message": "Running configuration differs from startup - changes will be lost on reload."
+     "message": "Running configuration differs from startup - changes will be lost on reload.",
+     "initial": true
     }
    ]
   }

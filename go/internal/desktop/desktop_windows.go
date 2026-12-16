@@ -175,6 +175,8 @@ type app struct {
 	busy     bool // installing the service
 	quitting bool
 	code     int
+
+	watching sync.Once // the notifications watcher, started once the app answers
 }
 
 // Run is -tray-run: the app, its icon, and the dashboard opened once it
@@ -217,6 +219,7 @@ func Run(appDir string, open bool) int {
 	a.startHost()
 	go a.watchAnswer()
 	err = RunTray(Title+" (starting)", a.menu, func(t *Tray) {
+		t.BalloonClick = func() { OpenBrowser(a.url()) }
 		a.mu.Lock()
 		a.tray = t
 		a.mu.Unlock()
@@ -309,6 +312,7 @@ func (a *app) quitTray() {
 func (a *app) watchAnswer() {
 	if service.Answers(a.env, AnswerWait) {
 		a.setTip(Title + "\n" + a.url())
+		a.watching.Do(func() { go a.watchNotifications() })
 		a.mu.Lock()
 		open := a.open
 		a.open = false // once
@@ -353,6 +357,8 @@ func (a *app) menu() []MenuItem {
 		{Label: "Open the dashboard", Default: true, Do: func() { OpenBrowser(a.url()) }},
 		{Label: "Open the logs folder", Do: a.openLogs},
 		{},
+		{Label: "Show notifications", Checked: func() bool { return notificationsOn(a.dir) },
+			Do: func() { a.toggleNotifications() }},
 		{Label: "Start when I sign in", Checked: func() bool { return autostartOn(a.dir) }, Enabled: a.notBusy,
 			Do: func() { a.toggleAutostart() }},
 		{Label: "Install as a Windows service...", Enabled: a.notBusy, Do: func() { go a.installService() }},

@@ -10846,6 +10846,84 @@
     "x-writes-switch": false
    }
   },
+  "/api/notifications": {
+   "get": {
+    "operationId": "get_api_notifications",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "boot": {
+           "type": "string"
+          },
+          "items": {
+           "items": {
+            "type": "object",
+            "properties": {
+             "at": {
+              "type": "string"
+             },
+             "host": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "seq": {
+              "type": "integer"
+             },
+             "severity": {
+              "type": "string"
+             },
+             "text": {
+              "type": "string"
+             },
+             "title": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "seq",
+             "at",
+             "host",
+             "name",
+             "severity",
+             "title",
+             "text"
+            ]
+           },
+           "type": "array"
+          },
+          "seq": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "boot",
+          "seq",
+          "items"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "x-example": {
+     "body": null,
+     "status": 200,
+     "url": "/api/notifications?after=0"
+    },
+    "x-verified": true,
+    "x-writes-switch": false
+   }
+  },
   "/api/opc/action": {
    "post": {
     "operationId": "post_api_opc_action",

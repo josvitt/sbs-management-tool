@@ -409,7 +409,7 @@ Event types the collector emits:
 |---|---|---|
 | `reachability` | probe fails / recovers | `state: down\|up`, `error?` |
 | `reboot` | sysUpTime went backwards | `fromTicks`, `toTicks` |
-| `alert` | a `buildAlerts` alert appears / disappears | `state: raised\|cleared`, `severity`, `area`, `message` |
+| `alert` | a `buildAlerts` alert appears / disappears | `state: raised\|cleared`, `severity`, `area`, `message`, `initial` (true on a raise from the switch's first judgement since the app started: it was there already) |
 | `config-change` | gated running-config content diff (see §5) | `hash`, `previousHash`, `bytes`, `version` (the config-history id, when stored) |
 
 **Alert identity must be churn-free.** Alert messages carry live numbers
@@ -418,6 +418,23 @@ numbers (`area + '|' + message.replace(/\d+(\.\d+)?/g,'#')`), kept per switch in
 `state.alertSigs`. Without this, every cycle would clear-and-raise the same
 ongoing alert as its number ticked. A new feature that adds alerts inherits this
 automatically; do not diff on the raw message.
+
+### 4a. Windows notifications (`go/internal/notify`)
+
+Every recorded event is offered to the notification feed (`Events.OnRecord`).
+It keeps, in memory, the latest 100 worth a notification: a switch not
+answering and answering again, a restart, and a critical alert raised (not
+`initial`) or cleared. Warnings stay on the dashboard. A restart asked for from
+the app (`POST /api/maint/reboot`) holds back the not-answering and
+answering-again pair for 15 minutes from when it is due; a cancel lifts that.
+
+The icon by the clock (`go/internal/desktop`, `-tray-run`) asks
+`GET /api/notifications?boot=&after=` every 15 seconds with the dashboard key
+and shows each batch as one Windows notification (`notify.Summary`); a click
+opens the dashboard. "Show notifications" in its menu turns them off for that
+user (HKCU `Software\SBS Management Tool`, `Notifications-<folder key>`). The
+server shows nothing itself. A service install has no icon, so no
+notifications yet.
 
 ## 5. Gated config content-diff (the expensive-pull rule)
 
