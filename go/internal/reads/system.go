@@ -49,6 +49,11 @@ var systemScalars = []KV{
 	{"https", V + ".66.13.0"}, {"mngAcl", mngACL + ".2.0"}, {"mngAclActive", mngACL + ".3.0"},
 	{"autoConfig", V + ".76.9.0"}, {"autoConfigStatus", V + ".76.21.0"}, {"autoUpdate", V + ".76.17.0"}, {"autoUpdateStatus", V + ".76.18.0"},
 	{"autoProtocol", V + ".76.30.0"}, {"autoScpExt", V + ".76.31.0"},
+	// DHCP Auto Update's backup server and file names, and what the switch
+	// last used (rlDhcpClManual..., rlDhcpClSelected...).
+	{"autoCfgFile", V + ".76.13.0"}, {"autoSelFile", V + ".76.14.0"},
+	{"autoSelServerType", V + ".76.24.0"}, {"autoSelServer", V + ".76.25.0"},
+	{"autoBackupType", V + ".76.26.1.2.1"}, {"autoBackupServer", V + ".76.26.1.3.1"}, {"autoBackupImage", V + ".76.26.1.4.1"},
 	{"pnpNotReady", V + ".234.3.0"}, {"pnpState", V + ".234.4.0"}, {"pnpAdmin", pnp + ".28.2"}, {"pnpAdminNext", pnp + ".28.1"}, {"pnpServerType", pnp + ".2.2"},
 	{"pnpServer", pnp + ".3.2"}, {"pnpTimer", V + ".234.5.0"},
 	// The Plug and Play settings as made (rlPNPStaticParamsTable, row 1
@@ -726,6 +731,11 @@ func autoProvisionFrom(s M) M {
 		"pnp":      pnpFrom(s, pnpOn, state, server),
 		// DHCP Auto Update's download protocol and SCP file extension.
 		"protocol": NamedOrNil(autoProtocols, s["autoProtocol"]), "scpExtension": textOrNil(s["autoScpExt"]),
+		// The backup server and the file names for when DHCP names none,
+		// and the server and configuration file used last.
+		"backupServer": noBackupServer(inetAddrText(s["autoBackupType"], s["autoBackupServer"])), "backupConfigFile": textOrNil(s["autoCfgFile"]),
+		"backupImageFile": textOrNil(s["autoBackupImage"]),
+		"lastServer":      inetAddrText(s["autoSelServerType"], s["autoSelServer"]), "lastConfigFile": textOrNil(s["autoSelFile"]),
 	}
 }
 
@@ -899,4 +909,38 @@ func (r *R) ReadSystem() (any, error) {
 		},
 		"autoProvision": autoProvisionFrom(s),
 	}, nil
+}
+
+// inetAddrText is an InetAddress (type, octets) as text: dotted IPv4, IPv6
+// or a DNS name; nil when empty.
+func inetAddrText(t, v any) any {
+	b := octetsOf(v)
+	if len(b) == 0 {
+		if s, ok := v.(string); ok && s != "" {
+			return s
+		}
+		return nil
+	}
+	switch int(Number(t)) {
+	case 1:
+		if len(b) == 4 {
+			return net.IP(b).String()
+		}
+	case 2:
+		if len(b) == 16 {
+			return v6Text(bytesToInts(b))
+		}
+	case 16:
+		return string(b)
+	}
+	return string(b)
+}
+
+// noBackupServer reads IPv4 0.0.0.0 as no backup server: the switch takes
+// 0.0.0.0 as the only way to clear it over SNMP (4.1.9.92, 16 Dec 2026).
+func noBackupServer(v any) any {
+	if Text(v) == "0.0.0.0" {
+		return nil
+	}
+	return v
 }

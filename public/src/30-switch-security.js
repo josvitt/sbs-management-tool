@@ -249,12 +249,24 @@
     mountInto(body, s, p, 'sec:dvlans', ['VLAN', 'DHCP snooping', ''], vlans.map((v) => ({
       key: 'v:' + v, cells: [{ v: vlanLabel(s, v) }, onOffCell(dOn.has(v)), vlanChange(v)]
     })));
-    if ((dhcp.bindings || []).length) {
-      secSub(s, body, 'Addresses handed out', 'The DHCP snooping bindings.');
-      mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease'], dhcp.bindings.map((b) => ({
+    // DHCP Snooping Binding Database: the addresses handed out, with Add,
+    // Delete and Clear Dynamic as the switch's page has them.
+    const bindList = dhcp.bindings || [];
+    if (s._ktReconcile && !!p._dhcpBinds !== !!bindList.length) s._ktStructural = true;
+    p._dhcpBinds = bindList.length;
+    secSub(s, body, 'Addresses handed out', 'The DHCP snooping bindings: the address each device got, and the port and VLAN it is on.',
+      s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add a DHCP snooping binding', [secBindTab(s)], []), 'Add a binding by hand'),
+        actBtnConfirm('Clear dynamic', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/clear', {}, 'Clear the dynamic bindings'),
+          'danger', 'Clear every binding DHCP snooping learned', { confirmText: 'Tap again to clear' })] : []);
+    if (!bindList.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No bindings yet.'));
+    } else {
+      mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease', ''], bindList.map((b) => ({
         key: 'b:' + b.vlan + ':' + b.mac,
         cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: b.type },
-          { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) }]
+          { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) },
+          s.target ? { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/delete',
+            { vlan: b.vlan, mac: b.mac }, 'Delete the binding'), 'danger', 'Delete this binding', { confirmText: 'Tap again to delete' })]), sig: 'del' } : { v: '' }]
       })));
     }
 
@@ -411,11 +423,46 @@
     const groups = (igmp.groups || []).concat(mld.groups || []);
     if (groups.length) {
       secSub(s, body, 'Groups', 'The multicast groups the switch has heard reports for.');
-      mountInto(body, s, p, 'sec:groups', ['VLAN', 'Group', 'Source', 'Ports'], groups.map((g) => ({
+      // The switch's IGMP/MLD Snooping IP Multicast Group columns: the ports
+      // that asked for the group, those that excluded its source (IGMPv3,
+      // MLDv2), and the compatibility mode the group runs in.
+      const MODE = { 1: 'IGMPv1', 2: 'IGMPv2 or MLDv1', 3: 'IGMPv3 or MLDv2' };
+      mountInto(body, s, p, 'sec:groups', ['VLAN', 'Group', 'Source', 'Included ports', 'Excluded ports', 'Compatibility mode'], groups.map((g) => ({
         key: 'g:' + g.vlan + ':' + g.group + ':' + g.source,
-        cells: [{ v: vlanLabel(s, g.vlan) }, { v: g.group }, { v: /^(0\.0\.0\.0|::)$/.test(g.source) ? 'Any' : g.source }, { v: secPorts(s, g.ports) }]
+        cells: [{ v: vlanLabel(s, g.vlan) }, { v: g.group }, { v: /^(0\.0\.0\.0|::)$/.test(g.source) ? 'Any' : g.source }, { v: secPorts(s, g.ports) },
+          { v: (g.excluded || []).length ? secPorts(s, g.excluded) : 'None' }, { v: MODE[g.mode] || (g.mode == null ? '' : String(g.mode)) }]
       })));
     }
+  }
+
+  // The Add form of DHCP Snooping Binding Database.
+  function secBindTab(s) {
+    return { label: 'Binding', fill: (pane) => {
+      const done = closePopoutOf(pane);
+      const sec = formSection('Binding');
+      const ports = ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 1000).sort((a, b) => a - b);
+      const vlan = textInput('', '1 to 4094'); vlan.size = 6;
+      const mac = textInput('', '00:11:22:33:44:55'); mac.size = 18;
+      const ip = textInput('', '192.0.2.10'); ip.size = 16;
+      const port = selectInput(ports.map((i) => ({ label: portNameOf(s, i), value: String(i) })), String(ports[0] || ''));
+      const kind = selectInput([{ label: 'Static', value: 'static' }, { label: 'Dynamic', value: 'dynamic' }], 'static');
+      const lease = textInput('', 'Infinite'); lease.size = 10;
+      sec.body.appendChild(field('VLAN ID', vlan));
+      sec.body.appendChild(field('MAC address', mac));
+      sec.body.appendChild(field('IP address', ip));
+      sec.body.appendChild(field('Interface', port));
+      sec.body.appendChild(field('Type', kind));
+      sec.body.appendChild(field('Lease time, in seconds', lease));
+      sec.body.appendChild(el('div', 'card-sub', 'A static binding never ends. A dynamic one ends after its lease time; leave the time empty for no end.'));
+      const { actions, apply } = applyActions('Add');
+      apply.addEventListener('click', (e) => {
+        const body = { vlan: Number(vlan.value), mac: mac.value.trim(), ip: ip.value.trim(), ifIndex: Number(port.value), kind: kind.value };
+        if (kind.value === 'dynamic' && lease.value.trim()) body.leaseSec = Number(lease.value);
+        panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/add', body, 'Add the binding', done);
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    } };
   }
 
   // ---- a VLAN's DHCP snooping, ARP inspection and fixed-address list ----

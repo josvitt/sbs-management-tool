@@ -32,6 +32,9 @@
     "telnet": false
    },
    "autoProvision": {
+    "backupConfigFile": null,
+    "backupImageFile": null,
+    "backupServer": null,
     "config": {
      "last": null,
      "on": null
@@ -40,6 +43,8 @@
      "last": null,
      "on": null
     },
+    "lastConfigFile": null,
+    "lastServer": null,
     "pnp": {
      "on": null,
      "server": null,

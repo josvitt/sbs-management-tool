@@ -3,6 +3,7 @@ package reads
 import (
 	"encoding/hex"
 	"math"
+	"net"
 	"net/netip"
 	"regexp"
 	"strconv"
@@ -867,6 +868,7 @@ func (r *R) SetAutoUpdateProtocol(p M) (M, error) {
 	var vbs []SetVBAlias
 	var kv []KV
 	want := M{}
+	clearBackup := false
 	if is(p, "protocol") {
 		v := keyOfName(autoProtocols, p["protocol"])
 		if v == 0 {
@@ -881,10 +883,57 @@ func (r *R) SetAutoUpdateProtocol(p M) (M, error) {
 		}
 		vbs, kv, want["scpExtension"] = append(vbs, OCT(sysOID("autoScpExt"), x)), append(kv, KV{"scpExtension", sysOID("autoScpExt")}), x
 	}
-	if len(vbs) == 0 {
+	if is(p, "backupServer") {
+		x := strings.TrimSpace(Text(p["backupServer"]))
+		t, b := 0, []byte{}
+		if ip := net.ParseIP(x); ip != nil && ip.To4() != nil {
+			t, b = 1, ip.To4()
+		} else if ip != nil {
+			t, b = 2, ip.To16()
+		} else if x != "" {
+			if len(x) > 158 || strings.ContainsAny(x, " /\\") {
+				return nil, Fail("The backup server must be an IP address or a host name.")
+			}
+			t, b = 16, []byte(x)
+		}
+		if x == "" {
+			clearBackup = true
+		} else {
+			vbs = append(vbs, I(sysOID("autoBackupType"), t), OCT(sysOID("autoBackupServer"), b))
+		}
+		kv = append(kv, KV{"bt", sysOID("autoBackupType")}, KV{"bs", sysOID("autoBackupServer")})
+		want["backupServer"] = x
+	}
+	for _, f := range []struct{ key, oid string }{{"backupConfigFile", "autoCfgFile"}, {"backupImageFile", "autoBackupImage"}} {
+		if !is(p, f.key) {
+			continue
+		}
+		x := strings.TrimSpace(Text(p[f.key]))
+		if len(x) > 160 || strings.ContainsAny(x, " ") {
+			return nil, Fail("A file name must be up to 160 characters, with no spaces.")
+		}
+		vbs = append(vbs, OCT(sysOID(f.oid), x))
+		kv = append(kv, KV{f.key, sysOID(f.oid)})
+		want[f.key] = x
+	}
+	if len(vbs) == 0 && !clearBackup {
 		return nil, Fail("Nothing to change.")
 	}
-	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{vbs}}}, func() (bool, error) {
+	forms := []Form{{"one PDU", [][]SetVBAlias{vbs}}}
+	if clearBackup {
+		// Clearing the backup server: the switch refuses type none with an
+		// empty address in one PDU ("out of range or of unsupported IP
+		// address type", 4.1.9.92, 16 Dec 2026), so other forms follow.
+		bt, bs := sysOID("autoBackupType"), sysOID("autoBackupServer")
+		with := func(extra ...SetVBAlias) []SetVBAlias { return append(append([]SetVBAlias{}, vbs...), extra...) }
+		forms = []Form{
+			{"type none and an empty address", [][]SetVBAlias{with(I(bt, 0), OCT(bs, []byte{}))}},
+			{"an empty address, then type none", [][]SetVBAlias{with(OCT(bs, []byte{})), {I(bt, 0)}}},
+			{"type none alone", [][]SetVBAlias{with(I(bt, 0))}},
+			{"IPv4 0.0.0.0", [][]SetVBAlias{with(I(bt, 1), OCT(bs, []byte{0, 0, 0, 0}))}},
+		}
+	}
+	t, err := r.TryForms(forms, func() (bool, error) {
 		back, err := r.GetScalars(kv, 0)
 		if err != nil {
 			return false, err
@@ -894,6 +943,17 @@ func (r *R) SetAutoUpdateProtocol(p M) (M, error) {
 		}
 		if w, ok := want["scpExtension"]; ok && Text(back["scpExtension"]) != w {
 			return false, nil
+		}
+		if w, ok := want["backupServer"]; ok {
+			got := Text(inetAddrText(back["bt"], back["bs"]))
+			if got != w && !(w == "" && got == "0.0.0.0") {
+				return false, nil
+			}
+		}
+		for _, k := range []string{"backupConfigFile", "backupImageFile"} {
+			if w, ok := want[k]; ok && Text(back[k]) != w {
+				return false, nil
+			}
 		}
 		return true, nil
 	}, nil, false)

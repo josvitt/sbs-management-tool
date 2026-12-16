@@ -1,0 +1,41 @@
+{
+ "name": "POST /api/security/dhcp-binding/delete",
+ "recording": "switch-253",
+ "setup": {
+  "before": [
+   {
+    "method": "POST",
+    "url": "/api/security/dhcp-binding/add",
+    "body": {
+     "ifIndex": 4,
+     "ip": "192.0.2.91",
+     "kind": "static",
+     "mac": "00:11:22:33:39:91",
+     "target": {
+      "host": "192.0.2.10"
+     },
+     "vlan": 1
+    }
+   }
+  ]
+ },
+ "request": {
+  "method": "POST",
+  "url": "/api/security/dhcp-binding/delete",
+  "body": {
+   "mac": "00:11:22:33:39:91",
+   "target": {
+    "host": "192.0.2.10"
+   },
+   "vlan": 1
+  }
+ },
+ "expect": {
+  "status": 200,
+  "body": {
+   "mac": "00:11:22:33:39:91",
+   "ok": true,
+   "vlan": 1
+  }
+ }
+}

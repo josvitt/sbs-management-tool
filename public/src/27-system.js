@@ -669,6 +669,17 @@
       sub('DHCP Auto Update', 'Ways the switch takes a configuration or firmware from the network by itself, as it does out of the box. ' +
         'Handy for a new switch; once it is set up, anyone who can answer it on the network could push it a configuration.');
       const last = (x) => (x.last ? ' Last try: ' + x.last + '.' : '');
+      // A text box with Set for one DHCP Auto Update value.
+      const apText = (key, label, max) => ({ cellNode: (() => {
+        const wrap = el('span', 'set-ctl');
+        const box = el('input');
+        box.type = 'text'; box.maxLength = max; box.value = ap[key] || '';
+        box.setAttribute('aria-label', label);
+        wrap.appendChild(box);
+        wrap.appendChild(headBtn('Set', (e) => panelWrite('system', e.currentTarget, s, '/api/system/auto-update',
+          { [key]: box.value.trim() }, 'Set the ' + label.toLowerCase())));
+        return wrap;
+      })(), sig: key + ':' + (ap[key] || '') });
       mountSettings(body, s, p, 'system:autoprov', [
         settingRow('config', 'Auto configuration via DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'Auto configuration via DHCP')),
         settingRow('firmware', 'Image auto update via DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'Image auto update via DHCP')),
@@ -677,16 +688,17 @@
             { cellNode: selectSet([{ label: 'Auto by file extension', value: 'auto' }, { label: 'TFTP only', value: 'tftp' }, { label: 'SCP only', value: 'scp' }], ap.protocol,
               (v, btn) => panelWrite('system', btn, s, '/api/system/auto-update', { protocol: v }, 'Set the download protocol'), 'Download protocol'), sig: 'proto:' + ap.protocol }),
           settingRow('scpExt', 'SCP file extension', 'With Auto, a file name ending in this is fetched over SCP. Letters and digits, without the dot.',
-            { cellNode: (() => {
-              const wrap = el('span', 'set-ctl');
-              const box = el('input');
-              box.type = 'text'; box.maxLength = 128; box.value = ap.scpExtension || '';
-              box.setAttribute('aria-label', 'SCP file extension');
-              wrap.appendChild(box);
-              wrap.appendChild(headBtn('Set', (e) => panelWrite('system', e.currentTarget, s, '/api/system/auto-update',
-                { scpExtension: box.value.trim() }, 'Set the SCP file extension')));
-              return wrap;
-            })(), sig: 'ext:' + (ap.scpExtension || '') })
+            apText('scpExtension', 'SCP file extension', 128)),
+          // Backup Server Definition and the backup file names: used when
+          // the DHCP server names no server or file.
+          settingRow('backupServer', 'Backup server', 'The server to fetch from when the DHCP server names none: an IP address or a host name. Empty for none.',
+            apText('backupServer', 'Backup server', 158)),
+          settingRow('backupConfig', 'Backup configuration file name', 'The configuration file to fetch when the DHCP server names none.',
+            apText('backupConfigFile', 'Backup configuration file name', 160)),
+          settingRow('backupImage', 'Backup indirect image file name', 'A file on the server that names the firmware image to fetch, when the DHCP server names none.',
+            apText('backupImageFile', 'Backup indirect image file name', 160)),
+          settingRow('lastServer', 'Last auto configuration server', 'The server the switch fetched from last.', { v: ap.lastServer || 'None yet' }),
+          settingRow('lastConfig', 'Last auto configuration file name', 'The configuration file the switch fetched last.', { v: ap.lastConfigFile || 'None yet' })
         ])
       ]);
     }

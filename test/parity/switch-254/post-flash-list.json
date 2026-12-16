@@ -13,24 +13,25 @@
  "expect": {
   "status": 200,
   "body": {
-   "ok": true,
+   "autoMirror": null,
    "files": [
     {
-     "name": "Rjxxxxxxxxxxxx",
-     "size": 1536,
      "date": "Rixxxxxxxxx",
-     "time": "Rjxxxxxx",
      "flashSize": 1,
      "fullName": "Rkxxxxxxxxxxxx",
-     "writable": false,
      "isDir": true,
-     "permByte": 9
+     "name": "Rjxxxxxxxxxxxx",
+     "permByte": 9,
+     "size": 1536,
+     "time": "Rjxxxxxx",
+     "writable": false
     }
    ],
    "flash": {
-    "total": 611904,
-    "free": 462700
-   }
+    "free": 462700,
+    "total": 611904
+   },
+   "ok": true
   }
  }
 }

@@ -8533,18 +8533,22 @@
             if (k) { /* different device on the same port: keep both */ }
           }
           if (!hit) {
-            hit = { port, id, via: [], remotePort: '', descr: '', address: '' };
+            hit = { port, id, via: [], remotePort: '', descr: '', address: '', ttl: '' };
             neighbours.set(keyFor(port, id) + ':' + neighbours.size, hit);
           }
           if (!hit.id) hit.id = id;
           if (hit.via.indexOf(via) < 0) hit.via.push(via);
-          for (const k of ['remotePort', 'descr', 'address']) {
+          for (const k of ['remotePort', 'descr', 'address', 'ttl']) {
             if (!hit[k] && extra[k]) hit[k] = extra[k];
           }
         };
 
         for (const r of h.cdp) {
-          addNeighbour(dv(r.localPort, r.index), dv(r.cdpCacheDeviceId), 'CDP', {
+          // CDP Neighbor Information's CDP version and Time to Live.
+          const cdpV = dv(r.rlCdpCacheCdpVersion);
+          const ttl = dv(r.rlCdpCacheTimeToLive);
+          addNeighbour(dv(r.localPort, r.index), dv(r.cdpCacheDeviceId), cdpV ? 'CDP v' + cdpV : 'CDP', {
+            ttl: ttl !== '' && ttl != null ? ttl + ' s' : '',
             remotePort: dv(r.cdpCacheDevicePort),
             descr: dv(r.cdpCachePlatform),
             address: dv(r.cdpCacheAddress)
@@ -8565,9 +8569,9 @@
             body.appendChild(st);
           }
           const nbr = Array.from(neighbours.values());
-          mountInto(body, s, p, 'neighbours', ['Local port', 'Device', 'Via', 'Remote port', 'Details'],
+          mountInto(body, s, p, 'neighbours', ['Local port', 'Device', 'Via', 'Remote port', 'Details', 'Time to live'],
             nbr.map((n, i) => ({ key: 'nbr:' + (n.port || '') + '|' + (n.id || '') + '|' + i, cells: [
-              { v: n.port }, { v: n.id }, { v: n.via.join(' + ') }, { v: n.remotePort }, { v: n.descr || n.address }] })));
+              { v: n.port }, { v: n.id }, { v: n.via.join(' + ') }, { v: n.remotePort }, { v: n.descr || n.address }, { v: n.ttl }] })));
         }
 
         if (h.macTable.length || s.target) {
@@ -12080,6 +12084,15 @@
   const ROUTE_TYPE = { 1: 'other', 2: 'reject', 3: 'local', 4: 'remote' };
   // Where a route came from, in words.
   const ROUTE_PROTO_WORDS = { 2: 'Connected', 3: 'Set by hand', 8: 'RIP', 13: 'OSPF', 14: 'BGP' };
+  // The administrative distance a route gets from its source: the switch's
+  // rlInetRoutingDistanceTable row for IPv4 (index 1), by ipCidrRouteProto.
+  const ROUTE_DISTANCE_COL = { 2: 'rlInetRoutingDistanceConnected', 3: 'rlInetRoutingDistanceStatic',
+    8: 'rlInetRoutingDistanceRip', 13: 'rlInetRoutingDistanceOspfInternal' };
+  function routeDistanceOf(h, proto) {
+    const row = (h.routeDistance || []).find((d) => String(d.index) === '1');
+    const col = ROUTE_DISTANCE_COL[proto];
+    return row && col && row[col] != null ? dv(row[col]) : '\u2014';
+  }
   // CISCOSB-IPROUTER rlIpStaticRouteType: reject(1), local(2), remote(3). Not
   // the RFC ipCidrRouteType numbers: the switch refuses remote = 4 (WrongValue,
   // 2026-11-25 switch test) and its own rows read remote(3).
@@ -12189,10 +12202,12 @@
         return { key: 'rt:' + dest + '/' + mask + '>' + nh, cells: [
           { v: dest + '/' + (maskToPref(mask) == null ? mask : maskToPref(mask)), mono: true }, { v: nh && nh !== '0.0.0.0' ? nh : 'Direct', mono: !!(nh && nh !== '0.0.0.0') },
           { v: num(r.ipCidrRouteIfIndex) ? l3Iface(s, num(r.ipCidrRouteIfIndex)).name : '\u2014' },
-          { v: ROUTE_PROTO_WORDS[num(r.ipCidrRouteProto)] || sentenceCase(ROUTE_PROTO[num(r.ipCidrRouteProto)] || dv(r.ipCidrRouteProto)) } ] };
+          { v: ROUTE_PROTO_WORDS[num(r.ipCidrRouteProto)] || sentenceCase(ROUTE_PROTO[num(r.ipCidrRouteProto)] || dv(r.ipCidrRouteProto)) },
+          { v: r.ipCidrRouteMetric1 == null || num(r.ipCidrRouteMetric1) < 0 ? '\u2014' : dv(r.ipCidrRouteMetric1), mono: true },
+          { v: routeDistanceOf(h, num(r.ipCidrRouteProto)), mono: true } ] };
       });
       mountInto(body, s, p, 'routeTable',
-        ['Destination', 'Next hop', 'Interface', 'From'], rrows, { pageSize: 50 });
+        ['Destination', 'Next hop', 'Interface', 'From', 'Metric', 'Administrative distance'], rrows, { pageSize: 50 });
     } else { emptyNote('No routes reported.'); }
 
     // ---- Static routes (editable) ----
@@ -12849,6 +12864,20 @@
       body.appendChild(p._flashNote);
     }
     p._flashNote.textContent = (d.flash && d.flash.free != null ? fmtFlashSize(d.flash.free) + ' free of ' + fmtFlashSize(d.flash.total) : '');
+    // File Directory's Auto Mirror Configuration.
+    if (d.autoMirror != null) {
+      const on = !!d.autoMirror;
+      mountSettings(body, s, p, 'flash:mirror', [settingRow('mirror', 'Auto mirror configuration',
+        'Keeps a mirror copy of the startup configuration, made by the switch a day after the last change, to fall back on if startup is lost.',
+        toggleCell(on, (btn) => runButtonAction(btn, {
+          failLabel: on ? 'Turn off auto mirror' : 'Turn on auto mirror',
+          run: async () => { s.writeBusy = true; try { return await sidePost('/api/flash/auto-mirror', { target: s.target, on: !on }); } finally { s.writeBusy = false; } },
+          ok: (r) => r && r.ok,
+          error: (r) => (r && r.error) || 'unknown error',
+          onApplied: () => markConfigDirty(s),
+          settle: () => flashLoad(s)
+        }), { label: 'Auto mirror configuration' }))]);
+    }
     if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No files found.')); return; }
 
     const hl = s._flash.highlight; s._flash.highlight = null;
@@ -12977,6 +13006,19 @@
 
     // Design v3: + New capture in the card's header.
     if (!s._ktReconcile) setHeadActions(p, headBtn('+ New capture', () => openCaptureForm(s, null), 'Set up a capture on the switch'));
+    // Where a capture goes when the switch crashes (Onboard Packet Capture's
+    // crash export).
+    if (d.crashExport != null) {
+      mountSettings(body, s, p, 'capture:crash', [settingRow('crash', 'Export on crash to', 'If the switch crashes, it saves the captures running then to this place before it restarts.',
+        { cellNode: selectSet([{ label: 'Flash', value: 'flash' }, { label: 'USB', value: 'usb' }], d.crashExport, (v, btn) => runButtonAction(btn, {
+          failLabel: 'Set the crash export destination',
+          run: async () => { s.writeBusy = true; try { return await sidePost('/api/opc/crash-export', { target: s.target, destination: v }); } finally { s.writeBusy = false; } },
+          ok: (r) => r && r.ok,
+          error: (r) => (r && r.error) || 'unknown error',
+          onApplied: () => markConfigDirty(s),
+          settle: () => captureLoad(s)
+        }), 'Export on crash to'), sig: 'crash:' + d.crashExport })]);
+    }
     if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture is set up. A capture records the traffic on a port or VLAN into the switch\u2019s memory, to download as a .pcap file.')); return; }
 
     // Every action spins until the list has been re-read (B6).
@@ -17435,6 +17477,17 @@
       sub('DHCP Auto Update', 'Ways the switch takes a configuration or firmware from the network by itself, as it does out of the box. ' +
         'Handy for a new switch; once it is set up, anyone who can answer it on the network could push it a configuration.');
       const last = (x) => (x.last ? ' Last try: ' + x.last + '.' : '');
+      // A text box with Set for one DHCP Auto Update value.
+      const apText = (key, label, max) => ({ cellNode: (() => {
+        const wrap = el('span', 'set-ctl');
+        const box = el('input');
+        box.type = 'text'; box.maxLength = max; box.value = ap[key] || '';
+        box.setAttribute('aria-label', label);
+        wrap.appendChild(box);
+        wrap.appendChild(headBtn('Set', (e) => panelWrite('system', e.currentTarget, s, '/api/system/auto-update',
+          { [key]: box.value.trim() }, 'Set the ' + label.toLowerCase())));
+        return wrap;
+      })(), sig: key + ':' + (ap[key] || '') });
       mountSettings(body, s, p, 'system:autoprov', [
         settingRow('config', 'Auto configuration via DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'Auto configuration via DHCP')),
         settingRow('firmware', 'Image auto update via DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'Image auto update via DHCP')),
@@ -17443,16 +17496,17 @@
             { cellNode: selectSet([{ label: 'Auto by file extension', value: 'auto' }, { label: 'TFTP only', value: 'tftp' }, { label: 'SCP only', value: 'scp' }], ap.protocol,
               (v, btn) => panelWrite('system', btn, s, '/api/system/auto-update', { protocol: v }, 'Set the download protocol'), 'Download protocol'), sig: 'proto:' + ap.protocol }),
           settingRow('scpExt', 'SCP file extension', 'With Auto, a file name ending in this is fetched over SCP. Letters and digits, without the dot.',
-            { cellNode: (() => {
-              const wrap = el('span', 'set-ctl');
-              const box = el('input');
-              box.type = 'text'; box.maxLength = 128; box.value = ap.scpExtension || '';
-              box.setAttribute('aria-label', 'SCP file extension');
-              wrap.appendChild(box);
-              wrap.appendChild(headBtn('Set', (e) => panelWrite('system', e.currentTarget, s, '/api/system/auto-update',
-                { scpExtension: box.value.trim() }, 'Set the SCP file extension')));
-              return wrap;
-            })(), sig: 'ext:' + (ap.scpExtension || '') })
+            apText('scpExtension', 'SCP file extension', 128)),
+          // Backup Server Definition and the backup file names: used when
+          // the DHCP server names no server or file.
+          settingRow('backupServer', 'Backup server', 'The server to fetch from when the DHCP server names none: an IP address or a host name. Empty for none.',
+            apText('backupServer', 'Backup server', 158)),
+          settingRow('backupConfig', 'Backup configuration file name', 'The configuration file to fetch when the DHCP server names none.',
+            apText('backupConfigFile', 'Backup configuration file name', 160)),
+          settingRow('backupImage', 'Backup indirect image file name', 'A file on the server that names the firmware image to fetch, when the DHCP server names none.',
+            apText('backupImageFile', 'Backup indirect image file name', 160)),
+          settingRow('lastServer', 'Last auto configuration server', 'The server the switch fetched from last.', { v: ap.lastServer || 'None yet' }),
+          settingRow('lastConfig', 'Last auto configuration file name', 'The configuration file the switch fetched last.', { v: ap.lastConfigFile || 'None yet' })
         ])
       ]);
     }
@@ -17720,12 +17774,20 @@
         sec.body.appendChild(field('Force power', force));
         sec.body.appendChild(el('div', 'card-sub', 'Force power sends power even when the switch does not detect a PoE device. Use it only for a device that needs it.'));
       }
+      // PoE Settings' Time Range: the port gives power only inside it.
+      const tr = poe.timeRange === undefined ? null : textInput(poe.timeRange || '', 'Always');
+      if (tr) {
+        tr.maxLength = 32;
+        sec.body.appendChild(field('Time range', tr));
+        sec.body.appendChild(el('div', 'card-sub', 'The name of a time range (Administration > Time Settings > Time Range). The port gives power only inside it; empty for always.'));
+      }
       const { actions, apply } = applyActions('Apply PoE');
       apply.addEventListener('click', (e) => {
         const w = Number(lim.value);
         if (!Number.isFinite(w) || w < 0) { toast('The power limit is a number of watts.', 'error'); return; }
         panelWrite('portfeatures', e.currentTarget, s, '/api/ports/poe', { group: poe.group, port: poe.port, admin: adm.value === '1',
-          priority: pri.value, limitMw: Math.round(w * 1000), ...(force && (force.value === '1') !== !!poe.forceOn ? { forceOn: force.value === '1' } : {}) }, 'Apply PoE', done);
+          priority: pri.value, limitMw: Math.round(w * 1000), ...(force && (force.value === '1') !== !!poe.forceOn ? { forceOn: force.value === '1' } : {}),
+            ...(tr && tr.value.trim() !== (poe.timeRange || '') ? { timeRange: tr.value.trim() } : {}) }, 'Apply PoE', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -17889,6 +17951,25 @@
         }
         sec.body.appendChild(field(title, row, 'snmp-field field-wide'));
       }
+      // LLDP Port Settings' 802.1 items: the PVID, the VLAN names and the
+      // protocols the port can announce.
+      const d1 = sends.dot1;
+      const d1Boxes = { pvid: null, vlans: {}, protocols: {} };
+      if (d1 && (d1.pvid != null || (d1.vlanChoices || []).length || (d1.protocols || []).length)) {
+        const row = el('div', 'dot1x-method-row');
+        const box = (label, on) => {
+          const lab = el('label', 'check-label');
+          const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!on;
+          cb.setAttribute('aria-label', label);
+          lab.appendChild(cb); lab.appendChild(el('span', '', label));
+          row.appendChild(lab);
+          return cb;
+        };
+        if (d1.pvid != null) d1Boxes.pvid = box('PVID', d1.pvid);
+        for (const v of d1.vlanChoices || []) d1Boxes.vlans[v] = box('VLAN ' + v + ' name', (d1.vlans || []).includes(v));
+        for (const x of d1.protocols || []) d1Boxes.protocols[x.index] = box(x.name || 'Protocol ' + x.index, x.on);
+        sec.body.appendChild(field('802.1', row, 'snmp-field field-wide'));
+      }
       sec.body.appendChild(el('div', 'card-sub', 'Phones need LLDP-MED capabilities and network policy to learn their voice VLAN. ' +
         (lldp.admin === 'rxOnly' || lldp.admin === 'disabled' ? 'LLDP does not send on this port now, so these wait until it does.' : '')));
       const { actions, apply } = applyActions('Apply what LLDP sends');
@@ -17899,8 +17980,19 @@
           // Items the port cannot send keep their state (none are set on .253).
           if (list.slice().sort().join() !== sends[set].filter((k) => k in boxes[set]).sort().join()) body[set] = list;
         }
-        if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
-        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/lldp-tlvs', body, 'Apply what LLDP sends', done);
+        const d1Body = { ifIndex: ifx };
+        if (d1Boxes.pvid && d1Boxes.pvid.checked !== !!d1.pvid) d1Body.pvid = d1Boxes.pvid.checked;
+        const onOf = (m) => Object.keys(m).filter((k) => m[k].checked).map(Number);
+        const vl = onOf(d1Boxes.vlans);
+        if (d1 && vl.slice().sort().join() !== (d1.vlans || []).slice().sort().join()) d1Body.vlans = vl;
+        const pr = onOf(d1Boxes.protocols);
+        if (d1 && pr.slice().sort().join() !== (d1.protocols || []).filter((x) => x.on).map((x) => x.index).sort().join()) d1Body.protocols = pr;
+        const has1 = Object.keys(d1Body).length > 1;
+        const steps = [];
+        if (Object.keys(body).length > 1) steps.push(['/api/ports/lldp-tlvs', body]);
+        if (has1) steps.push(['/api/ports/lldp-dot1', d1Body]);
+        if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+        panelWriteAll('portfeatures', e.currentTarget, s, steps, 'Apply what LLDP sends', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -18324,10 +18416,12 @@
     // VLAN Management > Interface Settings: each port's frame type and
     // ingress filtering. Locked on a port that faces the app's own way in.
     if ((d.vlanIf || []).length) {
-      sub('Interface Settings Table', 'Frame type says which frames a port takes in; ingress filtering drops frames from VLANs the port is not a member of. The switch changes them on General ports.');
+      sub('Interface Settings Table', 'Frame type says which frames a port takes in; ingress filtering drops frames from VLANs the port is not a member of. The switch changes them on General ports. ' +
+        'Ethertype tagging is the tag type the port uses toward a provider network; 8100 (802.1Q) is the usual one.');
+      const ETYPES = [{ label: 'dot1q-8100', value: '8100' }, { label: 'dot1ad-88a8', value: '88a8' }, { label: '9100', value: '9100' }, { label: '9200', value: '9200' }];
       const FRAMES = [{ label: 'Admit all', value: 'all' }, { label: 'Admit tagged only', value: 'tagged' }, { label: 'Admit untagged only', value: 'untagged' }];
       const viWrite = (body, label) => (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/vlan-if', body(v), label);
-      mountInto(body, s, p, 'ports:vlanif', ['Interface', 'Frame type', 'Ingress filtering'], d.vlanIf.slice().sort((a, b) => a.ifIndex - b.ifIndex).map((x) => {
+      mountInto(body, s, p, 'ports:vlanif', ['Interface', 'Frame type', 'Ingress filtering', 'Ethertype tagging'], d.vlanIf.slice().sort((a, b) => a.ifIndex - b.ifIndex).map((x) => {
         const nm = portNameOf(s, x.ifIndex);
         const up = uplinkOf(s, x.ifIndex);
         const lock = up ? { v: 'Locked: faces ' + up, sig: 'up' } : null;
@@ -18337,7 +18431,9 @@
             lock || (x.frames == null ? { v: 'Not reported' } : { cellNode: selectSet(FRAMES, x.frames,
               viWrite((v) => ({ ifIndex: x.ifIndex, frames: v }), 'Set the frame type of ' + nm), 'Frame type of ' + nm), sig: 'vf:' + x.frames }),
             lock || toggleCell(x.ingressFilter, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/vlan-if', { ifIndex: x.ifIndex, ingressFilter: !x.ingressFilter },
-              (x.ingressFilter ? 'Turn off' : 'Turn on') + ' ingress filtering on ' + nm), { label: 'Ingress filtering on ' + nm })]
+              (x.ingressFilter ? 'Turn off' : 'Turn on') + ' ingress filtering on ' + nm), { label: 'Ingress filtering on ' + nm }),
+            lock || (x.ethertype == null ? { v: 'Not reported' } : { cellNode: selectSet(ETYPES, x.ethertype,
+              viWrite((v) => ({ ifIndex: x.ifIndex, ethertype: v }), 'Set the Ethertype tagging of ' + nm), 'Ethertype tagging of ' + nm), sig: 've:' + x.ethertype })]
         };
       }));
     }
@@ -18401,43 +18497,77 @@
       return;
     }
     const DIR = { both: 'both ways', rx: 'received', tx: 'sent' };
-    mountInto(body, s, p, 'ports:mirror', ['Session', 'Copied ports', 'To port', ''], sessions.map((id) => {
+    const srcName = (x) => x.type === 'port' ? portNameOf(s, x.index) : x.type === 'remote-vlan' ? 'Remote VLAN ' + (x.vlan || x.index) : x.type === 'vlan' ? 'VLAN ' + (x.vlan || x.index) : sentenceCase(x.type) + ' ' + x.index;
+    mountInto(body, s, p, 'ports:mirror', ['Session', 'Copied', 'Destination type', 'To port', 'Network traffic', ''], sessions.map((id) => {
       const dst = mirror.destinations.find((x) => x.session === id);
       const src = mirror.sources.filter((x) => x.session === id);
+      const remote = dst && dst.reflector === 'rspan-start';
       return {
         key: 'mirror:' + id,
         cells: [{ v: String(id), mono: true },
-          { v: src.map((x) => (x.type === 'port' ? portNameOf(s, x.index) : sentenceCase(x.type) + ' ' + x.index) + ' (' + (DIR[x.direction] || x.direction || '') + ')').join(', ') || '—' },
+          { v: src.map((x) => srcName(x) + ' (' + (DIR[x.direction] || x.direction || '') + ')').join(', ') || '—' },
+          { v: !dst ? '—' : remote ? 'Remote VLAN' + (dst.remoteVlan ? ' ' + dst.remoteVlan : '') : 'Local interface' },
           { v: dst ? portNameOf(s, dst.ifIndex) : 'None', mono: !!dst },
+          { v: !dst ? '—' : dst.portType === 'network' ? 'Enabled' : 'Disabled' },
           { cellNode: actGroup([actBtnConfirm('Stop', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: id }, 'Stop mirroring'), 'danger', 'Stop this mirroring session')]), sig: 'rm' }]
       };
     }));
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub set-foot', 'The port the copies go to carries only the copies while mirroring is on.'));
   }
 
-  // The Start mirroring form: which ports, which way, and to which port.
+  // The Start mirroring form: what to copy (ports, a VLAN, or the RSPAN VLAN
+  // arriving from another switch), which way, and where the copies go (a
+  // port, or the RSPAN VLAN leaving through a port), as the switch's Session
+  // Sources and Session Destinations pages offer.
   function buildMirrorForm(s, ports, pane, close) {
     const sec = formSection('Copy traffic');
     pane.appendChild(sec.sec);
+    const m0 = (s._ports.data && s._ports.data.mirror) || {};
+    const rspan = Number(m0.rspanVlan) || 0;
+    const kinds = [{ label: 'Ports', value: 'port' }, { label: 'VLAN', value: 'vlan' }];
+    if (rspan) kinds.push({ label: 'Remote VLAN ' + rspan, value: 'remote' });
+    const kind = selectInput(kinds, 'port');
     const src = checkPick(portOptions(s, ports), [], 'Copy these ports');
+    const vlan = textInput('', '1 to 4094');
+    const srcField = field('Copy these ports', src.node), vlanField = field('VLAN', vlan);
     const dst = el('select');
     for (const o of portOptions(s, ports)) {
       const b = el('option', '', o.label); b.value = o.value; dst.appendChild(b);
     }
-    const dir = selectInput([{ label: 'Both ways', value: 'both' }, { label: 'Received', value: 'rx' }, { label: 'Sent', value: 'tx' }], 'both');
-    sec.body.appendChild(field('Copy these ports', src.node));
-    sec.body.appendChild(field('Traffic', dir));
+    const dir = selectInput([{ label: 'Rx and Tx', value: 'both' }, { label: 'Rx', value: 'rx' }, { label: 'Tx', value: 'tx' }], 'both');
+    const dtypes = [{ label: 'Local interface', value: 'local' }];
+    if (rspan) dtypes.push({ label: 'Remote VLAN ' + rspan, value: 'remote' });
+    const dtype = selectInput(dtypes, 'local');
+    const net = el('input'); net.type = 'checkbox';
+    const showKind = () => { srcField.hidden = kind.value !== 'port'; vlanField.hidden = kind.value !== 'vlan'; };
+    kind.addEventListener('change', showKind); showKind();
+    sec.body.appendChild(field('Source interface', kind));
+    sec.body.appendChild(srcField);
+    sec.body.appendChild(vlanField);
+    sec.body.appendChild(field('Monitor type', dir));
+    sec.body.appendChild(field('Destination type', dtype));
     sec.body.appendChild(field('To port', dst));
-    sec.body.appendChild(el('div', 'card-sub', 'Plug a computer running a packet capture into the port the copies go to. It carries only the copies while mirroring is on.'));
+    sec.body.appendChild(field('Network traffic', net));
+    if (!rspan) sec.body.appendChild(el('div', 'card-sub', 'To send copies to another switch, choose an RSPAN VLAN first.'));
+    sec.body.appendChild(el('div', 'card-sub', 'Plug a computer running a packet capture into the port the copies go to. Unless Network traffic is on, it carries only the copies while mirroring is on.'));
     const { actions, apply, msg } = applyActions('Start mirroring');
     apply.addEventListener('click', (e) => {
       const m = (s._ports.data && s._ports.data.mirror) || { destinations: [], sources: [] };
       const dest = Number(dst.value);
-      const list = src.values().map((v) => ({ ifIndex: Number(v), direction: dir.value }));
-      if (!list.length) { toast('Choose at least one port to copy.'); return; }
-      if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.'); return; }
+      let list;
+      if (kind.value === 'vlan') {
+        const v = Number(vlan.value);
+        if (!Number.isInteger(v) || v < 1 || v > 4094) { toast('The VLAN is 1 to 4094.'); return; }
+        list = [{ vlan: v, direction: dir.value }];
+      } else if (kind.value === 'remote') {
+        list = [{ remoteVlan: true, direction: dir.value }];
+      } else {
+        list = src.values().map((v) => ({ ifIndex: Number(v), direction: dir.value }));
+        if (!list.length) { toast('Choose at least one port to copy.'); return; }
+        if (list.some((x) => x.ifIndex === dest)) { toast('A port cannot be copied to itself.'); return; }
+      }
       const done = () => { if (close) close(); };
-      // To a port that already receives copies: add the ports to its session.
+      // To a port that already receives copies: add the sources to its session.
       const existing = m.destinations.find((x) => x.ifIndex === dest);
       if (existing) {
         runButtonAction(e.currentTarget, {
@@ -18455,9 +18585,12 @@
         return;
       }
       const used = m.destinations.map((x) => x.session).concat(m.sources.map((x) => x.session));
-      const id = [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
+      // The switch copies a VLAN only in session 1.
+      const id = kind.value === 'vlan' ? (used.indexOf(1) < 0 ? 1 : null) : [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
+      if (!id && kind.value === 'vlan') { toast('A VLAN can be copied only in session 1, which is in use.'); return; }
       if (!id) { toast('All four mirroring sessions are in use.'); return; }
-      panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add', { session: id, dest, sources: list }, 'Start mirroring', done);
+      panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add',
+        { session: id, dest, sources: list, remote: dtype.value === 'remote', network: net.checked }, 'Start mirroring', done);
     });
     sec.body.appendChild(actions);
     sec.body.appendChild(msg);
@@ -18974,12 +19107,24 @@
     mountInto(body, s, p, 'sec:dvlans', ['VLAN', 'DHCP snooping', ''], vlans.map((v) => ({
       key: 'v:' + v, cells: [{ v: vlanLabel(s, v) }, onOffCell(dOn.has(v)), vlanChange(v)]
     })));
-    if ((dhcp.bindings || []).length) {
-      secSub(s, body, 'Addresses handed out', 'The DHCP snooping bindings.');
-      mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease'], dhcp.bindings.map((b) => ({
+    // DHCP Snooping Binding Database: the addresses handed out, with Add,
+    // Delete and Clear Dynamic as the switch's page has them.
+    const bindList = dhcp.bindings || [];
+    if (s._ktReconcile && !!p._dhcpBinds !== !!bindList.length) s._ktStructural = true;
+    p._dhcpBinds = bindList.length;
+    secSub(s, body, 'Addresses handed out', 'The DHCP snooping bindings: the address each device got, and the port and VLAN it is on.',
+      s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add a DHCP snooping binding', [secBindTab(s)], []), 'Add a binding by hand'),
+        actBtnConfirm('Clear dynamic', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/clear', {}, 'Clear the dynamic bindings'),
+          'danger', 'Clear every binding DHCP snooping learned', { confirmText: 'Tap again to clear' })] : []);
+    if (!bindList.length) {
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No bindings yet.'));
+    } else {
+      mountInto(body, s, p, 'sec:bind', ['VLAN', 'MAC address', 'IP address', 'Port', 'Kind', 'Lease', ''], bindList.map((b) => ({
         key: 'b:' + b.vlan + ':' + b.mac,
         cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: b.type },
-          { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) }]
+          { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) },
+          s.target ? { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/delete',
+            { vlan: b.vlan, mac: b.mac }, 'Delete the binding'), 'danger', 'Delete this binding', { confirmText: 'Tap again to delete' })]), sig: 'del' } : { v: '' }]
       })));
     }
 
@@ -19136,11 +19281,46 @@
     const groups = (igmp.groups || []).concat(mld.groups || []);
     if (groups.length) {
       secSub(s, body, 'Groups', 'The multicast groups the switch has heard reports for.');
-      mountInto(body, s, p, 'sec:groups', ['VLAN', 'Group', 'Source', 'Ports'], groups.map((g) => ({
+      // The switch's IGMP/MLD Snooping IP Multicast Group columns: the ports
+      // that asked for the group, those that excluded its source (IGMPv3,
+      // MLDv2), and the compatibility mode the group runs in.
+      const MODE = { 1: 'IGMPv1', 2: 'IGMPv2 or MLDv1', 3: 'IGMPv3 or MLDv2' };
+      mountInto(body, s, p, 'sec:groups', ['VLAN', 'Group', 'Source', 'Included ports', 'Excluded ports', 'Compatibility mode'], groups.map((g) => ({
         key: 'g:' + g.vlan + ':' + g.group + ':' + g.source,
-        cells: [{ v: vlanLabel(s, g.vlan) }, { v: g.group }, { v: /^(0\.0\.0\.0|::)$/.test(g.source) ? 'Any' : g.source }, { v: secPorts(s, g.ports) }]
+        cells: [{ v: vlanLabel(s, g.vlan) }, { v: g.group }, { v: /^(0\.0\.0\.0|::)$/.test(g.source) ? 'Any' : g.source }, { v: secPorts(s, g.ports) },
+          { v: (g.excluded || []).length ? secPorts(s, g.excluded) : 'None' }, { v: MODE[g.mode] || (g.mode == null ? '' : String(g.mode)) }]
       })));
     }
+  }
+
+  // The Add form of DHCP Snooping Binding Database.
+  function secBindTab(s) {
+    return { label: 'Binding', fill: (pane) => {
+      const done = closePopoutOf(pane);
+      const sec = formSection('Binding');
+      const ports = ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 1000).sort((a, b) => a - b);
+      const vlan = textInput('', '1 to 4094'); vlan.size = 6;
+      const mac = textInput('', '00:11:22:33:44:55'); mac.size = 18;
+      const ip = textInput('', '192.0.2.10'); ip.size = 16;
+      const port = selectInput(ports.map((i) => ({ label: portNameOf(s, i), value: String(i) })), String(ports[0] || ''));
+      const kind = selectInput([{ label: 'Static', value: 'static' }, { label: 'Dynamic', value: 'dynamic' }], 'static');
+      const lease = textInput('', 'Infinite'); lease.size = 10;
+      sec.body.appendChild(field('VLAN ID', vlan));
+      sec.body.appendChild(field('MAC address', mac));
+      sec.body.appendChild(field('IP address', ip));
+      sec.body.appendChild(field('Interface', port));
+      sec.body.appendChild(field('Type', kind));
+      sec.body.appendChild(field('Lease time, in seconds', lease));
+      sec.body.appendChild(el('div', 'card-sub', 'A static binding never ends. A dynamic one ends after its lease time; leave the time empty for no end.'));
+      const { actions, apply } = applyActions('Add');
+      apply.addEventListener('click', (e) => {
+        const body = { vlan: Number(vlan.value), mac: mac.value.trim(), ip: ip.value.trim(), ifIndex: Number(port.value), kind: kind.value };
+        if (kind.value === 'dynamic' && lease.value.trim()) body.leaseSec = Number(lease.value);
+        panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/add', body, 'Add the binding', done);
+      });
+      sec.body.appendChild(actions);
+      pane.appendChild(sec.sec);
+    } };
   }
 
   // ---- a VLAN's DHCP snooping, ARP inspection and fixed-address list ----
@@ -20063,6 +20243,8 @@
       fact('Firmware', fw);
       // System Summary's Base MAC Address: the bridge's own address.
       fact('Base MAC address', scalarText(s, 'dot1dBaseBridgeAddress'));
+      // System Summary's System Object ID: the model's identifier.
+      fact('System object ID', scalarText(s, 'sysObjectID'));
       fact('Up for', scalarText(s, 'sysUpTime'));
       fact('Location', scalarText(s, 'sysLocation'));
     } else if (s.host) {

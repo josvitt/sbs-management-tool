@@ -8,7 +8,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797377187785,
+   "at": 1797382154695,
    "checks": {
     "alerts": [
      {
@@ -18,7 +18,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T23:26:27.785Z",
+    "at": "2026-12-16T00:49:14.695Z",
     "scalars": {},
     "tables": {}
    },
@@ -9997,6 +9997,7 @@
     ],
     "captures": {
      "captures": [],
+     "crashExport": "flash",
      "ok": true
     },
     "cdp": [],
@@ -10009,7 +10010,7 @@
      },
      "ports": []
     },
-    "collectedAt": "2026-12-15T23:26:27.502Z",
+    "collectedAt": "2026-12-16T00:49:14.455Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -11648,6 +11649,7 @@
      "supported": false
     },
     "flash": {
+     "autoMirror": null,
      "files": [
       {
        "date": "Rixxxxxxxxx",
@@ -17004,7 +17006,7 @@
     ],
     "portUtilization": {
      "ports": [],
-     "seconds": 1
+     "seconds": 0
     },
     "ports": {
      "cableTests": [],
@@ -17140,7 +17142,7 @@
      },
      "vlanIf": []
     },
-    "previousElapsedMs": 534,
+    "previousElapsedMs": 395,
     "product": {
      "detected": false,
      "features": {},
@@ -30798,10 +30800,11 @@
      }
     ],
     "readStats": {
-     "ms": 282,
-     "requests": 663,
+     "ms": 240,
+     "requests": 671,
      "settings": true
     },
+    "routeDistance": [],
     "routeTable": [
      {
       "index": "0.0.0.0.0.0.0.0.0.198.51.100.253",
@@ -33742,6 +33745,9 @@
       "telnet": false
      },
      "autoProvision": {
+      "backupConfigFile": null,
+      "backupImageFile": null,
+      "backupServer": null,
       "config": {
        "last": null,
        "on": null
@@ -33750,6 +33756,8 @@
        "last": null,
        "on": null
       },
+      "lastConfigFile": null,
+      "lastServer": null,
       "pnp": {
        "on": null,
        "server": null,

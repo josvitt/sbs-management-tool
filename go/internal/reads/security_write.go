@@ -581,3 +581,110 @@ func (r *R) RemoveMartian(ip, mask any) (M, error) {
 	}
 	return M{"ip": a, "mask": m}, nil
 }
+
+// dhcpBindIndex is a DHCP snooping binding's index: VLAN, then the MAC's
+// six octets.
+func dhcpBindIndex(vlan int, mac []byte) string {
+	a := []int{vlan}
+	for _, x := range mac {
+		a = append(a, int(x))
+	}
+	return joinInts(a, ".")
+}
+
+// AddDhcpBinding is DHCP Snooping Binding Database's Add: vlan, mac, ip,
+// ifIndex, kind (static or dynamic) and, for dynamic, leaseSec (null or
+// absent: infinite). The read-back of the binding table decides.
+func (r *R) AddDhcpBinding(p M) (M, error) {
+	vlan := Number(p["vlan"])
+	if !isWhole(vlan) || vlan < 1 || vlan > 4094 {
+		return nil, Fail("The VLAN is 1 to 4094.")
+	}
+	mac, err := secCheckMac(p["mac"])
+	if err != nil {
+		return nil, err
+	}
+	ip, err := secCheckIP(p["ip"])
+	if err != nil {
+		return nil, err
+	}
+	ifx, err := checkFront(p["ifIndex"])
+	if err != nil {
+		return nil, err
+	}
+	kind := Text(p["kind"])
+	if kind == "" {
+		kind = "static"
+	}
+	lease := int64(0xFFFFFFFF)
+	typ := 3
+	switch kind {
+	case "static":
+	case "dynamic":
+		typ = 1
+		if p["leaseSec"] != nil {
+			n := Number(p["leaseSec"])
+			if !isWhole(n) || n < 10 || n > 4294967294 {
+				return nil, Fail("The lease time is 10 to 4294967294 seconds.")
+			}
+			lease = int64(n)
+		}
+	default:
+		return nil, Fail("kind must be static or dynamic.")
+	}
+	ix := dhcpBindIndex(int(vlan), mac)
+	at := func(c int) string { return binding + "." + strconv.Itoa(c) + "." + ix }
+	cols := []SetVBAlias{I(at(3), typ), {OID: at(4), Type: 66, Value: lease}, {OID: at(5), Type: 64, Value: ip}, I(at(6), ifx)}
+	forms := []Form{
+		{"createAndGo with type, lease, address and port", [][]SetVBAlias{append([]SetVBAlias{I(at(7), RowCreateAndGo)}, cols...)}},
+		{"createAndWait, columns, then active", [][]SetVBAlias{{I(at(7), RowCreateAndWait)}, cols, {I(at(7), RowActive)}}},
+	}
+	if typ == 3 {
+		st := func(c int) string { return dhcpSnoop + ".10.1." + strconv.Itoa(c) + "." + ix }
+		forms = append(forms, Form{"the static binding table", [][]SetVBAlias{{I(st(5), RowCreateAndGo), {OID: st(3), Type: 64, Value: ip}, I(st(4), ifx)}}})
+	}
+	t, err := r.TryForms(forms, func() (bool, error) {
+		got, err := r.GetScalars([]KV{{"ip", at(5)}, {"port", at(6)}}, 0)
+		if err != nil {
+			return false, nil
+		}
+		return ipOf(got["ip"]) == ip && int(Number(got["port"])) == ifx, nil
+	}, func() { _ = r.SetVarbinds(I(at(7), RowDestroy)) }, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["vlan"], out["mac"], out["ip"], out["ifIndex"], out["kind"] = int(vlan), secMacOf(mac), ip, ifx, kind
+	return out, nil
+}
+
+// DeleteDhcpSnoopBinding deletes one DHCP snooping binding (and its static
+// row, when it has one).
+func (r *R) DeleteDhcpSnoopBinding(p M) (M, error) {
+	vlan := Number(p["vlan"])
+	if !isWhole(vlan) || vlan < 1 || vlan > 4094 {
+		return nil, Fail("The VLAN is 1 to 4094.")
+	}
+	mac, err := secCheckMac(p["mac"])
+	if err != nil {
+		return nil, err
+	}
+	ix := dhcpBindIndex(int(vlan), mac)
+	_ = r.SetVarbinds(I(dhcpSnoop+".10.1.5."+ix, RowDestroy))
+	err = r.SetVarbinds(I(binding+".7."+ix, RowDestroy))
+	if v := r.GetInt(binding + ".7." + ix); v != nil {
+		if err != nil {
+			return nil, err
+		}
+		return nil, Fail("The switch kept the binding.")
+	}
+	return M{"ok": true, "vlan": int(vlan), "mac": secMacOf(mac)}, nil
+}
+
+// ClearDhcpBindings is Clear Dynamic: rlIpDhcpSnoopClearAction clearNow.
+func (r *R) ClearDhcpBindings() (M, error) {
+	if err := r.SetVarbinds(I(dhcpSnoop+".4.0", 2)); err != nil {
+		return nil, err
+	}
+	return M{"ok": true}, nil
+}

@@ -13,35 +13,36 @@
  "expect": {
   "status": 200,
   "body": {
-   "ok": true,
+   "autoMirror": null,
    "files": [
     {
-     "name": "R1sxxxxxxxxxxxxxxxxxxxxxxxxxx",
-     "size": 34072,
      "date": "R1pxxxxxxxx",
-     "time": "R1qxxxxx",
      "flashSize": -1,
      "fullName": "R1sxxxxxxxxxxxxxxxxxxxxxxxxxx",
-     "writable": true,
      "isDir": false,
-     "permByte": 3
+     "name": "R1sxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "permByte": 3,
+     "size": 34072,
+     "time": "R1qxxxxx",
+     "writable": true
     },
     {
-     "name": "R1txxxxxxxxxxx",
-     "size": 1608,
      "date": "R1pxxxxxxxx",
-     "time": "R1rxxxxx",
      "flashSize": 1,
      "fullName": "R1txxxxxxxxxxx",
-     "writable": false,
      "isDir": true,
-     "permByte": 9
+     "name": "R1txxxxxxxxxxx",
+     "permByte": 9,
+     "size": 1608,
+     "time": "R1rxxxxx",
+     "writable": false
     }
    ],
    "flash": {
-    "total": 305484,
-    "free": 165916
-   }
+    "free": 165916,
+    "total": 305484
+   },
+   "ok": true
   }
  }
 }

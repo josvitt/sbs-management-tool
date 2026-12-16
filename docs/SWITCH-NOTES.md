@@ -3033,3 +3033,45 @@ Proven on .253 (C1300-24MGP-4X, 4.1.9.92), 15 Dec 2026, lab test `ipv6-vlan-gaps
   (nothing plugged in) took it on and off, read back through the status walk.
 - DHCP Auto Update download protocol `V.76.30.0` (1 tftp, 2 scp, 3 auto by extension) and SCP
   extension `V.76.31.0` (text, "scp" by default) took tftp and "labscp" and back, one PDU each.
+
+## The last GUI field gaps: LLDP 802.1, Ethertype, DHCP snooping bindings, auto mirror, crash export, auto update backup, PoE time range, SPAN and RSPAN
+
+Proven on .253 (C1300-24MGP-4X, 4.1.9.92) on 16 Dec 2026 with the lab test
+`field-gaps7`: 37 checks passed, RESTORED OK, no restart, nothing saved.
+
+- **System object ID** reads 1.3.6.1.4.1.9.1.3246. The administrative
+  distances (rlInetRoutingDistanceTable, row 1 for IPv4) read connected 0
+  and static 1.
+- **LLDP 802.1 PVID** (lldpXdot1ConfigPortVlanTxEnable) takes a TruthValue
+  in one PDU. gi1/0/4 offers VLAN 1 for the VLAN name and Spanning Tree as
+  its only protocol.
+- **Ethertype tagging** (V.48.76.1 col 1) takes the Ethertype as a number
+  (0x88a8) and reads it back the same way; 8100 is the default.
+- **DHCP snooping bindings**: the dynamic table (V.112.1.11.1) refuses a
+  static row ("Invalid DHCP snooping entry type") and createAndWait
+  ("Incompleteness error"); the static binding table (V.112.1.10.1) takes it,
+  and the row then reads in the binding database as type static with lease
+  4294967295.
+- **Auto mirror** (V.87.13.1.0, 1 on / 2 off) and **export on crash**
+  (V.248.5.0, 0 flash / 1 USB) change in one PDU. USB is taken with no USB
+  stick in the switch.
+- **DHCP auto update backup server** (rlDhcpClManualServerInetAddressType
+  and address, V.76.26.1.2.1 / .3.1): an address is taken in one PDU, but
+  the switch refuses every way back to "none" (type 0 with an empty address
+  in one PDU, the address emptied then type 0, type 0 alone: "out of range or
+  of unsupported IP address type"). It takes IPv4 0.0.0.0, which the app
+  reads as no backup server. A switch that never had one reads type 0 and an
+  empty address; after a clear it reads type 1 and 0.0.0.0. The backup file
+  names (V.76.13.0, V.76.26.1.4.1) take an empty string.
+- **PoE time range** (rlPethPsePortTimeRangeName, V.108.1.1.10) takes a
+  time range's name and an empty string to clear it.
+- **SPAN and RSPAN** (rlSpanDestinationTable V.219.2.1, rlSpanSourceTable
+  V.219.3.1): the remote VLAN column and a VLAN source's index are
+  ifIndexes (100000 + VLAN - 1); the bare VLAN number is refused ("Illegal
+  Vlan ifIndex"). A VLAN source is taken only in session 1 ("session ID must
+  be 1 if source interface is a VLAN"). A SPAN or RSPAN final session needs
+  the remote VLAN column in its createAndGo ("variable ...219.2.1.5 missing")
+  and then reads remoteVlan 1 for SPAN; an RSPAN start session takes
+  ifIndex, reflector 2 and port type with the RSPAN VLAN in one PDU. A
+  session with a Remote VLAN source reads reflector rspan-final on its own.
+  Network traffic on the destination is port type 2.

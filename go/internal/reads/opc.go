@@ -88,5 +88,32 @@ func (r *R) ListCaptures() (M, error) {
 	sort.SliceStable(out, func(i, j int) bool {
 		return LocaleCompare(String(out[i].(M)["name"]), String(out[j].(M)["name"])) < 0
 	})
-	return M{"ok": true, "captures": out}, nil
+	// Onboard Packet Capture's crash export destination
+	// (rlOpcCrashExportDestination: 0 flash, 1 USB).
+	var crash any
+	if v := r.GetInt(opcCrashOID); v != nil {
+		crash = map[int]string{0: "flash", 1: "usb"}[int(Number(v))]
+	}
+	return M{"ok": true, "captures": out, "crashExport": crash}, nil
+}
+
+const opcCrashOID = "1.3.6.1.4.1.9.6.1.101.248.5.0"
+
+// SetCrashExport is where a capture goes when the switch crashes: flash
+// or usb.
+func (r *R) SetCrashExport(dest any) (M, error) {
+	v, ok := map[string]int{"flash": 0, "usb": 1}[Text(dest)]
+	if !ok {
+		return nil, Fail("destination must be flash or usb.")
+	}
+	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{{I(opcCrashOID, v)}}}}, func() (bool, error) {
+		got := r.GetInt(opcCrashOID)
+		return got != nil && int(Number(got)) == v, nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["crashExport"] = Text(dest)
+	return out, nil
 }

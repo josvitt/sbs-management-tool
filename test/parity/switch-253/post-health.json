@@ -6286,7 +6286,7 @@
     }
    ],
    "cdp": [],
-   "collectedAt": "2026-12-15T22:29:32.818Z",
+   "collectedAt": "2026-12-16T00:40:55.298Z",
    "complete": true,
    "dnsDomains": [],
    "dnsHosts": [],
@@ -12790,7 +12790,7 @@
     ],
     "seconds": 0
    },
-   "previousElapsedMs": 346,
+   "previousElapsedMs": 339,
    "product": {
     "detected": true,
     "features": {
@@ -20711,6 +20711,32 @@
      }
     }
    ],
+   "routeDistance": [
+    {
+     "index": "1",
+     "rlInetRoutingDistanceConnected": {
+      "value": 0
+     },
+     "rlInetRoutingDistanceRip": {
+      "value": 120
+     },
+     "rlInetRoutingDistanceStatic": {
+      "value": 1
+     }
+    },
+    {
+     "index": "2",
+     "rlInetRoutingDistanceConnected": {
+      "value": 0
+     },
+     "rlInetRoutingDistanceRip": {
+      "value": 120
+     },
+     "rlInetRoutingDistanceStatic": {
+      "value": 1
+     }
+    }
+   ],
    "routeTable": [
     {
      "index": "0.0.0.0.0.0.0.0.0.192.0.2.254",
@@ -21049,6 +21075,11 @@
      "display": "R9xxxxxxxxxxxxxxxx",
      "oid": "1.3.6.1.2.1.1.5.0",
      "value": "R9xxxxxxxxxxxxxxxx"
+    },
+    "sysObjectID": {
+     "display": "ciscoProducts.3246  (1.3.6.1.4.1.9.1.3246)",
+     "oid": "1.3.6.1.2.1.1.2.0",
+     "value": "1.3.6.1.4.1.9.1.3246"
     },
     "sysUpTime": {
      "display": "27d 16h 29m 40s",

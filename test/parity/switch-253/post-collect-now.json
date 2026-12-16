@@ -13,7 +13,7 @@
  "expect": {
   "status": 200,
   "body": {
-   "at": 1797376553136,
+   "at": 1797381629065,
    "checks": {
     "alerts": [
      {
@@ -23,7 +23,7 @@
       "severity": "warning"
      }
     ],
-    "at": "2026-12-15T23:15:53.136Z",
+    "at": "2026-12-16T00:40:29.065Z",
     "scalars": {},
     "tables": {}
    },
@@ -7008,6 +7008,7 @@
     ],
     "captures": {
      "captures": [],
+     "crashExport": "flash",
      "ok": true
     },
     "cdp": [],
@@ -7637,7 +7638,7 @@
       }
      ]
     },
-    "collectedAt": "2026-12-15T23:15:52.725Z",
+    "collectedAt": "2026-12-16T00:40:28.747Z",
     "complete": true,
     "dhcp": {
      "relay": {
@@ -8929,6 +8930,7 @@
      "vlanAttachments": []
     },
     "flash": {
+     "autoMirror": null,
      "files": [
       {
        "date": "R1pxxxxxxxx",
@@ -18206,6 +18208,7 @@
         "port": 1,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18233,6 +18236,7 @@
         "port": 2,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18260,6 +18264,7 @@
         "port": 3,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18287,6 +18292,7 @@
         "port": 4,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18314,6 +18320,7 @@
         "port": 5,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18341,6 +18348,7 @@
         "port": 6,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18368,6 +18376,7 @@
         "port": 7,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18395,6 +18404,7 @@
         "port": 8,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18422,6 +18432,7 @@
         "port": 9,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18449,6 +18460,7 @@
         "port": 10,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18476,6 +18488,7 @@
         "port": 11,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18503,6 +18516,7 @@
         "port": 12,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18530,6 +18544,7 @@
         "port": 13,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18557,6 +18572,7 @@
         "port": 14,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18584,6 +18600,7 @@
         "port": 15,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18611,6 +18628,7 @@
         "port": 16,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18638,6 +18656,7 @@
         "port": 17,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18665,6 +18684,7 @@
         "port": 18,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18692,6 +18712,7 @@
         "port": 19,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18719,6 +18740,7 @@
         "port": 20,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18746,6 +18768,7 @@
         "port": 21,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18773,6 +18796,7 @@
         "port": 22,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18800,6 +18824,7 @@
         "port": 23,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18827,6 +18852,7 @@
         "port": 24,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18854,6 +18880,7 @@
         "port": 49,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18881,6 +18908,7 @@
         "port": 50,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18908,6 +18936,7 @@
         "port": 51,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18935,6 +18964,7 @@
         "port": 52,
         "sends": {
          "basic": null,
+         "dot1": null,
          "dot3": [
           "power"
          ],
@@ -18980,14 +19010,16 @@
         "index": 1,
         "rowStatus": 1,
         "session": 1,
-        "type": "port"
+        "type": "port",
+        "vlan": null
        },
        {
         "direction": "both",
         "index": 24,
         "rowStatus": 1,
         "session": 1,
-        "type": "port"
+        "type": "port",
+        "vlan": null
        }
       ]
      },
@@ -19030,7 +19062,8 @@
        "port": 1,
        "powerClass": 2,
        "powerMw": 3160,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": ""
       },
       {
        "admin": true,
@@ -19070,7 +19103,8 @@
        "port": 2,
        "powerClass": 2,
        "powerMw": 2135,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": ""
       },
       {
        "admin": true,
@@ -19110,7 +19144,8 @@
        "port": 3,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": ""
       },
       {
        "admin": true,
@@ -19150,7 +19185,8 @@
        "port": 4,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": ""
       },
       {
        "admin": true,
@@ -19190,7 +19226,8 @@
        "port": 5,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": ""
       },
       {
        "admin": true,
@@ -19230,7 +19267,8 @@
        "port": 6,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": ""
       },
       {
        "admin": true,
@@ -19270,7 +19308,8 @@
        "port": 7,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19310,7 +19349,8 @@
        "port": 8,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19350,7 +19390,8 @@
        "port": 9,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19390,7 +19431,8 @@
        "port": 10,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19430,7 +19472,8 @@
        "port": 11,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19470,7 +19513,8 @@
        "port": 12,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19510,7 +19554,8 @@
        "port": 13,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19550,7 +19595,8 @@
        "port": 14,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19590,7 +19636,8 @@
        "port": 15,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19630,7 +19677,8 @@
        "port": 16,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19670,7 +19718,8 @@
        "port": 17,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19710,7 +19759,8 @@
        "port": 18,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19750,7 +19800,8 @@
        "port": 19,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19790,7 +19841,8 @@
        "port": 20,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19830,7 +19882,8 @@
        "port": 21,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19870,7 +19923,8 @@
        "port": 22,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19910,7 +19964,8 @@
        "port": 23,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       },
       {
        "admin": true,
@@ -19950,7 +20005,8 @@
        "port": 24,
        "powerClass": 0,
        "powerMw": 0,
-       "priority": "low"
+       "priority": "low",
+       "timeRange": null
       }
      ],
      "ports": [
@@ -21593,7 +21649,7 @@
      },
      "vlanIf": []
     },
-    "previousElapsedMs": 441,
+    "previousElapsedMs": 335,
     "product": {
      "detected": true,
      "features": {
@@ -31024,10 +31080,36 @@
      }
     ],
     "readStats": {
-     "ms": 411,
-     "requests": 781,
+     "ms": 317,
+     "requests": 790,
      "settings": true
     },
+    "routeDistance": [
+     {
+      "index": "1",
+      "rlInetRoutingDistanceConnected": {
+       "value": 0
+      },
+      "rlInetRoutingDistanceRip": {
+       "value": 120
+      },
+      "rlInetRoutingDistanceStatic": {
+       "value": 1
+      }
+     },
+     {
+      "index": "2",
+      "rlInetRoutingDistanceConnected": {
+       "value": 0
+      },
+      "rlInetRoutingDistanceRip": {
+       "value": 120
+      },
+      "rlInetRoutingDistanceStatic": {
+       "value": 1
+      }
+     }
+    ],
     "routeTable": [
      {
       "index": "0.0.0.0.0.0.0.0.0.192.0.2.254",
@@ -31366,6 +31448,11 @@
       "display": "R9xxxxxxxxxxxxxxxx",
       "oid": "1.3.6.1.2.1.1.5.0",
       "value": "R9xxxxxxxxxxxxxxxx"
+     },
+     "sysObjectID": {
+      "display": "ciscoProducts.3246  (1.3.6.1.4.1.9.1.3246)",
+      "oid": "1.3.6.1.2.1.1.2.0",
+      "value": "1.3.6.1.4.1.9.1.3246"
      },
      "sysUpTime": {
       "display": "27d 16h 29m 40s",
@@ -36773,6 +36860,9 @@
       "telnet": false
      },
      "autoProvision": {
+      "backupConfigFile": null,
+      "backupImageFile": null,
+      "backupServer": null,
       "config": {
        "last": null,
        "on": true
@@ -36781,6 +36871,8 @@
        "last": null,
        "on": true
       },
+      "lastConfigFile": null,
+      "lastServer": null,
       "pnp": {
        "on": true,
        "server": "pnpserver",

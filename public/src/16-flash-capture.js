@@ -307,6 +307,20 @@
       body.appendChild(p._flashNote);
     }
     p._flashNote.textContent = (d.flash && d.flash.free != null ? fmtFlashSize(d.flash.free) + ' free of ' + fmtFlashSize(d.flash.total) : '');
+    // File Directory's Auto Mirror Configuration.
+    if (d.autoMirror != null) {
+      const on = !!d.autoMirror;
+      mountSettings(body, s, p, 'flash:mirror', [settingRow('mirror', 'Auto mirror configuration',
+        'Keeps a mirror copy of the startup configuration, made by the switch a day after the last change, to fall back on if startup is lost.',
+        toggleCell(on, (btn) => runButtonAction(btn, {
+          failLabel: on ? 'Turn off auto mirror' : 'Turn on auto mirror',
+          run: async () => { s.writeBusy = true; try { return await sidePost('/api/flash/auto-mirror', { target: s.target, on: !on }); } finally { s.writeBusy = false; } },
+          ok: (r) => r && r.ok,
+          error: (r) => (r && r.error) || 'unknown error',
+          onApplied: () => markConfigDirty(s),
+          settle: () => flashLoad(s)
+        }), { label: 'Auto mirror configuration' }))]);
+    }
     if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No files found.')); return; }
 
     const hl = s._flash.highlight; s._flash.highlight = null;
@@ -435,6 +449,19 @@
 
     // Design v3: + New capture in the card's header.
     if (!s._ktReconcile) setHeadActions(p, headBtn('+ New capture', () => openCaptureForm(s, null), 'Set up a capture on the switch'));
+    // Where a capture goes when the switch crashes (Onboard Packet Capture's
+    // crash export).
+    if (d.crashExport != null) {
+      mountSettings(body, s, p, 'capture:crash', [settingRow('crash', 'Export on crash to', 'If the switch crashes, it saves the captures running then to this place before it restarts.',
+        { cellNode: selectSet([{ label: 'Flash', value: 'flash' }, { label: 'USB', value: 'usb' }], d.crashExport, (v, btn) => runButtonAction(btn, {
+          failLabel: 'Set the crash export destination',
+          run: async () => { s.writeBusy = true; try { return await sidePost('/api/opc/crash-export', { target: s.target, destination: v }); } finally { s.writeBusy = false; } },
+          ok: (r) => r && r.ok,
+          error: (r) => (r && r.error) || 'unknown error',
+          onApplied: () => markConfigDirty(s),
+          settle: () => captureLoad(s)
+        }), 'Export on crash to'), sig: 'crash:' + d.crashExport })]);
+    }
     if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture is set up. A capture records the traffic on a port or VLAN into the switch\u2019s memory, to download as a .pcap file.')); return; }
 
     // Every action spins until the list has been re-read (B6).

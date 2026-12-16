@@ -72,7 +72,11 @@ var budget = map[string]struct{ health, settings int64 }{
 	// Authentication Table: +1.
 	// VLAN Interface Settings (frame type and ingress filtering per port)
 	// and the IPv6 global scalars: +2.
-	"switch-253": {245, 558},
+	// The last GUI field gaps (16 Dec 2026): the LLDP 802.1 walks (PVID,
+	// VLAN names, protocols and the local protocol list), the Ethertype
+	// column, the PoE time range column, auto mirror, crash export and the
+	// DHCP auto update backup scalars: +8.
+	"switch-253": {245, 566},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -97,7 +101,11 @@ var budget = map[string]struct{ health, settings int64 }{
 	// Authentication Table: +1.
 	// VLAN Interface Settings (frame type and ingress filtering per port)
 	// and the IPv6 global scalars: +1.
-	"switch-254": {360, 330},
+	// The last GUI field gaps (16 Dec 2026): the LLDP 802.1 walks (PVID,
+	// VLAN names, protocols and the local protocol list), the Ethertype
+	// column, the PoE time range column, auto mirror, crash export and the
+	// DHCP auto update backup scalars: +7.
+	"switch-254": {360, 337},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
@@ -125,7 +133,11 @@ var budget = map[string]struct{ health, settings int64 }{
 	// VLAN Interface Settings (frame type and ingress filtering per port)
 	// and the IPv6 global scalars: +4. PoE Force Power: +1 on the stack,
 	// where the PoE column walk takes one more page.
-	"switch-stack": {170, 732},
+	// The last GUI field gaps (16 Dec 2026): the LLDP 802.1 walks (PVID,
+	// VLAN names, protocols and the local protocol list), the Ethertype
+	// column, the PoE time range column, auto mirror, crash export and the
+	// DHCP auto update backup scalars: +8.
+	"switch-stack": {170, 740},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {

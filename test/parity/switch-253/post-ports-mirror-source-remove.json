@@ -4,6 +4,8 @@
  "setup": {
   "before": [
    {
+    "method": "POST",
+    "url": "/api/ports/mirror/add",
     "body": {
      "dest": 2,
      "session": 4,
@@ -16,11 +18,11 @@
      "target": {
       "host": "192.0.2.10"
      }
-    },
-    "method": "POST",
-    "url": "/api/ports/mirror/add"
+    }
    },
    {
+    "method": "POST",
+    "url": "/api/ports/mirror/source/add",
     "body": {
      "direction": "rx",
      "ifIndex": 3,
@@ -28,9 +30,7 @@
      "target": {
       "host": "192.0.2.10"
      }
-    },
-    "method": "POST",
-    "url": "/api/ports/mirror/source/add"
+    }
    }
   ]
  },
@@ -49,8 +49,9 @@
   "status": 200,
   "body": {
    "ok": true,
+   "removed": 1,
    "session": 4,
-   "removed": 1
+   "type": "port"
   }
  }
 }
