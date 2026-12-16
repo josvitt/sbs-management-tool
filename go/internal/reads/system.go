@@ -735,7 +735,7 @@ func autoProvisionFrom(s M) M {
 		// and the server and configuration file used last.
 		"backupServer": inetAddrText(s["autoBackupType"], s["autoBackupServer"]), "backupConfigFile": textOrNil(s["autoCfgFile"]),
 		"backupImageFile": textOrNil(s["autoBackupImage"]),
-		"lastServer": inetAddrText(s["autoSelServerType"], s["autoSelServer"]), "lastConfigFile": textOrNil(s["autoSelFile"]),
+		"lastServer":      inetAddrText(s["autoSelServerType"], s["autoSelServer"]), "lastConfigFile": textOrNil(s["autoSelFile"]),
 	}
 }
 
