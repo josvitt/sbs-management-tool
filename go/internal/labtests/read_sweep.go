@@ -37,7 +37,7 @@ var readSweepRoutes = []struct {
 	{"/api/dhcp-server/status", nil},
 	{"/api/dhcp/status", nil},
 	{"/api/diag/traceroute/read", nil},
-	{"/api/fhs/active", labkit.M{"ifIndex": 4}},
+	{"/api/fhs/active", labkit.M{"ifIndex": 4, "vlan": 1}},
 	{"/api/fhs/status", nil},
 	{"/api/flash/list", nil},
 	{"/api/ip-routing/status", nil},
@@ -58,7 +58,7 @@ var readSweepRoutes = []struct {
 	{"/api/neighbours/status", nil},
 	{"/api/opc/list", nil},
 	{"/api/phonepower/status", nil},
-	{"/api/ports/errors", nil},
+	{"/api/ports/errors", labkit.M{"ifIndex": 4}},
 	{"/api/ports/status", nil},
 	{"/api/ports/udld/neighbours", nil},
 	{"/api/qos/status", nil},
@@ -156,7 +156,8 @@ func trunc(s string, n int) string {
 }
 
 // innerErrors are the error texts an answer holds below its top level:
-// any key named error, errors, readError or unreadable that is not empty.
+// any key named error, errors, readError or unreadable that is not empty
+// and not a number.
 func innerErrors(path string, v any) []string {
 	var out []string
 	switch x := v.(type) {
@@ -195,6 +196,8 @@ func emptyJSON(v any) bool {
 		return x == ""
 	case bool:
 		return !x
+	case float64:
+		return true // a count of errors (0 or more) is a counter, not a failed read
 	case []any:
 		return len(x) == 0
 	case map[string]any:
