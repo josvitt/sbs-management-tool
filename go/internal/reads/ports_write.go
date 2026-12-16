@@ -836,8 +836,25 @@ func (r *R) mirrorSourceOf(xm map[string]any, rspan int) (mirrorSrc, error) {
 	return mirrorSrc{1, ifx, dir}, nil
 }
 
+// key is the row's index. rlSpanSourceIndex is an ifIndex: a VLAN source
+// is the VLAN's ifIndex (100000 + VLAN - 1), as for the RSPAN VLAN; the
+// switch refuses the bare VLAN number ("Illegal Vlan ifIndex", 16 Dec 2026).
 func (x mirrorSrc) key(ids string) string {
-	return ids + "." + strconv.Itoa(x.t) + "." + strconv.Itoa(x.index)
+	ix := x.index
+	if x.t != 1 {
+		ix = vlanIfIndex(x.index)
+	}
+	return ids + "." + strconv.Itoa(x.t) + "." + strconv.Itoa(ix)
+}
+
+// vlanIfIndex is a VLAN's ifIndex on these switches; vlanOfIfIndex the way back.
+func vlanIfIndex(v int) int { return 100000 + v - 1 }
+
+func vlanOfIfIndex(ix int) int {
+	if ix >= 100000 {
+		return ix - 100000 + 1
+	}
+	return ix
 }
 
 func (x mirrorSrc) out() M {
@@ -885,6 +902,9 @@ func (r *R) AddMirror(sessionID, dest, sources any, opts M) (M, error) {
 		if sx.t == 1 && sx.index == d {
 			return nil, Fail("A port cannot be copied to itself.")
 		}
+		if sx.t == 2 && id != 1 {
+			return nil, Fail("A VLAN can be copied only in session 1.")
+		}
 		srcs = append(srcs, sx)
 	}
 	now, err := r.readMirror()
@@ -912,7 +932,8 @@ func (r *R) AddMirror(sessionID, dest, sources any, opts M) (M, error) {
 	at := func(c int) string { return spanDest + "." + strconv.Itoa(c) + "." + ids }
 	cols := []SetVBAlias{I(at(2), d), I(at(3), refl), I(at(4), pt)}
 	if remote {
-		cols = append(cols, I(at(5), rspan))
+		// rlSpanDestinationRemoteVlanId is an InterfaceIndex: the VLAN's ifIndex.
+		cols = append(cols, I(at(5), vlanIfIndex(rspan)))
 	}
 	forms := []Form{
 		{"createAndGo with ifIndex, reflector, port type", [][]SetVBAlias{append([]SetVBAlias{I(at(6), RowCreateAndGo)}, cols...)}},
@@ -991,6 +1012,9 @@ func (r *R) AddMirrorSource(sessionID any, b map[string]any) (M, error) {
 	if err != nil {
 		return nil, err
 	}
+	if sx.t == 2 && id != 1 {
+		return nil, Fail("A VLAN can be copied only in session 1.")
+	}
 	now, err := r.readMirror()
 	if err != nil {
 		return nil, err
@@ -1009,7 +1033,11 @@ func (r *R) AddMirrorSource(sessionID any, b map[string]any) (M, error) {
 		return nil, Fail("A port cannot be copied to itself.")
 	}
 	for _, x := range mirrorRows(now, "sources") {
-		if jsSame(x["session"], id) && jsSame(x["type"], srcType[sx.t]) && jsSame(x["index"], sx.index) {
+		same := jsSame(x["index"], sx.index)
+		if sx.t != 1 {
+			same = jsSame(x["vlan"], sx.index)
+		}
+		if jsSame(x["session"], id) && jsSame(x["type"], srcType[sx.t]) && same {
 			return nil, Fail("That source is already in the session.")
 		}
 	}
@@ -1047,9 +1075,11 @@ func (r *R) RemoveMirrorSource(sessionID any, b map[string]any) (M, error) {
 	for _, x := range mirrorRows(now, "sources") {
 		if jsSame(x["session"], id) {
 			count++
-			if jsSame(x["type"], srcType[t]) && (t == 4 || jsSame(x["index"], index)) {
+			if t == 1 && jsSame(x["type"], "port") && jsSame(x["index"], index) {
 				in = true
-				index = int(Number(x["index"]))
+			} else if t != 1 && jsSame(x["type"], srcType[t]) && (t == 4 || jsSame(x["vlan"], index)) {
+				in = true
+				index = int(Number(x["vlan"]))
 			}
 		}
 	}

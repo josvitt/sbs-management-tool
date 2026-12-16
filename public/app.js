@@ -18497,7 +18497,7 @@
       return;
     }
     const DIR = { both: 'both ways', rx: 'received', tx: 'sent' };
-    const srcName = (x) => x.type === 'port' ? portNameOf(s, x.index) : x.type === 'remote-vlan' ? 'Remote VLAN ' + x.index : sentenceCase(x.type) + ' ' + x.index;
+    const srcName = (x) => x.type === 'port' ? portNameOf(s, x.index) : x.type === 'remote-vlan' ? 'Remote VLAN ' + (x.vlan || x.index) : x.type === 'vlan' ? 'VLAN ' + (x.vlan || x.index) : sentenceCase(x.type) + ' ' + x.index;
     mountInto(body, s, p, 'ports:mirror', ['Session', 'Copied', 'Destination type', 'To port', 'Network traffic', ''], sessions.map((id) => {
       const dst = mirror.destinations.find((x) => x.session === id);
       const src = mirror.sources.filter((x) => x.session === id);
@@ -18585,7 +18585,9 @@
         return;
       }
       const used = m.destinations.map((x) => x.session).concat(m.sources.map((x) => x.session));
-      const id = [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
+      // The switch copies a VLAN only in session 1.
+      const id = kind.value === 'vlan' ? (used.indexOf(1) < 0 ? 1 : null) : [1, 2, 3, 4].find((n) => used.indexOf(n) < 0);
+      if (!id && kind.value === 'vlan') { toast('A VLAN can be copied only in session 1, which is in use.'); return; }
       if (!id) { toast('All four mirroring sessions are in use.'); return; }
       panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/add',
         { session: id, dest, sources: list, remote: dtype.value === 'remote', network: net.checked }, 'Start mirroring', done);

@@ -868,6 +868,7 @@ func (r *R) SetAutoUpdateProtocol(p M) (M, error) {
 	var vbs []SetVBAlias
 	var kv []KV
 	want := M{}
+	clearBackup := false
 	if is(p, "protocol") {
 		v := keyOfName(autoProtocols, p["protocol"])
 		if v == 0 {
@@ -895,7 +896,11 @@ func (r *R) SetAutoUpdateProtocol(p M) (M, error) {
 			}
 			t, b = 16, []byte(x)
 		}
-		vbs = append(vbs, I(sysOID("autoBackupType"), t), OCT(sysOID("autoBackupServer"), b))
+		if x == "" {
+			clearBackup = true
+		} else {
+			vbs = append(vbs, I(sysOID("autoBackupType"), t), OCT(sysOID("autoBackupServer"), b))
+		}
 		kv = append(kv, KV{"bt", sysOID("autoBackupType")}, KV{"bs", sysOID("autoBackupServer")})
 		want["backupServer"] = x
 	}
@@ -911,10 +916,24 @@ func (r *R) SetAutoUpdateProtocol(p M) (M, error) {
 		kv = append(kv, KV{f.key, sysOID(f.oid)})
 		want[f.key] = x
 	}
-	if len(vbs) == 0 {
+	if len(vbs) == 0 && !clearBackup {
 		return nil, Fail("Nothing to change.")
 	}
-	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{vbs}}}, func() (bool, error) {
+	forms := []Form{{"one PDU", [][]SetVBAlias{vbs}}}
+	if clearBackup {
+		// Clearing the backup server: the switch refuses type none with an
+		// empty address in one PDU ("out of range or of unsupported IP
+		// address type", 4.1.9.92, 16 Dec 2026), so other forms follow.
+		bt, bs := sysOID("autoBackupType"), sysOID("autoBackupServer")
+		with := func(extra ...SetVBAlias) []SetVBAlias { return append(append([]SetVBAlias{}, vbs...), extra...) }
+		forms = []Form{
+			{"type none and an empty address", [][]SetVBAlias{with(I(bt, 0), OCT(bs, []byte{}))}},
+			{"an empty address, then type none", [][]SetVBAlias{with(OCT(bs, []byte{})), {I(bt, 0)}}},
+			{"type none alone", [][]SetVBAlias{with(I(bt, 0))}},
+			{"IPv4 0.0.0.0", [][]SetVBAlias{with(I(bt, 1), OCT(bs, []byte{0, 0, 0, 0}))}},
+		}
+	}
+	t, err := r.TryForms(forms, func() (bool, error) {
 		back, err := r.GetScalars(kv, 0)
 		if err != nil {
 			return false, err
@@ -925,8 +944,11 @@ func (r *R) SetAutoUpdateProtocol(p M) (M, error) {
 		if w, ok := want["scpExtension"]; ok && Text(back["scpExtension"]) != w {
 			return false, nil
 		}
-		if w, ok := want["backupServer"]; ok && Text(inetAddrText(back["bt"], back["bs"])) != w {
-			return false, nil
+		if w, ok := want["backupServer"]; ok {
+			got := Text(inetAddrText(back["bt"], back["bs"]))
+			if got != w && !(w == "" && got == "0.0.0.0") {
+				return false, nil
+			}
 		}
 		for _, k := range []string{"backupConfigFile", "backupImageFile"} {
 			if w, ok := want[k]; ok && Text(back[k]) != w {

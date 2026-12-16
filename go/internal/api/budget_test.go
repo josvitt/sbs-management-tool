@@ -104,7 +104,7 @@ var budget = map[string]struct{ health, settings int64 }{
 	// The last GUI field gaps (16 Dec 2026): the LLDP 802.1 walks (PVID,
 	// VLAN names, protocols and the local protocol list), the Ethertype
 	// column, the PoE time range column, auto mirror, crash export and the
-	// DHCP auto update backup scalars: +8.
+	// DHCP auto update backup scalars: +7.
 	"switch-254": {360, 337},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).

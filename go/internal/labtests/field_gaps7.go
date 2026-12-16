@@ -49,6 +49,18 @@ func runFieldGaps7(k *labkit.Kit, a Args) int {
 		vendor + ".76.13.0", vendor + ".76.26.1.2.1", vendor + ".76.26.1.3.1", vendor + ".76.26.1.4.1",
 		vendor + ".108.1.1.10.1.4", vendor + ".48.73.0", vendor + ".112.1.2.0",
 	}}
+	// The run of 16 Dec 00:15 UTC left the backup server at 192.0.2.17 (the
+	// switch refused the empty put-back); clear it first through the route.
+	if bs := k.Post("/api/system/status", nil).J("autoProvision").G("backupServer").S(); bs == "192.0.2.17" {
+		r := k.Post("/api/system/auto-update", labkit.M{"backupServer": ""})
+		k.Say("  leftover backup server 192.0.2.17 cleared, taken as: " + via(r) + " " + r.Error())
+		k.Check("leftover backup server cleared", r.HTTPOK, r.Error())
+		if v, err := k.Get(vendor+".76.26.1.2.1", vendor+".76.26.1.3.1"); err == nil {
+			for _, x := range v {
+				k.Say("  " + x.OID + " = " + labkit.JSON(x.Value) + " " + x.Missing)
+			}
+		}
+	}
 	before, err := k.Snapshot(spec)
 	if !k.Check("recorded the settings first", err == nil, errText(err)) {
 		return k.Finish("", false, "")
@@ -153,6 +165,7 @@ func runFieldGaps7(k *labkit.Kit, a Args) int {
 		k.Say("  taken as: " + via(r))
 		k.Check(t.key+" "+t.to, r.HTTPOK && apOf().G(t.key).S() == t.to, r.Error()+" "+apOf().G(t.key).String())
 		r = k.Post("/api/system/auto-update", labkit.M{t.key: was})
+		k.Say("  put back as: " + via(r))
 		k.Check(t.key+" back to "+labkit.JSON(was), r.HTTPOK && apOf().G(t.key).S() == was, r.Error()+" "+apOf().G(t.key).String())
 	}
 
@@ -192,8 +205,9 @@ func runFieldGaps7(k *labkit.Kit, a Args) int {
 	for _, x := range mm.G("sources").L() {
 		used[x.G("session").I()] = true
 	}
+	// The switch copies a VLAN only in session 1, so use it when it is free.
 	sess := 0
-	for _, n := range []int{4, 3, 2, 1} {
+	for _, n := range []int{1, 4, 3, 2} {
 		if !used[n] {
 			sess = n
 			break

@@ -341,8 +341,13 @@ func (r *R) readMirror() (M, error) {
 	}
 	dests := L{}
 	for _, w := range dr {
+		// The remote VLAN reads as the VLAN's ifIndex; the page shows its number.
+		var rv any = Num(w.Cols[5])
+		if n, ok := rv.(float64); ok {
+			rv = vlanOfIfIndex(int(n))
+		}
 		dests = append(dests, M{"session": w.Index[0], "ifIndex": Num(w.Cols[2]), "reflector": Named(reflector, w.Cols[3]),
-			"portType": Named(spanPortType, w.Cols[4]), "remoteVlan": Num(w.Cols[5]), "rowStatus": Num(w.Cols[6])})
+			"portType": Named(spanPortType, w.Cols[4]), "remoteVlan": rv, "rowStatus": Num(w.Cols[6])})
 	}
 	sr, err := r.WalkColumns(spanSrc, []int{4, 5})
 	if err != nil {
@@ -354,7 +359,14 @@ func (r *R) readMirror() (M, error) {
 		if len(w.Index) > 1 {
 			t = Named(srcType, w.Index[1])
 		}
-		srcs = append(srcs, M{"session": w.Index[0], "type": t, "index": idx(w.Index, 2),
+		// A VLAN source's index is the VLAN's ifIndex; "vlan" gives its number.
+		var vl any
+		if t == "vlan" || t == "remote-vlan" {
+			if n, ok := idx(w.Index, 2).(int); ok {
+				vl = vlanOfIfIndex(n)
+			}
+		}
+		srcs = append(srcs, M{"session": w.Index[0], "type": t, "index": idx(w.Index, 2), "vlan": vl,
 			"direction": Named(direction, w.Cols[4]), "rowStatus": Num(w.Cols[5])})
 	}
 	return M{"destinations": dests, "sources": srcs}, nil
