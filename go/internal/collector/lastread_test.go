@@ -120,3 +120,21 @@ func TestAFirstReadShowsItsHealthTablesBeforeItsSettings(t *testing.T) {
 		t.Fatalf("the whole read did not replace the first part: %v", d)
 	}
 }
+
+// A save (unsaved to saved) trips the config pull but does not make the next
+// full read re-read every setting; a change (saved to unsaved) does both.
+func TestASaveDoesNotRereadTheSettings(t *testing.T) {
+	st := freshState()
+	yes, no := true, false
+	noteConfigFlag(st, &no)
+	gen := st.settingsGen
+	noteConfigFlag(st, &yes)
+	if st.settingsGen != gen || !st.configTripPending {
+		t.Fatalf("a save: gen %d -> %d, trip %v", gen, st.settingsGen, st.configTripPending)
+	}
+	st.configTripPending = false
+	noteConfigFlag(st, &no)
+	if st.settingsGen != gen+1 || !st.configTripPending {
+		t.Fatalf("a change: gen %d -> %d, trip %v", gen, st.settingsGen, st.configTripPending)
+	}
+}
