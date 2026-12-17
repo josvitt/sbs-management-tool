@@ -51,7 +51,7 @@ func (s *Server) newCollector() *collector.Collector {
 			return checks.PlaceFindings(full, fresh, p)
 		},
 		Collect: func(t map[string]any, o collector.CollectOpts) (map[string]any, error) {
-			return health.Collect(s.MIB, t, "", health.Opts{Only: o.Only, OnlyPorts: intsToStrings(o.OnlyPorts), Known: o.Known, Reuse: o.Reuse, Stop: o.Stop})
+			return health.Collect(s.MIB, t, "", health.Opts{Only: o.Only, OnlyPorts: intsToStrings(o.OnlyPorts), Known: o.Known, Reuse: o.Reuse, Stop: o.Stop, Background: true})
 		},
 		RequestsSent: snmpx.RequestsSent,
 		ReadPorts: func(t map[string]any, ix []int) (map[string]any, error) {
@@ -194,7 +194,7 @@ func (s *Server) collectorRoutes() {
 				return
 			}
 			have := q.Get("have")
-			if have != "" && snap.Error == nil && snap.Data != nil && snap.Data["collectedAt"] == have {
+			if have != "" && snap.Error == nil && snap.Data != nil && haveToken(snap.Data) == have {
 				o := store.Obj{{K: "unchanged", V: true}, {K: "at", V: snap.At}, {K: "collectedAt", V: have}}
 				if snap.Checks != nil && (!q.Has("checks") || snap.Checks["at"] != q.Get("checks")) {
 					o = append(o, store.Field{K: "checks", V: snap.Checks})
@@ -301,4 +301,18 @@ func (s *Server) collectorRoutes() {
 		}
 		writeJSON(w, 200, map[string]any{"checks": list})
 	}))
+}
+
+// haveToken is what a page that holds data sends as "have": its collectedAt,
+// marked when it is a first read's first part or the read kept from before
+// a restart, so the whole read that follows (same collectedAt) is sent.
+func haveToken(d map[string]any) string {
+	t, _ := d["collectedAt"].(string)
+	if d["firstPart"] == true {
+		t += "~first"
+	}
+	if d["restored"] != nil {
+		t += "~kept"
+	}
+	return t
 }

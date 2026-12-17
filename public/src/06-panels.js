@@ -93,10 +93,14 @@
     const restored = s.health.restored;
     s.healthStatus.textContent = restored
       ? 'Last reading from ' + dateTimeOf(s.health.collectedAt || restored.at) + ', reading the switch now'
-      : 'Read ' + clockTime(s.health.collectedAt) +
+      : s.health.firstPart
+        ? 'Read ' + clockTime(s.health.collectedAt) + ', still reading the settings'
+        : 'Read ' + clockTime(s.health.collectedAt) +
         ((s.health.failed || []).length ? ', ' + nOf(s.health.failed.length, 'OID') + ' unavailable' : '');
     s.healthStatus.title = restored
       ? 'Kept from before the app restarted. A fresh read is under way and replaces it in about half a minute.'
+      : s.health.firstPart
+        ? 'The health readings are in. The settings pages fill in as the rest of the first read arrives, the open page first.'
       : 'SNMP last read in full ' + dateTimeOf(s.health.collectedAt);
 
     const page = pageKey(s);

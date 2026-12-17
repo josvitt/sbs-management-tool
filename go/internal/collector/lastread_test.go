@@ -83,3 +83,40 @@ func TestTheLastReadIsShownAtStartAndKeptAfterEachFullRead(t *testing.T) {
 		t.Fatal("the kept read of a removed switch was not deleted")
 	}
 }
+
+// A switch with nothing to show yet gets its health tables on the page as
+// soon as they are read, marked firstPart and not complete, then the whole
+// read.
+func TestAFirstReadShowsItsHealthTablesBeforeItsSettings(t *testing.T) {
+	gate := make(chan struct{})
+	reading := make(chan struct{})
+	c := New(Deps{Probe: up, Collect: emptyCollect,
+		OnSettings: []string{"system"},
+		CollectModules: func(_ map[string]any, keys []string, _ <-chan struct{}) (map[string]any, map[string][]string, error) {
+			close(reading)
+			<-gate
+			return map[string]any{"system": map[string]any{"ok": true}}, nil, nil
+		}})
+	c.Start(false)
+	defer c.Stop()
+	tg := target("10.0.0.10")
+	key := KeyOf(tg)
+	done := make(chan struct{})
+	go func() { c.Nudge(tg); close(done) }()
+	<-reading
+	c.mu.Lock()
+	snap := c.snapshots[key]
+	if snap == nil || snap.Data["firstPart"] != true || snap.Data["complete"] != false {
+		c.mu.Unlock()
+		t.Fatalf("the health tables were not shown first: %+v", snap)
+	}
+	c.mu.Unlock()
+	close(gate)
+	<-done
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	d := c.snapshots[key].Data
+	if d["firstPart"] != nil || d["system"] == nil {
+		t.Fatalf("the whole read did not replace the first part: %v", d)
+	}
+}

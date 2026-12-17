@@ -533,6 +533,26 @@ func (c *Collector) addModules(target map[string]any, data, previous map[string]
 	return false
 }
 
+// showFirstPart: on a switch with nothing to show yet (just added, and no
+// read kept on disk) the health tables go to the page as soon as they are
+// read, about 4 s, without waiting for the settings panels (about 20 s
+// more). Marked complete false, so each panel the open page shows reads
+// its own data (and the collector's reads give way to it).
+func (c *Collector) showFirstPart(key, host string, target map[string]any, st *swState, data map[string]any, p *Probe) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if st.lastData != nil || st.restored != nil {
+		return
+	}
+	first := make(map[string]any, len(data)+2)
+	for k, v := range data {
+		first[k] = v
+	}
+	first["complete"] = false
+	first["firstPart"] = true
+	c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Data: first, Probe: p})
+}
+
 // shown is the data a switch's snapshot carries: the last full read, or
 // before this run's first one the one kept on disk.
 func shown(st *swState) map[string]any {
@@ -721,6 +741,7 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 			data = nil
 		}
 		if data != nil && !stopped {
+			c.showFirstPart(key, host, target, st, data, p)
 			stopped = c.addModules(target, data, previous, settingsDue, stop)
 		}
 		if stopped {
