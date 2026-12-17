@@ -16,12 +16,14 @@ import (
 
 const (
 	scTargetAddrExt = "1.3.6.1.6.3.18.1.2.1"
-	// rlTargetAddrExtTable (CISCOSB-snmp.mib): the switch sends a trap only to
-	// a target row that also has this row (lab, 17 Dec 2026).
+	// rlTargetAddrExtTable (CISCOSB-snmp.mib), a row "snmp-server host"
+	// makes beside each target row.
 	scRlTargetAddrExt = "1.3.6.1.4.1.9.6.1.101.98.1.5.1"
 	scRndCommV4       = "1.3.6.1.4.1.9.6.1.101.2.7.2.1"
 	scEngineID        = "1.3.6.1.6.3.10.2.1.1.0"
 	scUDPDomain       = "1.3.6.1.6.1.1"
+	// trapGroup is the group "snmp-server host" puts a v1/v2c recipient in.
+	trapGroup = "v1v2SuperGroup"
 )
 
 var (
@@ -668,7 +670,18 @@ func (b *scBundle) planAddRecipient(r map[string]any) ([]scStep, error) {
 	if ntype == "trap" {
 		nt = 1
 	}
-	steps := []scStep{
+	var steps []scStep
+	if v1or2 {
+		// "snmp-server host" maps the recipient's security name to
+		// v1v2SuperGroup, and .253 (4.1.9.92) sends traps only to a target
+		// made after that mapping exists (lab, 17 Dec 2026).
+		gi := lenIdx([]int{sm}, pSec)
+		if vbs, err := b.get([]string{scVacmS2G + ".5." + gi}); err != nil || len(vbs) == 0 || vbs[0].Value == nil || valInt(vbs[0].Value).null {
+			steps = append(steps, scStep{title: "Map the recipient to the notification group (vacmSecurityToGroupTable)", required: true,
+				vbs: []snmpx.SetVB{vbOctet(scVacmS2G+".3."+gi, []byte(trapGroup)), vbInt(scVacmS2G+".4."+gi, 3), vbInt(scVacmS2G+".5."+gi, 4)}})
+		}
+	}
+	steps = append(steps, []scStep{
 		{title: "Create the security parameters row (snmpTargetParamsTable)", required: true, vbs: []snmpx.SetVB{
 			vbInt(scTargetParams+".2."+idx, mp), vbInt(scTargetParams+".3."+idx, sm),
 			vbOctet(scTargetParams+".4."+idx, pSec), vbInt(scTargetParams+".5."+idx, level),
@@ -680,14 +693,14 @@ func (b *scBundle) planAddRecipient(r map[string]any) ([]scStep, error) {
 			vbInt(scTargetAddr+".8."+idx, 3),
 			// The two extension rows "snmp-server host" makes beside the
 			// target row: no address mapping, no mask, MMS 484. Without
-			// them .253 (4.1.9.92) takes the row but sends it no traps.
+			// them the row differs from the one the CLI makes.
 			vbOctet(scRlTargetAddrExt+".1."+idx, []byte{}),
 			vbOctet(scTargetAddrExt+".1."+idx, []byte{}), vbInt(scTargetAddrExt+".2."+idx, 484),
 			vbInt(scTargetAddr+".9."+idx, 4)}},
 		{title: "Create the notification row (snmpNotifyTable)", required: true, vbs: []snmpx.SetVB{
 			vbOctet(scNotify+".2."+idx, tag), vbInt(scNotify+".3."+idx, nt),
 			vbInt(scNotify+".4."+idx, 3), vbInt(scNotify+".5."+idx, 4)}},
-	}
+	}...)
 	if v1or2 {
 		engine := b.engineID()
 		cvb := []snmpx.SetVB{vbOctet(scCommunity+".2."+idx, secName), vbOctet(scCommunity+".3."+idx, pSec)}
@@ -779,6 +792,19 @@ func (b *scBundle) planDeleteRecipient(key map[string]any) ([]scStep, error) {
 		if !shared {
 			steps = append(steps, scStep{title: "Remove the security parameters row (snmpTargetParamsTable)",
 				required: rowAt(paramRows, pIdx) != nil, vbs: destroy(scTargetParams + ".7." + pIdx)})
+			// The group mapping planAddRecipient (or "snmp-server host")
+			// made for a v1/v2c recipient goes last.
+			if p := rowAt(paramRows, pIdx); p != nil && p.has(3) && p.has(4) {
+				sm, sec := valInt(p.cols[3]), valBytes(p.cols[4])
+				if k, ok := sm.key(); ok && (k == 1 || k == 2) && bytes.HasPrefix(sec, []byte("TR-")) {
+					gi := lenIdx([]int{k}, sec)
+					if vbs, err := b.get([]string{scVacmS2G + ".3." + gi}); err == nil && len(vbs) > 0 && vbs[0].Value != nil &&
+						string(valBytes(vbs[0].Value)) == trapGroup {
+						steps = append(steps, scStep{title: "Remove the recipient's group mapping (vacmSecurityToGroupTable)",
+							vbs: destroy(scVacmS2G + ".5." + gi)})
+					}
+				}
+			}
 		}
 	}
 	return steps, nil
