@@ -96,6 +96,12 @@ type Deps struct {
 	ScalarsFromModules func(got map[string]any) map[string]any
 	History            *store.History
 	Events             *store.Events
+	// SaveLast keeps a switch's last full read (JSON) on disk, so the page
+	// has something to show at once after a restart; nil JSON deletes it.
+	// LoadLast is what was kept and when (nil: nothing). Both may be nil.
+	// Both are keyed by KeyOf (host:port).
+	SaveLast func(key string, at time.Time, js []byte)
+	LoadLast func(key string) (js []byte, at time.Time)
 }
 
 // swState is a switch's change-detection state (freshState).
@@ -110,14 +116,17 @@ type swState struct {
 	judged            bool // alerts judged once since the app started
 	lastFullAt        time.Time
 	lastData          map[string]any
-	settingsGen       int
-	settingsReadGen   int
-	lastSettingsAt    time.Time
-	fullAlerts        []map[string]any
-	errBase           *errBase
-	checks            map[string]any
-	checksSig         string
-	moduleCols        map[string][]string
+	// restored is the last full read kept on disk, shown until this run's
+	// first full read; never read back into or merged (display only).
+	restored        map[string]any
+	settingsGen     int
+	settingsReadGen int
+	lastSettingsAt  time.Time
+	fullAlerts      []map[string]any
+	errBase         *errBase
+	checks          map[string]any
+	checksSig       string
+	moduleCols      map[string][]string
 }
 
 type sigAlert struct {
@@ -524,6 +533,15 @@ func (c *Collector) addModules(target map[string]any, data, previous map[string]
 	return false
 }
 
+// shown is the data a switch's snapshot carries: the last full read, or
+// before this run's first one the one kept on disk.
+func shown(st *swState) map[string]any {
+	if st.lastData != nil {
+		return st.lastData
+	}
+	return st.restored
+}
+
 // stopFor is the channel host's next collection ends on (stops); called
 // with c.mu held.
 func (c *Collector) stopForLocked(host string) <-chan struct{} {
@@ -639,7 +657,7 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 		if msg == "" {
 			msg = "unreachable"
 		}
-		snap := &Snapshot{At: c.nowMs(), Host: host, Target: target, Error: &msg, Data: st.lastData}
+		snap := &Snapshot{At: c.nowMs(), Host: host, Target: target, Error: &msg, Data: shown(st)}
 		c.setSnapshot(key, snap)
 		c.mu.Unlock()
 		return snap
@@ -761,6 +779,8 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 			st.checks = map[string]any{"at": isoNow(c.Now()), "alerts": alerts, "scalars": map[string]any{}, "tables": map[string]any{}}
 			st.checksSig = ""
 			c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Data: data, Probe: p})
+			st.restored = nil
+			c.keepLastLocked(key, data)
 			c.diffAlerts(host, st, data)
 			if sum, ok := data["summary"].(map[string]any); ok {
 				if n, ok := sum["maxTempC"].(float64); ok && !math.IsNaN(n) && !math.IsInf(n, 0) {
@@ -774,7 +794,7 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 			c.maybeConfigDiff(host, target, st, rebooted)
 		} else {
 			c.mu.Lock()
-			c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Probe: p, Data: st.lastData})
+			c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Probe: p, Data: shown(st)})
 			c.mu.Unlock()
 		}
 	} else {
@@ -787,7 +807,7 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 			}
 		}
 		c.mu.Lock()
-		c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Data: st.lastData, Probe: p})
+		c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Data: shown(st), Probe: p})
 		c.mu.Unlock()
 	}
 	c.mu.Lock()
@@ -982,6 +1002,7 @@ func (c *Collector) pruneLocked(live map[string]map[string]any) {
 	for _, k := range append([]string{}, c.snapOrder...) {
 		if _, ok := live[k]; !ok {
 			c.deleteSnapshot(k)
+			c.forgetLast(k)
 		}
 	}
 	for k := range c.state {
@@ -1062,6 +1083,7 @@ func (c *Collector) tick(key string, me *schedule) {
 // ensureScheduled reconciles the schedule with the saved switches.
 func (c *Collector) ensureScheduled(initial bool) {
 	order, m := c.entries()
+	c.restoreLast(order, m)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for k, t := range c.timers {

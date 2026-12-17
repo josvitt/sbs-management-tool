@@ -4314,9 +4314,16 @@
     setTab(s, sev, s.host || 'switch');
     applyHealthState(s, sev);
 
-    s.healthStatus.textContent = 'Read ' + clockTime(s.health.collectedAt) +
-      (s.health.failed.length ? ', ' + nOf(s.health.failed.length, 'OID') + ' unavailable' : '');
-    s.healthStatus.title = 'SNMP last read in full ' + dateTimeOf(s.health.collectedAt);
+    // A reading kept from before the app restarted (the server's last-read/)
+    // is shown at once, and says so until the first fresh read replaces it.
+    const restored = s.health.restored;
+    s.healthStatus.textContent = restored
+      ? 'Last reading from ' + dateTimeOf(s.health.collectedAt || restored.at) + ', reading the switch now'
+      : 'Read ' + clockTime(s.health.collectedAt) +
+        ((s.health.failed || []).length ? ', ' + nOf(s.health.failed.length, 'OID') + ' unavailable' : '');
+    s.healthStatus.title = restored
+      ? 'Kept from before the app restarted. A fresh read is under way and replaces it in about half a minute.'
+      : 'SNMP last read in full ' + dateTimeOf(s.health.collectedAt);
 
     const page = pageKey(s);
     paintRail(s);

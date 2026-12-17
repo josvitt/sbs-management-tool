@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"log"
 	"math"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/checks"
 	"github.com/josvitt/sbs-management-tool/go/internal/collector"
@@ -76,6 +78,20 @@ func (s *Server) newCollector() *collector.Collector {
 		ScalarsFromModules: collector.ScalarsFromModules,
 		History:            s.History,
 		Events:             s.Events,
+		SaveLast: func(key string, at time.Time, js []byte) {
+			if s.LastRead == nil {
+				return
+			}
+			if err := s.LastRead.Save(key, at, js); err != nil {
+				log.Printf("[collector] Could not keep the last read: %s: %v", key, err)
+			}
+		},
+		LoadLast: func(key string) ([]byte, time.Time) {
+			if s.LastRead == nil {
+				return nil, time.Time{}
+			}
+			return s.LastRead.Load(key)
+		},
 	})
 }
 

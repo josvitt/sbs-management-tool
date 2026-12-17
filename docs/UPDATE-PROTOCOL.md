@@ -240,8 +240,8 @@ deleted by an update, and are removed from a release before it goes in:
 
 ```
 state.enc  state.enc.*  .state-key  .dashboard-key  logs  history.json
-layouts.json  checks.json  known-hosts.json  config-history  updates  daemon
-.npm  .git
+layouts.json  checks.json  known-hosts.json  config-history  last-read  updates
+daemon  .npm  .git
 ```
 
 and any name containing `.tmp-`. They are the user's data
