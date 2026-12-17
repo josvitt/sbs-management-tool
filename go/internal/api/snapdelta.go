@@ -70,7 +70,7 @@ func hashOf(b []byte) uint64 {
 func (s *Server) snapshotAnswer(snap *collector.Snapshot, have string, delta bool) []byte {
 	pub := snap.Public()
 	data, _ := pub["data"].(map[string]any)
-	if data == nil || !delta {
+	if data == nil {
 		return jsonOf(pub)
 	}
 	parts := make(map[string]json.RawMessage, len(data))
@@ -81,7 +81,11 @@ func (s *Server) snapshotAnswer(snap *collector.Snapshot, have string, delta boo
 		hashes[k] = hashOf(b)
 	}
 	token := haveToken(data)
-	base := s.deltas.find(snap.Host, have)
+	var base map[string]uint64
+	if delta {
+		base = s.deltas.find(snap.Host, have)
+	}
+	// Noted whatever was asked: the page's next look can be a delta.
 	s.deltas.note(snap.Host, token, hashes)
 	if base == nil {
 		pub["data"] = parts
