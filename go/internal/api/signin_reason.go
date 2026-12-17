@@ -19,7 +19,7 @@ import (
 
 // v3Refusals are gosnmp's report errors, by what the person should fix.
 var v3Refusals = []struct{ said, why string }{
-	{"unknown username", "The switch has no SNMPv3 user by that name. Check the user name, or add the user on the switch’s SNMP Users page."},
+	{"unknown username", "The switch has no SNMPv3 user by that name. Check the user name, or add the user in the switch’s own web page, under SNMP > Users."},
 	{"wrong digest", "The switch knows the user, but the authentication password or method is wrong."},
 	{"decryption error", "The switch knows the user, but the privacy password or method is wrong."},
 	{"unknown security level", "That user is not set up for this security level. Pick the level the user has on the switch."},
