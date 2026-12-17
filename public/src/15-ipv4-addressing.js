@@ -393,7 +393,7 @@
   function routeDistanceOf(h, proto) {
     const row = (h.routeDistance || []).find((d) => String(d.index) === '1');
     const col = ROUTE_DISTANCE_COL[proto];
-    return row && col && row[col] != null ? dv(row[col]) : '\u2014';
+    return row && col && row[col] != null ? cellValue(row[col]) : '\u2014';
   }
   // CISCOSB-IPROUTER rlIpStaticRouteType: reject(1), local(2), remote(3). Not
   // the RFC ipCidrRouteType numbers: the switch refuses remote = 4 (WrongValue,
