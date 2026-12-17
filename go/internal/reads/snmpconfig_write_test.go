@@ -1,6 +1,10 @@
 package reads
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/josvitt/sbs-management-tool/go/internal/testswitch"
+)
 
 // The requests snmp-config.js takes down a path Go does not follow go to Node.
 func TestSnmpConfigUnsupported(t *testing.T) {
@@ -36,5 +40,47 @@ func TestSnmpConfigUnsupported(t *testing.T) {
 		if got := SnmpConfigUnsupported(c.action, c.body); got != c.want {
 			t.Errorf("%s %v: %v, want %v", c.action, c.body, got, c.want)
 		}
+	}
+}
+
+// A trap recipient is the rows "snmp-server host 192.168.10.101 traps version
+// 2c" made on .253 (17 Dec 2026): the target row carries the two extension
+// rows (rlTargetAddrExtTable, snmpTargetAddrExtTable) in its createAndGo PDU.
+// Without them the switch took the rows but sent no traps.
+func TestTheTrapRecipientCarriesTheExtensionRows(t *testing.T) {
+	r, sw := recorded(t, "switch-253")
+	out, known, err := r.SnmpConfigApply("recipient-add-apply", map[string]any{"cfg": map[string]any{
+		"ip": "192.0.2.77", "port": 162.0, "ntype": "trap", "version": "2c", "community": "sbstrap1"}})
+	if !known || err != nil {
+		t.Fatalf("known %v err %v", known, err)
+	}
+	if !out["applied"].(M)["ok"].(bool) {
+		t.Fatalf("applied %v", out["applied"])
+	}
+	idx := idxStr(cat([]byte("TR-"), []byte{192, 0, 2, 77}))
+	var target []testswitch.Varbind
+	for _, pdu := range sw.TakeSets() {
+		if len(pdu) > 0 && pdu[len(pdu)-1].OID == scTargetAddr+".9."+idx {
+			target = pdu
+		}
+	}
+	if target == nil {
+		t.Fatal("no target address PDU")
+	}
+	got := map[string]testswitch.Varbind{}
+	for _, vb := range target {
+		got[vb.OID] = vb
+	}
+	if vb, ok := got[scRlTargetAddrExt+".1."+idx]; !ok || vb.Value.Type != testswitch.OctetString || len(vb.Value.Bytes) != 0 {
+		t.Errorf("rlTargetAddrMagicUsedInIndex: %+v (present %v)", vb, ok)
+	}
+	if vb, ok := got[scTargetAddrExt+".1."+idx]; !ok || len(vb.Value.Bytes) != 0 {
+		t.Errorf("snmpTargetAddrTMask: %+v (present %v)", vb, ok)
+	}
+	if vb, ok := got[scTargetAddrExt+".2."+idx]; !ok || vb.Num() != 484 {
+		t.Errorf("snmpTargetAddrMMS: %+v (present %v)", vb, ok)
+	}
+	if target[len(target)-1].Num() != 4 {
+		t.Errorf("the PDU must end with createAndGo: %+v", target[len(target)-1])
 	}
 }

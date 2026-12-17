@@ -542,6 +542,17 @@ Read from a C1300 (25 Nov 2026, firmware 4.1.9.92):
   nothing set up again: it listens all the time. If traps stop after SNMP is
   turned back on, check the switch still lists this computer under
   Notification recipients.
+- **A trap recipient needs its two extension rows, or no trap is sent**
+  (.253, 4.1.9.92, 17 Dec 2026). The switch accepts a complete standard chain
+  (snmpTargetAddr, snmpTargetParams, snmpNotify, snmpCommunity rows, all
+  active) and sends nothing to it, not even an enabled authenticationFailure:
+  no packet left the switch. `snmp-server host <ip> traps version 2c <c>`
+  writes the same four rows plus `rlTargetAddrMagicUsedInIndex.<TR-name>` = ""
+  (rlTargetAddrExtTable, 1.3.6.1.4.1.9.6.1.101.98.1.5.1.1) and
+  `snmpTargetAddrTMask` = "", `snmpTargetAddrMMS` = 484
+  (snmpTargetAddrExtTable). With those, traps arrived within a second. The
+  app sends all three in the target row's createAndGo PDU. They go away with
+  the target row; `no snmp-server host <ip>` removed every row.
 
 ## SNMPv3 (`snmp-crypto.js`)
 

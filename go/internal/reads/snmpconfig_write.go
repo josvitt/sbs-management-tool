@@ -16,9 +16,12 @@ import (
 
 const (
 	scTargetAddrExt = "1.3.6.1.6.3.18.1.2.1"
-	scRndCommV4     = "1.3.6.1.4.1.9.6.1.101.2.7.2.1"
-	scEngineID      = "1.3.6.1.6.3.10.2.1.1.0"
-	scUDPDomain     = "1.3.6.1.6.1.1"
+	// rlTargetAddrExtTable (CISCOSB-snmp.mib): the switch sends a trap only to
+	// a target row that also has this row (lab, 17 Dec 2026).
+	scRlTargetAddrExt = "1.3.6.1.4.1.9.6.1.101.98.1.5.1"
+	scRndCommV4       = "1.3.6.1.4.1.9.6.1.101.2.7.2.1"
+	scEngineID        = "1.3.6.1.6.3.10.2.1.1.0"
+	scUDPDomain       = "1.3.6.1.6.1.1"
 )
 
 var (
@@ -674,7 +677,13 @@ func (b *scBundle) planAddRecipient(r map[string]any) ([]scStep, error) {
 			vbOid(scTargetAddr+".2."+idx, scUDPDomain), vbOctet(scTargetAddr+".3."+idx, taddr),
 			vbInt(scTargetAddr+".4."+idx, timeout), vbInt(scTargetAddr+".5."+idx, retries),
 			vbOctet(scTargetAddr+".6."+idx, tag), vbOctet(scTargetAddr+".7."+idx, name),
-			vbInt(scTargetAddr+".8."+idx, 3), vbInt(scTargetAddr+".9."+idx, 4)}},
+			vbInt(scTargetAddr+".8."+idx, 3),
+			// The two extension rows "snmp-server host" makes beside the
+			// target row: no address mapping, no mask, MMS 484. Without
+			// them .253 (4.1.9.92) takes the row but sends it no traps.
+			vbOctet(scRlTargetAddrExt+".1."+idx, []byte{}),
+			vbOctet(scTargetAddrExt+".1."+idx, []byte{}), vbInt(scTargetAddrExt+".2."+idx, 484),
+			vbInt(scTargetAddr+".9."+idx, 4)}},
 		{title: "Create the notification row (snmpNotifyTable)", required: true, vbs: []snmpx.SetVB{
 			vbOctet(scNotify+".2."+idx, tag), vbInt(scNotify+".3."+idx, nt),
 			vbInt(scNotify+".4."+idx, 3), vbInt(scNotify+".5."+idx, 4)}},
