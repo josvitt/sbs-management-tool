@@ -21,6 +21,7 @@ import (
 
 	"github.com/josvitt/sbs-management-tool/go/internal/confighist"
 	"github.com/josvitt/sbs-management-tool/go/internal/health"
+	"github.com/josvitt/sbs-management-tool/go/internal/lastread"
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
 	"github.com/josvitt/sbs-management-tool/go/internal/notify"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
@@ -44,6 +45,8 @@ type Server struct {
 	Collector  *collector.Collector
 	TFTP       *tftp.Server        // the app's TFTP server (tftp.js)
 	ConfigHist *confighist.History // config-history.js
+	LastRead   *lastread.Store     // each switch's last full read, kept for a restart
+	deltas     *deltaCache         // the reads each page was sent (snapdelta.go)
 	Syslog     *streams.Syslog     // syslog.js
 	Traps      *streams.Traps      // traps.js
 	Terminals  *terminal.Hub       // routes/terminal.js, the WebSocket
@@ -109,11 +112,13 @@ func (s *Server) keyGate(w http.ResponseWriter, r *http.Request) bool {
 func New(appDir string) *Server {
 	s := &Server{AppDir: appDir, MIB: mib.LoadFrom(appfiles.FS(appDir), "public/mib/oid-db.json"), Vault: vault.New(appDir), TFTP: tftp.New()}
 	s.ConfigHist = confighist.New(appDir, s.Vault)
+	s.LastRead = lastread.New(appDir, s.Vault)
 	health.SetAppDir(appDir)
 	s.History = store.NewHistory(appDir)
 	s.Events = store.NewEvents(appDir)
 	s.Notify = notify.New()
 	s.Events.OnRecord = s.Notify.Offer
+	s.deltas = newDeltaCache()
 	s.Collector = s.newCollector()
 	s.newStreams()
 	// Every SET the switch takes is read back onto the snapshot (§3f).

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
 )
@@ -21,9 +22,12 @@ import (
 // (hooks.go) stand in for what the switch decides itself.
 type Switch struct {
 	Name string
-	root string
-	rec  []Varbind
-	db   *mib.DB
+	// Values counts the values the switch has sent in answer to reads: a
+	// real switch spends about 1 ms on each (docs/SWITCH-NOTES.md).
+	Values atomic.Int64
+	root   string
+	rec    []Varbind
+	db     *mib.DB
 
 	mu     sync.Mutex
 	store  map[string]Value

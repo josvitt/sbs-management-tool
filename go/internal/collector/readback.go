@@ -143,6 +143,23 @@ func (c *Collector) runReadBack(host string) {
 	c.mu.Unlock()
 	logf("Read back after a write: host %s, %d OIDs, re-read %s", host, len(oids), strings.Join(stale, ","))
 	if len(stale) > 0 {
-		c.RefreshModules(host, stale)
+		c.rereadAfterWrite(key, target, stale)
 	}
+}
+
+// rereadAfterWrite reads again the panels a write touched, at once: not
+// behind the write's hold (WriteQuiet) nor behind a full read in flight.
+// A full read that began before the write was stopped by it, and one that
+// begins after reads the written values, so neither can overwrite this
+// read with older ones. The read gives way to the page's own requests
+// (it runs in the background, like the collector's). On the lab switch
+// the time zone written while the first full read ran showed after 55 s
+// when this waited behind the hold and the next full read.
+func (c *Collector) rereadAfterWrite(key string, target map[string]any, modules []string) {
+	defer func() {
+		if r := recover(); r != nil {
+			logf("Read again after a write failed: %s: %v", key, r)
+		}
+	}()
+	c.readPartsInto(key, target, nil, modules, nil, nil)
 }

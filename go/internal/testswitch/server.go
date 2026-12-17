@@ -42,11 +42,11 @@ func (s *Switch) Answer(msg []byte) []byte {
 	}
 	switch req.pduType {
 	case pduGet:
-		return encodeResponse(req, 0, 0, s.Get(oids))
+		return s.answerRead(req, s.Get(oids))
 	case pduGetNext:
-		return encodeResponse(req, 0, 0, s.GetNext(oids))
+		return s.answerRead(req, s.GetNext(oids))
 	case pduGetBulk:
-		return encodeResponse(req, 0, 0, s.GetBulk(oids, int(req.a), int(req.b)))
+		return s.answerRead(req, s.GetBulk(oids, int(req.a), int(req.b)))
 	case pduSet:
 		if err := s.Set(req.varbinds); err != nil {
 			m := setError.FindStringSubmatch(err.Error())
@@ -68,6 +68,11 @@ func (s *Switch) Answer(msg []byte) []byte {
 		return encodeResponse(req, 0, 0, req.varbinds)
 	}
 	return encodeResponse(req, errorStatus["GenErr"], 1, req.varbinds)
+}
+
+func (s *Switch) answerRead(req *message, vbs []Varbind) []byte {
+	s.Values.Add(int64(len(vbs)))
+	return encodeResponse(req, 0, 0, vbs)
 }
 
 // Listen answers SNMP on 127.0.0.1:port (UDP) only, with no control port;

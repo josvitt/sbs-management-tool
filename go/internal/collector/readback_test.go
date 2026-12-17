@@ -23,7 +23,7 @@ func TestWriteReadBack(t *testing.T) {
 				"scalars": map[string]map[string]any{"sysLocation": {"value": "old", "oid": "1.3.6.1.2.1.1.6.0"}},
 				"vlans":   []map[string]any{{"index": "5", "vlanName": map[string]any{"value": "old"}}}}, nil
 		},
-		CollectModules: func(_ map[string]any, keys []string) (map[string]any, map[string][]string, error) {
+		CollectModules: func(_ map[string]any, keys []string, _ <-chan struct{}) (map[string]any, map[string][]string, error) {
 			mu.Lock()
 			moduleReads = append(moduleReads, strings.Join(keys, ","))
 			mu.Unlock()
@@ -93,5 +93,74 @@ func TestWriteReadBack(t *testing.T) {
 	})
 	if loc != "new" || vlan != "new" {
 		t.Fatalf("snapshot sysLocation %v, vlanName %v; want both new", loc, vlan)
+	}
+}
+
+// The panels a write touched are read again at once: not after the write's
+// quiet time, and not behind a full read in flight (16 Dec lab run: the
+// time zone showed 55 s after it was written during the first full read).
+func TestAWriteIsReadAgainWithoutWaitingForTheHold(t *testing.T) {
+	readbackDelay = 20 * time.Millisecond
+	var mu sync.Mutex
+	var moduleReads []string
+	host := "192.0.2.91"
+	zone := "UTC" // what the switch answers; the write below sets TST
+	c := New(Deps{
+		Probe: up,
+		Collect: func(map[string]any, CollectOpts) (map[string]any, error) {
+			return map[string]any{"collectedAt": "t1", "alerts": []map[string]any{}, "summary": map[string]any{}}, nil
+		},
+		CollectModules: func(_ map[string]any, keys []string, _ <-chan struct{}) (map[string]any, map[string][]string, error) {
+			mu.Lock()
+			moduleReads = append(moduleReads, strings.Join(keys, ","))
+			z := zone
+			mu.Unlock()
+			out, cols := map[string]any{}, map[string][]string{}
+			for _, k := range keys {
+				out[k] = map[string]any{"zone": z}
+				cols[k] = []string{"rlTimeZoneOffset"}
+			}
+			return out, cols, nil
+		},
+		ReadBack: func(_ map[string]any, oids []string) ([]map[string]any, error) {
+			return []map[string]any{{"oid": oids[0], "column": "rlTimeZoneOffset", "index": "0", "value": 90}}, nil
+		},
+		ColumnOf:     func(string) string { return "rlTimeZoneOffset" },
+		OnSettings:   []string{"system"},
+		LoadSwitches: func() []map[string]any { return []map[string]any{{"target": target(host)}} },
+	})
+	c.Start(false)
+	defer c.Stop()
+	c.pollOnce(map[string]any{"target": target(host)}, true)
+	mu.Lock()
+	moduleReads = nil
+	zone = "TST"
+	mu.Unlock()
+
+	// The write's hold stands (15 s) and a full read is in flight.
+	c.HoldForWrite(host)
+	c.mu.Lock()
+	f := c.startFlightLocked(KeyOf(target(host)))
+	c.mu.Unlock()
+	defer c.endFlight(KeyOf(target(host)), f)
+
+	c.AfterWrite(host, []string{"1.3.6.1.4.1.9.6.1.101.55.1.1.0"})
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		var shown any
+		c.SnapshotJSON(host, func(s *Snapshot) {
+			if m, ok := s.Data["system"].(map[string]any); ok {
+				shown = m["zone"]
+			}
+		})
+		if shown == "TST" {
+			return
+		}
+		if time.Now().After(deadline) {
+			mu.Lock()
+			defer mu.Unlock()
+			t.Fatalf("the written panel not on the snapshot within 2 s (panels read %v)", moduleReads)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

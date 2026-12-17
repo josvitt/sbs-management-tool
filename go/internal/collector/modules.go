@@ -76,6 +76,18 @@ func readerOf(k string) reader {
 // the MIB columns (and scalars) its read touched: a write to one of them
 // is read again (the read-back after a write).
 func CollectModules(db *mib.DB, target map[string]any, keys []string) (out map[string]any, cols map[string][]string, err error) {
+	return collectModules(db, target, keys, nil, false)
+}
+
+// CollectModulesUntil is CollectModules as the collector runs it: in the
+// background (a page's read or a write on the switch goes first), and
+// ending when stop closes, the modules not yet read left out and err
+// snmpx.ErrStopped.
+func CollectModulesUntil(db *mib.DB, target map[string]any, keys []string, stop <-chan struct{}) (out map[string]any, cols map[string][]string, err error) {
+	return collectModules(db, target, keys, stop, true)
+}
+
+func collectModules(db *mib.DB, target map[string]any, keys []string, stop <-chan struct{}, background bool) (out map[string]any, cols map[string][]string, err error) {
 	out = map[string]any{}
 	cols = map[string][]string{}
 	var want []string
@@ -92,6 +104,8 @@ func CollectModules(db *mib.DB, target map[string]any, keys []string) (out map[s
 		return nil, nil, err
 	}
 	defer s.Close()
+	s.Stop = stop
+	s.Background = background
 	r := reads.New(s, db)
 	var seen map[string]bool
 	s.Seen = func(oid string) {
@@ -103,8 +117,15 @@ func CollectModules(db *mib.DB, target map[string]any, keys []string) (out map[s
 	}
 	_, _ = r.PresentTypes()
 	for _, k := range want {
+		if s.Stopped() {
+			return out, cols, snmpx.ErrStopped
+		}
 		seen = map[string]bool{}
 		v, err := readerOf(k)(r, target)
+		if s.Stopped() {
+			// Cut off part-way: what it read is not the module.
+			return out, cols, snmpx.ErrStopped
+		}
 		if err != nil {
 			out[k] = map[string]any{"ok": false, "error": err.Error()}
 		} else {

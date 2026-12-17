@@ -14,6 +14,7 @@ code to this page.
 | `.dashboard-key` | The dashboard key every API, terminal and stream call must carry (`go/internal/dashkey`) | 64 hex characters and a newline | yes |
 | `state.enc.unreadable-<time>` | A state file that could not be decrypted, kept aside | as `state.enc` | yes |
 | `config-history/<host>/<id>.enc` | Each running-config a switch had | encrypted text | yes |
+| `last-read/<host>_<port>.enc` | Each switch's last full read, shown at once after a restart | encrypted gzipped JSON | yes |
 | `history.json` | Metric samples over time | JSON | no |
 | `layouts.json` | Each switch's dashboard arrangement | JSON | no |
 | `checks.json` | Which Health checks run every 30 s, with the full read, or not at all | JSON | no |
@@ -155,6 +156,23 @@ deletes the rest. A file whose name does not match
 moves the folder.
 
 Written by `go/internal/confighist`.
+
+## last-read/
+
+One file per saved switch: `last-read/<host>_<port>.enc` (the collector's
+key `host:port`, made file-safe as above), written after each full read and
+deleted when the switch is removed. Encrypted exactly as `state.enc` (same
+key, same layout); the plain text is the read's time as 8 bytes (big-endian
+epoch milliseconds) followed by the read's JSON gzipped, the `data` of
+`GET /api/collector/snapshot`. Folder mode 0700, files 0600.
+
+At start each saved switch's snapshot is this read, with
+`data.restored = { at }` added, until the first full read of the run
+replaces it. It is only shown: nothing is merged with it or read back into
+it, and the first full read reads every setting again. A missing, damaged
+or foreign file is no read.
+
+Written by `go/internal/lastread`.
 
 ## history.json
 

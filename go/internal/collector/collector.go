@@ -26,6 +26,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/checks"
 	"github.com/josvitt/sbs-management-tool/go/internal/health"
 	"github.com/josvitt/sbs-management-tool/go/internal/reads"
+	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 	"github.com/josvitt/sbs-management-tool/go/internal/store"
 )
 
@@ -61,6 +62,9 @@ type CollectOpts struct {
 	OnlyPorts []int
 	Known     map[string]any
 	Reuse     map[string]any
+	// Stop, closed, ends the collection at its next request: a write has
+	// started (HoldForWrite). The collection then answers snmpx.ErrStopped.
+	Stop <-chan struct{}
 }
 
 // Deps is what the collector is given.
@@ -82,7 +86,9 @@ type Deps struct {
 	SettingsTables []string
 	EveryCycle     []string
 	OnSettings     []string
-	CollectModules func(target map[string]any, keys []string) (map[string]any, map[string][]string, error)
+	// CollectModules reads the server-side panels named; stop (nil: never)
+	// ends it early, and then it answers snmpx.ErrStopped.
+	CollectModules func(target map[string]any, keys []string, stop <-chan struct{}) (map[string]any, map[string][]string, error)
 	// ReadBack is one GET of what a write set, each answer described; ColumnOf
 	// the MIB column of an OID. A module whose last read touched a written
 	// column is read again.
@@ -91,6 +97,12 @@ type Deps struct {
 	ScalarsFromModules func(got map[string]any) map[string]any
 	History            *store.History
 	Events             *store.Events
+	// SaveLast keeps a switch's last full read (JSON) on disk, so the page
+	// has something to show at once after a restart; nil JSON deletes it.
+	// LoadLast is what was kept and when (nil: nothing). Both may be nil.
+	// Both are keyed by KeyOf (host:port).
+	SaveLast func(key string, at time.Time, js []byte)
+	LoadLast func(key string) (js []byte, at time.Time)
 }
 
 // swState is a switch's change-detection state (freshState).
@@ -105,15 +117,18 @@ type swState struct {
 	judged            bool // alerts judged once since the app started
 	lastFullAt        time.Time
 	lastData          map[string]any
-	settingsGen       int
-	settingsReadGen   int
-	lastSettingsAt    time.Time
-	fullAlerts        []map[string]any
-	errBase           *errBase
-	stpHist           []health.StpSample // topology change counts this tick read (health.StpRecent)
-	checks            map[string]any
-	checksSig         string
-	moduleCols        map[string][]string
+	// restored is the last full read kept on disk, shown until this run's
+	// first full read; never read back into or merged (display only).
+	restored        map[string]any
+	settingsGen     int
+	settingsReadGen int
+	lastSettingsAt  time.Time
+	fullAlerts      []map[string]any
+	errBase         *errBase
+	stpHist         []health.StpSample // topology change counts this tick read (health.StpRecent)
+	checks          map[string]any
+	checksSig       string
+	moduleCols      map[string][]string
 }
 
 type sigAlert struct {
@@ -201,6 +216,9 @@ type Collector struct {
 	// pulls: the background config pull running on a host, as the channel
 	// that drops it when closed (HoldForWrite).
 	pulls map[string]chan struct{}
+	// stops: the channel each host's running collection ends on, closed by
+	// HoldForWrite so a write never waits for a long read.
+	stops map[string]chan struct{}
 
 	snapOrder []string
 	snapshots map[string]*Snapshot
@@ -219,7 +237,7 @@ type Collector struct {
 // New makes a collector; Start runs it.
 func New(d Deps) *Collector {
 	return &Collector{
-		d: d, timers: map[string]*schedule{}, inflight: map[string]*flight{}, pulls: map[string]chan struct{}{},
+		d: d, timers: map[string]*schedule{}, inflight: map[string]*flight{}, pulls: map[string]chan struct{}{}, stops: map[string]chan struct{}{},
 		snapshots: map[string]*Snapshot{}, state: map[string]*swState{},
 		pendingConfigHosts: map[string]bool{}, writeHolds: map[string]time.Time{},
 		activeWrites: map[string]map[*writeMark]bool{}, targeted: map[string]*targetedRead{}, readbacks: map[string]*readBack{},
@@ -442,6 +460,11 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 	c.mu.Unlock()
 	if err != nil {
 		logf("Config pull for change-detection failed: host %s: %v", host, err)
+		// Without the running config a change cannot be ruled out: the
+		// next full read reads every setting again.
+		c.mu.Lock()
+		st.settingsGen++
+		c.mu.Unlock()
 		return
 	}
 	sum := sha256.Sum256([]byte(text))
@@ -455,6 +478,7 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 		}
 		c.record(host, ev)
 		logf("Running-config change detected: host %s", host)
+		st.settingsGen++ // the next full read reads every setting again
 	}
 	st.configHash = hash
 }
@@ -462,9 +486,9 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 // addModules reads the server-side panels with a full collection when due,
 // else carries them from the previous one. Called without c.mu; previous
 // is read under it.
-func (c *Collector) addModules(target map[string]any, data, previous map[string]any, settingsRead bool) {
+func (c *Collector) addModules(target map[string]any, data, previous map[string]any, settingsRead bool, stop <-chan struct{}) (stopped bool) {
 	if c.d.CollectModules == nil {
-		return
+		return false
 	}
 	read := append([]string{}, c.d.EveryCycle...)
 	var carry []string
@@ -473,7 +497,10 @@ func (c *Collector) addModules(target map[string]any, data, previous map[string]
 	} else {
 		carry = c.d.OnSettings
 	}
-	got, cols, err := c.d.CollectModules(target, read)
+	got, cols, err := c.d.CollectModules(target, read, stop)
+	if errors.Is(err, snmpx.ErrStopped) {
+		return true
+	}
 	if err != nil {
 		logf("Module read failed: host %s: %v", hostOf(target), err)
 		got = map[string]any{}
@@ -498,7 +525,10 @@ func (c *Collector) addModules(target map[string]any, data, previous map[string]
 	c.mu.Unlock()
 	// Never read yet (an older snapshot): read it now.
 	for _, k := range missing {
-		one, cols, err := c.d.CollectModules(target, []string{k})
+		one, cols, err := c.d.CollectModules(target, []string{k}, stop)
+		if errors.Is(err, snmpx.ErrStopped) {
+			return true
+		}
 		if err == nil {
 			if v, ok := one[k]; ok {
 				c.mu.Lock()
@@ -508,6 +538,47 @@ func (c *Collector) addModules(target map[string]any, data, previous map[string]
 			}
 		}
 	}
+	return false
+}
+
+// showFirstPart: on a switch with nothing to show yet (just added, and no
+// read kept on disk) the health tables go to the page as soon as they are
+// read, about 4 s, without waiting for the settings panels (about 20 s
+// more). Marked complete false, so each panel the open page shows reads
+// its own data (and the collector's reads give way to it).
+func (c *Collector) showFirstPart(key, host string, target map[string]any, st *swState, data map[string]any, p *Probe) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if st.lastData != nil || st.restored != nil {
+		return
+	}
+	first := make(map[string]any, len(data)+2)
+	for k, v := range data {
+		first[k] = v
+	}
+	first["complete"] = false
+	first["firstPart"] = true
+	c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Data: first, Probe: p})
+}
+
+// shown is the data a switch's snapshot carries: the last full read, or
+// before this run's first one the one kept on disk.
+func shown(st *swState) map[string]any {
+	if st.lastData != nil {
+		return st.lastData
+	}
+	return st.restored
+}
+
+// stopFor is the channel host's next collection ends on (stops); called
+// with c.mu held.
+func (c *Collector) stopForLocked(host string) <-chan struct{} {
+	ch, ok := c.stops[host]
+	if !ok {
+		ch = make(chan struct{})
+		c.stops[host] = ch
+	}
+	return ch
 }
 
 // settingsFrom is the settings tables of a full collection.
@@ -614,7 +685,7 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 		if msg == "" {
 			msg = "unreachable"
 		}
-		snap := &Snapshot{At: c.nowMs(), Host: host, Target: target, Error: &msg, Data: st.lastData}
+		snap := &Snapshot{At: c.nowMs(), Host: host, Target: target, Error: &msg, Data: shown(st)}
 		c.setSnapshot(key, snap)
 		c.mu.Unlock()
 		return snap
@@ -661,6 +732,7 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 		reuse = c.settingsFrom(st.lastData)
 	}
 	previous := st.lastData
+	stop := c.stopForLocked(host)
 	c.mu.Unlock()
 
 	if due {
@@ -670,13 +742,23 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 		if c.d.RequestsSent != nil {
 			sentBefore = c.d.RequestsSent(host, port)
 		}
-		data, err := c.d.Collect(target, CollectOpts{Reuse: reuse})
-		if err != nil {
+		data, err := c.d.Collect(target, CollectOpts{Reuse: reuse, Stop: stop})
+		stopped := errors.Is(err, snmpx.ErrStopped)
+		if err != nil && !stopped {
 			logf("Collection failed after reachable probe: host %s: %v (%d ms)", host, err, c.Now().Sub(started).Milliseconds())
 			data = nil
 		}
+		if data != nil && !stopped {
+			c.showFirstPart(key, host, target, st, data, p)
+			stopped = c.addModules(target, data, previous, settingsDue, stop)
+		}
+		if stopped {
+			// A write started: the read is dropped and the last one stays,
+			// and the next tick after the write's hold reads again.
+			logf("Full read stopped for a write: host %s, after %d ms", host, c.Now().Sub(started).Milliseconds())
+			data = nil
+		}
 		if data != nil {
-			c.addModules(target, data, previous, settingsDue)
 			var requests any
 			if sentBefore >= 0 {
 				requests = c.d.RequestsSent(host, port) - sentBefore
@@ -726,6 +808,8 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 			st.checks = map[string]any{"at": isoNow(c.Now()), "alerts": alerts, "scalars": map[string]any{}, "tables": map[string]any{}}
 			st.checksSig = ""
 			c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Data: data, Probe: p})
+			st.restored = nil
+			c.keepLastLocked(key, data)
 			c.diffAlerts(host, st, data)
 			if sum, ok := data["summary"].(map[string]any); ok {
 				if n, ok := sum["maxTempC"].(float64); ok && !math.IsNaN(n) && !math.IsInf(n, 0) {
@@ -739,7 +823,7 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 			c.maybeConfigDiff(host, target, st, rebooted)
 		} else {
 			c.mu.Lock()
-			c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Probe: p, Data: st.lastData})
+			c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Probe: p, Data: shown(st)})
 			c.mu.Unlock()
 		}
 	} else {
@@ -752,7 +836,7 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 			}
 		}
 		c.mu.Lock()
-		c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Data: st.lastData, Probe: p})
+		c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Data: shown(st), Probe: p})
 		c.mu.Unlock()
 	}
 	c.mu.Lock()
@@ -767,12 +851,18 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 	return snap
 }
 
-// noteConfigFlag: a flip of the saved flag either way trips the config gate
-// and marks the settings as possibly changed.
+// noteConfigFlag: a flip of the saved flag either way trips the config gate;
+// a flip to unsaved also marks the settings as possibly changed. A flip to
+// saved is a save (running copied to startup), which changes no setting:
+// re-reading every setting for it took 25 s on .253. A change made and
+// saved between two probes is caught by the config pull the flip trips
+// (maybeConfigDiff marks the settings when the running config differs).
 func noteConfigFlag(st *swState, saved *bool) {
 	if st.lastConfigEqual != nil && saved != nil && *saved != *st.lastConfigEqual {
 		st.configTripPending = true
-		st.settingsGen++
+		if !*saved {
+			st.settingsGen++
+		}
 	}
 	if saved != nil {
 		v := *saved
@@ -818,9 +908,13 @@ func (c *Collector) fastChecks(host string, target map[string]any, st *swState, 
 	tables := map[string]any{}
 	c.mu.Lock()
 	held := c.heldForWriteLocked(host, now)
+	stop := c.stopForLocked(host)
 	c.mu.Unlock()
 	if len(plan.Tables) > 0 && !held {
-		body, err := c.d.Collect(target, CollectOpts{Only: plan.Tables})
+		body, err := c.d.Collect(target, CollectOpts{Only: plan.Tables, Stop: stop})
+		if errors.Is(err, snmpx.ErrStopped) {
+			return nil // a write started; the last tables stay
+		}
 		if err != nil {
 			return err
 		}
@@ -954,6 +1048,7 @@ func (c *Collector) pruneLocked(live map[string]map[string]any) {
 	for _, k := range append([]string{}, c.snapOrder...) {
 		if _, ok := live[k]; !ok {
 			c.deleteSnapshot(k)
+			c.forgetLast(k)
 		}
 	}
 	for k := range c.state {
@@ -1034,6 +1129,7 @@ func (c *Collector) tick(key string, me *schedule) {
 // ensureScheduled reconciles the schedule with the saved switches.
 func (c *Collector) ensureScheduled(initial bool) {
 	order, m := c.entries()
+	c.restoreLast(order, m)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for k, t := range c.timers {
@@ -1269,6 +1365,12 @@ func (c *Collector) HoldForWrite(host string) {
 	if giveUp, ok := c.pulls[host]; ok {
 		close(giveUp)
 		delete(c.pulls, host)
+	}
+	// A collection running on the switch ends at its next request, so the
+	// write waits for one SNMP answer, not for a whole read.
+	if ch, ok := c.stops[host]; ok {
+		close(ch)
+		delete(c.stops, host)
 	}
 	c.mu.Unlock()
 	stopAt := c.Now().Add(writeWaitMax)

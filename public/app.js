@@ -3605,6 +3605,20 @@
   // the switch. opts.nudge asks the server to poll now first (manual Refresh /
   // first open); otherwise the cached snapshot is read. Metric history is read
   // from the server's store (loadHistory), not sampled by the browser.
+  // A snapshot that is not yet this run's whole read: the reading kept from
+  // before a restart (restored), or a first read's health tables shown
+  // before its settings (firstPart). The page looks again every few seconds
+  // until the whole read lands, rather than at the next auto-refresh.
+  const unfinished = (h) => !!(h && (h.restored || h.firstPart));
+  // What the page has, for the snapshot route's "have": a first part and
+  // the whole read share their collectedAt.
+  const haveToken = (h) => h.collectedAt + (h.firstPart ? '~first' : '') + (h.restored ? '~kept' : '');
+  function followSoon(s) {
+    if (s._follow || !s.host) return;
+    s._followN = (s._followN || 0) + 1;
+    if (s._followN > 40) { s._followN = 0; return; }   // about 2 minutes, then the usual cadence
+    s._follow = setTimeout(() => { s._follow = null; syncView(s); }, 3000);
+  }
   function syncView(s, opts) {
     if (!s.host) return Promise.resolve();
     const nudge = !!(opts && opts.nudge);
@@ -3614,7 +3628,7 @@
           body: JSON.stringify({ target: s.target }) })
           .then((r) => r.json().then((b) => ({ at: b && b.at, data: b && b.data, error: b && b.error, checks: b && b.checks })))
       : fetch('/api/collector/snapshot?host=' + encodeURIComponent(s.host) +
-          (s.health && s.health.collectedAt ? '&have=' + encodeURIComponent(s.health.collectedAt) : '') +
+          (!(opts && opts.whole) && s.health && s.health.collectedAt ? '&have=' + encodeURIComponent(haveToken(s.health)) + '&delta=1' : '') +
           (s._checksAt ? '&checks=' + encodeURIComponent(s._checksAt) : ''))
           .then((r) => (r.status === 404 ? { none: true } : r.json()));
     return req.then((res) => {
@@ -3622,6 +3636,9 @@
       if (res.none) {
         // No snapshot yet (switch just added / collector hasn't polled). Nudge
         // once to populate; if a nudge already came back empty, wait a cycle.
+        // Look again in a few seconds as well: the health tables of a first
+        // read arrive before the nudge's whole read does.
+        if (!nudge) followSoon(s);
         return nudge ? undefined : syncView(s, { nudge: true });
       }
       if (res.unchanged) {
@@ -3634,7 +3651,17 @@
         s.snapshotAt = res.at || Date.now();
         if (res.checks) applyChecks(s, res.checks);
         loadHistory(s, s.graphRange);
+        if (unfinished(s.health)) followSoon(s);
         return;
+      }
+      if (res.delta) {
+        // Only the parts of the newer read that changed since the read this
+        // page holds (base): put them on a copy of it. When the page no
+        // longer holds that read, ask again for the whole one.
+        if (!s.health || haveToken(s.health) !== res.base) return syncView(s, { whole: true });
+        const whole = Object.assign({}, s.health, res.data);
+        for (const k of res.removed || []) delete whole[k];
+        res.data = whole;
       }
       if (res.error && !res.data) {
         s.reachable = false;
@@ -3648,6 +3675,8 @@
         applyFullHealth(s, res.data);
         s.snapshotAt = res.at || Date.now();
         loadHistory(s, s.graphRange);
+        if (unfinished(res.data)) followSoon(s);
+        else s._followN = 0;
       }
     }).catch((e) => {
       if (nudge && s.refreshBtn) { showSpinner(s, false); s.refreshBtn.disabled = false; }
@@ -4320,9 +4349,20 @@
     setTab(s, sev, s.host || 'switch');
     applyHealthState(s, sev);
 
-    s.healthStatus.textContent = 'Read ' + clockTime(s.health.collectedAt) +
-      (s.health.failed.length ? ', ' + nOf(s.health.failed.length, 'OID') + ' unavailable' : '');
-    s.healthStatus.title = 'SNMP last read in full ' + dateTimeOf(s.health.collectedAt);
+    // A reading kept from before the app restarted (the server's last-read/)
+    // is shown at once, and says so until the first fresh read replaces it.
+    const restored = s.health.restored;
+    s.healthStatus.textContent = restored
+      ? 'Last reading from ' + dateTimeOf(s.health.collectedAt || restored.at) + ', reading the switch now'
+      : s.health.firstPart
+        ? 'Read ' + clockTime(s.health.collectedAt) + ', still reading the settings'
+        : 'Read ' + clockTime(s.health.collectedAt) +
+        ((s.health.failed || []).length ? ', ' + nOf(s.health.failed.length, 'OID') + ' unavailable' : '');
+    s.healthStatus.title = restored
+      ? 'Kept from before the app restarted. A fresh read is under way and replaces it in about half a minute.'
+      : s.health.firstPart
+        ? 'The health readings are in. The settings pages fill in as the rest of the first read arrives, the open page first.'
+      : 'SNMP last read in full ' + dateTimeOf(s.health.collectedAt);
 
     const page = pageKey(s);
     paintRail(s);

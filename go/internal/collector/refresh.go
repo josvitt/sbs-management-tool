@@ -469,7 +469,7 @@ func (c *Collector) readPartsInto(key string, target map[string]any, tables, mod
 		}
 	}
 	if len(modules) > 0 {
-		got, cols, err := c.d.CollectModules(target, modules)
+		got, cols, err := c.d.CollectModules(target, modules, nil)
 		if err != nil {
 			panic(err)
 		}

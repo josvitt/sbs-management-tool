@@ -31,6 +31,11 @@ type Opts struct {
 	Known     map[string]any
 	Reuse     map[string]any
 	Previous  *Previous
+	// Stop, closed, ends the collection's reads (snmpx.Session.Stop).
+	Stop <-chan struct{}
+	// Background: the collector's own read, which gives way to a page's
+	// read or a write on the same switch (snmpx.Session.Background).
+	Background bool
 }
 
 // collector is one collection in progress.

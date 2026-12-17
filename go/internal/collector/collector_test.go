@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/checks"
+	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 	"github.com/josvitt/sbs-management-tool/go/internal/store"
 )
 
@@ -95,6 +96,62 @@ func TestWriteWaitsForRunningCollection(t *testing.T) {
 	}
 }
 
+// A write stops a running full read at its next request instead of waiting
+// up to writeWaitMax for it: the read is dropped, the last one stays, and
+// the read runs again once the write's hold is over.
+func TestWriteStopsRunningCollection(t *testing.T) {
+	WriteQuiet, writeWaitMax = 300*time.Millisecond, 5*time.Second
+	var mu sync.Mutex
+	calls := 0
+	first := true
+	c := New(Deps{Probe: up, Collect: func(tg map[string]any, o CollectOpts) (map[string]any, error) {
+		mu.Lock()
+		calls++
+		slow := !first
+		first = false
+		mu.Unlock()
+		if !slow {
+			d, _ := emptyCollect(tg, o)
+			d["mark"] = "first"
+			return d, nil
+		}
+		select {
+		case <-o.Stop:
+			return nil, snmpx.ErrStopped
+		case <-time.After(4 * time.Second):
+			d, _ := emptyCollect(tg, o)
+			d["mark"] = "second"
+			return d, nil
+		}
+	}})
+	c.Start(false)
+	defer c.Stop()
+	tg := target("10.0.0.3")
+	c.Nudge(tg) // the first full read
+	key := KeyOf(tg)
+	c.mu.Lock()
+	firstAt := c.state[key].lastFullAt
+	c.mu.Unlock()
+	polled := make(chan struct{})
+	go func() { c.Nudge(tg); close(polled) }()
+	time.Sleep(100 * time.Millisecond)
+	t0 := time.Now()
+	c.HoldForWrite("10.0.0.3")
+	if d := time.Since(t0); d > time.Second {
+		t.Fatalf("the write waited %v for the read", d)
+	}
+	<-polled
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st := c.state[key]
+	if !st.lastFullAt.Equal(firstAt) {
+		t.Fatal("the stopped read counted as a full read")
+	}
+	if st.lastData["mark"] != "first" || c.snapshots[key].Data["mark"] != "first" {
+		t.Fatalf("the last full read was not kept: %v", c.snapshots[key].Data["mark"])
+	}
+}
+
 func TestWriteStartedHoldsUntilEnd(t *testing.T) {
 	WriteQuiet, writeWaitMax = 300*time.Millisecond, 2*time.Second
 	c := New(Deps{Probe: up, Collect: emptyCollect})
@@ -136,7 +193,7 @@ func startFake(host string, slow time.Duration, probe func(map[string]any, *chec
 			return map[string]any{"collectedAt": strings.Repeat("x", k), "alerts": []map[string]any{}, "summary": map[string]any{},
 				"scalars": map[string]map[string]any{"rlClockStatus": {"value": 4}}}, nil
 		},
-		CollectModules: func(_ map[string]any, keys []string) (map[string]any, map[string][]string, error) {
+		CollectModules: func(_ map[string]any, keys []string, _ <-chan struct{}) (map[string]any, map[string][]string, error) {
 			mu.Lock()
 			sorted := append([]string{}, keys...)
 			sortStrings(sorted)

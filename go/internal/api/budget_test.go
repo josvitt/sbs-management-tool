@@ -19,7 +19,14 @@ import (
 // new feature genuinely needs more, raise the number in the same change and
 // say why in the release notes. The history of each number is in the
 // release notes and in git (test/request-budget.test.js before 2.84.0).
-var budget = map[string]struct{ health, settings int64 }{
+//
+// Since 2.114.0 the values the switch sends are budgeted too: the lab
+// switch spends about 1 ms on each value and well under that on a request
+// (16 Dec 2026, perf-probe), so values are what a read's time is made of.
+// 2.114.0 made each walk ask for one row first, so an empty or short table
+// no longer brings back the next table's rows: about 15% fewer values for
+// one more request per walk. That raised the request budgets below.
+var budget = map[string]struct{ health, settings, healthValues, settingsValues int64 }{
 	// C1300, 24 ports: the vendor interface table lists what exists. 2.105.0
 	// raised settings from 330: +10 for IPv6 first hop security, and the QoS
 	// read also takes the DSCP override and out of profile maps (64 rows
@@ -76,7 +83,7 @@ var budget = map[string]struct{ health, settings int64 }{
 	// VLAN names, protocols and the local protocol list), the Ethertype
 	// column, the PoE time range column, auto mirror, crash export and the
 	// DHCP auto update backup scalars: +8.
-	"switch-253": {245, 566},
+	"switch-253": {251, 645, 5011, 11853},
 	// C1300X: no vendor interface table, so the list of ports comes from
 	// IF-MIB, which lists the whole stack's ifIndex space.
 	// 2.105.0: 218 with the QoS additions and IPv6 first hop security together.
@@ -105,7 +112,7 @@ var budget = map[string]struct{ health, settings int64 }{
 	// VLAN names, protocols and the local protocol list), the Ethertype
 	// column, the PoE time range column, auto mirror, crash export and the
 	// DHCP auto update backup scalars: +7.
-	"switch-254": {360, 337},
+	"switch-254": {360, 358, 8384, 3665},
 	// Two C1300 units as one stack: twice the ports, plus the stack's
 	// units, stacking ports and per-unit health (health/stack.go).
 	// The Watch > Statistics counters: +41. GVRP and the VLAN groups
@@ -137,10 +144,16 @@ var budget = map[string]struct{ health, settings int64 }{
 	// VLAN names, protocols and the local protocol list), the Ethertype
 	// column, the PoE time range column, auto mirror, crash export and the
 	// DHCP auto update backup scalars: +8.
-	"switch-stack": {170, 740},
+	"switch-stack": {191, 799, 4067, 17333},
 }
 
 func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) int64 {
+	n, _ := measureBoth(t, name, read)
+	return n
+}
+
+// measureBoth is the requests and the values the switch sent.
+func measureBoth(t *testing.T, name string, read func(db *mib.DB, target map[string]any)) (int64, int64) {
 	t.Helper()
 	t.Setenv("SNMP_MAX_RPS", "100000")
 	root, err := testswitch.Root()
@@ -158,12 +171,12 @@ func measure(t *testing.T, name string, read func(db *mib.DB, target map[string]
 	defer a.Close()
 	db := mib.Load(filepath.Join(root, "public", "mib", "oid-db.json"))
 	read(db, map[string]any{"host": "127.0.0.1", "port": float64(a.Port), "version": "2c", "community": "recorded"})
-	return a.Requests.Load()
+	return a.Requests.Load(), sw.Values.Load()
 }
 
 func TestEachRecordedSwitchIsReadWithinItsRequestBudget(t *testing.T) {
 	for name, b := range budget {
-		n := measure(t, name, func(db *mib.DB, target map[string]any) {
+		n, v := measureBoth(t, name, func(db *mib.DB, target map[string]any) {
 			out, err := health.Collect(db, target, "", health.Opts{})
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
@@ -177,12 +190,15 @@ func TestEachRecordedSwitchIsReadWithinItsRequestBudget(t *testing.T) {
 				t.Errorf("%s: %d ports, the not-present stack slots were kept", name, v.Len())
 			}
 		})
-		t.Logf("%s: health %d requests", name, n)
+		t.Logf("%s: health %d requests, %d values", name, n, v)
+		if v > b.healthValues {
+			t.Errorf("%s: a full health collection sent %d values, budget %d", name, v, b.healthValues)
+		}
 		if n > b.health {
 			t.Errorf("%s: a full health collection took %d requests, budget %d", name, n, b.health)
 		}
 		keys := append(append([]string{}, everyCycle...), onSettings...)
-		n = measure(t, name, func(db *mib.DB, target map[string]any) {
+		n, v = measureBoth(t, name, func(db *mib.DB, target map[string]any) {
 			out, _, err := collector.CollectModules(db, target, keys)
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
@@ -193,7 +209,10 @@ func TestEachRecordedSwitchIsReadWithinItsRequestBudget(t *testing.T) {
 				}
 			}
 		})
-		t.Logf("%s: settings %d requests", name, n)
+		t.Logf("%s: settings %d requests, %d values", name, n, v)
+		if v > b.settingsValues {
+			t.Errorf("%s: the settings read sent %d values, budget %d", name, v, b.settingsValues)
+		}
 		if n > b.settings {
 			t.Errorf("%s: the settings read took %d requests, budget %d", name, n, b.settings)
 		}

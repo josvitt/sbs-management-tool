@@ -217,6 +217,52 @@ func wait(key string) {
 	}
 }
 
+// ---- foreground first ----
+
+var (
+	fgMu      sync.Mutex
+	fgRunning = map[string]int{}
+	fgLastEnd = map[string]time.Time{}
+)
+
+// fgGrace keeps background requests back a moment after a foreground one
+// ends, so a page's next request (a walk's next GETBULK) is not cut in on.
+const fgGrace = 40 * time.Millisecond
+
+// fgMaxWait bounds how long one background request waits, so a stream of
+// foreground requests never stops the collector for good.
+var fgMaxWait = 15 * time.Second
+
+func fgStart(key string) {
+	fgMu.Lock()
+	fgRunning[key]++
+	fgMu.Unlock()
+}
+
+func fgEnd(key string) {
+	fgMu.Lock()
+	if fgRunning[key]--; fgRunning[key] <= 0 {
+		delete(fgRunning, key)
+	}
+	fgLastEnd[key] = time.Now()
+	fgMu.Unlock()
+}
+
+// yieldToForeground holds a background request while foreground ones run
+// on key (or ended under fgGrace ago), up to fgMaxWait.
+func (s *Session) yieldToForeground() {
+	end := time.Now().Add(fgMaxWait)
+	for time.Now().Before(end) && !s.Stopped() {
+		fgMu.Lock()
+		busy := fgRunning[s.key] > 0 || time.Since(fgLastEnd[s.key]) < fgGrace
+		fgMu.Unlock()
+		if !busy {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // ---- sessions ----
 
 // Session is one switch's SNMP session.
@@ -227,6 +273,31 @@ type Session struct {
 	// Seen, when set, is told the OID of every varbind the switch answers
 	// (the collector notes which columns each panel read).
 	Seen func(oid string)
+	// Stop, when set and closed, ends the session's reads: every request
+	// after it answers ErrStopped unsent. The collector closes it when a
+	// write starts, so the write never waits for a long read.
+	Stop <-chan struct{}
+	// Background marks the collector's own reads: each request waits while
+	// a foreground one (a page's read, a write) is under way on the same
+	// switch, so what a person is waiting for goes first. The switch answers
+	// one request at a time, so sharing it would make both slow.
+	Background bool
+}
+
+// ErrStopped is a request's answer once the session's Stop closed.
+var ErrStopped = errors.New("The read was stopped for a write.")
+
+// Stopped says whether the session's Stop has closed.
+func (s *Session) Stopped() bool {
+	if s.Stop == nil {
+		return false
+	}
+	select {
+	case <-s.Stop:
+		return true
+	default:
+		return false
+	}
 }
 
 // redirect is SBS_SNMP_REDIRECT, "host=addr:port[,...]": a switch's SNMP sent
@@ -382,6 +453,18 @@ func nodeOID(s string) string {
 // request runs one request through the gate and turns its answer into
 // varbinds, or the error net-snmp would give.
 func (s *Session) request(do func() (*gosnmp.SnmpPacket, error)) ([]Varbind, error) {
+	if s.Stopped() {
+		return nil, ErrStopped
+	}
+	if s.Background {
+		s.yieldToForeground()
+		if s.Stopped() {
+			return nil, ErrStopped
+		}
+	} else {
+		fgStart(s.key)
+		defer fgEnd(s.key)
+	}
 	wait(s.key)
 	pkt, err := do()
 	if err != nil {
