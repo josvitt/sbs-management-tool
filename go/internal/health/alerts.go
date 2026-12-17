@@ -253,12 +253,15 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 		add("warning", "802.1x", countOf(len(locked), "device is", "devices are")+" locked out after failing to sign in: "+strings.Join(parts, ", "))
 	}
 
-	since, changes := scNum(h, "dot1dStpTimeSinceTopologyChange"), scNum(h, "dot1dStpTopChanges")
-	if finite(since) && finite(changes) && changes > 0 {
-		if seconds := since / 100; seconds < 300 {
-			add("warning", "Spanning tree", "The spanning tree changed "+numStr(jsRound(seconds))+" seconds ago ("+countOf(int(changes), "change", "changes")+" since the switch started). "+
-				"If this keeps happening, a link is going up and down or a device keeps joining and leaving.")
+	// Churn, not one change: the count of changes over the last few reads
+	// (StpRecent). Without an earlier read to compare, nothing is said yet.
+	if recent, ok := h["stpRecentChanges"].(float64); ok && recent >= stpChurn {
+		mins := 1.0
+		if ms, ok := h["stpRecentMs"].(float64); ok {
+			mins = math.Max(1, math.Ceil(ms/60000))
 		}
+		add("warning", "Spanning tree", "The spanning tree changed "+numStr(recent)+" times in the last "+countOf(int(mins), "minute", "minutes")+". "+
+			"A link may be going up and down, or a device keeps joining and leaving.")
 	}
 	var broken []string
 	for _, p := range rowsOf(h, "stpPorts") {

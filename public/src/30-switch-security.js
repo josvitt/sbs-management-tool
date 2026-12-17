@@ -320,7 +320,7 @@
       const mac = textInput('', '02:00:5e:10:00:01'); mac.size = 18;
       const add = el('button', 'btn', 'Add to list'); add.type = 'button';
       add.addEventListener('click', (e) => {
-        if (!name.value.trim() || !ip.value.trim() || !mac.value.trim()) { toast('Give a list name, an IP address and a MAC address.', 'error'); return; }
+        if (!name.value.trim() || !ip.value.trim() || !mac.value.trim()) { toast('Enter a list name, an IP address and a MAC address.', 'error'); return; }
         panelWrite('security', e.currentTarget, s, '/api/security/arp-list/add', { name: name.value.trim(), ip: ip.value.trim(), mac: mac.value.trim() }, 'Add to list');
       });
       row.appendChild(field('List', name));

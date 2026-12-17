@@ -14,6 +14,7 @@ import (
 type Previous struct {
 	At         time.Time
 	Interfaces []PrevIf
+	Stp        []StpSample // topology change counts over the last reads (StpRecent)
 }
 
 // PrevIf is one interface's error and byte counters then (nil: not read).
@@ -42,6 +43,7 @@ type collector struct {
 	h      map[string]any
 	failed []any
 
+	stpHist    []StpSample // the history StpRecent kept, for the next Previous
 	carried    []string
 	present    []string
 	bridgeList []string
@@ -602,7 +604,19 @@ func (k *collector) collect() map[string]any {
 		k.h["carried"] = k.carried
 	}
 	k.h["complete"] = true
+	if n := scNum(k.h, "dot1dStpTopChanges"); finite(n) {
+		var hist []StpSample
+		if p := k.o.Previous; p != nil {
+			hist = p.Stp
+		}
+		var changes float64
+		var span time.Duration
+		k.stpHist, changes, span = StpRecent(hist, time.Now(), n)
+		noteStpChurn(k.h, changes, span)
+	}
 	alerts := buildAlerts(k.h, prevErrors)
+	delete(k.h, "stpRecentChanges")
+	delete(k.h, "stpRecentMs")
 	k.h["alerts"] = alerts
 	k.h["summary"] = summarise(k.h, alerts)
 	k.h["failed"] = k.failedList()

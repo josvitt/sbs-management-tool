@@ -155,12 +155,12 @@
       v6cApply(sec, (btn) => {
         const b = { source: src.value() };
         if (b.source === 'manual') {
-          if (!isIpv4(manual.value.trim())) { toast('Type the source IPv4 address, such as 192.168.1.1.', 'error'); return; }
+          if (!isIpv4(manual.value.trim())) { toast('Enter the source IPv4 address, such as 192.168.1.1.', 'error'); return; }
           b.address = manual.value.trim();
         }
         if (b.source === 'interface') b.sourceIfIndex = Number(iface.value);
         const rn = np.value() === 'user' ? name.value.trim() : '';
-        if (np.value() === 'user' && !rn) { toast('Type the ISATAP router name, or pick Use Default.', 'error'); return; }
+        if (np.value() === 'user' && !rn) { toast('Enter the ISATAP router name, or pick Use Default.', 'error'); return; }
         const steps = [];
         if (t) steps.push(['/api/ipv6-config/tunnel/change', Object.assign({}, b, { routerName: rn })]);
         else {
@@ -309,7 +309,7 @@
         const b = { ifIndex: Number(iface.value), advertise: adv.values().length > 0, valid: vl, preferred: pl, autoconfig: auto.values().length > 0, status: st.value() };
         if (x && x.isDefault) b.isDefault = true;
         else { b.prefix = x ? x.prefix : addr.value.trim(); b.length = x ? x.length : Number(len.value); }
-        if (!b.isDefault && !b.prefix) { toast('Type the prefix address, such as 2001:db8:1::.', 'error'); return; }
+        if (!b.isDefault && !b.prefix) { toast('Enter the prefix address, such as 2001:db8:1::.', 'error'); return; }
         v6cWrite(btn, s, x ? 'prefix/change' : 'prefix', b, x ? 'Change the prefix' : 'Add the prefix', close);
       });
     });
@@ -352,7 +352,7 @@
       v6cApply(sec, (btn) => {
         const m = Number(metric.value);
         if (!Number.isInteger(m) || m < 1 || m > 65535) { toast('The metric is 1 to 65535.', 'error'); return; }
-        if (!addr.value.trim()) { toast('Type the default router’s IPv6 address.', 'error'); return; }
+        if (!addr.value.trim()) { toast('Enter the default router’s IPv6 address.', 'error'); return; }
         v6cWrite(btn, s, 'default-router', { ifIndex: Number(iface.value), address: addr.value.trim(), metric: m }, 'Add the default router', close);
       });
     });
@@ -400,7 +400,7 @@
       sec.body.appendChild(field('MAC Address', mac));
       v6cApply(sec, (btn) => {
         if (!iface.value) { toast('Turn IPv6 on for an interface first, on the IPv6 Interfaces page.', 'error'); return; }
-        if (!addr.value.trim() || !mac.value.trim()) { toast('Type the neighbor’s IPv6 address and MAC address.', 'error'); return; }
+        if (!addr.value.trim() || !mac.value.trim()) { toast('Enter the neighbor’s IPv6 address and MAC address.', 'error'); return; }
         v6cWrite(btn, s, 'neighbor', { ifIndex: Number(iface.value), address: addr.value.trim(), mac: mac.value.trim() }, 'Add the neighbor', close);
       });
     });
@@ -474,7 +474,7 @@
         if (g === undefined || l === undefined) { toast('Greater Than and Lower Than are 1 to 128, or No Limit.', 'error'); return; }
         const n = Number(len.value);
         if (len.value === '' || !Number.isInteger(n) || n < 0 || n > 128) { toast('The prefix length is 0 to 128.', 'error'); return; }
-        if (!prefix.value.trim()) { toast('Type the IPv6 prefix, such as 2001:db8::.', 'error'); return; }
+        if (!prefix.value.trim()) { toast('Enter the IPv6 prefix, such as 2001:db8::.', 'error'); return; }
         const b = { name: nm, action: type.value(), prefix: prefix.value.trim(), length: n, ge: g, le: l };
         if (sq !== 'auto') b.seq = sq;
         v6cWrite(btn, s, r ? 'prefix-list/change' : 'prefix-list', b, r ? 'Change the rule' : 'Add the rule', close);
@@ -521,7 +521,7 @@
         if (src.value() === 'any') b.any = true;
         else {
           const n = Number(len.value);
-          if (!addr.value.trim()) { toast('Type the source IPv6 address, or pick Any.', 'error'); return; }
+          if (!addr.value.trim()) { toast('Enter the source IPv6 address, or pick Any.', 'error'); return; }
           if (!Number.isInteger(n) || n < 1 || n > 128) { toast('The prefix length is 1 to 128.', 'error'); return; }
           b.prefix = addr.value.trim(); b.length = n;
         }
@@ -553,7 +553,7 @@
       fields: [tf, af, iff],
       value: () => {
         const a = addr.value.trim();
-        if (!a) return 'Type the DHCPv6 server’s IPv6 address.';
+        if (!a) return 'Enter the DHCPv6 server’s IPv6 address.';
         if (type.value() === 'global') return { address: a };
         if (!iface.value) return 'Turn IPv6 on for an interface first: a link-local or multicast server is reached through one.';
         return { address: a, outIfIndex: Number(iface.value) };

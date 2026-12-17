@@ -50,6 +50,9 @@ test('a timeout and a lost server say what happened', () => {
   assert.equal(c.plainError('Could not read settings: Request timed out'), 'Could not read settings: the switch did not answer in time.');
   assert.equal(c.plainError('Save failed: Failed to fetch'), 'Save failed: the app’s server did not answer. Is the app still running?');
   assert.equal(c.plainError('Apply failed: HTTP 502'), 'Apply failed: the app’s server could not do it');
+  assert.equal(c.plainError('Could not read: error reading from socket: read udp 127.0.0.1:5->127.0.0.1:161: recvfrom: connection refused'),
+    'Could not read: nothing at that address takes SNMP');
+  assert.equal(c.plainError('Save failed: wrong digest'), 'Save failed: the SNMPv3 authentication password or method is wrong');
 });
 
 test('words already plain are left as they are', () => {
@@ -83,4 +86,17 @@ test('an error never ends in a bare "failed" or "unknown error"', () => {
   for (const f of fs.readdirSync(SRC)) {
     assert.doesNotMatch(read(f), /\|\| '(failed|error|unknown error)'/, f);
   }
+});
+
+test('a form check asks with one word, "Enter"', () => {
+  // Joe, 17 Dec 2026: not "Give", "Type" and "Enter" by turns.
+  for (const f of fs.readdirSync(SRC)) {
+    assert.doesNotMatch(read(f), /(toast|errLine)\('(Give|Type) /, f);
+    assert.doesNotMatch(read(f), /return '(Give|Type) (a|an|the) /, f);
+  }
+});
+
+test('the flash tile turns yellow where the Flash check warns', () => {
+  const src = read('33-shell.js');
+  assert.match(src, /out\.flash = \{ pct, note, level: pct < 10 \? 'warn' : 'good' \}/);
 });
