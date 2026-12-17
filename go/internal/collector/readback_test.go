@@ -23,7 +23,7 @@ func TestWriteReadBack(t *testing.T) {
 				"scalars": map[string]map[string]any{"sysLocation": {"value": "old", "oid": "1.3.6.1.2.1.1.6.0"}},
 				"vlans":   []map[string]any{{"index": "5", "vlanName": map[string]any{"value": "old"}}}}, nil
 		},
-		CollectModules: func(_ map[string]any, keys []string) (map[string]any, map[string][]string, error) {
+		CollectModules: func(_ map[string]any, keys []string, _ <-chan struct{}) (map[string]any, map[string][]string, error) {
 			mu.Lock()
 			moduleReads = append(moduleReads, strings.Join(keys, ","))
 			mu.Unlock()

@@ -227,6 +227,26 @@ type Session struct {
 	// Seen, when set, is told the OID of every varbind the switch answers
 	// (the collector notes which columns each panel read).
 	Seen func(oid string)
+	// Stop, when set and closed, ends the session's reads: every request
+	// after it answers ErrStopped unsent. The collector closes it when a
+	// write starts, so the write never waits for a long read.
+	Stop <-chan struct{}
+}
+
+// ErrStopped is a request's answer once the session's Stop closed.
+var ErrStopped = errors.New("The read was stopped for a write.")
+
+// Stopped says whether the session's Stop has closed.
+func (s *Session) Stopped() bool {
+	if s.Stop == nil {
+		return false
+	}
+	select {
+	case <-s.Stop:
+		return true
+	default:
+		return false
+	}
 }
 
 // redirect is SBS_SNMP_REDIRECT, "host=addr:port[,...]": a switch's SNMP sent
@@ -382,6 +402,9 @@ func nodeOID(s string) string {
 // request runs one request through the gate and turns its answer into
 // varbinds, or the error net-snmp would give.
 func (s *Session) request(do func() (*gosnmp.SnmpPacket, error)) ([]Varbind, error) {
+	if s.Stopped() {
+		return nil, ErrStopped
+	}
 	wait(s.key)
 	pkt, err := do()
 	if err != nil {

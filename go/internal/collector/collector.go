@@ -25,6 +25,7 @@ import (
 
 	"github.com/josvitt/sbs-management-tool/go/internal/checks"
 	"github.com/josvitt/sbs-management-tool/go/internal/reads"
+	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 	"github.com/josvitt/sbs-management-tool/go/internal/store"
 )
 
@@ -60,6 +61,9 @@ type CollectOpts struct {
 	OnlyPorts []int
 	Known     map[string]any
 	Reuse     map[string]any
+	// Stop, closed, ends the collection at its next request: a write has
+	// started (HoldForWrite). The collection then answers snmpx.ErrStopped.
+	Stop <-chan struct{}
 }
 
 // Deps is what the collector is given.
@@ -81,7 +85,9 @@ type Deps struct {
 	SettingsTables []string
 	EveryCycle     []string
 	OnSettings     []string
-	CollectModules func(target map[string]any, keys []string) (map[string]any, map[string][]string, error)
+	// CollectModules reads the server-side panels named; stop (nil: never)
+	// ends it early, and then it answers snmpx.ErrStopped.
+	CollectModules func(target map[string]any, keys []string, stop <-chan struct{}) (map[string]any, map[string][]string, error)
 	// ReadBack is one GET of what a write set, each answer described; ColumnOf
 	// the MIB column of an OID. A module whose last read touched a written
 	// column is read again.
@@ -199,6 +205,9 @@ type Collector struct {
 	// pulls: the background config pull running on a host, as the channel
 	// that drops it when closed (HoldForWrite).
 	pulls map[string]chan struct{}
+	// stops: the channel each host's running collection ends on, closed by
+	// HoldForWrite so a write never waits for a long read.
+	stops map[string]chan struct{}
 
 	snapOrder []string
 	snapshots map[string]*Snapshot
@@ -217,7 +226,7 @@ type Collector struct {
 // New makes a collector; Start runs it.
 func New(d Deps) *Collector {
 	return &Collector{
-		d: d, timers: map[string]*schedule{}, inflight: map[string]*flight{}, pulls: map[string]chan struct{}{},
+		d: d, timers: map[string]*schedule{}, inflight: map[string]*flight{}, pulls: map[string]chan struct{}{}, stops: map[string]chan struct{}{},
 		snapshots: map[string]*Snapshot{}, state: map[string]*swState{},
 		pendingConfigHosts: map[string]bool{}, writeHolds: map[string]time.Time{},
 		activeWrites: map[string]map[*writeMark]bool{}, targeted: map[string]*targetedRead{}, readbacks: map[string]*readBack{},
@@ -460,9 +469,9 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 // addModules reads the server-side panels with a full collection when due,
 // else carries them from the previous one. Called without c.mu; previous
 // is read under it.
-func (c *Collector) addModules(target map[string]any, data, previous map[string]any, settingsRead bool) {
+func (c *Collector) addModules(target map[string]any, data, previous map[string]any, settingsRead bool, stop <-chan struct{}) (stopped bool) {
 	if c.d.CollectModules == nil {
-		return
+		return false
 	}
 	read := append([]string{}, c.d.EveryCycle...)
 	var carry []string
@@ -471,7 +480,10 @@ func (c *Collector) addModules(target map[string]any, data, previous map[string]
 	} else {
 		carry = c.d.OnSettings
 	}
-	got, cols, err := c.d.CollectModules(target, read)
+	got, cols, err := c.d.CollectModules(target, read, stop)
+	if errors.Is(err, snmpx.ErrStopped) {
+		return true
+	}
 	if err != nil {
 		logf("Module read failed: host %s: %v", hostOf(target), err)
 		got = map[string]any{}
@@ -496,7 +508,10 @@ func (c *Collector) addModules(target map[string]any, data, previous map[string]
 	c.mu.Unlock()
 	// Never read yet (an older snapshot): read it now.
 	for _, k := range missing {
-		one, cols, err := c.d.CollectModules(target, []string{k})
+		one, cols, err := c.d.CollectModules(target, []string{k}, stop)
+		if errors.Is(err, snmpx.ErrStopped) {
+			return true
+		}
 		if err == nil {
 			if v, ok := one[k]; ok {
 				c.mu.Lock()
@@ -506,6 +521,18 @@ func (c *Collector) addModules(target map[string]any, data, previous map[string]
 			}
 		}
 	}
+	return false
+}
+
+// stopFor is the channel host's next collection ends on (stops); called
+// with c.mu held.
+func (c *Collector) stopForLocked(host string) <-chan struct{} {
+	ch, ok := c.stops[host]
+	if !ok {
+		ch = make(chan struct{})
+		c.stops[host] = ch
+	}
+	return ch
 }
 
 // settingsFrom is the settings tables of a full collection.
@@ -659,6 +686,7 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 		reuse = c.settingsFrom(st.lastData)
 	}
 	previous := st.lastData
+	stop := c.stopForLocked(host)
 	c.mu.Unlock()
 
 	if due {
@@ -668,13 +696,22 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 		if c.d.RequestsSent != nil {
 			sentBefore = c.d.RequestsSent(host, port)
 		}
-		data, err := c.d.Collect(target, CollectOpts{Reuse: reuse})
-		if err != nil {
+		data, err := c.d.Collect(target, CollectOpts{Reuse: reuse, Stop: stop})
+		stopped := errors.Is(err, snmpx.ErrStopped)
+		if err != nil && !stopped {
 			logf("Collection failed after reachable probe: host %s: %v (%d ms)", host, err, c.Now().Sub(started).Milliseconds())
 			data = nil
 		}
+		if data != nil && !stopped {
+			stopped = c.addModules(target, data, previous, settingsDue, stop)
+		}
+		if stopped {
+			// A write started: the read is dropped and the last one stays,
+			// and the next tick after the write's hold reads again.
+			logf("Full read stopped for a write: host %s, after %d ms", host, c.Now().Sub(started).Milliseconds())
+			data = nil
+		}
 		if data != nil {
-			c.addModules(target, data, previous, settingsDue)
 			var requests any
 			if sentBefore >= 0 {
 				requests = c.d.RequestsSent(host, port) - sentBefore
@@ -816,9 +853,13 @@ func (c *Collector) fastChecks(host string, target map[string]any, st *swState, 
 	tables := map[string]any{}
 	c.mu.Lock()
 	held := c.heldForWriteLocked(host, now)
+	stop := c.stopForLocked(host)
 	c.mu.Unlock()
 	if len(plan.Tables) > 0 && !held {
-		body, err := c.d.Collect(target, CollectOpts{Only: plan.Tables})
+		body, err := c.d.Collect(target, CollectOpts{Only: plan.Tables, Stop: stop})
+		if errors.Is(err, snmpx.ErrStopped) {
+			return nil // a write started; the last tables stay
+		}
 		if err != nil {
 			return err
 		}
@@ -1256,6 +1297,12 @@ func (c *Collector) HoldForWrite(host string) {
 	if giveUp, ok := c.pulls[host]; ok {
 		close(giveUp)
 		delete(c.pulls, host)
+	}
+	// A collection running on the switch ends at its next request, so the
+	// write waits for one SNMP answer, not for a whole read.
+	if ch, ok := c.stops[host]; ok {
+		close(ch)
+		delete(c.stops, host)
 	}
 	c.mu.Unlock()
 	stopAt := c.Now().Add(writeWaitMax)

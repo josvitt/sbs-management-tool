@@ -30,6 +30,8 @@ type Opts struct {
 	Known     map[string]any
 	Reuse     map[string]any
 	Previous  *Previous
+	// Stop, closed, ends the collection's reads (snmpx.Session.Stop).
+	Stop <-chan struct{}
 }
 
 // collector is one collection in progress.

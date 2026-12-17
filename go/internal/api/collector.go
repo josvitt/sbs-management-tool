@@ -49,7 +49,7 @@ func (s *Server) newCollector() *collector.Collector {
 			return checks.PlaceFindings(full, fresh, p)
 		},
 		Collect: func(t map[string]any, o collector.CollectOpts) (map[string]any, error) {
-			return health.Collect(s.MIB, t, "", health.Opts{Only: o.Only, OnlyPorts: intsToStrings(o.OnlyPorts), Known: o.Known, Reuse: o.Reuse})
+			return health.Collect(s.MIB, t, "", health.Opts{Only: o.Only, OnlyPorts: intsToStrings(o.OnlyPorts), Known: o.Known, Reuse: o.Reuse, Stop: o.Stop})
 		},
 		RequestsSent: snmpx.RequestsSent,
 		ReadPorts: func(t map[string]any, ix []int) (map[string]any, error) {
@@ -65,8 +65,8 @@ func (s *Server) newCollector() *collector.Collector {
 		SettingsTables: health.SettingsTables(),
 		EveryCycle:     everyCycle,
 		OnSettings:     onSettings,
-		CollectModules: func(t map[string]any, keys []string) (map[string]any, map[string][]string, error) {
-			return collector.CollectModules(s.MIB, t, keys)
+		CollectModules: func(t map[string]any, keys []string, stop <-chan struct{}) (map[string]any, map[string][]string, error) {
+			return collector.CollectModulesUntil(s.MIB, t, keys, stop)
 		},
 		ReadBack: func(t map[string]any, oids []string) ([]map[string]any, error) {
 			return collector.ReadBack(s.MIB, t, oids)

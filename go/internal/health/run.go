@@ -28,6 +28,7 @@ func Collect(db *mib.DB, target map[string]any, mode string, o Opts) (map[string
 		return nil, err
 	}
 	defer s.Close()
+	s.Stop = o.Stop
 	c := &conn{s: s, db: db, mode: mode}
 	if _, err := c.get([]string{"sysUpTime.0"}); err != nil {
 		return nil, errors.New("The switch did not answer SNMP (" + err.Error() + "). " +
@@ -42,9 +43,13 @@ func Collect(db *mib.DB, target map[string]any, mode string, o Opts) (map[string
 		if err != nil {
 			return nil, err
 		}
+		s2.Stop = o.Stop
 		return &conn{s: s2, db: db, mode: mode}, nil
 	}}
 	data := k.collect()
+	if s.Stopped() {
+		return nil, snmpx.ErrStopped
+	}
 	if data["partial"] != true {
 		prev := &Previous{At: time.Now()}
 		for _, r := range rowsOf(data, "interfaces") {
