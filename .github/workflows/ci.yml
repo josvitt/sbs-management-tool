@@ -82,6 +82,11 @@ jobs:
       # recorded switch (go/e2e, driven with chromedp). Every /api answer it
       # gives is kept and then checked against the API contract
       # (api/openapi.json).
+      # A name the page script uses but never defines throws only when that
+      # line runs (2.109.0 shipped "dv is not defined" on nine pages). The
+      # globals are the vendor scripts index.html loads first.
+      - name: No undefined names in the page script
+        run: npx --yes eslint@8.57.1 --no-eslintrc --env browser,es2022 --parser-options=ecmaVersion:2022 --global Terminal,FitAddon,TechParse,module --rule 'no-undef:error' public/app.js public/topology.js public/tech-parse.js
       - run: go test -count=1 ./e2e/
         working-directory: go
         env:
