@@ -53,7 +53,7 @@ func Collect(db *mib.DB, target map[string]any, mode string, o Opts) (map[string
 		return nil, snmpx.ErrStopped
 	}
 	if data["partial"] != true {
-		prev := &Previous{At: time.Now()}
+		prev := &Previous{At: time.Now(), Stp: k.stpHist}
 		for _, r := range rowsOf(data, "interfaces") {
 			p := PrevIf{Index: indexOf(r)}
 			if c := cellOf(r, "rlifPresentInErrors"); c != nil {

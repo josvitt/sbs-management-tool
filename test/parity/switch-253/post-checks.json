@@ -157,7 +157,7 @@
     {
      "id": "stp",
      "label": "Spanning tree",
-     "rule": "No churn, nothing stuck or inconsistent",
+     "rule": "Fewer than 3 changes in 10 minutes, nothing stuck or inconsistent",
      "place": "full",
      "usual": "full",
      "kind": "finding",

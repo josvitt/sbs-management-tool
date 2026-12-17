@@ -177,6 +177,7 @@ type app struct {
 	code     int
 
 	watching sync.Once // the notifications watcher, started once the app answers
+	notifier bool      // -notify: a service install's icon (notifier_windows.go)
 }
 
 // Run is -tray-run: the app, its icon, and the dashboard opened once it
@@ -506,6 +507,11 @@ func (a *app) installService() {
 		// The install kept a copy of the dashboard key for this user
 		// (the folder is closed to them now): open the dashboard with it.
 		OpenBrowser(a.url())
+		// The icon that shows the service's notifications, as this user
+		// (the install ran as administrator and set it up for sign-in).
+		if err := StartNotifier(a.dir); err != nil {
+			a.log("Could not start the notifications icon: " + err.Error())
+		}
 		a.quitTray()
 		return
 	case errors.Is(err, errCancelled):

@@ -351,7 +351,7 @@ tftp:
 		back := k.Post("/api/system/timezone", labkit.M{"offset": off, "code": z0.G("zoneCode").S()})
 		k.Sayf("  put back: answered %d in %s", back.Status, ms(time.Since(t)))
 
-		// A write while a full read runs: it stops the read (2.112.0).
+		// A write while a full read runs: it stops the read (2.114.0).
 		go k.Post("/api/collect/now", nil)
 		time.Sleep(4 * time.Second)
 		t = time.Now()

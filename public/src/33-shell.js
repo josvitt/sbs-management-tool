@@ -362,7 +362,9 @@
         const unit = (x) => x.replace(/^[\d.]+\s*/, '');
         note = unit(a) === unit(b) ? a.replace(/\s*\S+$/, '') + ' of ' + b : a + ' of ' + b;
       }
-      out.flash = { pct, note, level: pct < 10 ? 'crit' : (pct < 25 ? 'warn' : 'good') };
+      // One threshold, the Flash check's ("More than 10% left", internal/checks):
+      // the tile is never yellow while Health says all is well.
+      out.flash = { pct, note, level: pct < 10 ? 'warn' : 'good' };   // internal/health flashFreeWarn
     }
 
     const clock = n('rlClockStatus');

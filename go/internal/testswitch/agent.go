@@ -25,9 +25,9 @@ type Switch struct {
 	// Values counts the values the switch has sent in answer to reads: a
 	// real switch spends about 1 ms on each (docs/SWITCH-NOTES.md).
 	Values atomic.Int64
-	root string
-	rec  []Varbind
-	db   *mib.DB
+	root   string
+	rec    []Varbind
+	db     *mib.DB
 
 	mu     sync.Mutex
 	store  map[string]Value

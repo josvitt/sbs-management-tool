@@ -143,7 +143,7 @@
     const { actions, apply, msg } = applyActions('Apply');
     apply.addEventListener('click', (e) => {
       if (!prim.value) { toast('Pick the primary VLAN. Add a VLAN on the VLAN Settings page first if there is none.', 'error'); return; }
-      if (!/^\s*(\d+(\s*-\s*\d+)?\s*(,\s*\d+(\s*-\s*\d+)?\s*)*)?$/.test(comm.value)) { toast('Give the community VLANs as a list, such as 3003,3005-3007.', 'error'); return; }
+      if (!/^\s*(\d+(\s*-\s*\d+)?\s*(,\s*\d+(\s*-\s*\d+)?\s*)*)?$/.test(comm.value)) { toast('Enter the community VLANs as a list, such as 3003,3005-3007.', 'error'); return; }
       panelWrite('vlanmore', e.currentTarget, s, '/api/vlan-more/private',
         { primary: Number(prim.value), isolated: iso.value ? Number(iso.value) : null, shared: comm.value.trim() }, 'Apply', () => { if (close) close(); });
     });

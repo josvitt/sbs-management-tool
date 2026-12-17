@@ -53,7 +53,7 @@ var All = []Check{
 		Tables: []string{"fans"}, Owns: areaIs("Cooling")},
 	{ID: "flash", Label: "Flash free", Rule: "More than 10% left", Place: "full",
 		Scalars: []string{"rlFileTotalSizeOfFlash.0", "rlFileFreeSizeOfFlash.0"}, Owns: areaIs("Flash")},
-	{ID: "stp", Label: "Spanning tree", Rule: "No churn, nothing stuck or inconsistent", Place: "full",
+	{ID: "stp", Label: "Spanning tree", Rule: "Fewer than 3 changes in 10 minutes, nothing stuck or inconsistent", Place: "full",
 		Scalars: []string{"dot1dStpTimeSinceTopologyChange.0", "dot1dStpTopChanges.0"},
 		Tables:  []string{"stpPorts", "pvstInconsistencies", "stpxInconsistencies"}, Owns: areaIs("Spanning tree")},
 	{ID: "dot1x", Label: "802.1X lockouts", Rule: "No client locked out", Place: "full",

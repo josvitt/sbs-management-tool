@@ -95,7 +95,7 @@
       if (warn) form.appendChild(warn);
       return () => {
         if (pick.value() === 'none') return { url, payload: noneBody, label: 'Remove the ' + title.toLowerCase() };
-        if (!key.value) { toast('Type the key, or pick None.', 'error'); return null; }
+        if (!key.value) { toast('Enter the key, or pick None.', 'error'); return null; }
         return { url, payload: { key: key.value }, label: 'Set the ' + title.toLowerCase() };
       };
     }, 'The switch keeps only the key’s MD5 digest on show. Close keeps the existing key.');
@@ -114,7 +114,7 @@
       if (warn) form.appendChild(warn);
       return () => {
         const useDefault = pick.value() === 'default';
-        if (!useDefault && !key.value && !row) { toast('Type the key, or use the default key.', 'error'); return null; }
+        if (!useDefault && !key.value && !row) { toast('Enter the key, or use the default key.', 'error'); return null; }
         const payload = { address: row ? row.address : addr.value.trim(), useDefault };
         if (!useDefault && key.value) payload.key = key.value;
         return { url: '/api/advsec/radius-server/nas', payload, label: row ? 'Change the key of ' + row.address : 'Add a NAS key' };
@@ -202,7 +202,7 @@
       const warn = cleartextWarning(s, 'the password');
       if (warn) form.appendChild(warn);
       return () => {
-        if (!row && !pw.value) { toast('Type the user’s password.', 'error'); return null; }
+        if (!row && !pw.value) { toast('Enter the user’s password.', 'error'); return null; }
         const payload = { name: row ? row.name : name.value.trim(), group: grp.value };
         if (pw.value) payload.password = pw.value;
         return { url: '/api/advsec/radius-server/user', payload, label: row ? 'Change user ' + row.name : 'Add a user' };
@@ -311,7 +311,7 @@
       return () => {
         const payload = { address: row ? row.address : addr.value.trim(), ignoreNasId: ign.values().length > 0 };
         if (pick.value() === 'plain') {
-          if (!key.value && !row) { toast('Type the key, or use the default key.', 'error'); return null; }
+          if (!key.value && !row) { toast('Enter the key, or use the default key.', 'error'); return null; }
           if (key.value) payload.key = key.value;
         }
         return { url: '/api/advsec/das/client', payload, label: row ? 'Change client ' + row.address : 'Add a client' };
@@ -411,7 +411,7 @@
       const accept = lifeTimeField(form, 'Accept Life Time', row && row.accept);
       const send = lifeTimeField(form, 'Send Life Time', row && row.send);
       return () => {
-        if (!key.value) { toast('Type the key string.', 'error'); return null; }
+        if (!key.value) { toast('Enter the key string.', 'error'); return null; }
         const a = accept(), sd = send();
         if (!a || !sd) return null;
         return { url: '/api/advsec/key', payload: { chain: row ? row.chain : name.value.trim(), id: Number(id.value), keyString: key.value, accept: a, send: sd },
@@ -654,7 +654,7 @@
       const warn = cleartextWarning(s, 'the password');
       if (warn) form.appendChild(warn);
       return () => {
-        if (!row && !pw.value) { toast('Type the password.', 'error'); return null; }
+        if (!row && !pw.value) { toast('Enter the password.', 'error'); return null; }
         const payload = { name: row ? row.name : name.value.trim(), username: user.value.trim(), description: desc.value };
         if (pw.value) payload.password = pw.value;
         return { url: '/api/advsec/supplicant', payload, label: row ? 'Change credential ' + row.name : 'Add a credential' };

@@ -453,6 +453,10 @@
     let out = raw
       .replace(SNMP_STATUS_RE, (m, name) => SNMP_STATUS_WORDS[name])
       .replace(/\bRequest timed out\b\.?/gi, 'the switch did not answer in time.')
+      .replace(/error reading from socket:[^)]*?connection refused/gi, 'nothing at that address takes SNMP')
+      .replace(/\bunknown username\b/gi, 'the switch has no SNMPv3 user by that name')
+      .replace(/\bwrong digest\b/gi, 'the SNMPv3 authentication password or method is wrong')
+      .replace(/\bdecryption error\b/gi, 'the SNMPv3 privacy password or method is wrong')
       .replace(/\b(Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed)\b/g, 'the app’s server did not answer. Is the app still running?')
       .replace(/\bHTTP 5\d\d\b/g, 'the app’s server could not do it')
       .replace(/\bHTTP 4\d\d\b/g, 'the app refused the request');
@@ -2332,12 +2336,14 @@
     // instead of an empty dashboard that silently never populates.
     const collectBtn = s.collectBtn;
     if (collectBtn) { collectBtn.disabled = true; collectBtn.dataset.label = collectBtn.textContent; collectBtn.textContent = 'Checking\u2026'; }
-    fetch('/api/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: t }) })
+    fetch('/api/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: t, explain: true }) })
       .then((r) => r.json())
       .then((res) => {
         if (collectBtn) { collectBtn.disabled = false; if (collectBtn.dataset.label) collectBtn.textContent = collectBtn.dataset.label; }
         if (!res || !res.reachable) {
-          showErr(s.targetError, 'The switch did not answer with these credentials' +
+          // The server says which part to fix: the v3 user or passwords, SNMP
+          // on a switch that is there, or the address (signin_reason.go).
+          showErr(s.targetError, res && res.reason ? res.reason : 'The switch did not answer with these credentials' +
             (res && res.error ? ' (' + res.error + ')' : '') + '. Check the host, SNMP version, and community or v3 settings.');
           return;
         }
@@ -19353,7 +19359,7 @@
       const mac = textInput('', '02:00:5e:10:00:01'); mac.size = 18;
       const add = el('button', 'btn', 'Add to list'); add.type = 'button';
       add.addEventListener('click', (e) => {
-        if (!name.value.trim() || !ip.value.trim() || !mac.value.trim()) { toast('Give a list name, an IP address and a MAC address.', 'error'); return; }
+        if (!name.value.trim() || !ip.value.trim() || !mac.value.trim()) { toast('Enter a list name, an IP address and a MAC address.', 'error'); return; }
         panelWrite('security', e.currentTarget, s, '/api/security/arp-list/add', { name: name.value.trim(), ip: ip.value.trim(), mac: mac.value.trim() }, 'Add to list');
       });
       row.appendChild(field('List', name));
@@ -19615,7 +19621,7 @@
     add.body.appendChild(el('div', 'card-sub', 'With EUI-64, give the prefix (like 2001:db8::); the switch makes the rest of the address from its MAC address.'));
     const a2 = applyActions('Add address');
     a2.apply.addEventListener('click', (e) => {
-      if (!addr.value.trim()) { toast('Give an IPv6 address.', 'error'); return; }
+      if (!addr.value.trim()) { toast('Enter an IPv6 address.', 'error'); return; }
       panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/add', { ifIndex: ifx, address: addr.value.trim(), prefixLength: Number(len.value), eui64: eui.value === '1' }, 'Add address', done);
     });
     add.body.appendChild(a2.actions);
@@ -19753,8 +19759,8 @@
         const go = el('button', 'btn', 'Add route'); go.type = 'button';
         go.addEventListener('click', (e) => {
           const m = /^(.+)\/(\d+)$/.exec(dest.value.trim());
-          if (!m) { toast('Give the destination as a prefix, like 2001:db8:1::/48, or ::/0 for the default route.', 'error'); return; }
-          if (!nh.value.trim()) { toast('Give the next hop address.', 'error'); return; }
+          if (!m) { toast('Enter the destination as a prefix, like 2001:db8:1::/48, or ::/0 for the default route.', 'error'); return; }
+          if (!nh.value.trim()) { toast('Enter the next hop address.', 'error'); return; }
           panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/add', { dest: m[1], prefixLength: Number(m[2]), nextHop: nh.value.trim(), ifIndex: Number(via.value), cost: Number(metric.value) }, 'Add route');
         });
         row.appendChild(field('Destination', dest));
@@ -19786,7 +19792,7 @@
       const addr = textInput('', '2001:db8::53'); addr.size = 24;
       const go = el('button', 'btn', 'Add DNS server'); go.type = 'button';
       go.addEventListener('click', (e) => {
-        if (!addr.value.trim()) { toast('Give the DNS server’s IPv6 address.', 'error'); return; }
+        if (!addr.value.trim()) { toast('Enter the DNS server’s IPv6 address.', 'error'); return; }
         panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/add', { address: addr.value.trim() }, 'Add DNS server');
       });
       row.appendChild(field('Address', addr));
@@ -20693,7 +20699,9 @@
         const unit = (x) => x.replace(/^[\d.]+\s*/, '');
         note = unit(a) === unit(b) ? a.replace(/\s*\S+$/, '') + ' of ' + b : a + ' of ' + b;
       }
-      out.flash = { pct, note, level: pct < 10 ? 'crit' : (pct < 25 ? 'warn' : 'good') };
+      // One threshold, the Flash check's ("More than 10% left", internal/checks):
+      // the tile is never yellow while Health says all is well.
+      out.flash = { pct, note, level: pct < 10 ? 'warn' : 'good' };   // internal/health flashFreeWarn
     }
 
     const clock = n('rlClockStatus');
@@ -23697,7 +23705,7 @@
           { confirmText: 'Tap again to remove', explain: 'The switch stops passing requests to ' + ip + '.' })]), sig: 'rm' }]
     })));
     addRow(s, body, [['DHCP server IP address', '192.0.2.67', 16]], 'Add server', (btn, [ip]) => {
-      if (!isIpv4(ip)) { toast('Give the server as an IPv4 address like 192.0.2.67.', 'error'); return; }
+      if (!isIpv4(ip)) { toast('Enter the server as an IPv4 address like 192.0.2.67.', 'error'); return; }
       panelWrite('dhcp', btn, s, '/api/dhcp/relay-server/add', { ip }, 'Add server');
     });
 
@@ -23793,7 +23801,7 @@
           { confirmText: 'Tap again to remove' })]), sig: 'rm' }]
     })));
     addRow(s, body, [['IP address', '203.0.113.0', 16], ['Mask', '255.255.255.0', 16]], 'Add range', (btn, [ip, mask]) => {
-      if (!isIpv4(ip) || !isIpv4(mask)) { toast('Give the range as an address and a mask, like 203.0.113.0 and 255.255.255.0.', 'error'); return; }
+      if (!isIpv4(ip) || !isIpv4(mask)) { toast('Enter the range as an address and a mask, like 203.0.113.0 and 255.255.255.0.', 'error'); return; }
       panelWrite('security', btn, s, '/api/security/martian/add', { ip, mask }, 'Add range');
     });
 
@@ -27106,7 +27114,7 @@
       if (addrMode.value === 'all') { body.ip = 'any'; } else {
         const a = ip.value.trim();
         const m = dosMaskOf(mask.value) || '255.255.255.255';
-        if (!isIpv4(a) || !isIpv4(m)) { toast('Give an IPv4 address like 192.0.2.10, and a mask like 255.255.255.0 or a prefix length like 24.', 'error'); return; }
+        if (!isIpv4(a) || !isIpv4(m)) { toast('Enter an IPv4 address like 192.0.2.10, and a mask like 255.255.255.0 or a prefix length like 24.', 'error'); return; }
         body.ip = a; body.mask = m;
       }
       if (def.kind === 'syn') {
@@ -27640,7 +27648,7 @@
       lenField.hidden = true;
       maskMode.addEventListener('change', () => { lenField.hidden = maskMode.value !== 'len'; });
       check = () => {
-        if (!/^([0-9a-f]{2}[:-]?){5}[0-9a-f]{2}$/i.test(mac.value.trim())) return 'Give a MAC address like 00:00:5e:00:53:00.';
+        if (!/^([0-9a-f]{2}[:-]?){5}[0-9a-f]{2}$/i.test(mac.value.trim())) return 'Enter a MAC address like 00:00:5e:00:53:00.';
         const n = maskMode.value === 'host' ? 48 : Number(len.value);
         if (!Number.isInteger(n) || n < 9 || n > 48) return 'The prefix mask is 9 to 48.';
         body.mac = mac.value.trim(); body.mask = n;
@@ -27653,7 +27661,7 @@
       sec.body.appendChild(field('Prefix Mask (1 - 32)', prefix));
       check = () => {
         const n = Number(prefix.value);
-        if (!isIpv4(ip.value.trim())) return 'Give an IPv4 address like 192.0.2.0.';
+        if (!isIpv4(ip.value.trim())) return 'Enter an IPv4 address like 192.0.2.0.';
         if (!Number.isInteger(n) || n < 1 || n > 32) return 'The prefix mask is 1 to 32.';
         body.ip = ip.value.trim(); body.prefix = n;
         return '';
@@ -28262,7 +28270,7 @@
     const { actions, apply, msg } = applyActions('Apply');
     apply.addEventListener('click', (e) => {
       if (!prim.value) { toast('Pick the primary VLAN. Add a VLAN on the VLAN Settings page first if there is none.', 'error'); return; }
-      if (!/^\s*(\d+(\s*-\s*\d+)?\s*(,\s*\d+(\s*-\s*\d+)?\s*)*)?$/.test(comm.value)) { toast('Give the community VLANs as a list, such as 3003,3005-3007.', 'error'); return; }
+      if (!/^\s*(\d+(\s*-\s*\d+)?\s*(,\s*\d+(\s*-\s*\d+)?\s*)*)?$/.test(comm.value)) { toast('Enter the community VLANs as a list, such as 3003,3005-3007.', 'error'); return; }
       panelWrite('vlanmore', e.currentTarget, s, '/api/vlan-more/private',
         { primary: Number(prim.value), isolated: iso.value ? Number(iso.value) : null, shared: comm.value.trim() }, 'Apply', () => { if (close) close(); });
     });
@@ -29039,7 +29047,7 @@
       if (warn) form.appendChild(warn);
       return () => {
         if (pick.value() === 'none') return { url, payload: noneBody, label: 'Remove the ' + title.toLowerCase() };
-        if (!key.value) { toast('Type the key, or pick None.', 'error'); return null; }
+        if (!key.value) { toast('Enter the key, or pick None.', 'error'); return null; }
         return { url, payload: { key: key.value }, label: 'Set the ' + title.toLowerCase() };
       };
     }, 'The switch keeps only the key’s MD5 digest on show. Close keeps the existing key.');
@@ -29058,7 +29066,7 @@
       if (warn) form.appendChild(warn);
       return () => {
         const useDefault = pick.value() === 'default';
-        if (!useDefault && !key.value && !row) { toast('Type the key, or use the default key.', 'error'); return null; }
+        if (!useDefault && !key.value && !row) { toast('Enter the key, or use the default key.', 'error'); return null; }
         const payload = { address: row ? row.address : addr.value.trim(), useDefault };
         if (!useDefault && key.value) payload.key = key.value;
         return { url: '/api/advsec/radius-server/nas', payload, label: row ? 'Change the key of ' + row.address : 'Add a NAS key' };
@@ -29146,7 +29154,7 @@
       const warn = cleartextWarning(s, 'the password');
       if (warn) form.appendChild(warn);
       return () => {
-        if (!row && !pw.value) { toast('Type the user’s password.', 'error'); return null; }
+        if (!row && !pw.value) { toast('Enter the user’s password.', 'error'); return null; }
         const payload = { name: row ? row.name : name.value.trim(), group: grp.value };
         if (pw.value) payload.password = pw.value;
         return { url: '/api/advsec/radius-server/user', payload, label: row ? 'Change user ' + row.name : 'Add a user' };
@@ -29255,7 +29263,7 @@
       return () => {
         const payload = { address: row ? row.address : addr.value.trim(), ignoreNasId: ign.values().length > 0 };
         if (pick.value() === 'plain') {
-          if (!key.value && !row) { toast('Type the key, or use the default key.', 'error'); return null; }
+          if (!key.value && !row) { toast('Enter the key, or use the default key.', 'error'); return null; }
           if (key.value) payload.key = key.value;
         }
         return { url: '/api/advsec/das/client', payload, label: row ? 'Change client ' + row.address : 'Add a client' };
@@ -29355,7 +29363,7 @@
       const accept = lifeTimeField(form, 'Accept Life Time', row && row.accept);
       const send = lifeTimeField(form, 'Send Life Time', row && row.send);
       return () => {
-        if (!key.value) { toast('Type the key string.', 'error'); return null; }
+        if (!key.value) { toast('Enter the key string.', 'error'); return null; }
         const a = accept(), sd = send();
         if (!a || !sd) return null;
         return { url: '/api/advsec/key', payload: { chain: row ? row.chain : name.value.trim(), id: Number(id.value), keyString: key.value, accept: a, send: sd },
@@ -29598,7 +29606,7 @@
       const warn = cleartextWarning(s, 'the password');
       if (warn) form.appendChild(warn);
       return () => {
-        if (!row && !pw.value) { toast('Type the password.', 'error'); return null; }
+        if (!row && !pw.value) { toast('Enter the password.', 'error'); return null; }
         const payload = { name: row ? row.name : name.value.trim(), username: user.value.trim(), description: desc.value };
         if (pw.value) payload.password = pw.value;
         return { url: '/api/advsec/supplicant', payload, label: row ? 'Change credential ' + row.name : 'Add a credential' };
@@ -30163,9 +30171,9 @@
       const { actions, apply } = applyActions(pool ? 'Change network pool' : 'Add network pool');
       apply.addEventListener('click', (e) => {
         const m = mask();
-        if (!m) { toast('Give the mask as an address like 255.255.255.0, or a prefix length from 8 to 30.', 'error'); return; }
+        if (!m) { toast('Enter the mask as an address like 255.255.255.0, or a prefix length from 8 to 30.', 'error'); return; }
         const l = leasePick.value() === 'infinite' ? null : Number(days.value || 0) * 86400 + Number(hours.value) * 3600 + Number(mins.value) * 60;
-        if (l !== null && (!/^\d+$/.test(days.value.trim() || '0') || l <= 0)) { toast('Give the lease as whole days, hours and minutes, more than 0.', 'error'); return; }
+        if (l !== null && (!/^\d+$/.test(days.value.trim() || '0') || l <= 0)) { toast('Enter the lease as whole days, hours and minutes, more than 0.', 'error'); return; }
         panelWrite(DHCPS, e.currentTarget, s, pool ? '/api/dhcp-server/pool/change' : '/api/dhcp-server/pool',
           Object.assign({ name: pool ? pool.name : name.value.trim(), subnet: subnet.value.trim(), mask: m, start: start.value.trim(), end: end.value.trim(), lease: l }, opts()),
           pool ? 'Change network pool ' + pool.name : 'Add a network pool', closePopoutOf(pane));
@@ -30209,7 +30217,7 @@
       const { actions, apply } = applyActions('Add excluded range');
       apply.addEventListener('click', (e) => {
         const a = start.value.trim(), b = end.value.trim() || a;
-        if (!ipv4Ok(a) || !ipv4Ok(b)) { toast('Give each address as an IPv4 address like 192.0.2.1.', 'error'); return; }
+        if (!ipv4Ok(a) || !ipv4Ok(b)) { toast('Enter each address as an IPv4 address like 192.0.2.1.', 'error'); return; }
         panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/excluded', { start: a, end: b }, 'Add an excluded range', closePopoutOf(pane));
       });
       pane.appendChild(actions);
@@ -30260,7 +30268,7 @@
       const { actions, apply } = applyActions(host ? 'Change static host' : 'Add static host');
       apply.addEventListener('click', (e) => {
         const m = mask();
-        if (!m) { toast('Give the mask as an address like 255.255.255.0, or a prefix length from 8 to 30.', 'error'); return; }
+        if (!m) { toast('Enter the mask as an address like 255.255.255.0, or a prefix length from 8 to 30.', 'error'); return; }
         const isMac = idPick.value() === 'mac';
         panelWrite(DHCPS, e.currentTarget, s, host ? '/api/dhcp-server/host/change' : '/api/dhcp-server/host',
           Object.assign({ name: host ? host.name : name.value.trim(), ip: ip.value.trim(), mask: m, idType: isMac ? 'mac' : 'client-id',
@@ -30318,7 +30326,7 @@
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Add DHCP option');
       apply.addEventListener('click', (e) => {
-        if (!/^\d{1,3}$/.test(code.value.trim()) || Number(code.value) > 255) { toast('Give the code as a number from 0 to 255.', 'error'); return; }
+        if (!/^\d{1,3}$/.test(code.value.trim()) || Number(code.value) > 255) { toast('Enter the code as a number from 0 to 255.', 'error'); return; }
         panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/option', { pool: pool.value, code: Number(code.value), type: type.value, value: value.value.trim(), description: desc.value.trim() },
           'Add a DHCP option', closePopoutOf(pane));
       });
@@ -30446,8 +30454,8 @@
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Add UDP relay');
       apply.addEventListener('click', (e) => {
-        if (!/^\d{1,5}$/.test(port.value.trim()) || Number(port.value) < 1 || Number(port.value) > 65535) { toast('Give the port as a number from 1 to 65535.', 'error'); return; }
-        if (!ipv4Ok(dst.value.trim())) { toast('Give the destination as an IPv4 address like 192.0.2.69.', 'error'); return; }
+        if (!/^\d{1,5}$/.test(port.value.trim()) || Number(port.value) < 1 || Number(port.value) > 65535) { toast('Enter the port as a number from 1 to 65535.', 'error'); return; }
+        if (!ipv4Ok(dst.value.trim())) { toast('Enter the destination as an IPv4 address like 192.0.2.69.', 'error'); return; }
         panelWrite(DHCPS, e.currentTarget, s, '/api/udp-relay', { source: src.value, port: Number(port.value), destination: dst.value.trim() }, 'Add a UDP relay', closePopoutOf(pane));
       });
       pane.appendChild(actions);
@@ -31246,12 +31254,12 @@
       v6cApply(sec, (btn) => {
         const b = { source: src.value() };
         if (b.source === 'manual') {
-          if (!isIpv4(manual.value.trim())) { toast('Type the source IPv4 address, such as 192.168.1.1.', 'error'); return; }
+          if (!isIpv4(manual.value.trim())) { toast('Enter the source IPv4 address, such as 192.168.1.1.', 'error'); return; }
           b.address = manual.value.trim();
         }
         if (b.source === 'interface') b.sourceIfIndex = Number(iface.value);
         const rn = np.value() === 'user' ? name.value.trim() : '';
-        if (np.value() === 'user' && !rn) { toast('Type the ISATAP router name, or pick Use Default.', 'error'); return; }
+        if (np.value() === 'user' && !rn) { toast('Enter the ISATAP router name, or pick Use Default.', 'error'); return; }
         const steps = [];
         if (t) steps.push(['/api/ipv6-config/tunnel/change', Object.assign({}, b, { routerName: rn })]);
         else {
@@ -31400,7 +31408,7 @@
         const b = { ifIndex: Number(iface.value), advertise: adv.values().length > 0, valid: vl, preferred: pl, autoconfig: auto.values().length > 0, status: st.value() };
         if (x && x.isDefault) b.isDefault = true;
         else { b.prefix = x ? x.prefix : addr.value.trim(); b.length = x ? x.length : Number(len.value); }
-        if (!b.isDefault && !b.prefix) { toast('Type the prefix address, such as 2001:db8:1::.', 'error'); return; }
+        if (!b.isDefault && !b.prefix) { toast('Enter the prefix address, such as 2001:db8:1::.', 'error'); return; }
         v6cWrite(btn, s, x ? 'prefix/change' : 'prefix', b, x ? 'Change the prefix' : 'Add the prefix', close);
       });
     });
@@ -31443,7 +31451,7 @@
       v6cApply(sec, (btn) => {
         const m = Number(metric.value);
         if (!Number.isInteger(m) || m < 1 || m > 65535) { toast('The metric is 1 to 65535.', 'error'); return; }
-        if (!addr.value.trim()) { toast('Type the default router’s IPv6 address.', 'error'); return; }
+        if (!addr.value.trim()) { toast('Enter the default router’s IPv6 address.', 'error'); return; }
         v6cWrite(btn, s, 'default-router', { ifIndex: Number(iface.value), address: addr.value.trim(), metric: m }, 'Add the default router', close);
       });
     });
@@ -31491,7 +31499,7 @@
       sec.body.appendChild(field('MAC Address', mac));
       v6cApply(sec, (btn) => {
         if (!iface.value) { toast('Turn IPv6 on for an interface first, on the IPv6 Interfaces page.', 'error'); return; }
-        if (!addr.value.trim() || !mac.value.trim()) { toast('Type the neighbor’s IPv6 address and MAC address.', 'error'); return; }
+        if (!addr.value.trim() || !mac.value.trim()) { toast('Enter the neighbor’s IPv6 address and MAC address.', 'error'); return; }
         v6cWrite(btn, s, 'neighbor', { ifIndex: Number(iface.value), address: addr.value.trim(), mac: mac.value.trim() }, 'Add the neighbor', close);
       });
     });
@@ -31565,7 +31573,7 @@
         if (g === undefined || l === undefined) { toast('Greater Than and Lower Than are 1 to 128, or No Limit.', 'error'); return; }
         const n = Number(len.value);
         if (len.value === '' || !Number.isInteger(n) || n < 0 || n > 128) { toast('The prefix length is 0 to 128.', 'error'); return; }
-        if (!prefix.value.trim()) { toast('Type the IPv6 prefix, such as 2001:db8::.', 'error'); return; }
+        if (!prefix.value.trim()) { toast('Enter the IPv6 prefix, such as 2001:db8::.', 'error'); return; }
         const b = { name: nm, action: type.value(), prefix: prefix.value.trim(), length: n, ge: g, le: l };
         if (sq !== 'auto') b.seq = sq;
         v6cWrite(btn, s, r ? 'prefix-list/change' : 'prefix-list', b, r ? 'Change the rule' : 'Add the rule', close);
@@ -31612,7 +31620,7 @@
         if (src.value() === 'any') b.any = true;
         else {
           const n = Number(len.value);
-          if (!addr.value.trim()) { toast('Type the source IPv6 address, or pick Any.', 'error'); return; }
+          if (!addr.value.trim()) { toast('Enter the source IPv6 address, or pick Any.', 'error'); return; }
           if (!Number.isInteger(n) || n < 1 || n > 128) { toast('The prefix length is 1 to 128.', 'error'); return; }
           b.prefix = addr.value.trim(); b.length = n;
         }
@@ -31644,7 +31652,7 @@
       fields: [tf, af, iff],
       value: () => {
         const a = addr.value.trim();
-        if (!a) return 'Type the DHCPv6 server’s IPv6 address.';
+        if (!a) return 'Enter the DHCPv6 server’s IPv6 address.';
         if (type.value() === 'global') return { address: a };
         if (!iface.value) return 'Turn IPv6 on for an interface first: a link-local or multicast server is reached through one.';
         return { address: a, outIfIndex: Number(iface.value) };

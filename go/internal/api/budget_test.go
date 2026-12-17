@@ -20,10 +20,10 @@ import (
 // say why in the release notes. The history of each number is in the
 // release notes and in git (test/request-budget.test.js before 2.84.0).
 //
-// Since 2.112.0 the values the switch sends are budgeted too: the lab
+// Since 2.114.0 the values the switch sends are budgeted too: the lab
 // switch spends about 1 ms on each value and well under that on a request
 // (16 Dec 2026, perf-probe), so values are what a read's time is made of.
-// 2.112.0 made each walk ask for one row first, so an empty or short table
+// 2.114.0 made each walk ask for one row first, so an empty or short table
 // no longer brings back the next table's rows: about 15% fewer values for
 // one more request per walk. That raised the request budgets below.
 var budget = map[string]struct{ health, settings, healthValues, settingsValues int64 }{

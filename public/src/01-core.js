@@ -441,6 +441,10 @@
     let out = raw
       .replace(SNMP_STATUS_RE, (m, name) => SNMP_STATUS_WORDS[name])
       .replace(/\bRequest timed out\b\.?/gi, 'the switch did not answer in time.')
+      .replace(/error reading from socket:[^)]*?connection refused/gi, 'nothing at that address takes SNMP')
+      .replace(/\bunknown username\b/gi, 'the switch has no SNMPv3 user by that name')
+      .replace(/\bwrong digest\b/gi, 'the SNMPv3 authentication password or method is wrong')
+      .replace(/\bdecryption error\b/gi, 'the SNMPv3 privacy password or method is wrong')
       .replace(/\b(Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed)\b/g, 'the app’s server did not answer. Is the app still running?')
       .replace(/\bHTTP 5\d\d\b/g, 'the app’s server could not do it')
       .replace(/\bHTTP 4\d\d\b/g, 'the app refused the request');
