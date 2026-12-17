@@ -101,11 +101,21 @@ func WalkRaw(s *Session, base string, o WalkOpts) ([]Varbind, string, error) {
 	if o.MaxRepetitions > 0 {
 		reps = o.MaxRepetitions
 	}
+	// The first request asks for one row: the switch spends about 1 ms on
+	// each value it sends, and a full first request of an empty or short
+	// table comes back with the next table's rows, read for nothing
+	// (16 Dec 2026, .253: a third of a full read's values).
+	first := true
 	for {
 		var vbs []Varbind
 		var err error
 		if useBulk {
-			vbs, err = s.GetBulk([]string{current}, reps)
+			n := reps
+			if first {
+				n = 1
+			}
+			first = false
+			vbs, err = s.GetBulk([]string{current}, n)
 		} else {
 			vbs, err = s.GetNext([]string{current})
 		}
@@ -194,6 +204,7 @@ func WalkColumns(s *Session, bases []string, o WalkOpts) ([]Varbind, string, err
 	}
 	budget := maxVarbinds
 	note := ""
+	first := true // one row of each column first (WalkRaw)
 	for {
 		var open []*col
 		for _, c := range cols {
@@ -205,6 +216,10 @@ func WalkColumns(s *Session, bases []string, o WalkOpts) ([]Varbind, string, err
 			return gather(), note, nil
 		}
 		reps := max(1, budget/len(open))
+		if first {
+			reps = 1
+			first = false
+		}
 		oids := make([]string, len(open))
 		for i, c := range open {
 			oids[i] = c.current

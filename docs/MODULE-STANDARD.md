@@ -716,9 +716,20 @@ on the periodic timer is a cost decision, not just a correctness one.
   sets the pace. Lower `SNMP_MAX_RPS` for a switch that needs gentler traffic.
 - **Every read's cost is tested.** `go/internal/api/budget_test.go` replays each
   recorded switch (`test/fixtures/live/*-agent.json`) and fails when a full
-  collection or the settings read sends more requests than its ceiling. A
-  feature that genuinely needs more raises the ceiling in the same change and
-  says why in its release notes.
+  collection or the settings read sends more requests, or makes the switch
+  send more values, than its ceiling. A feature that genuinely needs more
+  raises the ceiling in the same change and says why in its release notes.
+- **Values are the time.** The lab switch spends about 1 ms on each value it
+  sends and well under that on a request (16 Dec 2026, `perf-probe`): a GET of
+  one value 1 ms, a GETBULK of 10 values 13 ms, of 40 values 41 ms. Reading over
+  two or four sessions at once is no faster (it answers one at a time). So a
+  read is made cheaper by asking for fewer values, not fewer requests: each walk
+  asks for one row first (`snmpx.WalkRaw`, `WalkColumns`), so an empty or short
+  table does not bring back the next table's rows.
+- **The collector's reads go last.** Its sessions are `Background`
+  (`snmpx.Session`): each request waits while a page's read or a write runs on
+  the same switch, and a write stops a running collection at its next request
+  (`Stop`, `collector.HoldForWrite`).
 - **Module readers walk named columns together.** `WalkColumns`
   (`go/internal/reads/reader.go`) carries every column in one GETBULK stream, like
   the health collection; a reader never walks its columns one at a time. The list of

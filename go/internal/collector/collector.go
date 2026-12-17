@@ -458,6 +458,11 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 	c.mu.Unlock()
 	if err != nil {
 		logf("Config pull for change-detection failed: host %s: %v", host, err)
+		// Without the running config a change cannot be ruled out: the
+		// next full read reads every setting again.
+		c.mu.Lock()
+		st.settingsGen++
+		c.mu.Unlock()
 		return
 	}
 	sum := sha256.Sum256([]byte(text))
@@ -471,6 +476,7 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 		}
 		c.record(host, ev)
 		logf("Running-config change detected: host %s", host)
+		st.settingsGen++ // the next full read reads every setting again
 	}
 	st.configHash = hash
 }
@@ -843,12 +849,18 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 	return snap
 }
 
-// noteConfigFlag: a flip of the saved flag either way trips the config gate
-// and marks the settings as possibly changed.
+// noteConfigFlag: a flip of the saved flag either way trips the config gate;
+// a flip to unsaved also marks the settings as possibly changed. A flip to
+// saved is a save (running copied to startup), which changes no setting:
+// re-reading every setting for it took 25 s on .253. A change made and
+// saved between two probes is caught by the config pull the flip trips
+// (maybeConfigDiff marks the settings when the running config differs).
 func noteConfigFlag(st *swState, saved *bool) {
 	if st.lastConfigEqual != nil && saved != nil && *saved != *st.lastConfigEqual {
 		st.configTripPending = true
-		st.settingsGen++
+		if !*saved {
+			st.settingsGen++
+		}
 	}
 	if saved != nil {
 		v := *saved
