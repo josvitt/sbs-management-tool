@@ -2003,7 +2003,7 @@
           body: JSON.stringify({ target: s.target }) })
           .then((r) => r.json().then((b) => ({ at: b && b.at, data: b && b.data, error: b && b.error, checks: b && b.checks })))
       : fetch('/api/collector/snapshot?host=' + encodeURIComponent(s.host) +
-          (s.health && s.health.collectedAt ? '&have=' + encodeURIComponent(haveToken(s.health)) : '') +
+          (!(opts && opts.whole) && s.health && s.health.collectedAt ? '&have=' + encodeURIComponent(haveToken(s.health)) + '&delta=1' : '') +
           (s._checksAt ? '&checks=' + encodeURIComponent(s._checksAt) : ''))
           .then((r) => (r.status === 404 ? { none: true } : r.json()));
     return req.then((res) => {
@@ -2028,6 +2028,15 @@
         loadHistory(s, s.graphRange);
         if (unfinished(s.health)) followSoon(s);
         return;
+      }
+      if (res.delta) {
+        // Only the parts of the newer read that changed since the read this
+        // page holds (base): put them on a copy of it. When the page no
+        // longer holds that read, ask again for the whole one.
+        if (!s.health || haveToken(s.health) !== res.base) return syncView(s, { whole: true });
+        const whole = Object.assign({}, s.health, res.data);
+        for (const k of res.removed || []) delete whole[k];
+        res.data = whole;
       }
       if (res.error && !res.data) {
         s.reachable = false;

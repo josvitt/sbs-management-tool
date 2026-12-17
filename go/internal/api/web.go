@@ -46,6 +46,7 @@ type Server struct {
 	TFTP       *tftp.Server        // the app's TFTP server (tftp.js)
 	ConfigHist *confighist.History // config-history.js
 	LastRead   *lastread.Store     // each switch's last full read, kept for a restart
+	deltas     *deltaCache         // the reads each page was sent (snapdelta.go)
 	Syslog     *streams.Syslog     // syslog.js
 	Traps      *streams.Traps      // traps.js
 	Terminals  *terminal.Hub       // routes/terminal.js, the WebSocket
@@ -117,6 +118,7 @@ func New(appDir string) *Server {
 	s.Events = store.NewEvents(appDir)
 	s.Notify = notify.New()
 	s.Events.OnRecord = s.Notify.Offer
+	s.deltas = newDeltaCache()
 	s.Collector = s.newCollector()
 	s.newStreams()
 	// Every SET the switch takes is read back onto the snapshot (§3f).

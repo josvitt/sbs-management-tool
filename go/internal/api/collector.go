@@ -202,7 +202,7 @@ func (s *Server) collectorRoutes() {
 				out = jsonOf(o)
 				return
 			}
-			out = jsonOf(snap.Public())
+			out = s.snapshotAnswer(snap, have, q.Get("delta") == "1")
 		})
 		writeBytes(w, status, out)
 	})

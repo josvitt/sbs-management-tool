@@ -202,6 +202,15 @@ The browser no longer walks the switch on a timer. The contract:
   reachability and the metric graph, with no download or repaint. If the tab is
   backgrounded and its timer is throttled, only the VIEW lags; the server keeps
   collecting, so data integrity never depends on the browser.
+  `have` is the `collectedAt` marked `~first` for a first read's health tables
+  shown before its settings (`data.firstPart`) and `~kept` for the read kept
+  from before a restart (`data.restored`, `last-read/` in STORAGE.md); while
+  the page shows either it asks again every 3 s. With `delta=1` a newer
+  collection comes as `{ delta: true, base, data, removed }` when the server
+  remembers sending `base` (its last four per switch, by a hash of each
+  top-level part): `data` holds only the parts that changed, `removed` names
+  the parts that went, and the page lays them over the read it holds. A page
+  whose read is not `base` asks again for the whole one (`go/internal/api/snapdelta.go`).
 - **Manual Refresh** and **first open** call `syncView(s, { nudge: true })` →
   `POST /api/collect/now`, so the user gets an immediate fresh poll — through
   the server, which stays the single polling authority.
