@@ -57,6 +57,7 @@ func main() {
 	runHere := flag.Bool("run", false, "run the app in this window: the starter, started again after an update, until Ctrl+C; internal/service")
 	tray := flag.Bool("tray", false, "run the app with no window and an icon by the clock (a double-click, the sign-in start); internal/desktop")
 	trayRun := flag.Bool("tray-run", false, "what -tray hands over to: the app and its icon, from the copy in daemon\\ (internal/desktop)")
+	notifier := flag.Bool("notify", false, "show a service install's notifications from an icon by the clock (the person's sign-in start; internal/desktop)")
 	open := flag.Bool("open", false, "with -run or -tray: open the dashboard in the browser once it answers")
 	link := flag.Bool("link", false, "print the address that opens the dashboard with its key (internal/dashkey), then exit")
 	showVersion := flag.Bool("version", false, "print the version the program was built for, then exit")
@@ -77,6 +78,13 @@ func main() {
 		os.Exit(printLink(*appDir))
 	}
 	appfiles.MarkVersion(*appDir)
+	if *notifier {
+		if runtime.GOOS != "windows" {
+			fmt.Fprintln(os.Stderr, "-notify is for Windows")
+			os.Exit(2)
+		}
+		os.Exit(desktop.RunNotifier(*appDir))
+	}
 	if *tray || *trayRun {
 		if runtime.GOOS != "windows" {
 			os.Exit(runInWindow(*appDir, true))
@@ -221,7 +229,7 @@ var hasConsole = true
 func windowless(args []string) bool {
 	for i, a := range args {
 		a = "-" + strings.TrimLeft(a, "-")
-		if a == "-tray" || a == "-tray-run" || a == "-service=run" || a == "-service" && i+1 < len(args) && args[i+1] == "run" {
+		if a == "-tray" || a == "-tray-run" || a == "-notify" || a == "-service=run" || a == "-service" && i+1 < len(args) && args[i+1] == "run" {
 			return true
 		}
 	}
@@ -251,6 +259,9 @@ func serviceMain(act, appDir string) (code int) {
 			fmt.Fprintln(errOut, err)
 			return 1
 		}
+		if err := desktop.RemoveNotifier(appDir); err != nil {
+			say("Could not take away the notifications icon's sign-in start: " + err.Error())
+		}
 		return 0
 	case "install":
 		exe, err := os.Executable()
@@ -277,6 +288,16 @@ func serviceMain(act, appDir string) (code int) {
 			fmt.Fprintln(errOut, "")
 			fmt.Fprintln(errOut, err)
 			return 1
+		}
+		if runtime.GOOS == "windows" {
+			// The service has no desktop: an icon of the person's own shows
+			// its notifications from their next sign-in (the tray starts it
+			// at once when it did the install).
+			if _, err := desktop.InstallNotifier(appDir, exe); err != nil {
+				say("Could not set up Windows notifications for this user: " + err.Error())
+			} else {
+				say("Windows notifications come from a small icon by the clock, which starts each time you sign in.")
+			}
 		}
 		say("Service started. Checking the dashboard answers...")
 		if service.Answers(env, 30*time.Second) {
