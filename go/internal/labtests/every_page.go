@@ -48,6 +48,11 @@ func runEveryPage(k *labkit.Kit, a Args) int {
 		defer stop()
 		ctx, cancel := chromedp.NewContext(browser)
 		defer cancel()
+		// The tab lives as long as the context of its first run: make it
+		// here, with no timeout, or it closes when run's timeout ends.
+		if err := chromedp.Run(ctx); err != nil {
+			return err
+		}
 		base, _ := url.Parse(k.Base)
 		run := func(actions ...chromedp.Action) error {
 			c, cc := context.WithTimeout(ctx, time.Minute)
