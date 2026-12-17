@@ -13,6 +13,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/collector"
 	"github.com/josvitt/sbs-management-tool/go/internal/health"
 	"github.com/josvitt/sbs-management-tool/go/internal/labkit"
+	"github.com/josvitt/sbs-management-tool/go/internal/reads"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
@@ -53,7 +54,11 @@ func runPerfProbe(k *labkit.Kit, a Args) int {
 		k.Sayf("unsaved before: %v (1 saved, 2 unsaved)", n)
 	}
 	if v, err := k.Get("1.3.6.1.2.1.1.1.0"); err == nil && len(v) == 1 {
-		k.Sayf("sysDescr: %v", fmt.Sprint(v[0].Value))
+		d := fmt.Sprint(v[0].Value)
+		if b, ok := v[0].Value.([]byte); ok {
+			d = string(b)
+		}
+		k.Sayf("sysDescr: %s", d)
 	}
 	cpu := func() string {
 		v, err := k.Get(vendor+".1.7.0", vendor+".1.8.0")
@@ -157,6 +162,52 @@ func runPerfProbe(k *labkit.Kit, a Args) int {
 		k.Say("  CPU after: " + cpu())
 		return nil
 	})
+	k.Section("2b. where the heaviest modules' values go", func() error {
+		os.Unsetenv("SNMP_MAX_RPS")
+		for _, m := range []struct {
+			name string
+			read func(r *reads.R) (any, error)
+		}{{"ports", (*reads.R).ReadPorts}, {"watch", (*reads.R).ReadWatch}, {"cdpsettings", (*reads.R).ReadCdp},
+			{"stats", (*reads.R).ReadStats}, {"access", (*reads.R).ReadAccess}} {
+			s, err := k.Session()
+			if err != nil {
+				return err
+			}
+			r := reads.New(s, k.MIB())
+			r.PresentTypes()
+			by := map[string]int{}
+			total := 0
+			s.Seen = func(oid string) {
+				total++
+				name := oid
+				if e, _ := k.MIB().EntryFor(oid); e != nil {
+					name = e.Name
+				}
+				by[name]++
+			}
+			t, s0 := time.Now(), sent()
+			m.read(r)
+			type kv struct {
+				k string
+				n int
+			}
+			var l []kv
+			for n, c := range by {
+				l = append(l, kv{n, c})
+			}
+			sort.Slice(l, func(i, j int) bool { return l[i].n > l[j].n })
+			var parts []string
+			for _, x := range l[:min(14, len(l))] {
+				parts = append(parts, fmt.Sprintf("%s %d", x.k, x.n))
+			}
+			k.Sayf("  %s: %s, %d requests, %d values: %s", m.name, ms(time.Since(t)), sent()-s0, total, strings.Join(parts, ", "))
+			s.Close()
+		}
+		return nil
+	})
+	if !a.Flag("all") {
+		goto tftp
+	}
 	k.Section("3. the same with the gate open", func() error {
 		os.Setenv("SNMP_MAX_RPS", "100000")
 		defer os.Unsetenv("SNMP_MAX_RPS")
@@ -220,6 +271,7 @@ func runPerfProbe(k *labkit.Kit, a Args) int {
 	})
 
 	// ---- 5. TFTP
+tftp:
 	if !a.Flag("no-tftp") {
 		k.Section("5. TFTP running-config pull", func() error {
 			for i := 0; i < 2; i++ {
@@ -298,12 +350,23 @@ func runPerfProbe(k *labkit.Kit, a Args) int {
 		t = time.Now()
 		back := k.Post("/api/system/timezone", labkit.M{"offset": off, "code": z0.G("zoneCode").S()})
 		k.Sayf("  put back: answered %d in %s", back.Status, ms(time.Since(t)))
+
+		// A write while a full read runs: it stops the read (2.112.0).
+		go k.Post("/api/collect/now", nil)
+		time.Sleep(4 * time.Second)
+		t = time.Now()
+		w2 := k.Post("/api/system/timezone", labkit.M{"offset": "+01:30", "code": "TST"})
+		k.Sayf("  write during a full read: answered %d in %s", w2.Status, ms(time.Since(t)))
+		t = time.Now()
+		back2 := k.Post("/api/system/timezone", labkit.M{"offset": off, "code": z0.G("zoneCode").S()})
+		k.Sayf("  put back: answered %d in %s", back2.Status, ms(time.Since(t)))
+		back = back2
 		z2 := zone()
 		bare := func(j labkit.J) string { return strings.TrimPrefix(j.G("zoneOffset").S(), "+") }
 		if !(back.Status == 200 && bare(z2) == bare(z0) && z2.G("zoneCode").S() == z0.G("zoneCode").S()) {
 			closing = "NOT RESTORED"
 		}
-		for _, l := range regexp.MustCompile(`(Read back after a write|Config pull|Write hold)[^\n]*`).FindAllString(k.App.Output(), -1) {
+		for _, l := range regexp.MustCompile(`(Read back after a write|Config pull|Write hold|Full read)[^\n]*`).FindAllString(k.App.Output(), -1) {
 			k.Say("  log: " + l)
 		}
 		return nil
