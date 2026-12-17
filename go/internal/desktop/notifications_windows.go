@@ -106,6 +106,12 @@ func (a *app) watchNotifications() {
 		if quitting {
 			return
 		}
+		if a.notifier && !notifierWanted(a.dir) {
+			// The service was removed (or the sign-in start taken away).
+			a.log("No longer wanted at sign-in; ending")
+			a.quitTray()
+			return
+		}
 		p, err := a.fetchNotifications(boot, seq)
 		switch {
 		case err != nil:
@@ -119,7 +125,9 @@ func (a *app) watchNotifications() {
 			}
 			failed = false
 			boot, seq = p.Boot, p.Seq
-			if len(p.Items) > 0 && t != nil && notificationsOn(a.dir) {
+			// A notifier stays quiet while the app also runs by the clock
+			// for the folder, which shows them itself.
+			if len(p.Items) > 0 && t != nil && notificationsOn(a.dir) && !(a.notifier && trayRunning(a.dir)) {
 				title, text, sev := notify.Summary(p.Items)
 				t.Balloon(title, text, sev)
 				a.log("Notified: " + title)

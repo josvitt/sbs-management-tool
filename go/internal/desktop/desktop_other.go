@@ -14,3 +14,9 @@ func Ask(string) bool          { return false }
 // these are not reached.
 func Start(string, bool) int { return 2 }
 func Run(string, bool) int   { return 2 }
+
+// The notifier is Windows' too (notifier_windows.go).
+func RunNotifier(string) int                         { return 2 }
+func InstallNotifier(string, string) (string, error) { return "", nil }
+func RemoveNotifier(string) error                    { return nil }
+func StartNotifier(string) error                     { return nil }
