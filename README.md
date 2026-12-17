@@ -7,43 +7,19 @@ serial console.
 
 What it does:
 
-- **One page per job, for each switch.** Each switch gets a chip in the
-  strip across the top, and the menu down the left has three parts:
-  - **Watch:** Health (six readings checked every 30 seconds, the front
-    panel, PoE on every port, every check the app makes, hardware with the
-    SFP modules plugged in and their readings, and recent events), Events
-    and logs, and Drops and hardware (queue and storm control drops and how
-    full the hardware tables are). **Edit checks** chooses which checks run every
-    30 seconds and which wait for the full read.
-  - **Configure:** System (name and time, users and access, SNMP), Ports,
-    Spanning tree, VLANs (with Voice VLAN and multicast snooping), IP and
-    routing (IPv4, IPv6, DNS, ARP table, DHCP relay), Security (802.1X,
-    DHCP and ARP protection, IP source guard, DoS protection, access lists)
-    and QoS. A setting made per port can be added to any port from a picker
-    drawn like the front panel.
-  - **Maintain:** configuration files and versions, firmware and flash,
-    reboot, diagnostics (packet capture, port mirroring, RMON and sFlow,
-    ping and traceroute), the command line and the connection.
-- **Changes from the dashboard.** Ports, VLANs, IP addresses, port
-  channels, spanning tree (per VLAN too), QoS, AAA servers, ACLs, SNMP,
-  local users, management access rules, time servers and summer time, DHCP
-  relay, IP source guard, DoS protection, loopback detection, jumbo frames,
-  RMON alarms, port history and sFlow. You can also bounce PoE and shut or
-  enable ports. A change that is hard to undo asks you to confirm, and a
-  change that would cut the app off from the switch is locked, with the
-  reason shown.
-- **Configuration files.** It fetches the running and startup configs,
-  shows the differences, saves running to startup, and keeps past versions
-  that you can restore to startup.
-- **Events.** It receives syslog and SNMP traps from the switches and shows
-  them live.
-- **Tools.** Find (Ctrl K) jumps to any page, setting or port. There is a
-  topology map, an SSH or serial console, a `show tech-support` viewer, and
-  a MIB Explorer that searches the Catalyst MIBs by name, number or
-  description. You can add your own readings for any MIB object.
-- Light and dark themes follow the computer, or the ◐ button.
+- **Watch your switches.** Health readings checked every 30 seconds, the
+  front panel, PoE, SFP modules, events and logs, and drop counters.
+- **Configure them.** System, ports, spanning tree, VLANs, IP and routing,
+  security, QoS and more, laid out like the switch's own web pages. A
+  change that is hard to undo asks you to confirm, and a change that would
+  cut the app off from the switch is blocked, with the reason shown.
+- **Manage configurations.** Fetch the running and startup configs, see the
+  differences, save, and keep past versions you can restore.
+- **See events live.** Syslog and SNMP traps from your switches.
+- **Tools.** Search any page, setting or port (Ctrl K), a topology map, an
+  SSH or serial console, a `show tech-support` viewer and a MIB Explorer.
 
-Collection runs on the server, so closing the browser does not stop it.
+The app keeps collecting while the browser is closed.
 
 ## Install
 
@@ -85,19 +61,6 @@ Your switches, logs and history are kept in the same folder as the program.
 Arm), rename it `sbs-management-tool`, make it executable
 (`chmod +x sbs-management-tool`) and run it. The dashboard opens in your
 browser, and the address to open it with is printed in the terminal.
-
-**From the source:** clone the repository, install [Go](https://go.dev/dl/)
-and build the server once:
-
-```
-cd go
-go build -ldflags "-H windowsgui" -o ../bin/sbs-server-windows-amd64.exe ./cmd/sbs-server
-```
-
-(`-H windowsgui` makes it a program with no command window. On Linux, leave
-it out and use `-o ../bin/sbs-server-linux-amd64`.) Then run
-`bin\sbs-server-windows-amd64.exe` (or `bin/sbs-server-linux-amd64 -run` on
-Linux): a build of the source reads the page from `public/` beside it.
 
 ## Run it as a service (recommended)
 
@@ -160,13 +123,8 @@ them.
 
 The **Updates** button (top right) shows the installed version and the
 newest release with its notes. The app checks once a day and shows a green
-**NEW** badge when a release is out. A version is only released after its
-tests pass, and the app never installs one on its own: you click
-**Install**.
-
-Updates come from this public repository, so **no GitHub account or token
-is needed**. GitHub allows about 60 update checks an hour from one internet
-address, which is plenty: the app checks once a day.
+**NEW** badge when a release is out. The app never installs one on its own:
+you click **Install**. No GitHub account is needed.
 
 **Install** downloads the new version, checks it against the checksum GitHub
 keeps for it and checks that it starts, then replaces the program and
@@ -250,9 +208,6 @@ You don't need to change any of these. Set them as environment variables.
 | `SBS_CONFIG_HISTORY_KEEP` | 50 | Config versions kept per switch |
 | `SBS_STREAM_LOG_MAX_MB` | 1024 | Most disk space `logs/syslog` and `logs/traps` may each use |
 
-Other tuning settings, such as collection timing, are for development and
-testing.
-
 ## Files it keeps
 
 All of these are in the app folder. None of them are replaced by an update.
@@ -268,14 +223,3 @@ All of these are in the app folder. None of them are replaced by an update.
 | `known-hosts.json` | Trusted SSH host keys |
 | `logs/` | The app log (connections and errors only, never session content), the event log, and received syslog and traps |
 | `updates/` | Update settings, downloads and the previous version |
-
-## Development
-
-This repository holds only what builds, installs and runs the app. The
-tests, the recorded switches they run against, the lab tools and the design
-documents are kept in a separate, private development repository, where all
-the work happens. Each release copies the app's files from there
-to here, so the two never differ.
-
-To build the server from this repository you need only
-[Go](https://go.dev/dl/): `cd go && go build ./cmd/sbs-server`.

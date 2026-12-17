@@ -4,10 +4,8 @@
 package snmpx
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/josvitt/sbs-management-tool/go/internal/appfiles"
 	"math"
 	"net"
 	"os"
@@ -91,33 +89,37 @@ func TargetFrom(m map[string]any) Target {
 	return t
 }
 
-// ---- the never-read rules (rules/never-read.json) ----
+// ---- the never-read rules ----
 
+// A rule names an object the app never reads, because reading it has
+// crashed a switch. A GET that names Column (or anything under it) is
+// refused unsent. A GETNEXT or GETBULK that would start in
+// [SkipFrom, ResumeAt) starts at ResumeAt instead. A GETBULK that starts
+// under Near and before SkipFrom asks for one row at a time: with more, the
+// switch works out the rows that follow, and an empty table lets them run
+// on into the column. A new rule gets a case in neverread_test.go and a note
+// in docs/SWITCH-NOTES.md.
 type rule struct {
-	Name     string `json:"name"`
-	Column   string `json:"column"`
-	SkipFrom string `json:"skipFrom"`
-	ResumeAt string `json:"resumeAt"`
-	Near     string `json:"near"`
+	Name     string
+	Column   string
+	SkipFrom string
+	ResumeAt string
+	Near     string
 }
 
-var neverRead []rule
-
-// LoadRules reads rules/never-read.json from the install folder. Without it
-// the server will not talk to a switch at all.
-func LoadRules(appDir string) error {
-	raw, err := appfiles.ReadFile(appDir, "rules/never-read.json")
-	if err != nil {
-		return err
-	}
-	var f struct {
-		Rules []rule `json:"rules"`
-	}
-	if err := json.Unmarshal(raw, &f); err != nil {
-		return err
-	}
-	neverRead = f.Rules
-	return nil
+var neverRead = []rule{
+	// Seen on a C1300-24MGP-4X, firmware 4.1.9.92, 3 Dec 2026: reading it
+	// for an ECDSA key crashed the switch (a fatal Range error in its SNMP
+	// task, then a restart). It follows the SSH key table (V.78.2.3.1, last
+	// column .4) and the fingerprint table's user name (.5.1.1); the app
+	// reads the fingerprint (.5.1.4) and nothing in between.
+	{
+		Name:     "rlSshServerAuthorizedUserPublicKeyFingerprintAlgorithm",
+		Column:   "1.3.6.1.4.1.9.6.1.101.78.2.5.1.2",
+		SkipFrom: "1.3.6.1.4.1.9.6.1.101.78.2.3.1.4",
+		ResumeAt: "1.3.6.1.4.1.9.6.1.101.78.2.5.1.4",
+		Near:     "1.3.6.1.4.1.9.6.1.101.78",
+	},
 }
 
 func under(oid, base string) bool { return oid == base || strings.HasPrefix(oid, base+".") }

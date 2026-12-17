@@ -16,7 +16,7 @@
 # bin/sbs-server-<os>-<cpu>[.exe], the same programs: the updater keeps the
 # one for its machine (docs/UPDATE-PROTOCOL.md section 1).
 #
-# Each program carries the page and the rules (go/internal/appfiles, the
+# Each program carries the page (go/internal/appfiles, the
 # "bundled" tag) and its version, so it runs alone. Pure Go (no cgo), so it
 # cross-compiles here; -trimpath and an empty build id keep the build
 # reproducible, and the archive is too: sorted names, no owners, every file
@@ -41,10 +41,10 @@ src="$work/go-src"
 mkdir -p "$app/bin" "$src"
 printf '{\n  "name": "sbs-management-tool",\n  "version": "%s",\n  "private": true\n}\n' "$version" > "$app/package.json"
 
-# The Go source, the page and the rules at HEAD (not the working tree).
-git -C "$root" archive --format=tar HEAD go public rules | tar -x -C "$src"
+# The Go source and the page at HEAD (not the working tree).
+git -C "$root" archive --format=tar HEAD go public | tar -x -C "$src"
 mkdir -p "$src/go/internal/appfiles/files"
-mv "$src/public" "$src/rules" "$src/go/internal/appfiles/files/"
+mv "$src/public" "$src/go/internal/appfiles/files/"
 # The Windows program is a windowed one (-H windowsgui): Windows opens no
 # command window for it, and it shows an icon by the clock instead
 # (go/internal/desktop). Its icon and manifest are in cmd/sbs-server's .syso.

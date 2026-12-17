@@ -31,7 +31,6 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/dashkey"
 	"github.com/josvitt/sbs-management-tool/go/internal/desktop"
 	"github.com/josvitt/sbs-management-tool/go/internal/service"
-	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 	"github.com/josvitt/sbs-management-tool/go/internal/starter"
 )
 
@@ -113,9 +112,6 @@ func main() {
 		log.SetOutput(applog.Writer{})
 	}
 
-	if err := snmpx.LoadRules(*appDir); err != nil {
-		log.Fatalf("could not read rules/never-read.json: %v", err)
-	}
 	if *check {
 		// Everything New reads at start, without starting anything.
 		if _, err := fs.Stat(appfiles.FS(*appDir), "public/mib/oid-db.json"); err != nil {

@@ -1,14 +1,3 @@
-logs/
-state.enc
-state.enc.*
-.state-key
-history.json
-layouts.json
-checks.json
-known-hosts.json
-config-history/
-updates/
-api-samples.jsonl
-dist/
 bin/
+dist/
 go/internal/appfiles/files/

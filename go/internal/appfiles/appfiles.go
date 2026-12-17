@@ -1,5 +1,5 @@
 // Package appfiles is where the program finds the files a release ships
-// beside it: the page (public/) and the rules (rules/).
+// beside it: the page (public/).
 //
 // A program built for a release (scripts/build-bundle.sh, the "bundled"
 // build tag) carries them inside itself, with its version, so one file is
@@ -21,7 +21,7 @@ import (
 // source); set by the bundled build.
 var Version = ""
 
-// Embedded says the program carries the page and rules.
+// Embedded says the program carries the page.
 func Embedded() bool { return embedded != nil }
 
 // OnDisk says the install folder has its own copy of the page.
@@ -30,8 +30,8 @@ func OnDisk(appDir string) bool {
 	return err == nil && st.IsDir()
 }
 
-// FS is the app's shipped files, rooted like the install folder (public/,
-// rules/): the folder's own when it has public/ or the program carries
+// FS is the app's shipped files, rooted like the install folder (public/):
+// the folder's own when it has public/ or the program carries
 // none, else the ones inside the program.
 func FS(appDir string) fs.FS {
 	if embedded == nil || OnDisk(appDir) {

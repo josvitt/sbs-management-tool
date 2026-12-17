@@ -26,7 +26,7 @@
 #
 # Like the Windows service, this runs headless, starts on boot, restarts on
 # failure, and keeps collecting with no browser open. The vault key and state
-# live in the app directory and survive reboots (SERVER-STANDARD §7, §9).
+# live in the app directory and survive reboots.
 
 [Unit]
 Description=SBS Management Tool (Cisco Catalyst 1200/1300 management over SNMP/SSH/serial)
