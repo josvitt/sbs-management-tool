@@ -12,9 +12,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -107,14 +109,19 @@ func Presented(host string, port int, timeout time.Duration) (string, error) {
 }
 
 // nodeNetError is a dial failure as Node words it (connect ECONNREFUSED ...).
+// Windows words them its own way ("No connection could be made because the
+// target machine actively refused it", WSAECONNREFUSED 10061), so the error
+// number is checked as well as the text.
 func nodeNetError(err error, addr string) string {
 	s := err.Error()
+	var en syscall.Errno
+	winErr := func(n syscall.Errno) bool { return runtime.GOOS == "windows" && errors.As(err, &en) && en == n }
 	switch {
-	case strings.Contains(s, "connection refused"):
+	case errors.Is(err, syscall.ECONNREFUSED) || winErr(10061) || strings.Contains(s, "connection refused"):
 		return "connect ECONNREFUSED " + addr
-	case strings.Contains(s, "no route to host"):
+	case winErr(10065) || strings.Contains(s, "no route to host"):
 		return "connect EHOSTUNREACH " + addr
-	case strings.Contains(s, "network is unreachable"):
+	case winErr(10051) || strings.Contains(s, "network is unreachable"):
 		return "connect ENETUNREACH " + addr
 	}
 	return s

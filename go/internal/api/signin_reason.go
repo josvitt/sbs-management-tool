@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -46,7 +47,7 @@ func hostAnswers(host string) bool {
 			if err == nil {
 				c.Close()
 			}
-			got <- err == nil || errors.Is(err, syscall.ECONNREFUSED)
+			got <- err == nil || isRefused(err)
 		}(p)
 	}
 	for range knockPorts {
@@ -67,7 +68,8 @@ func signInReason(host string, version any, err string) string {
 		}
 	}
 	// The address sent back "port closed" for SNMP (ICMP port unreachable).
-	if strings.Contains(low, "connection refused") {
+	// Windows reports that on a UDP socket as a reset (WSAECONNRESET).
+	if strings.Contains(low, "connection refused") || strings.Contains(low, "forcibly closed by the remote host") {
 		return "Something answered at " + host + ", but not SNMP. Turn SNMP on for the switch, or check that " + host + " is the switch’s address."
 	}
 	if hostAnswers(host) {
@@ -79,4 +81,15 @@ func signInReason(host string, version any, err string) string {
 			", that SNMP is turned on, and that the switch lets this computer use SNMP."
 	}
 	return "Nothing answered at " + host + ". Check the address, that the switch is on, and that this computer can reach it."
+}
+
+// isRefused says whether err is a refused connection, on any system.
+// Windows calls it WSAECONNREFUSED (10061), which syscall.ECONNREFUSED does
+// not match there.
+func isRefused(err error) bool {
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return true
+	}
+	var en syscall.Errno
+	return runtime.GOOS == "windows" && errors.As(err, &en) && en == 10061
 }

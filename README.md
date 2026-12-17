@@ -250,8 +250,8 @@ You don't need to change any of these. Set them as environment variables.
 | `SBS_CONFIG_HISTORY_KEEP` | 50 | Config versions kept per switch |
 | `SBS_STREAM_LOG_MAX_MB` | 1024 | Most disk space `logs/syslog` and `logs/traps` may each use |
 
-Collection timing and other tuning settings are described in
-[docs/SERVER-STANDARD.md](docs/SERVER-STANDARD.md).
+Other tuning settings, such as collection timing, are for development and
+testing.
 
 ## Files it keeps
 
@@ -271,55 +271,11 @@ All of these are in the app folder. None of them are replaced by an update.
 
 ## Development
 
-The app is written in Go (`go/`) and the browser code in plain JavaScript
-(`public/`). Working on it needs only [Go](https://go.dev/dl/): nothing in the
-repository uses Node or npm.
+This repository holds only what builds, installs and runs the app. The
+tests, the recorded switches they run against, the lab tools and the design
+documents are kept in a separate, private development repository, where all
+the work happens. Each release copies the app's files from there
+to here, so the two never differ.
 
-- `cd go && go build ./cmd/sbs-server` builds the server; `go test ./...`
-  runs its tests.
-- The browser code is in `public/src/`, one file per feature.
-  `cd go && go run ./cmd/build-app` joins it into `public/app.js`, which the
-  page loads (`go test ./...` fails while the two differ).
-- `scripts/build-bundle.sh` builds what a release carries, and
-  `go run ./cmd/check-bundle` checks it.
-- The tests include a replay of a real C1300-24MGP-4X with private details
-  removed (`test/fixtures/live/`), and the page scripts' own tests, which run
-  in Go's JavaScript engine (`go/internal/pagetest/`). GitHub runs them on
-  every push and pull request.
-- `cd go && go run ./cmd/test-app` runs the app against that recorded
-  switch, to try a page in a browser.
-- `cd go && go test ./e2e/` runs the browser tests (`go/e2e/`): the real
-  app in Chrome or Chromium against the same recorded switch, with each flow
-  clicked through to its end. It uses the Chrome it finds, or the one
-  `SBS_CHROME` names. GitHub runs them too.
-- The lab program (`go/cmd/lab`, `lab list` names its tests) runs
-  supervised tests against a real switch. Each one records the switch's
-  state, makes its writes through the app's own code, reads them back and
-  puts everything back. They never save the configuration. They share
-  `go/internal/labkit`, and `docs/SWITCH-NOTES.md` says what each one
-  proved.
-- **Live tests on the lab switch, unattended:** the **Live switch tests**
-  workflow runs them on 192.168.98.253 from a self-hosted runner in the lab,
-  backs the switch up first and puts it back afterwards
-  (`lab backup`, `lab run`, `lab restore`). Setup and safety:
-  [docs/LAB-RUNNER.md](docs/LAB-RUNNER.md).
-- **Releases:** every merge to `main` is published as a GitHub release,
-  but only once its tests pass. In the pull request, bump the version in
-  `VERSION` and add `release-notes/v<version>.md` in plain language.
-  Without them, the release takes the next patch number and builds its
-  notes from the pull request titles.
-
-## Other documents
-
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) is the short map: how the
-  program starts, where the code is, and how it is checked.
-- [docs/SERVER-STANDARD.md](docs/SERVER-STANDARD.md) covers how the server
-  works: collection, events, storage, the service, product support, shared
-  helpers and self-update.
-- [docs/MODULE-STANDARD.md](docs/MODULE-STANDARD.md) covers how the dashboard
-  panels are built: visual design, behaviour and the shared helpers.
-- [docs/SWITCH-NOTES.md](docs/SWITCH-NOTES.md) covers how the Catalyst
-  switches behave over SNMP and the CLI, and how the code handles that.
-- [docs/LAB-RUNNER.md](docs/LAB-RUNNER.md) covers the lab runner: how the
-  live switch tests run unattended, and how to set the runner up.
-- `release-notes/` has what changed in each version.
+To build the server from this repository you need only
+[Go](https://go.dev/dl/): `cd go && go build ./cmd/sbs-server`.
