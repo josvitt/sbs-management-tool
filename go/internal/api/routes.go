@@ -210,8 +210,19 @@ func (s *Server) ping(w http.ResponseWriter, b map[string]any) {
 	}
 	p := collector.RunProbe(s.MIB, t, nil)
 	if !p.Reachable && p.Ms == 0 && p.Error != "" {
+		if b["explain"] == true {
+			host, _ := t["host"].(string)
+			writeJSON(w, 400, map[string]any{"error": p.Error, "reason": signInReason(host, t["version"], p.Error)})
+			return
+		}
 		fail(w, 400, p.Error)
 		return
 	}
-	writeJSON(w, 200, p.JSON())
+	out := p.JSON()
+	// The add-switch form says why in words (signin_reason.go).
+	if !p.Reachable && b["explain"] == true {
+		host, _ := t["host"].(string)
+		out["reason"] = signInReason(host, t["version"], p.Error)
+	}
+	writeJSON(w, 200, out)
 }

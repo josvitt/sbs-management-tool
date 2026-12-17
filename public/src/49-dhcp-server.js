@@ -138,9 +138,9 @@
       const { actions, apply } = applyActions(pool ? 'Change network pool' : 'Add network pool');
       apply.addEventListener('click', (e) => {
         const m = mask();
-        if (!m) { toast('Give the mask as an address like 255.255.255.0, or a prefix length from 8 to 30.', 'error'); return; }
+        if (!m) { toast('Enter the mask as an address like 255.255.255.0, or a prefix length from 8 to 30.', 'error'); return; }
         const l = leasePick.value() === 'infinite' ? null : Number(days.value || 0) * 86400 + Number(hours.value) * 3600 + Number(mins.value) * 60;
-        if (l !== null && (!/^\d+$/.test(days.value.trim() || '0') || l <= 0)) { toast('Give the lease as whole days, hours and minutes, more than 0.', 'error'); return; }
+        if (l !== null && (!/^\d+$/.test(days.value.trim() || '0') || l <= 0)) { toast('Enter the lease as whole days, hours and minutes, more than 0.', 'error'); return; }
         panelWrite(DHCPS, e.currentTarget, s, pool ? '/api/dhcp-server/pool/change' : '/api/dhcp-server/pool',
           Object.assign({ name: pool ? pool.name : name.value.trim(), subnet: subnet.value.trim(), mask: m, start: start.value.trim(), end: end.value.trim(), lease: l }, opts()),
           pool ? 'Change network pool ' + pool.name : 'Add a network pool', closePopoutOf(pane));
@@ -184,7 +184,7 @@
       const { actions, apply } = applyActions('Add excluded range');
       apply.addEventListener('click', (e) => {
         const a = start.value.trim(), b = end.value.trim() || a;
-        if (!ipv4Ok(a) || !ipv4Ok(b)) { toast('Give each address as an IPv4 address like 192.0.2.1.', 'error'); return; }
+        if (!ipv4Ok(a) || !ipv4Ok(b)) { toast('Enter each address as an IPv4 address like 192.0.2.1.', 'error'); return; }
         panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/excluded', { start: a, end: b }, 'Add an excluded range', closePopoutOf(pane));
       });
       pane.appendChild(actions);
@@ -235,7 +235,7 @@
       const { actions, apply } = applyActions(host ? 'Change static host' : 'Add static host');
       apply.addEventListener('click', (e) => {
         const m = mask();
-        if (!m) { toast('Give the mask as an address like 255.255.255.0, or a prefix length from 8 to 30.', 'error'); return; }
+        if (!m) { toast('Enter the mask as an address like 255.255.255.0, or a prefix length from 8 to 30.', 'error'); return; }
         const isMac = idPick.value() === 'mac';
         panelWrite(DHCPS, e.currentTarget, s, host ? '/api/dhcp-server/host/change' : '/api/dhcp-server/host',
           Object.assign({ name: host ? host.name : name.value.trim(), ip: ip.value.trim(), mask: m, idType: isMac ? 'mac' : 'client-id',
@@ -293,7 +293,7 @@
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Add DHCP option');
       apply.addEventListener('click', (e) => {
-        if (!/^\d{1,3}$/.test(code.value.trim()) || Number(code.value) > 255) { toast('Give the code as a number from 0 to 255.', 'error'); return; }
+        if (!/^\d{1,3}$/.test(code.value.trim()) || Number(code.value) > 255) { toast('Enter the code as a number from 0 to 255.', 'error'); return; }
         panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/option', { pool: pool.value, code: Number(code.value), type: type.value, value: value.value.trim(), description: desc.value.trim() },
           'Add a DHCP option', closePopoutOf(pane));
       });
@@ -421,8 +421,8 @@
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Add UDP relay');
       apply.addEventListener('click', (e) => {
-        if (!/^\d{1,5}$/.test(port.value.trim()) || Number(port.value) < 1 || Number(port.value) > 65535) { toast('Give the port as a number from 1 to 65535.', 'error'); return; }
-        if (!ipv4Ok(dst.value.trim())) { toast('Give the destination as an IPv4 address like 192.0.2.69.', 'error'); return; }
+        if (!/^\d{1,5}$/.test(port.value.trim()) || Number(port.value) < 1 || Number(port.value) > 65535) { toast('Enter the port as a number from 1 to 65535.', 'error'); return; }
+        if (!ipv4Ok(dst.value.trim())) { toast('Enter the destination as an IPv4 address like 192.0.2.69.', 'error'); return; }
         panelWrite(DHCPS, e.currentTarget, s, '/api/udp-relay', { source: src.value, port: Number(port.value), destination: dst.value.trim() }, 'Add a UDP relay', closePopoutOf(pane));
       });
       pane.appendChild(actions);

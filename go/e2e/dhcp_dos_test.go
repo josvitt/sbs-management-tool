@@ -56,7 +56,7 @@ func TestDHCPRelayRefusesABadServer(t *testing.T) {
 	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay", "Properties")
 	p.GetByRole("textbox", Name("DHCP server IP address")).Fill("192.0.2.300")
 	p.GetByRole("button", Name("Add server")).Click()
-	p.GetByText("Give the server as an IPv4 address like 192.0.2.67.").ToBeVisible()
+	p.GetByText("Enter the server as an IPv4 address like 192.0.2.67.").ToBeVisible()
 }
 
 func TestDoSProtectionModeAndRange(t *testing.T) {

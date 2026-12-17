@@ -713,12 +713,14 @@
     // instead of an empty dashboard that silently never populates.
     const collectBtn = s.collectBtn;
     if (collectBtn) { collectBtn.disabled = true; collectBtn.dataset.label = collectBtn.textContent; collectBtn.textContent = 'Checking\u2026'; }
-    fetch('/api/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: t }) })
+    fetch('/api/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: t, explain: true }) })
       .then((r) => r.json())
       .then((res) => {
         if (collectBtn) { collectBtn.disabled = false; if (collectBtn.dataset.label) collectBtn.textContent = collectBtn.dataset.label; }
         if (!res || !res.reachable) {
-          showErr(s.targetError, 'The switch did not answer with these credentials' +
+          // The server says which part to fix: the v3 user or passwords, SNMP
+          // on a switch that is there, or the address (signin_reason.go).
+          showErr(s.targetError, res && res.reason ? res.reason : 'The switch did not answer with these credentials' +
             (res && res.error ? ' (' + res.error + ')' : '') + '. Check the host, SNMP version, and community or v3 settings.');
           return;
         }

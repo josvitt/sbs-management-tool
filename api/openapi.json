@@ -11838,6 +11838,10 @@
         "properties": {
          "target": {
           "$ref": "#/components/schemas/Target"
+         },
+         "explain": {
+          "type": "boolean",
+          "description": "When the switch does not answer, also say why in words (reason): which SNMPv3 part is wrong, or whether the address answers at all."
          }
         },
         "required": [
@@ -11874,6 +11878,10 @@
           },
           "uptime": {
            "type": "integer"
+          },
+          "reason": {
+           "type": "string",
+           "description": "With explain: why the switch did not answer, in words for the add-switch form."
           }
          },
          "required": [

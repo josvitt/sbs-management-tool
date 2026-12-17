@@ -131,7 +131,7 @@
       if (addrMode.value === 'all') { body.ip = 'any'; } else {
         const a = ip.value.trim();
         const m = dosMaskOf(mask.value) || '255.255.255.255';
-        if (!isIpv4(a) || !isIpv4(m)) { toast('Give an IPv4 address like 192.0.2.10, and a mask like 255.255.255.0 or a prefix length like 24.', 'error'); return; }
+        if (!isIpv4(a) || !isIpv4(m)) { toast('Enter an IPv4 address like 192.0.2.10, and a mask like 255.255.255.0 or a prefix length like 24.', 'error'); return; }
         body.ip = a; body.mask = m;
       }
       if (def.kind === 'syn') {

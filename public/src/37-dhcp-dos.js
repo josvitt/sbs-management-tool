@@ -77,7 +77,7 @@
           { confirmText: 'Tap again to remove', explain: 'The switch stops passing requests to ' + ip + '.' })]), sig: 'rm' }]
     })));
     addRow(s, body, [['DHCP server IP address', '192.0.2.67', 16]], 'Add server', (btn, [ip]) => {
-      if (!isIpv4(ip)) { toast('Give the server as an IPv4 address like 192.0.2.67.', 'error'); return; }
+      if (!isIpv4(ip)) { toast('Enter the server as an IPv4 address like 192.0.2.67.', 'error'); return; }
       panelWrite('dhcp', btn, s, '/api/dhcp/relay-server/add', { ip }, 'Add server');
     });
 
@@ -173,7 +173,7 @@
           { confirmText: 'Tap again to remove' })]), sig: 'rm' }]
     })));
     addRow(s, body, [['IP address', '203.0.113.0', 16], ['Mask', '255.255.255.0', 16]], 'Add range', (btn, [ip, mask]) => {
-      if (!isIpv4(ip) || !isIpv4(mask)) { toast('Give the range as an address and a mask, like 203.0.113.0 and 255.255.255.0.', 'error'); return; }
+      if (!isIpv4(ip) || !isIpv4(mask)) { toast('Enter the range as an address and a mask, like 203.0.113.0 and 255.255.255.0.', 'error'); return; }
       panelWrite('security', btn, s, '/api/security/martian/add', { ip, mask }, 'Add range');
     });
 

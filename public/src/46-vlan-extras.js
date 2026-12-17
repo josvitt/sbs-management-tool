@@ -155,7 +155,7 @@
       lenField.hidden = true;
       maskMode.addEventListener('change', () => { lenField.hidden = maskMode.value !== 'len'; });
       check = () => {
-        if (!/^([0-9a-f]{2}[:-]?){5}[0-9a-f]{2}$/i.test(mac.value.trim())) return 'Give a MAC address like 00:00:5e:00:53:00.';
+        if (!/^([0-9a-f]{2}[:-]?){5}[0-9a-f]{2}$/i.test(mac.value.trim())) return 'Enter a MAC address like 00:00:5e:00:53:00.';
         const n = maskMode.value === 'host' ? 48 : Number(len.value);
         if (!Number.isInteger(n) || n < 9 || n > 48) return 'The prefix mask is 9 to 48.';
         body.mac = mac.value.trim(); body.mask = n;
@@ -168,7 +168,7 @@
       sec.body.appendChild(field('Prefix Mask (1 - 32)', prefix));
       check = () => {
         const n = Number(prefix.value);
-        if (!isIpv4(ip.value.trim())) return 'Give an IPv4 address like 192.0.2.0.';
+        if (!isIpv4(ip.value.trim())) return 'Enter an IPv4 address like 192.0.2.0.';
         if (!Number.isInteger(n) || n < 1 || n > 32) return 'The prefix mask is 1 to 32.';
         body.ip = ip.value.trim(); body.prefix = n;
         return '';

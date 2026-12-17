@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/checks"
+	"github.com/josvitt/sbs-management-tool/go/internal/health"
 	"github.com/josvitt/sbs-management-tool/go/internal/reads"
 	"github.com/josvitt/sbs-management-tool/go/internal/store"
 )
@@ -109,6 +110,7 @@ type swState struct {
 	lastSettingsAt    time.Time
 	fullAlerts        []map[string]any
 	errBase           *errBase
+	stpHist           []health.StpSample // topology change counts this tick read (health.StpRecent)
 	checks            map[string]any
 	checksSig         string
 	moduleCols        map[string][]string
@@ -873,6 +875,17 @@ func (c *Collector) fastChecks(host string, target map[string]any, st *swState, 
 			judged["previousElapsedMs"] = float64(c.Now().Sub(st.errBase.at).Milliseconds())
 		}
 		c.noteErrorBase(st, ifs)
+	}
+	// Spanning tree churn needs the count over time: only a count this tick
+	// read goes in, so a stale one from the last full read is never dated now.
+	if cell := scalars["dot1dStpTopChanges"]; cell != nil {
+		if n := reads.Number(cell["value"]); !math.IsNaN(n) {
+			var changes float64
+			var span time.Duration
+			st.stpHist, changes, span = health.StpRecent(st.stpHist, c.Now(), n)
+			judged["stpRecentChanges"] = changes
+			judged["stpRecentMs"] = float64(span.Milliseconds())
+		}
 	}
 	var fresh []map[string]any
 	if c.d.BuildAlerts != nil {

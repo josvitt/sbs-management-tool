@@ -48,7 +48,7 @@ func TestAnErrorStaysUnderItsButton(t *testing.T) {
 	openSection(p, "IPv4 Configuration", "DHCP Snooping/Relay", "Properties")
 	p.GetByRole("textbox", Name("DHCP server IP address")).Fill("192.0.2.300")
 	p.GetByRole("button", Name("Add server")).Click()
-	said := p.GetByRole("alert").Filter(HasText("Give the server as an IPv4 address like 192.0.2.67."))
+	said := p.GetByRole("alert").Filter(HasText("Enter the server as an IPv4 address like 192.0.2.67."))
 	said.ToBeVisible()
 	said.ToHaveClass(R(`sw-err`))
 	// It goes when the next button is pressed, not on a timer.

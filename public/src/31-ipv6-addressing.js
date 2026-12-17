@@ -77,7 +77,7 @@
     add.body.appendChild(el('div', 'card-sub', 'With EUI-64, give the prefix (like 2001:db8::); the switch makes the rest of the address from its MAC address.'));
     const a2 = applyActions('Add address');
     a2.apply.addEventListener('click', (e) => {
-      if (!addr.value.trim()) { toast('Give an IPv6 address.', 'error'); return; }
+      if (!addr.value.trim()) { toast('Enter an IPv6 address.', 'error'); return; }
       panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/add', { ifIndex: ifx, address: addr.value.trim(), prefixLength: Number(len.value), eui64: eui.value === '1' }, 'Add address', done);
     });
     add.body.appendChild(a2.actions);
@@ -215,8 +215,8 @@
         const go = el('button', 'btn', 'Add route'); go.type = 'button';
         go.addEventListener('click', (e) => {
           const m = /^(.+)\/(\d+)$/.exec(dest.value.trim());
-          if (!m) { toast('Give the destination as a prefix, like 2001:db8:1::/48, or ::/0 for the default route.', 'error'); return; }
-          if (!nh.value.trim()) { toast('Give the next hop address.', 'error'); return; }
+          if (!m) { toast('Enter the destination as a prefix, like 2001:db8:1::/48, or ::/0 for the default route.', 'error'); return; }
+          if (!nh.value.trim()) { toast('Enter the next hop address.', 'error'); return; }
           panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/add', { dest: m[1], prefixLength: Number(m[2]), nextHop: nh.value.trim(), ifIndex: Number(via.value), cost: Number(metric.value) }, 'Add route');
         });
         row.appendChild(field('Destination', dest));
@@ -248,7 +248,7 @@
       const addr = textInput('', '2001:db8::53'); addr.size = 24;
       const go = el('button', 'btn', 'Add DNS server'); go.type = 'button';
       go.addEventListener('click', (e) => {
-        if (!addr.value.trim()) { toast('Give the DNS server’s IPv6 address.', 'error'); return; }
+        if (!addr.value.trim()) { toast('Enter the DNS server’s IPv6 address.', 'error'); return; }
         panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/add', { address: addr.value.trim() }, 'Add DNS server');
       });
       row.appendChild(field('Address', addr));

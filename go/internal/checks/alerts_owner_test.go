@@ -37,6 +37,8 @@ func TestAlertWordsAndOwners(t *testing.T) {
 		scalars[k] = v
 	}
 	h["scalars"] = scalars
+	h["stpRecentChanges"] = 4.0
+	h["stpRecentMs"] = 240000.0
 	h["psus"] = []health.Row{{"index": "1", "rlEnvMonSupplyState": c(3, "critical"), "rlEnvMonSupplyStatusDescr": c("PS1")}}
 	h["fans"] = []health.Row{{"index": "1", "rlEnvMonFanState": c(2, "warning"), "rlEnvMonFanStatusDescr": c("Fan1")}}
 	h["sensors"] = []health.Row{{"index": "2", "entPhySensorType": c(8, "celsius"), "entPhySensorValue": c(70)}}
