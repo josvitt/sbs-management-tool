@@ -433,8 +433,14 @@ The icon by the clock (`go/internal/desktop`, `-tray-run`) asks
 and shows each batch as one Windows notification (`notify.Summary`); a click
 opens the dashboard. "Show notifications" in its menu turns them off for that
 user (HKCU `Software\SBS Management Tool`, `Notifications-<folder key>`). The
-server shows nothing itself. A service install has no icon, so no
-notifications yet.
+server shows nothing itself. A service has no desktop, so `-service install`
+also copies the program to the installing person's
+`%LocalAppData%\SBS Management Tool\notify-<folder key>.exe` and starts it
+at their sign-in with `-notify` (HKCU Run `SBSManagementToolNotify-<folder
+key>`): an icon that polls the same route with the person's copy of the
+dashboard key. It stays quiet while `-tray-run` runs for the folder, and
+ends when its sign-in start is gone; `-service uninstall` removes both. The
+copy is not updated with the app, so the route keeps its shape.
 
 ## 5. Gated config content-diff (the expensive-pull rule)
 

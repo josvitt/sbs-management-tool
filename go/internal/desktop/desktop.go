@@ -12,7 +12,9 @@
 //     its output in daemon\sbs-run.log, and an icon in the notification
 //     area with Open the dashboard, Open the logs folder, Show notifications,
 //     Start when I sign in, Install as a Windows service and Quit. It shows
-//     the app's notifications (internal/notify) as Windows notifications. One runs per install
+//     the app's notifications (internal/notify) as Windows notifications.
+//   - -notify is the icon of a service install, which shows the service's
+//     notifications for the person who installed it (notifier_windows.go). One runs per install
 //     folder; a second start opens the dashboard instead.
 //   - Run from a command prompt with other flags (-service install, -check,
 //     -version, -run), the program writes to that prompt's window

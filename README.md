@@ -121,8 +121,17 @@ starts again after a reboot, before anyone signs in.
    printed.
 
 The service is called "SBS Management Tool". It runs with no window under
-Windows' limited **LocalService** account. With no icon, it shows no
-Windows notifications; the dashboard's Events page still lists everything.
+Windows' limited **LocalService** account.
+
+**Notifications with the service.** The service has no desktop, so
+installing it also sets up a small **sbs** icon by the clock for the person
+who installed it. It starts each time they sign in and shows the service's
+Windows notifications (a switch not answering or answering again, a
+restart, a critical problem and when it clears). Right-click it to open the
+dashboard, turn **Show notifications** off, or quit it until the next
+sign-in. Removing the service removes the icon too. Another person on the
+same PC who wants notifications installs the service again while signed in
+as themselves.
 
 **Installing the service makes its folder private.** Only administrators and
 the service itself can open it, because it holds your saved switch
