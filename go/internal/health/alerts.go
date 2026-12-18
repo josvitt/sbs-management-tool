@@ -361,8 +361,9 @@ func dropSmallPse(h map[string]any) {
 }
 
 var (
-	reModelFull = regexp.MustCompile(`C1300-[0-9]+[A-Z]*(?:-[A-Z])?-[0-9]*[A-Z]+`)
-	reModelAny  = regexp.MustCompile(`C1300-[A-Z0-9-]+`)
+	// C1200-, C1300- and C1300X- model numbers (C1300-24MGP-4X, C1300X-24T-4X).
+	reModelFull = regexp.MustCompile(`C1[23]00X?-[0-9]+[A-Z]*(?:-[A-Z])?-[0-9]*[A-Z]+`)
+	reModelAny  = regexp.MustCompile(`C1[23]00X?-[A-Z0-9-]+`)
 )
 
 // detectModel pulls a model number out of sysDescr, stack product id or

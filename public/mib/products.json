@@ -7,11 +7,38 @@
       "label": "Catalyst 1300X",
       "db": "mib/oid-db-c1300x.json",
       "match": [
-        "C1300X"
+        "C1300X",
+        "Catalyst 1300X"
       ],
       "features": {
         "ospf": true,
         "ptp": true
+      },
+      "models": {
+        "C1300X-24P-4X": {
+          "poeWatts": 385,
+          "poePorts": 24
+        },
+        "C1300X-48P-4X": {
+          "poeWatts": 740,
+          "poePorts": 48
+        },
+        "C1300X-24MU-4X": {
+          "poeWatts": 740,
+          "poePorts": 24
+        },
+        "C1300X-10NU-2X": {
+          "poeWatts": 385,
+          "poePorts": 10
+        },
+        "C1300X-24NGU-4X": {
+          "poeWatts": 740,
+          "poePorts": 24
+        },
+        "C1300X-48NGU-4X": {
+          "poeWatts": 740,
+          "poePorts": 48
+        }
       }
     },
     {
@@ -19,7 +46,8 @@
       "label": "Catalyst 1300",
       "db": "mib/oid-db.json",
       "match": [
-        "C1300"
+        "C1300",
+        "Catalyst 1300"
       ],
       "features": {
         "ospf": false,
@@ -97,7 +125,8 @@
       "label": "Catalyst 1200",
       "db": "mib/oid-db.json",
       "match": [
-        "C1200"
+        "C1200",
+        "Catalyst 1200"
       ],
       "features": {
         "ospf": false,

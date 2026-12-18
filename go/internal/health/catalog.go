@@ -239,6 +239,9 @@ var ifMibFallback = []struct{ Col, OID string }{
 	{"rlifPresentHighSpeed", "1.3.6.1.2.1.31.1.1.1.15"},
 	{"rlifPresentInErrors", "1.3.6.1.2.1.2.2.1.14"},
 	{"rlifPresentOutErrors", "1.3.6.1.2.1.2.2.1.20"},
+	// ifLastChange: the C1300X (4.10) leaves rlifPresentTable empty, and the
+	// port's Last change is this on it.
+	{"rlifPresentLastChange", "1.3.6.1.2.1.2.2.1.9"},
 	{"rlifPresentHCInOctets", "1.3.6.1.2.1.31.1.1.1.6"},
 	{"rlifPresentHCOutOctets", "1.3.6.1.2.1.31.1.1.1.10"},
 }

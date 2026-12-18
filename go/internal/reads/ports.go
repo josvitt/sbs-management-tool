@@ -158,8 +158,45 @@ var (
 	phyStatus   = map[int]string{1: "none", 2: "success", 3: "inProgress", 4: "notSupported", 5: "unableToRun", 6: "aborted", 7: "failed"}
 )
 
+// btColsX are where the C1300X keeps the 802.3bt columns: in
+// rlPethPsePortTable (rlPeth), not in a table of their own (C1300X MIB set
+// 4.10.3.26; the C1300's rlPethPseBtPortTable column on the left).
+var btColsX = map[int]int{2: 31, 3: 32, 4: 33, 5: 34, 6: 35, 7: 36, 8: 37, 9: 38,
+	11: 40, 12: 41, 13: 42, 14: 43, 15: 44, 16: 45, 17: 46, 18: 47, 19: 48, 20: 50, 21: 51}
+
+// btColumns are the 802.3bt columns read, in the C1300's numbering.
+var btColumns = []int{2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21}
+
+// readPoeBtRows reads the 802.3bt columns where the switch keeps them: the
+// C1300's rlPethPseBtPortTable, else the C1300X's columns of
+// rlPethPsePortTable, renumbered to the C1300's columns.
+func (r *R) readPoeBtRows() ([]Row, error) {
+	rows, err := r.WalkColumns(btPorts, btColumns)
+	if err != nil || len(rows) > 0 {
+		return rows, err
+	}
+	var xcols []int
+	for _, c := range btColumns {
+		xcols = append(xcols, btColsX[c])
+	}
+	xrows, err := r.WalkColumns(rlPeth, xcols)
+	if err != nil {
+		return nil, err
+	}
+	for i := range xrows {
+		cols := map[int]any{}
+		for _, c := range btColumns {
+			if v, ok := xrows[i].Cols[btColsX[c]]; ok {
+				cols[c] = v
+			}
+		}
+		xrows[i].Cols = cols
+	}
+	return xrows, nil
+}
+
 func (r *R) readPoeBt() (map[string]M, error) {
-	rows, err := r.WalkColumns(btPorts, []int{2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21})
+	rows, err := r.readPoeBtRows()
 	if err != nil {
 		return nil, err
 	}
