@@ -140,7 +140,7 @@
 
     sub('Messages', entries.length ? nOf(entries.length, 'message', 'messages') + ', newest first. Times are the switch’s clock.' : '');
     if (entries.length) {
-      mountInto(body, s, p, 'logs:entries', LOG_COLS, logRows(entries, 'log:'), { pageSize: 50 });
+      mountInto(body, s, p, 'logs:entries', LOG_COLS, logRows(entries, 'log:'), { pageSize: 30, cls: 'log-table' });
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch has no messages in memory.'));
   }
 
@@ -318,7 +318,7 @@
       ? nOf(rows.length, 'restart', 'restarts') + ' the switch lists as unexpected, newest first, with what it logged as it went down. Times are the switch\u2019s clock.'
       : (r.pending ? 'The switch says it restarted unexpectedly but kept no message about it.' : 'The switch\u2019s list of unexpected restarts is empty' +
         (f ? ', but it saved a crash report.' : '. Some crashes leave it empty; the switch then saves a crash report on flash, and none is there now.')));
-    if (rows.length) mountInto(body, s, p, 'logs:restarts', LOG_COLS, logRows(rows, 'rs:'));
+    if (rows.length) mountInto(body, s, p, 'logs:restarts', LOG_COLS, logRows(rows, 'rs:'), { cls: 'log-table' });
     if (!f) return;
     if (!s._ktReconcile) {
       const when = [f.date, f.time].filter(Boolean).join(' ');

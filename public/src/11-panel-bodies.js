@@ -1117,18 +1117,37 @@
 
         // --- per VLAN / per instance, the way the CLI prints it ---
         // Only ports doing something: a 24-port switch times five VLANs is
-        // 120 rows of "Dsbl" that say nothing.
+        // 120 rows of "Dsbl" that say nothing. Each instance is one line,
+        // folded, that opens on its facts and ports: seven VLANs laid out in
+        // full made the page five screens tall. Which ones are open survives
+        // a repaint; a lone instance starts open.
         if (perInstance) {
+          p._stpOpen = p._stpOpen || new Set(instances.length === 1 ? ['inst:' + instId(instances[0])] : []);
           for (const inst of instances) {
             const id = instId(inst);
             const k = 'inst:' + id;
             let wrap = p._stpLive[k + ':wrap'];
-            if (!s._ktReconcile) { wrap = el('div', 'stp-instance'); p._stpLive[k + ':wrap'] = wrap; body.appendChild(wrap); }
+            let head = p._stpLive[k + ':sum'];
+            if (!s._ktReconcile) {
+              wrap = el('details', 'stp-instance');
+              wrap.open = p._stpOpen.has(k);
+              wrap.addEventListener('toggle', () => { if (wrap.open) p._stpOpen.add(k); else p._stpOpen.delete(k); reflowTallPanels(s); });
+              head = el('summary', 'stp-instance-sum');
+              wrap.appendChild(head);
+              p._stpLive[k + ':wrap'] = wrap; p._stpLive[k + ':sum'] = head;
+              body.appendChild(wrap);
+            }
             const amRoot = String(dv(inst.isRoot)) === 'yes';
-            live(k + ':head', wrap, 'stp-instance-head', (head) => {
-              head.appendChild(el('span', 'stp-instance-name', (pv ? 'VLAN ' : 'Instance ') + id));
-              head.appendChild(el('span', 'stp-instance-badge' + (amRoot ? ' root' : ''),
+            const taking = instPorts(id).active;
+            const forwarding = taking.filter((r) => /forward/i.test(String(stateOf(r)))).length;
+            live(k + ':head', head, 'stp-instance-head', (hd) => {
+              hd.appendChild(el('span', 'stp-instance-name', (pv ? 'VLAN ' : 'Instance ') + id));
+              hd.appendChild(el('span', 'stp-instance-badge' + (amRoot ? ' root' : ''),
                 amRoot ? 'this switch is the root' : 'root elsewhere'));
+              hd.appendChild(el('span', 'stp-instance-gist', [
+                amRoot ? '' : 'root port ' + (dv(inst.rootPort) || '?'),
+                taking.length ? nOf(forwarding, 'port') + ' forwarding' + (taking.length > forwarding ? ', ' + (taking.length - forwarding) + ' not forwarding' : '') : 'no ports taking part'
+              ].filter(Boolean).join('  \u00b7  ')));
             });
             const pick = (pvstCol, mstpCol) => dv(pv ? inst[pvstCol] : inst[mstpCol]);
             const hello = pick('rlBrgPvstOperVlanHelloTime', 'rldot1sMstpInstanceHelloTime');

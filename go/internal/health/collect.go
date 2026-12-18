@@ -902,7 +902,9 @@ func (k *collector) fetchPortInstances(mode string) ([]Row, map[string]any) {
 // each interface's speed it received and sent, as a percentage, averaged
 // over the time since the previous full collection (the byte counters
 // rlifPresentHCInOctets/HCOutOctets, or IF-MIB's ifHCIn/OutOctets, against
-// rlifPresentHighSpeed in Mb/s). An interface that is down, has no speed,
+// rlifPresentHighSpeed in Mb/s), with the bits a second each way (rxBps,
+// txBps) and the speed (Mb/s) the port history keeps. An interface that is
+// down, has no speed,
 // was not read both times, or whose counters went back (cleared, or the
 // switch restarted) has no figure.
 func portUtilization(rows []Row, p *Previous, since time.Duration) map[string]any {
@@ -921,20 +923,28 @@ func portUtilization(rows []Row, p *Previous, since time.Duration) map[string]an
 		if !ok || !finite(speed) || speed <= 0 {
 			continue
 		}
-		pct := func(now, then any) any {
+		// bps is the bits a second moved; nil when it can't be told.
+		bps := func(now, then any) any {
 			n, t := jsNumber(now), jsNumber(then)
 			if now == nil || then == nil || !finite(n) || !finite(t) || n < t {
 				return nil
 			}
-			v := (n - t) * 8 / secs / (speed * 1e6) * 100
-			return math.Round(math.Min(v, 100)*100) / 100
+			return math.Round((n - t) * 8 / secs)
 		}
-		rx := pct(valOr(r, "rlifPresentHCInOctets"), b.InOctets)
-		tx := pct(valOr(r, "rlifPresentHCOutOctets"), b.OutOctets)
-		if rx == nil && tx == nil {
+		pct := func(rate any) any {
+			v, ok := rate.(float64)
+			if !ok {
+				return nil
+			}
+			return math.Round(math.Min(v/(speed*1e6)*100, 100)*100) / 100
+		}
+		rxBps := bps(valOr(r, "rlifPresentHCInOctets"), b.InOctets)
+		txBps := bps(valOr(r, "rlifPresentHCOutOctets"), b.OutOctets)
+		if rxBps == nil && txBps == nil {
 			continue
 		}
-		out = append(out, map[string]any{"index": indexOf(r), "rx": rx, "tx": tx})
+		out = append(out, map[string]any{"index": indexOf(r), "rx": pct(rxBps), "tx": pct(txBps),
+			"rxBps": rxBps, "txBps": txBps, "speed": speed})
 	}
 	return map[string]any{"seconds": math.Round(secs), "ports": out}
 }

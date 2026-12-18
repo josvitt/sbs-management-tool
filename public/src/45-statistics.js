@@ -28,11 +28,17 @@
   // A counter as the switch's page shows it: the whole number, grouped.
   const countCell = (v) => ({ v: v == null ? '—' : grouped(v), mono: true });
 
+  // The Interface cell. With history, the name opens the interface's
+  // traffic history graph (the switch's "View Interface History Graph").
+  const ifCell = (s, ifIndex, history) => (history
+    ? { v: portNameOf(s, ifIndex), click: { open: () => openPortGraph(s, ifIndex) } }
+    : { v: portNameOf(s, ifIndex) });
+
   // One table of counters, a row per interface: [label, field] columns.
-  function statTable(s, body, p, id, rows, cols, pick) {
+  function statTable(s, body, p, id, rows, cols, pick, history) {
     return mountInto(body, s, p, id, ['Interface'].concat(cols.map((c) => c[0])), rows.map((r) => ({
       key: id + ':' + r.ifIndex,
-      cells: [{ v: portNameOf(s, r.ifIndex) }].concat(cols.map((c) => countCell((pick ? pick(r) : r)[c[1]])))
+      cells: [ifCell(s, r.ifIndex, history)].concat(cols.map((c) => countCell((pick ? pick(r) : r)[c[1]])))
     })), { pageSize: 30 });
   }
 
@@ -58,10 +64,10 @@
     const mins = Math.max(1, Math.round((u.seconds || 0) / 60));
     const pct = (v) => (v == null ? { v: '—' } : { v: (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + '%', mono: true, pill: v >= 80 ? 'warn' : undefined });
     statCard(s, body, p, rows, 'No port with a link moved traffic between the last two full reads.',
-      'How much of each port’s speed it sent (Tx) and received (Rx), averaged over the ' + nOf(mins, 'minute') + ' between the last two full reads. A port that is down is not listed.',
+      'How much of each port’s speed it sent (Tx) and received (Rx), averaged over the ' + nOf(mins, 'minute') + ' between the last two full reads. A port that is down is not listed. Select an interface to open its Interface History Graph.',
       () => mountInto(body, s, p, 'stats:util', ['Interface', 'Tx Utilization', 'Rx Utilization'], rows.sort(byIfIndex).map((r) => ({
         key: 'pu:' + r.ifIndex,
-        cells: [{ v: portNameOf(s, r.ifIndex) }, pct(r.tx), pct(r.rx)]
+        cells: [ifCell(s, r.ifIndex, true), pct(r.tx), pct(r.rx)]
       })), { pageSize: 30 }));
   }
 
@@ -77,12 +83,12 @@
     const rows = d.interfaces || [];
     const sub = (t, n) => { if (!s._ktReconcile) body.appendChild(subHead(t, n).node); };
     statCard(s, body, p, rows, 'The switch reports no interface counters.',
-      'What each port and port channel received and sent since the switch started or its counters were cleared (in port detail, Diagnostics).',
+      'What each port and port channel received and sent since the switch started or its counters were cleared (in port detail, Diagnostics). Select an interface to open its Interface History Graph.',
       () => {
         sub('Receive Statistics', '');
-        statTable(s, body, p, 'stats:ifrx', rows.slice().sort(byIfIndex), IF_RX);
+        statTable(s, body, p, 'stats:ifrx', rows.slice().sort(byIfIndex), IF_RX, null, true);
         sub('Transmit Statistics', '');
-        statTable(s, body, p, 'stats:iftx', rows.slice().sort(byIfIndex), IF_TX);
+        statTable(s, body, p, 'stats:iftx', rows.slice().sort(byIfIndex), IF_TX, null, true);
       });
   }
 

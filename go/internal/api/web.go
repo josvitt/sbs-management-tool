@@ -40,6 +40,7 @@ type Server struct {
 	mux    *routeMux
 
 	History    *store.History
+	PortHist   *store.PortHistory // each port's traffic over time
 	Events     *store.Events
 	Notify     *notify.Feed // the icon's notifications (internal/notify)
 	Collector  *collector.Collector
@@ -115,6 +116,7 @@ func New(appDir string) *Server {
 	s.LastRead = lastread.New(appDir, s.Vault)
 	health.SetAppDir(appDir)
 	s.History = store.NewHistory(appDir)
+	s.PortHist = store.NewPortHistory(appDir)
 	s.Events = store.NewEvents(appDir)
 	s.Notify = notify.New()
 	s.Events.OnRecord = s.Notify.Offer

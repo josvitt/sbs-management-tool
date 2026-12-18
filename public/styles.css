@@ -787,9 +787,15 @@ pre.fatal-report {
 /* ---------- per-VLAN / per-instance spanning tree ---------- */
 .stp-instance {
   border: 1px solid var(--panel-border); border-radius: 5px;
-  padding: 10px; margin: 10px 0; background: var(--panel-2);
+  padding: 0 10px; margin: 8px 0; background: var(--panel-2);
 }
-.stp-instance-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.stp-instance[open] { padding-bottom: 10px; }
+.stp-instance-sum { display: flex; align-items: baseline; gap: 8px; padding: 8px 0; cursor: pointer; list-style: none; }
+.stp-instance-sum::-webkit-details-marker { display: none; }
+.stp-instance-sum::before { content: '\25B8'; color: var(--muted); flex: 0 0 auto; }
+.stp-instance[open] > .stp-instance-sum::before { content: '\25BE'; }
+.stp-instance-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.stp-instance-gist { font-size: 12px; color: var(--muted); }
 .stp-instance-name { font-size: 13px; color: var(--amber); }
 .stp-instance-badge {
   font-size: 12px;
@@ -1080,7 +1086,10 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .graph-tick { font-family: var(--mono); font-size: 12px; fill: var(--muted); }
 .graph-line { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .graph-area { opacity: 0.12; }
-.graph-stats { display: flex; gap: 22px; margin-bottom: 12px; font-size: 12px; }
+.graph-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-bottom: 12px; font-size: 12px; }
+/* Which line is which on a graph of two (a port's Tx and Rx). */
+.graph-key { display: inline-flex; align-items: center; gap: 8px; }
+.graph-swatch { display: inline-block; width: 12px; height: 4px; border-radius: var(--r-s); }
 .graph-stats span { color: var(--muted); }
 .graph-stats b { color: var(--text); font-family: var(--mono); font-weight: 600; margin-left: 6px; }
 .card.clickable { cursor: pointer; }
@@ -1513,7 +1522,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   --focus: #5FD4C3;
 }
 
-:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--focus); outline-offset: 2px;
 }
 
@@ -2010,6 +2019,9 @@ html, body { overflow-x: clip; }
 .switch-pane .panel-resize, .switch-pane .panel-resize-x, .switch-pane .panel-resize-y { display: none; }
 td.mono, .data-table td.mono { font-family: var(--mono); font-size: 13px; color: var(--text); }
 .data-table.wrap-mono td.mono { overflow-wrap: anywhere; }
+/* A log message is one line: its time and its source never wrap. */
+.data-table.log-table td:nth-child(1), .data-table.log-table td:nth-child(3) { white-space: nowrap; }
+.data-table.log-table td:nth-child(4) { min-width: 22em; }
 
 /* ---------- v1.21: Every port, port channels, port defaults (35-every-port.js) ---------- */
 .ep-find {

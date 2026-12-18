@@ -96,6 +96,7 @@ type Deps struct {
 	ColumnOf           func(oid string) string
 	ScalarsFromModules func(got map[string]any) map[string]any
 	History            *store.History
+	PortHistory        *store.PortHistory // each port's traffic, from every full read (nil: none)
 	Events             *store.Events
 	// SaveLast keeps a switch's last full read (JSON) on disk, so the page
 	// has something to show at once after a restart; nil JSON deletes it.
@@ -778,6 +779,9 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 				st.fullAlerts = []map[string]any{}
 			}
 			c.noteErrorBase(st, data["interfaces"])
+			if pu, ok := data["portUtilization"].(map[string]any); ok && c.d.PortHistory != nil {
+				c.d.PortHistory.Append(host, pu, c.Now())
+			}
 			if plan != nil {
 				sc, _ := data["scalars"].(map[string]map[string]any)
 				if plan.Full["cpu"] {

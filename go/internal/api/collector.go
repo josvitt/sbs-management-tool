@@ -77,6 +77,7 @@ func (s *Server) newCollector() *collector.Collector {
 		FetchConfig:        fetch,
 		ScalarsFromModules: collector.ScalarsFromModules,
 		History:            s.History,
+		PortHistory:        s.PortHist,
 		Events:             s.Events,
 		SaveLast: func(key string, at time.Time, js []byte) {
 			if s.LastRead == nil {
@@ -110,6 +111,7 @@ func (s *Server) Shutdown() {
 	s.StopReceivers()
 	s.Collector.Stop()
 	s.History.Flush()
+	s.PortHist.Flush()
 }
 
 // writeBytes answers with JSON made earlier.
@@ -171,8 +173,23 @@ func (s *Server) collectorRoutes() {
 	s.mux.HandleFunc("GET /api/history/hosts", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"hosts": s.History.Hosts()})
 	})
+	s.mux.HandleFunc("GET /api/history/ports", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		host := q.Get("host")
+		if host == "" {
+			fail(w, 400, "host is required.")
+			return
+		}
+		if ix := q.Get("index"); ix != "" {
+			writeJSON(w, 200, store.Obj{{K: "host", V: host}, {K: "index", V: ix},
+				{K: "samples", V: s.PortHist.Get(host, ix, numberOr(q.Get("since"), 0))}})
+			return
+		}
+		writeJSON(w, 200, store.Obj{{K: "host", V: host}, {K: "ports", V: s.PortHist.Ports(host)}})
+	})
 	s.mux.HandleFunc("DELETE /api/history", func(w http.ResponseWriter, r *http.Request) {
 		s.History.Forget(r.URL.Query().Get("host"))
+		s.PortHist.Forget(r.URL.Query().Get("host"))
 		writeJSON(w, 200, map[string]any{"cleared": true})
 	})
 
