@@ -30,23 +30,27 @@
     if (!row) { pane.appendChild(el('div', 'card-sub', 'The switch reported no QoS settings for this port.')); return; }
     const done = () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
 
+    // A port channel has no ingress rate limit: the switch keeps it in
+    // storm control, which only a front-panel port has.
+    const lagIf = isLagIfx(ifx);
     const sec = formSection('Trust and rates');
     const trust = selectInput([{ label: 'on', value: '1' }, { label: 'off', value: '0' }], row.trust ? '1' : '0');
     const limit = textInput(String(row.rateLimit || 0), '0'); limit.size = 10;
     const shape = textInput(String(row.shaper.on ? row.shaper.cir : 0), '0'); shape.size = 10;
     const burst = textInput(String(row.shaper.cbs || 128000), '128000'); burst.size = 10;
     sec.body.appendChild(field('QoS state (trust)', trust));
-    sec.body.appendChild(field('Ingress rate limit (kb/s, 0 = off)', limit));
+    if (!lagIf) sec.body.appendChild(field('Ingress rate limit (kb/s, 0 = off)', limit));
     sec.body.appendChild(field('Egress shaping rate (kb/s, 0 = off)', shape));
     sec.body.appendChild(field('Egress shaping burst (bytes)', burst));
     sec.body.appendChild(el('div', 'card-sub', 'Trust lets the port use the priority marked in each frame (basic mode). ' +
-      'The rate limit drops what comes in above the rate. The shaper holds what goes out to the rate. Rates are 64 kb/s or more.'));
+      (lagIf ? 'The shaper holds what goes out to the rate. Rates are 64 kb/s or more. A LAG has no ingress rate limit: set it on its member ports.'
+        : 'The rate limit drops what comes in above the rate. The shaper holds what goes out to the rate. Rates are 64 kb/s or more.')));
     const { actions, apply } = applyActions('Apply');
     apply.addEventListener('click', (e) => {
       if (!qosNumOk(limit, 'The rate limit') || !qosNumOk(shape, 'The shaper rate') || !qosNumOk(burst, 'The burst size')) return;
       const steps = [];
       if ((trust.value === '1') !== !!row.trust) steps.push(['/api/qos/port-trust', { ifIndex: ifx, on: trust.value === '1' }]);
-      if (Number(limit.value) !== (row.rateLimit || 0)) steps.push(['/api/qos/rate-limit', { ifIndex: ifx, rate: Number(limit.value) }]);
+      if (!lagIf && Number(limit.value) !== (row.rateLimit || 0)) steps.push(['/api/qos/rate-limit', { ifIndex: ifx, rate: Number(limit.value) }]);
       const cir = Number(shape.value), was = row.shaper.on ? row.shaper.cir : 0;
       if (cir !== was || (cir && Number(burst.value) !== row.shaper.cbs)) steps.push(['/api/qos/port-shaper', { ifIndex: ifx, cir, cbs: Number(burst.value) }]);
       if (!steps.length) { toast('Nothing changed.', 'ok'); return; }

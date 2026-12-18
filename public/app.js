@@ -4653,6 +4653,9 @@
     for (const t of (opts.leadingTabs || [])) tabs.push(t);
     // A front-panel port (not a VLAN or port channel) has the Features and QoS tabs.
     const front = hasIf && Number(detail.ifIndex) < 1000;
+    // A port channel takes the settings its switch page offers a LAG:
+    // loopback detection, port security, the trusted port and QoS.
+    const lagIf = hasIf && isLagIfx(detail.ifIndex);
     const info = portActionInfo(s, detail);
     let repaintActions = null;
 
@@ -4694,6 +4697,7 @@
       // Protected port (Port Settings on the switch), then, in the full
       // popout, loopback detection and UDLD (their own pages on the switch).
       if (front) portFeaturesTab(s, Number(detail.ifIndex), '', focus ? ['protected'] : ['protected', 'loopback', 'udld'], true).fill(pane.appendChild(el('div')));
+      else if (lagIf && !focus) portFeaturesTab(s, Number(detail.ifIndex), '', ['loopback'], true).fill(pane.appendChild(el('div')));
     } });
 
 
@@ -4739,11 +4743,12 @@
     // 802.1X (07-ports.js), then trusted for DHCP snooping, ARP inspection and
     // IP source guard (30-switch-security.js). ----
     const dot1xTab = detail.dot1x && hasIf ? { label: '802.1X', fill: (pane) => { pane.appendChild(buildDot1xEditor(s, detail)); } } : null;
-    const secParts = [front ? portFeaturesTab(s, ifn, 'Port security', ['portsec', 'storm'], true) : null, dot1xTab, front ? secPortTab(s, ifn) : null].filter(Boolean);
+    const secParts = [front ? portFeaturesTab(s, ifn, 'Port security', ['portsec', 'storm'], true) : (lagIf ? portFeaturesTab(s, ifn, 'Port security', ['portsec'], true) : null),
+      dot1xTab, front || lagIf ? secPortTab(s, ifn) : null].filter(Boolean);
     if (secParts.length) tabs.push(Object.assign(stackedTab('Security', secParts), { key: 'security' }));
 
-    // ---- QoS tab: trust, rate limit and shaper (32-qos.js). Front-panel ports only. ----
-    if (front) tabs.push(Object.assign(qosPortTab(s, ifn), { key: 'qos' }));
+    // ---- QoS tab: trust, rate limit and shaper (32-qos.js). Front-panel ports and port channels. ----
+    if (front || lagIf) tabs.push(Object.assign(qosPortTab(s, ifn), { key: 'qos' }));
 
     // ---- ACL tab: ACLs bound to this interface (input/output + default) ----
     if (hasIf) {
@@ -12762,7 +12767,7 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], logservers: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsattvlan: ['fhs'], fhsattport: ['fhs'], fhsbind: ['fhs'], fhsstatus: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], arpset: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
+  const SHARES_READER = { multicast: ['security'], stpports: ['stpsettings'], qosports: ['qos'], trustports: ['portfeatures', 'security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], logservers: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsattvlan: ['fhs'], fhsattport: ['fhs'], fhsbind: ['fhs'], fhsstatus: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], arpset: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader;
@@ -18726,8 +18731,8 @@
       sub('Loopback Detection Port Setting Table', '');
       mountInto(body, s, p, 'ports:lbdports', ['Interface', 'Administrative', 'Operational'], lb.ports.slice().sort((a, b) => a.ifIndex - b.ifIndex).map((x) => ({
         key: 'lbd:' + x.ifIndex,
-        // A port channel's row is shown, not changed here: the uplink may be one.
-        cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, x.ifIndex >= 1000 ? { v: x.on ? 'On' : 'Off' } :
+        // A port channel is set here too, as on the switch's own page.
+        cells: [{ v: portNameOf(s, x.ifIndex), mono: true },
           toggleCell(x.on, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback/port', { ifIndex: x.ifIndex, on: !x.on },
             (x.on ? 'Turn off' : 'Turn on') + ' loopback detection on ' + portNameOf(s, x.ifIndex)), { label: 'Loopback detection on ' + portNameOf(s, x.ifIndex) }),
           { pill: x.state === 'loopDetected' ? 'crit' : (x.state === 'active' ? 'good' : 'idle'), v: sentenceCase(LBD_WORDS[x.state] || x.state || '') || '\u2014' }]
@@ -19672,7 +19677,8 @@
     return { label: 'Binding', fill: (pane) => {
       const done = closePopoutOf(pane);
       const sec = formSection('Binding');
-      const ports = ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 1000).sort((a, b) => a - b);
+      // A binding is on a port or a LAG, as on the switch's own Add dialog.
+      const ports = portLagOptions(s).map((o) => Number(o.value));
       const vlan = textInput('', '1 to 4094'); vlan.size = 6;
       const mac = textInput('', '00:11:22:33:44:55'); mac.size = 18;
       const ip = textInput('', '192.0.2.10'); ip.size = 16;
@@ -20026,23 +20032,27 @@
     if (!row) { pane.appendChild(el('div', 'card-sub', 'The switch reported no QoS settings for this port.')); return; }
     const done = () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
 
+    // A port channel has no ingress rate limit: the switch keeps it in
+    // storm control, which only a front-panel port has.
+    const lagIf = isLagIfx(ifx);
     const sec = formSection('Trust and rates');
     const trust = selectInput([{ label: 'on', value: '1' }, { label: 'off', value: '0' }], row.trust ? '1' : '0');
     const limit = textInput(String(row.rateLimit || 0), '0'); limit.size = 10;
     const shape = textInput(String(row.shaper.on ? row.shaper.cir : 0), '0'); shape.size = 10;
     const burst = textInput(String(row.shaper.cbs || 128000), '128000'); burst.size = 10;
     sec.body.appendChild(field('QoS state (trust)', trust));
-    sec.body.appendChild(field('Ingress rate limit (kb/s, 0 = off)', limit));
+    if (!lagIf) sec.body.appendChild(field('Ingress rate limit (kb/s, 0 = off)', limit));
     sec.body.appendChild(field('Egress shaping rate (kb/s, 0 = off)', shape));
     sec.body.appendChild(field('Egress shaping burst (bytes)', burst));
     sec.body.appendChild(el('div', 'card-sub', 'Trust lets the port use the priority marked in each frame (basic mode). ' +
-      'The rate limit drops what comes in above the rate. The shaper holds what goes out to the rate. Rates are 64 kb/s or more.'));
+      (lagIf ? 'The shaper holds what goes out to the rate. Rates are 64 kb/s or more. A LAG has no ingress rate limit: set it on its member ports.'
+        : 'The rate limit drops what comes in above the rate. The shaper holds what goes out to the rate. Rates are 64 kb/s or more.')));
     const { actions, apply } = applyActions('Apply');
     apply.addEventListener('click', (e) => {
       if (!qosNumOk(limit, 'The rate limit') || !qosNumOk(shape, 'The shaper rate') || !qosNumOk(burst, 'The burst size')) return;
       const steps = [];
       if ((trust.value === '1') !== !!row.trust) steps.push(['/api/qos/port-trust', { ifIndex: ifx, on: trust.value === '1' }]);
-      if (Number(limit.value) !== (row.rateLimit || 0)) steps.push(['/api/qos/rate-limit', { ifIndex: ifx, rate: Number(limit.value) }]);
+      if (!lagIf && Number(limit.value) !== (row.rateLimit || 0)) steps.push(['/api/qos/rate-limit', { ifIndex: ifx, rate: Number(limit.value) }]);
       const cir = Number(shape.value), was = row.shaper.on ? row.shaper.cir : 0;
       if (cir !== was || (cir && Number(burst.value) !== row.shaper.cbs)) steps.push(['/api/qos/port-shaper', { ifIndex: ifx, cir, cbs: Number(burst.value) }]);
       if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
@@ -21459,6 +21469,20 @@
     return out;
   }
 
+  // A port channel's ifIndex: LAG 1 is 1000. The switch has other
+  // interfaces above 1000 (1800 and up) that are not LAGs.
+  const isLagIfx = (i) => Number(i) >= 1000 && Number(i) < 1100;
+
+  /**
+   * The front-panel ports, then the port channels the switch lists, as
+   * picker options: the interfaces a page offers where the switch's own
+   * web page says "Port" or "LAG".
+   */
+  function portLagOptions(s) {
+    return ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => (i > 0 && i < 1000) || isLagIfx(i))
+      .sort((a, b) => a - b).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+  }
+
   /** What a port looks like to every view: its row, name, state and settings rows from each reader. */
   function epPorts(s) {
     const dv = cellValue;
@@ -21470,11 +21494,18 @@
     const sec = (s._secSet && s._secSet.data && !s._secSet.data.error) ? s._secSet.data : null;
     const qos = (s._qosSet && s._qosSet.data && !s._qosSet.data.error) ? s._qosSet.data : null;
     const lag = lagOfPorts(h);
+    // One interface's settings from the readers, the same for a port and a
+    // port channel.
+    const settingsOf = (ifx) => ({
+      stp: stp && (stp.ports || []).find((x) => x.ifIndex === ifx),
+      trust: sec && { dhcp: (sec.dhcp && sec.dhcp.trusted || []).includes(ifx), arp: (sec.arp && sec.arp.trusted || []).includes(ifx) },
+      qos: qos && (qos.ports || []).find((x) => x.ifIndex === ifx)
+    });
     const list = face.ports.map((r) => {
       const ifx = Number(r.index);
       const name = String(dv(r.rlifPresentName) || r.index);
       const poe = D.poeByPort.get(name);
-      return {
+      return Object.assign({
         r, ifx, name, poe, lag: lag.get(String(r.index)) || null,
         st: frontPortState(r, poe),
         detail: portDetail(D, r, poe),
@@ -21489,13 +21520,24 @@
           green: ((pf.green && pf.green.ports) || []).find((x) => x.ifIndex === ifx) || null,
           eee: ((pf.eee && pf.eee.ports) || []).find((x) => x.ifIndex === ifx) || null
         },
-        voice: (h.voicePorts || []).find((v) => String(v.index) === String(ifx)) || null,
-        stp: stp && (stp.ports || []).find((x) => x.ifIndex === ifx),
-        trust: sec && { dhcp: (sec.dhcp && sec.dhcp.trusted || []).includes(ifx), arp: (sec.arp && sec.arp.trusted || []).includes(ifx) },
-        qos: qos && (qos.ports || []).find((x) => x.ifIndex === ifx)
-      };
+        voice: (h.voicePorts || []).find((v) => String(v.index) === String(ifx)) || null
+      }, settingsOf(ifx));
     });
-    return { D, face, list, ready: { portfeatures: !!pf, stpsettings: !!stp, security: !!sec, qos: !!qos } };
+    // The port channels, for the cards whose switch page offers a LAG as
+    // well as a port (FEATURE_CARDS `lags`). A channel opens the same
+    // popout its Port Channels row does.
+    const lags = (h.interfaces || []).filter((r) => isLagIfx(r.index)).sort((a, b) => Number(a.index) - Number(b.index)).map((r) => {
+      const ifx = Number(r.index);
+      const name = String(dv(r.rlifPresentName) || r.index);
+      return Object.assign({
+        r, ifx, name, isLag: true, lag: null, poe: null,
+        st: frontPortState(r, null),
+        detail: buildChannelDetail(s, h, ifx, name),
+        uplink: D.uplinks.get(name) || D.uplinks.get(String(r.index)) || null,
+        pf: null, voice: null
+      }, settingsOf(ifx));
+    });
+    return { D, face, list, lags, ready: { portfeatures: !!pf, stpsettings: !!stp, security: !!sec, qos: !!qos } };
   }
 
   /**
@@ -21941,7 +21983,8 @@
     const sec = formSection(ports.map((x) => x.name).join(', '));
     pane.appendChild(sec.sec);
     const note = (t) => sec.body.appendChild(el('div', 'card-sub', t));
-    const { actions, apply, msg } = applyActions('Apply to ' + ports.length + (ports.length === 1 ? ' port' : ' ports'));
+    const what = ports.some((x) => x.isLag) ? ['interface', 'interfaces'] : ['port', 'ports'];
+    const { actions, apply, msg } = applyActions('Apply to ' + ports.length + ' ' + (ports.length === 1 ? what[0] : what[1]));
     const finish = () => { sec.body.appendChild(actions); sec.body.appendChild(msg); };
     const nothing = () => { toast('Nothing to change: every choice is "Leave as it is".', 'ok'); };
 
@@ -22205,6 +22248,7 @@
             const r = bulkOk(await sidePost('/api/qos/port-trust', { target: s.target, ifIndex: x.ifx, on: trust.value === '1' }));
             if (!r.ok) return { ok: false, error: 'trust ' + r.error };
           }
+          if (lv && x.isLag) return { ok: false, error: 'a LAG has no ingress rate limit: set it on its member ports' };
           if (lv) {
             const r = bulkOk(await sidePost('/api/qos/rate-limit', { target: s.target, ifIndex: x.ifx, rate: Number(lv) }));
             if (!r.ok) return { ok: false, error: 'rate limit ' + r.error };
@@ -23325,14 +23369,16 @@
 
   // A category's Ports card: the ports using the feature (or all of them),
   // and "+ Change ports", which opens the front panel to pick any port and
-  // the same change form as Ports > Every port (buildBulkForm).
+  // the same change form as Ports > Every port (buildBulkForm). `lags`:
+  // the switch's own page for it offers a LAG as well as a port, so the
+  // port channels are listed and picked too.
   const FEATURE_CARDS = {
-    stpports: { view: 'stp', form: 'stp', has: 'With a link', inUse: (x) => x.st.up, add: 'Change ports', verb: 'Change',
+    stpports: { view: 'stp', lags: true, form: 'stp', has: 'With a link', inUse: (x) => x.st.up, add: 'Change ports', verb: 'Change',
       title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change edge port, root guard, BPDU guard or BPDU handling, or turn STP off, on any port.',
       risky: 'faces another switch. Turning spanning tree off or BPDU guard on there can cut this app off.' },
-    qosports: { view: 'qos', form: 'qos', has: 'Changed from default', inUse: (x) => !!(x.qos && (x.qos.trust === false || x.qos.rateLimit || (x.qos.shaper && x.qos.shaper.on))),
+    qosports: { view: 'qos', form: 'qos', lags: true, has: 'Changed from default', inUse: (x) => !!(x.qos && (x.qos.trust === false || x.qos.rateLimit || (x.qos.shaper && x.qos.shaper.on))),
       add: 'Change ports', verb: 'Change', title: 'Change QoS on ports', lead: 'Ports whose trust or rate limits differ from the switch default. Every port trusts the marks unless it is turned off here.' },
-    trustports: { view: 'security', form: 'trust', has: 'Trusted', inUse: (x) => !!(x.trust && (x.trust.dhcp || x.trust.arp)), add: 'Trust ports', verb: 'Change',
+    trustports: { view: 'security', form: 'trust', lags: true, has: 'Trusted', inUse: (x) => !!(x.trust && (x.trust.dhcp || x.trust.arp)), add: 'Trust ports', verb: 'Change',
       title: 'Trust ports for DHCP and ARP', lead: 'Trust the ports toward your DHCP server and your other switches. Untrusted ports have their DHCP and ARP checked.',
       cols: ['DHCP', 'ARP', 'Plugged in'],
       cells: (s, x) => [!x.trust ? { v: 'Reading…' } : { v: x.trust.dhcp ? 'Trusted' : 'Not trusted' }, !x.trust ? { v: 'Reading…' } : { v: x.trust.arp ? 'Trusted' : 'Not trusted' }, { v: pluggedWords(x) }] },
@@ -23354,14 +23400,15 @@
     const ready = view.readers.every((k) => E.ready[k]);
     s._fcAll = s._fcAll || {};
     const all = !!s._fcAll[p.key];
-    const using = ready ? E.list.filter(cfg.inUse) : [];
-    const rows = all ? E.list : using;
+    const every = cfg.lags ? E.list.concat(E.lags) : E.list;
+    const using = ready ? every.filter(cfg.inUse) : [];
+    const rows = all ? every : using;
     const shape = [ready ? 1 : 0, all ? 1 : 0, using.length, rows.length ? 1 : 0].join(':');
     if (s._ktReconcile && p._fcShape !== shape) { s._ktStructural = true; return; }
     p._fcShape = shape;
     if (!s._ktReconcile) {
       const seg = el('div', 'seg');
-      [cfg.has + (ready ? ' (' + using.length + ')' : ''), 'All ports'].forEach((t, i) => {
+      [cfg.has + (ready ? ' (' + using.length + ')' : ''), cfg.lags ? 'All ports and LAGs' : 'All ports'].forEach((t, i) => {
         const b = el('button', null, t);
         b.type = 'button';
         b.setAttribute('aria-pressed', String(all === (i === 1)));
@@ -23378,7 +23425,7 @@
     if (!rows.length) {
       if (!s._ktReconcile) {
         const e = el('div', 'empty');
-        e.appendChild(document.createTextNode('No port is ' + cfg.has.toLowerCase() + ' yet. '));
+        e.appendChild(document.createTextNode((cfg.lags ? 'No port or LAG is ' : 'No port is ') + cfg.has.toLowerCase() + ' yet. '));
         const b = el('button', 'btn small primary', '+ ' + cfg.add);
         b.type = 'button';
         b.disabled = !s.target;
@@ -23389,7 +23436,7 @@
       return;
     }
     const cols = cfg.cols || epColumns(cfg.view);
-    mountInto(body, s, p, 'fc:' + p.key, ['Port'].concat(cols, s.target ? [''] : []), rows.map((x) => {
+    mountInto(body, s, p, 'fc:' + p.key, [cfg.lags ? 'Interface' : 'Port'].concat(cols, s.target ? [''] : []), rows.map((x) => {
       const cells = [{ v: x.name, click: { open: () => openPortDetail(s, x.detail, { focus: cfg.form }) }, tag: x.lag ? 'In ' + x.lag : undefined }]
         .concat(cfg.cells ? cfg.cells(s, x) : epCells(s, cfg.view, x));
       if (s.target) cells.push({ cellNode: actGroup([actBtn(cfg.inUse(x) ? 'Edit' : cfg.verb, () => openPortPicker(s, cfg, [x.ifx]), '', cfg.title + ': ' + x.name)]), sig: cfg.inUse(x) ? 'e' : 'a' });
@@ -23408,7 +23455,10 @@
     const picked = new Set((pre || []).map(String));
     openTabbedPopout(s, cfg.title, [{ label: cfg.title, fill: (pane, close) => {
       const E = epPorts(s);
-      pane.appendChild(el('div', 'step', '1. Pick the ports'));
+      // The port channels go in a row of their own under the front panel.
+      const lags = cfg.lags ? E.lags : [];
+      const pool = E.list.concat(lags);
+      pane.appendChild(el('div', 'step', lags.length ? '1. Pick the ports and LAGs' : '1. Pick the ports'));
       const legend = el('div', 'pick-legend');
       for (const [cls, t] of [['has', cfg.has], ['on', 'Picked'], ['up', 'Link up']]) {
         const sp = el('span');
@@ -23419,31 +23469,41 @@
       pane.appendChild(legend);
       const face = el('div', 'fp-face ep-face pickgrid');
       const btns = new Map();
+      const pickBtn = (x, label) => {
+        const has = cfg.inUse(x);
+        const b = el('button', 'fp-port ep-pick' + (x.st.fault ? ' st-fault' : (x.st.cls === 'shut' ? ' st-shut' : (x.st.up ? ' st-up' : ''))) + (has ? ' has' : ''), label);
+        b.type = 'button';
+        b.title = x.name + ', ' + x.st.word + (has ? ', ' + cfg.has.toLowerCase() : '');
+        b.setAttribute('aria-label', x.name);
+        b.addEventListener('click', () => { const k = String(x.ifx); if (picked.has(k)) picked.delete(k); else picked.add(k); paint(); });
+        btns.set(String(x.ifx), b);
+        return b;
+      };
       for (const list of E.face.blocks) {
         const block = el('div', 'fp-block');
         for (const r of list) {
           const x = E.list.find((y) => y.r === r);
           if (!x) continue;
-          const has = cfg.inUse(x);
-          const b = el('button', 'fp-port ep-pick' + (x.st.fault ? ' st-fault' : (x.st.cls === 'shut' ? ' st-shut' : (x.st.up ? ' st-up' : ''))) + (has ? ' has' : ''), faceLabel(x.name));
-          b.type = 'button';
-          b.title = x.name + ', ' + x.st.word + (has ? ', ' + cfg.has.toLowerCase() : '');
-          b.setAttribute('aria-label', x.name);
+          const b = pickBtn(x, faceLabel(x.name));
           placeOnFace(b, x.name, list, r);
-          b.addEventListener('click', () => { const k = String(x.ifx); if (picked.has(k)) picked.delete(k); else picked.add(k); paint(); });
-          btns.set(String(x.ifx), b);
           block.appendChild(b);
         }
         face.appendChild(block);
       }
       pane.appendChild(face);
+      if (lags.length) {
+        const row = el('div', 'pick-lags');
+        row.appendChild(el('span', 'pick-lags-label', 'LAGs'));
+        for (const x of lags) row.appendChild(pickBtn(x, x.name));
+        pane.appendChild(row);
+      }
       const tools = el('div', 'pick-tools');
       const summary = el('span', 'grow');
       tools.appendChild(summary);
-      const quick = (label, test) => { const b = el('button', 'btn small', label); b.type = 'button'; b.addEventListener('click', () => { E.list.filter(test).forEach((x) => picked.add(String(x.ifx))); paint(); }); tools.appendChild(b); };
-      quick('Ports with a link', (x) => x.st.up);
+      const quick = (label, test, from) => { const b = el('button', 'btn small', label); b.type = 'button'; b.addEventListener('click', () => { (from || pool).filter(test).forEach((x) => picked.add(String(x.ifx))); paint(); }); tools.appendChild(b); };
+      quick(lags.length ? 'With a link' : 'Ports with a link', (x) => x.st.up);
       if (!/^with a link$/i.test(cfg.has)) quick(cfg.has, cfg.inUse);
-      quick('Copper ports', (x) => !/^te|^xe/i.test(x.name));
+      quick('Copper ports', (x) => !/^te|^xe/i.test(x.name), E.list);
       const clr = el('button', 'btn small', 'Clear'); clr.type = 'button';
       clr.addEventListener('click', () => { picked.clear(); paint(); });
       tools.appendChild(clr);
@@ -23455,15 +23515,15 @@
       pane.appendChild(form);
       const paint = () => {
         for (const [k, b] of btns) b.setAttribute('aria-pressed', picked.has(k) ? 'true' : 'false');
-        const list = E.list.filter((x) => picked.has(String(x.ifx)));
+        const list = pool.filter((x) => picked.has(String(x.ifx)));
         summary.textContent = list.length
-          ? nOf(list.length, 'port') + ': ' + (list.length > 6 ? list.slice(0, 6).map((x) => x.name).join(', ') + ' and ' + (list.length - 6) + ' more' : list.map((x) => x.name).join(', '))
-          : 'No ports picked yet. Click ports above.';
+          ? nOf(list.length, lags.length ? 'interface' : 'port') + ': ' + (list.length > 6 ? list.slice(0, 6).map((x) => x.name).join(', ') + ' and ' + (list.length - 6) + ' more' : list.map((x) => x.name).join(', '))
+          : (lags.length ? 'Nothing picked yet. Click ports or LAGs above.' : 'No ports picked yet. Click ports above.');
         const risky = cfg.risky ? list.filter((x) => x.uplink) : [];
         warn.hidden = !risky.length;
         warn.textContent = risky.length ? risky.map((x) => x.name).join(', ') + ' ' + cfg.risky : '';
         clear(form);
-        if (!list.length) { form.appendChild(el('div', 'card-sub', 'Pick at least one port above.')); return; }
+        if (!list.length) { form.appendChild(el('div', 'card-sub', lags.length ? 'Pick at least one port or LAG above.' : 'Pick at least one port above.')); return; }
         buildBulkForm(s, cfg.form, list, form, close);
       };
       paint();

@@ -739,8 +739,8 @@
       sub('Loopback Detection Port Setting Table', '');
       mountInto(body, s, p, 'ports:lbdports', ['Interface', 'Administrative', 'Operational'], lb.ports.slice().sort((a, b) => a.ifIndex - b.ifIndex).map((x) => ({
         key: 'lbd:' + x.ifIndex,
-        // A port channel's row is shown, not changed here: the uplink may be one.
-        cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, x.ifIndex >= 1000 ? { v: x.on ? 'On' : 'Off' } :
+        // A port channel is set here too, as on the switch's own page.
+        cells: [{ v: portNameOf(s, x.ifIndex), mono: true },
           toggleCell(x.on, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/loopback/port', { ifIndex: x.ifIndex, on: !x.on },
             (x.on ? 'Turn off' : 'Turn on') + ' loopback detection on ' + portNameOf(s, x.ifIndex)), { label: 'Loopback detection on ' + portNameOf(s, x.ifIndex) }),
           { pill: x.state === 'loopDetected' ? 'crit' : (x.state === 'active' ? 'good' : 'idle'), v: sentenceCase(LBD_WORDS[x.state] || x.state || '') || '\u2014' }]

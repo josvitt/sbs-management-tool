@@ -17,6 +17,20 @@ import (
 // checkFront is checkIfIndex(i, { frontPanel: true }).
 func checkFront(v any) (int, error) { return CheckIfIndex(v, true) }
 
+// checkPortOrLag is a front-panel port's or a port channel's ifIndex, for a
+// setting the switch's web page offers on a port or a LAG. LAG 1 is ifIndex
+// 1000; the switch's other interfaces above it (1800 and up) are refused.
+func checkPortOrLag(v any) (int, error) {
+	n, err := CheckIfIndex(v, false)
+	if err != nil {
+		return 0, err
+	}
+	if n >= 1100 {
+		return 0, Fail("ifIndex must be a front-panel port or a port channel.")
+	}
+	return n, nil
+}
+
 // keyOfName is Object.keys(map).find((k) => map[k] === name): the code whose
 // name is name (a string, compared strictly), or 0.
 func keyOfName(m map[int]string, name any) int {
@@ -158,9 +172,10 @@ func (r *R) SetPoe(group, port any, p M) (M, error) {
 	return M{"group": g, "port": n, "set": p}, nil
 }
 
-// SetPortSecurity is setPortSecurity: locked, mode and maxMacs on one port.
+// SetPortSecurity is setPortSecurity: locked, mode and maxMacs on one port
+// or port channel.
 func (r *R) SetPortSecurity(ifIndex any, p M) (M, error) {
-	ifx, err := checkFront(ifIndex)
+	ifx, err := checkPortOrLag(ifIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -575,9 +590,9 @@ func (r *R) SetLoopback(p M) (M, error) {
 	return M{"on": on, "intervalSec": Num(back["lbdInterval"])}, nil
 }
 
-// SetLoopbackPort is setLoopbackPort.
+// SetLoopbackPort is setLoopbackPort, on a port or a port channel.
 func (r *R) SetLoopbackPort(ifIndex any, on bool) (M, error) {
-	ifx, err := checkFront(ifIndex)
+	ifx, err := checkPortOrLag(ifIndex)
 	if err != nil {
 		return nil, err
 	}

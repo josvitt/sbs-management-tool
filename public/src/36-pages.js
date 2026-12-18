@@ -1107,14 +1107,16 @@
 
   // A category's Ports card: the ports using the feature (or all of them),
   // and "+ Change ports", which opens the front panel to pick any port and
-  // the same change form as Ports > Every port (buildBulkForm).
+  // the same change form as Ports > Every port (buildBulkForm). `lags`:
+  // the switch's own page for it offers a LAG as well as a port, so the
+  // port channels are listed and picked too.
   const FEATURE_CARDS = {
-    stpports: { view: 'stp', form: 'stp', has: 'With a link', inUse: (x) => x.st.up, add: 'Change ports', verb: 'Change',
+    stpports: { view: 'stp', lags: true, form: 'stp', has: 'With a link', inUse: (x) => x.st.up, add: 'Change ports', verb: 'Change',
       title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change edge port, root guard, BPDU guard or BPDU handling, or turn STP off, on any port.',
       risky: 'faces another switch. Turning spanning tree off or BPDU guard on there can cut this app off.' },
-    qosports: { view: 'qos', form: 'qos', has: 'Changed from default', inUse: (x) => !!(x.qos && (x.qos.trust === false || x.qos.rateLimit || (x.qos.shaper && x.qos.shaper.on))),
+    qosports: { view: 'qos', form: 'qos', lags: true, has: 'Changed from default', inUse: (x) => !!(x.qos && (x.qos.trust === false || x.qos.rateLimit || (x.qos.shaper && x.qos.shaper.on))),
       add: 'Change ports', verb: 'Change', title: 'Change QoS on ports', lead: 'Ports whose trust or rate limits differ from the switch default. Every port trusts the marks unless it is turned off here.' },
-    trustports: { view: 'security', form: 'trust', has: 'Trusted', inUse: (x) => !!(x.trust && (x.trust.dhcp || x.trust.arp)), add: 'Trust ports', verb: 'Change',
+    trustports: { view: 'security', form: 'trust', lags: true, has: 'Trusted', inUse: (x) => !!(x.trust && (x.trust.dhcp || x.trust.arp)), add: 'Trust ports', verb: 'Change',
       title: 'Trust ports for DHCP and ARP', lead: 'Trust the ports toward your DHCP server and your other switches. Untrusted ports have their DHCP and ARP checked.',
       cols: ['DHCP', 'ARP', 'Plugged in'],
       cells: (s, x) => [!x.trust ? { v: 'Reading…' } : { v: x.trust.dhcp ? 'Trusted' : 'Not trusted' }, !x.trust ? { v: 'Reading…' } : { v: x.trust.arp ? 'Trusted' : 'Not trusted' }, { v: pluggedWords(x) }] },
@@ -1136,14 +1138,15 @@
     const ready = view.readers.every((k) => E.ready[k]);
     s._fcAll = s._fcAll || {};
     const all = !!s._fcAll[p.key];
-    const using = ready ? E.list.filter(cfg.inUse) : [];
-    const rows = all ? E.list : using;
+    const every = cfg.lags ? E.list.concat(E.lags) : E.list;
+    const using = ready ? every.filter(cfg.inUse) : [];
+    const rows = all ? every : using;
     const shape = [ready ? 1 : 0, all ? 1 : 0, using.length, rows.length ? 1 : 0].join(':');
     if (s._ktReconcile && p._fcShape !== shape) { s._ktStructural = true; return; }
     p._fcShape = shape;
     if (!s._ktReconcile) {
       const seg = el('div', 'seg');
-      [cfg.has + (ready ? ' (' + using.length + ')' : ''), 'All ports'].forEach((t, i) => {
+      [cfg.has + (ready ? ' (' + using.length + ')' : ''), cfg.lags ? 'All ports and LAGs' : 'All ports'].forEach((t, i) => {
         const b = el('button', null, t);
         b.type = 'button';
         b.setAttribute('aria-pressed', String(all === (i === 1)));
@@ -1160,7 +1163,7 @@
     if (!rows.length) {
       if (!s._ktReconcile) {
         const e = el('div', 'empty');
-        e.appendChild(document.createTextNode('No port is ' + cfg.has.toLowerCase() + ' yet. '));
+        e.appendChild(document.createTextNode((cfg.lags ? 'No port or LAG is ' : 'No port is ') + cfg.has.toLowerCase() + ' yet. '));
         const b = el('button', 'btn small primary', '+ ' + cfg.add);
         b.type = 'button';
         b.disabled = !s.target;
@@ -1171,7 +1174,7 @@
       return;
     }
     const cols = cfg.cols || epColumns(cfg.view);
-    mountInto(body, s, p, 'fc:' + p.key, ['Port'].concat(cols, s.target ? [''] : []), rows.map((x) => {
+    mountInto(body, s, p, 'fc:' + p.key, [cfg.lags ? 'Interface' : 'Port'].concat(cols, s.target ? [''] : []), rows.map((x) => {
       const cells = [{ v: x.name, click: { open: () => openPortDetail(s, x.detail, { focus: cfg.form }) }, tag: x.lag ? 'In ' + x.lag : undefined }]
         .concat(cfg.cells ? cfg.cells(s, x) : epCells(s, cfg.view, x));
       if (s.target) cells.push({ cellNode: actGroup([actBtn(cfg.inUse(x) ? 'Edit' : cfg.verb, () => openPortPicker(s, cfg, [x.ifx]), '', cfg.title + ': ' + x.name)]), sig: cfg.inUse(x) ? 'e' : 'a' });
@@ -1190,7 +1193,10 @@
     const picked = new Set((pre || []).map(String));
     openTabbedPopout(s, cfg.title, [{ label: cfg.title, fill: (pane, close) => {
       const E = epPorts(s);
-      pane.appendChild(el('div', 'step', '1. Pick the ports'));
+      // The port channels go in a row of their own under the front panel.
+      const lags = cfg.lags ? E.lags : [];
+      const pool = E.list.concat(lags);
+      pane.appendChild(el('div', 'step', lags.length ? '1. Pick the ports and LAGs' : '1. Pick the ports'));
       const legend = el('div', 'pick-legend');
       for (const [cls, t] of [['has', cfg.has], ['on', 'Picked'], ['up', 'Link up']]) {
         const sp = el('span');
@@ -1201,31 +1207,41 @@
       pane.appendChild(legend);
       const face = el('div', 'fp-face ep-face pickgrid');
       const btns = new Map();
+      const pickBtn = (x, label) => {
+        const has = cfg.inUse(x);
+        const b = el('button', 'fp-port ep-pick' + (x.st.fault ? ' st-fault' : (x.st.cls === 'shut' ? ' st-shut' : (x.st.up ? ' st-up' : ''))) + (has ? ' has' : ''), label);
+        b.type = 'button';
+        b.title = x.name + ', ' + x.st.word + (has ? ', ' + cfg.has.toLowerCase() : '');
+        b.setAttribute('aria-label', x.name);
+        b.addEventListener('click', () => { const k = String(x.ifx); if (picked.has(k)) picked.delete(k); else picked.add(k); paint(); });
+        btns.set(String(x.ifx), b);
+        return b;
+      };
       for (const list of E.face.blocks) {
         const block = el('div', 'fp-block');
         for (const r of list) {
           const x = E.list.find((y) => y.r === r);
           if (!x) continue;
-          const has = cfg.inUse(x);
-          const b = el('button', 'fp-port ep-pick' + (x.st.fault ? ' st-fault' : (x.st.cls === 'shut' ? ' st-shut' : (x.st.up ? ' st-up' : ''))) + (has ? ' has' : ''), faceLabel(x.name));
-          b.type = 'button';
-          b.title = x.name + ', ' + x.st.word + (has ? ', ' + cfg.has.toLowerCase() : '');
-          b.setAttribute('aria-label', x.name);
+          const b = pickBtn(x, faceLabel(x.name));
           placeOnFace(b, x.name, list, r);
-          b.addEventListener('click', () => { const k = String(x.ifx); if (picked.has(k)) picked.delete(k); else picked.add(k); paint(); });
-          btns.set(String(x.ifx), b);
           block.appendChild(b);
         }
         face.appendChild(block);
       }
       pane.appendChild(face);
+      if (lags.length) {
+        const row = el('div', 'pick-lags');
+        row.appendChild(el('span', 'pick-lags-label', 'LAGs'));
+        for (const x of lags) row.appendChild(pickBtn(x, x.name));
+        pane.appendChild(row);
+      }
       const tools = el('div', 'pick-tools');
       const summary = el('span', 'grow');
       tools.appendChild(summary);
-      const quick = (label, test) => { const b = el('button', 'btn small', label); b.type = 'button'; b.addEventListener('click', () => { E.list.filter(test).forEach((x) => picked.add(String(x.ifx))); paint(); }); tools.appendChild(b); };
-      quick('Ports with a link', (x) => x.st.up);
+      const quick = (label, test, from) => { const b = el('button', 'btn small', label); b.type = 'button'; b.addEventListener('click', () => { (from || pool).filter(test).forEach((x) => picked.add(String(x.ifx))); paint(); }); tools.appendChild(b); };
+      quick(lags.length ? 'With a link' : 'Ports with a link', (x) => x.st.up);
       if (!/^with a link$/i.test(cfg.has)) quick(cfg.has, cfg.inUse);
-      quick('Copper ports', (x) => !/^te|^xe/i.test(x.name));
+      quick('Copper ports', (x) => !/^te|^xe/i.test(x.name), E.list);
       const clr = el('button', 'btn small', 'Clear'); clr.type = 'button';
       clr.addEventListener('click', () => { picked.clear(); paint(); });
       tools.appendChild(clr);
@@ -1237,15 +1253,15 @@
       pane.appendChild(form);
       const paint = () => {
         for (const [k, b] of btns) b.setAttribute('aria-pressed', picked.has(k) ? 'true' : 'false');
-        const list = E.list.filter((x) => picked.has(String(x.ifx)));
+        const list = pool.filter((x) => picked.has(String(x.ifx)));
         summary.textContent = list.length
-          ? nOf(list.length, 'port') + ': ' + (list.length > 6 ? list.slice(0, 6).map((x) => x.name).join(', ') + ' and ' + (list.length - 6) + ' more' : list.map((x) => x.name).join(', '))
-          : 'No ports picked yet. Click ports above.';
+          ? nOf(list.length, lags.length ? 'interface' : 'port') + ': ' + (list.length > 6 ? list.slice(0, 6).map((x) => x.name).join(', ') + ' and ' + (list.length - 6) + ' more' : list.map((x) => x.name).join(', '))
+          : (lags.length ? 'Nothing picked yet. Click ports or LAGs above.' : 'No ports picked yet. Click ports above.');
         const risky = cfg.risky ? list.filter((x) => x.uplink) : [];
         warn.hidden = !risky.length;
         warn.textContent = risky.length ? risky.map((x) => x.name).join(', ') + ' ' + cfg.risky : '';
         clear(form);
-        if (!list.length) { form.appendChild(el('div', 'card-sub', 'Pick at least one port above.')); return; }
+        if (!list.length) { form.appendChild(el('div', 'card-sub', lags.length ? 'Pick at least one port or LAG above.' : 'Pick at least one port above.')); return; }
         buildBulkForm(s, cfg.form, list, form, close);
       };
       paint();

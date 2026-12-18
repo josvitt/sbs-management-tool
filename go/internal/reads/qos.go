@@ -99,14 +99,19 @@ func enumOrNil(m map[int]string, v any) any {
 // ReadQos is readQos: everything the QoS panel shows.
 func (r *R) ReadQos() (any, error) {
 	cfgRows := noErr(r.WalkColumns(qosModeCfg, []int{2, 3, 4, 5, 6, 7}))
-	ifs, err := r.PresentPorts()
+	// Trust and the shapers are set on a port or a port channel, as the
+	// switch's web page offers them; the rate limit is the storm control
+	// row, which only a front-panel port has.
+	ifs, err := r.PresentPortsAndLags()
 	if err != nil {
 		ifs = []int{}
 	}
 	var pk, rk []string
 	for _, i := range ifs {
 		pk = append(pk, strconv.Itoa(i)+".2")
-		rk = append(rk, strconv.Itoa(i)+".6")
+		if i < 1000 {
+			rk = append(rk, strconv.Itoa(i)+".6")
+		}
 	}
 	policy := noErr(r.GetRows(qosIfPolicy, []int{3, 5, 6, 7, 8, 10, 11}, pk))
 	rates := noErr(r.GetRows(storm, []int{2, 5}, rk))

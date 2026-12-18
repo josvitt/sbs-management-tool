@@ -248,6 +248,12 @@ func (r *R) SetSecDhcp(p M) (M, error) {
 func (r *R) setRow(statusOid string, on bool) error {
 	v := RowDestroy
 	if on {
+		// The switch refuses createAndGo on a row it already has
+		// (CommitFailed, lab-interfaces 18 Dec 2026), so turning on what is
+		// already on writes nothing.
+		if r.RowStatusIs(statusOid, RowActive) {
+			return nil
+		}
 		v = RowCreateAndGo
 	}
 	return r.SetVarbinds(I(statusOid, v))
@@ -608,7 +614,7 @@ func (r *R) AddDhcpBinding(p M) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	ifx, err := checkFront(p["ifIndex"])
+	ifx, err := checkPortOrLag(p["ifIndex"])
 	if err != nil {
 		return nil, err
 	}

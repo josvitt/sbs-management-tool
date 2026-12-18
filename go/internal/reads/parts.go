@@ -41,7 +41,7 @@ func (r *R) ReadTime() (any, error) {
 
 // ReadPortSecurity is readPortSecurity: port security alone.
 func (r *R) ReadPortSecurity() (any, error) {
-	ifs, err := r.PresentPorts()
+	ifs, err := r.PresentPortsAndLags()
 	if err != nil {
 		return nil, err
 	}

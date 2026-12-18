@@ -365,6 +365,24 @@ func (r *R) PresentPorts() ([]int, error) {
 	return out, nil
 }
 
+// PresentPortsAndLags are the front-panel Ethernet ports, then the port
+// channels the switch lists as present (rlifPresentType 161): the
+// interfaces its web page offers where it says "Port" or "LAG".
+func (r *R) PresentPortsAndLags() ([]int, error) {
+	list, err := r.PresentTypes()
+	if err != nil {
+		return nil, err
+	}
+	out := []int{}
+	for _, p := range list {
+		if (p.Type == 6 && p.IfIndex < 1000) || p.Type == 161 {
+			out = append(out, p.IfIndex)
+		}
+	}
+	sort.Ints(out)
+	return out, nil
+}
+
 // Ifs are ints as answer values.
 func Ifs(ns []int) L {
 	out := make(L, len(ns))

@@ -133,9 +133,10 @@ func (r *R) SetQosTrust(trust any) (M, error) {
 	return out, nil
 }
 
-// SetQosPortTrust is setPortTrust: trust on or off for one port.
+// SetQosPortTrust is setPortTrust: trust on or off for one port or port
+// channel.
 func (r *R) SetQosPortTrust(ifIndex any, on bool) (M, error) {
-	ifx, err := checkFront(ifIndex)
+	ifx, err := checkPortOrLag(ifIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -156,9 +157,10 @@ func (r *R) SetQosPortTrust(ifIndex any, on bool) (M, error) {
 	return out, nil
 }
 
-// SetQosPortShaper is setPortShaper: CIR in kb/s (0 turns it off), burst in bytes.
+// SetQosPortShaper is setPortShaper: CIR in kb/s (0 turns it off), burst in
+// bytes, on a port or a port channel.
 func (r *R) SetQosPortShaper(ifIndex, cir, cbs any) (M, error) {
-	ifx, err := checkFront(ifIndex)
+	ifx, err := checkPortOrLag(ifIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +251,7 @@ func (r *R) SetQosRateLimit(ifIndex, rate, burst any) (M, error) {
 // port, through the port's shape profile row (made when it has none, removed
 // when its last shaped queue is turned off).
 func (r *R) SetQosQueueShaper(ifIndex, queue, cir, cbs any) (M, error) {
-	ifx, err := checkFront(ifIndex)
+	ifx, err := checkPortOrLag(ifIndex)
 	if err != nil {
 		return nil, err
 	}

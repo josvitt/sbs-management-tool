@@ -417,9 +417,10 @@ func fhsExpiry(v any) any {
 	return jnum(n)
 }
 
-// fhsCounters is each present port's counters that are not all zero.
+// fhsCounters is each present port's and port channel's counters that are
+// not all zero.
 func (r *R) fhsCounters() L {
-	ports, err := r.PresentPorts()
+	ports, err := r.PresentPortsAndLags()
 	if err != nil {
 		return L{}
 	}

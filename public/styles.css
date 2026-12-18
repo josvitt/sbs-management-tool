@@ -2409,6 +2409,10 @@ button.reading:hover { background: var(--sheet-2); }
 .fp-face { background: linear-gradient(var(--sheet-2), var(--sheet)); border: 1px solid var(--rule); border-radius: var(--r-m); padding: 10px 12px; }
 .fp-port { border-radius: 3px; font-family: var(--font-code); }
 .pickgrid { margin-bottom: 4px; }
+/* The port channels, under the face: not on the front panel, so a row of their own. */
+.pick-lags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.pick-lags-label { font-size: 12px; color: var(--ink-2); margin-right: 4px; }
+.pick-lags .fp-port { width: auto; min-width: 44px; padding: 0 8px; }
 .fp-port.ep-pick.has { border-color: var(--cobalt); border-width: 2px; }
 .fp-port.ep-pick[aria-pressed="true"] { background: var(--cobalt); color: var(--on-cobalt); border-color: var(--cobalt); }
 .pick-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 4px; }

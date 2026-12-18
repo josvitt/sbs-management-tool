@@ -591,11 +591,18 @@ func (r *R) ReadPorts() (any, error) {
 	if err != nil {
 		ifs = []int{}
 	}
+	// The settings the switch's web page offers on a LAG as well as a port
+	// (Port Security, Loopback Detection Settings, VLAN Interface Settings)
+	// are read for the port channels too.
+	withLags, err := r.PresentPortsAndLags()
+	if err != nil {
+		withLags = ifs
+	}
 	poe, err := r.readPoe()
 	if err != nil {
 		poe = L{}
 	}
-	security, err := r.readSecurity(ifs)
+	security, err := r.readSecurity(withLags)
 	if err != nil {
 		security = L{}
 	}
@@ -655,14 +662,14 @@ func (r *R) ReadPorts() (any, error) {
 	if err != nil {
 		cable = L{}
 	}
-	lbdRows := orEmpty(r.GetRows(lbdPorts, []int{1, 2}, Keys(ifs)))
+	lbdRows := orEmpty(r.GetRows(lbdPorts, []int{1, 2}, Keys(withLags)))
 	protRows := orEmpty(r.GetRows(protectedT, []int{1}, Keys(front)))
 	udldRows := orEmpty(r.GetRows(udldPorts, []int{2, 3, 5, 6}, Keys(front)))
 	greenRows := orEmpty(r.WalkColumns(greenPorts, []int{2, 3, 4, 5}))
 	lacpRows := orEmpty(r.GetRows(lacpPorts, []int{15, 20}, Keys(front)))
-	vlanIfRows := orEmpty(r.GetRows(vlanPortTable, []int{2, 3}, Keys(ifs)))
+	vlanIfRows := orEmpty(r.GetRows(vlanPortTable, []int{2, 3}, Keys(withLags)))
 	ethRows := map[int]any{}
-	for _, w := range orEmpty(r.GetRows(portEthertype, []int{1}, Keys(ifs))) {
+	for _, w := range orEmpty(r.GetRows(portEthertype, []int{1}, Keys(withLags))) {
 		ethRows[w.Index[0]] = w.Cols[1]
 	}
 

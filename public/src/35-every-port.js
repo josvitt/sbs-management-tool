@@ -56,6 +56,20 @@
     return out;
   }
 
+  // A port channel's ifIndex: LAG 1 is 1000. The switch has other
+  // interfaces above 1000 (1800 and up) that are not LAGs.
+  const isLagIfx = (i) => Number(i) >= 1000 && Number(i) < 1100;
+
+  /**
+   * The front-panel ports, then the port channels the switch lists, as
+   * picker options: the interfaces a page offers where the switch's own
+   * web page says "Port" or "LAG".
+   */
+  function portLagOptions(s) {
+    return ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => (i > 0 && i < 1000) || isLagIfx(i))
+      .sort((a, b) => a - b).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+  }
+
   /** What a port looks like to every view: its row, name, state and settings rows from each reader. */
   function epPorts(s) {
     const dv = cellValue;
@@ -67,11 +81,18 @@
     const sec = (s._secSet && s._secSet.data && !s._secSet.data.error) ? s._secSet.data : null;
     const qos = (s._qosSet && s._qosSet.data && !s._qosSet.data.error) ? s._qosSet.data : null;
     const lag = lagOfPorts(h);
+    // One interface's settings from the readers, the same for a port and a
+    // port channel.
+    const settingsOf = (ifx) => ({
+      stp: stp && (stp.ports || []).find((x) => x.ifIndex === ifx),
+      trust: sec && { dhcp: (sec.dhcp && sec.dhcp.trusted || []).includes(ifx), arp: (sec.arp && sec.arp.trusted || []).includes(ifx) },
+      qos: qos && (qos.ports || []).find((x) => x.ifIndex === ifx)
+    });
     const list = face.ports.map((r) => {
       const ifx = Number(r.index);
       const name = String(dv(r.rlifPresentName) || r.index);
       const poe = D.poeByPort.get(name);
-      return {
+      return Object.assign({
         r, ifx, name, poe, lag: lag.get(String(r.index)) || null,
         st: frontPortState(r, poe),
         detail: portDetail(D, r, poe),
@@ -86,13 +107,24 @@
           green: ((pf.green && pf.green.ports) || []).find((x) => x.ifIndex === ifx) || null,
           eee: ((pf.eee && pf.eee.ports) || []).find((x) => x.ifIndex === ifx) || null
         },
-        voice: (h.voicePorts || []).find((v) => String(v.index) === String(ifx)) || null,
-        stp: stp && (stp.ports || []).find((x) => x.ifIndex === ifx),
-        trust: sec && { dhcp: (sec.dhcp && sec.dhcp.trusted || []).includes(ifx), arp: (sec.arp && sec.arp.trusted || []).includes(ifx) },
-        qos: qos && (qos.ports || []).find((x) => x.ifIndex === ifx)
-      };
+        voice: (h.voicePorts || []).find((v) => String(v.index) === String(ifx)) || null
+      }, settingsOf(ifx));
     });
-    return { D, face, list, ready: { portfeatures: !!pf, stpsettings: !!stp, security: !!sec, qos: !!qos } };
+    // The port channels, for the cards whose switch page offers a LAG as
+    // well as a port (FEATURE_CARDS `lags`). A channel opens the same
+    // popout its Port Channels row does.
+    const lags = (h.interfaces || []).filter((r) => isLagIfx(r.index)).sort((a, b) => Number(a.index) - Number(b.index)).map((r) => {
+      const ifx = Number(r.index);
+      const name = String(dv(r.rlifPresentName) || r.index);
+      return Object.assign({
+        r, ifx, name, isLag: true, lag: null, poe: null,
+        st: frontPortState(r, null),
+        detail: buildChannelDetail(s, h, ifx, name),
+        uplink: D.uplinks.get(name) || D.uplinks.get(String(r.index)) || null,
+        pf: null, voice: null
+      }, settingsOf(ifx));
+    });
+    return { D, face, list, lags, ready: { portfeatures: !!pf, stpsettings: !!stp, security: !!sec, qos: !!qos } };
   }
 
   /**
@@ -538,7 +570,8 @@
     const sec = formSection(ports.map((x) => x.name).join(', '));
     pane.appendChild(sec.sec);
     const note = (t) => sec.body.appendChild(el('div', 'card-sub', t));
-    const { actions, apply, msg } = applyActions('Apply to ' + ports.length + (ports.length === 1 ? ' port' : ' ports'));
+    const what = ports.some((x) => x.isLag) ? ['interface', 'interfaces'] : ['port', 'ports'];
+    const { actions, apply, msg } = applyActions('Apply to ' + ports.length + ' ' + (ports.length === 1 ? what[0] : what[1]));
     const finish = () => { sec.body.appendChild(actions); sec.body.appendChild(msg); };
     const nothing = () => { toast('Nothing to change: every choice is "Leave as it is".', 'ok'); };
 
@@ -802,6 +835,7 @@
             const r = bulkOk(await sidePost('/api/qos/port-trust', { target: s.target, ifIndex: x.ifx, on: trust.value === '1' }));
             if (!r.ok) return { ok: false, error: 'trust ' + r.error };
           }
+          if (lv && x.isLag) return { ok: false, error: 'a LAG has no ingress rate limit: set it on its member ports' };
           if (lv) {
             const r = bulkOk(await sidePost('/api/qos/rate-limit', { target: s.target, ifIndex: x.ifx, rate: Number(lv) }));
             if (!r.ok) return { ok: false, error: 'rate limit ' + r.error };

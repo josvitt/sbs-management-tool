@@ -440,7 +440,8 @@
     return { label: 'Binding', fill: (pane) => {
       const done = closePopoutOf(pane);
       const sec = formSection('Binding');
-      const ports = ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 1000).sort((a, b) => a - b);
+      // A binding is on a port or a LAG, as on the switch's own Add dialog.
+      const ports = portLagOptions(s).map((o) => Number(o.value));
       const vlan = textInput('', '1 to 4094'); vlan.size = 6;
       const mac = textInput('', '00:11:22:33:44:55'); mac.size = 18;
       const ip = textInput('', '192.0.2.10'); ip.size = 16;

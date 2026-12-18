@@ -392,6 +392,9 @@
     for (const t of (opts.leadingTabs || [])) tabs.push(t);
     // A front-panel port (not a VLAN or port channel) has the Features and QoS tabs.
     const front = hasIf && Number(detail.ifIndex) < 1000;
+    // A port channel takes the settings its switch page offers a LAG:
+    // loopback detection, port security, the trusted port and QoS.
+    const lagIf = hasIf && isLagIfx(detail.ifIndex);
     const info = portActionInfo(s, detail);
     let repaintActions = null;
 
@@ -433,6 +436,7 @@
       // Protected port (Port Settings on the switch), then, in the full
       // popout, loopback detection and UDLD (their own pages on the switch).
       if (front) portFeaturesTab(s, Number(detail.ifIndex), '', focus ? ['protected'] : ['protected', 'loopback', 'udld'], true).fill(pane.appendChild(el('div')));
+      else if (lagIf && !focus) portFeaturesTab(s, Number(detail.ifIndex), '', ['loopback'], true).fill(pane.appendChild(el('div')));
     } });
 
 
@@ -478,11 +482,12 @@
     // 802.1X (07-ports.js), then trusted for DHCP snooping, ARP inspection and
     // IP source guard (30-switch-security.js). ----
     const dot1xTab = detail.dot1x && hasIf ? { label: '802.1X', fill: (pane) => { pane.appendChild(buildDot1xEditor(s, detail)); } } : null;
-    const secParts = [front ? portFeaturesTab(s, ifn, 'Port security', ['portsec', 'storm'], true) : null, dot1xTab, front ? secPortTab(s, ifn) : null].filter(Boolean);
+    const secParts = [front ? portFeaturesTab(s, ifn, 'Port security', ['portsec', 'storm'], true) : (lagIf ? portFeaturesTab(s, ifn, 'Port security', ['portsec'], true) : null),
+      dot1xTab, front || lagIf ? secPortTab(s, ifn) : null].filter(Boolean);
     if (secParts.length) tabs.push(Object.assign(stackedTab('Security', secParts), { key: 'security' }));
 
-    // ---- QoS tab: trust, rate limit and shaper (32-qos.js). Front-panel ports only. ----
-    if (front) tabs.push(Object.assign(qosPortTab(s, ifn), { key: 'qos' }));
+    // ---- QoS tab: trust, rate limit and shaper (32-qos.js). Front-panel ports and port channels. ----
+    if (front || lagIf) tabs.push(Object.assign(qosPortTab(s, ifn), { key: 'qos' }));
 
     // ---- ACL tab: ACLs bound to this interface (input/output + default) ----
     if (hasIf) {
