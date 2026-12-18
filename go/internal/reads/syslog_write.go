@@ -142,13 +142,32 @@ func hasAddress(row M) bool {
 	return !isStr || s != ""
 }
 
-// ReadSyslogCollectors is every collector
-// table, and whether ourAddress is in one of them.
+// sameServer is whether a vendor-table row is the switch's own copy of a
+// row already listed: the same address, and the same UDP port where the
+// copy has one (rlsnmpSyslogCollectorTable keeps the address alone).
+func sameServer(listed, copy M) bool {
+	if String(listed["address"]) != String(copy["address"]) {
+		return false
+	}
+	if _, has := copy["udpPort"]; has {
+		if _, both := listed["udpPort"]; both && Number(listed["udpPort"]) != Number(copy["udpPort"]) {
+			return false
+		}
+	}
+	return true
+}
+
+// ReadSyslogCollectors is every collector table, one row per server, and
+// whether ourAddress is in one of them. The switch keeps a server it has in
+// snmpSyslogCollectorTable again in its vendor tables (address, and port in
+// one); such a copy is not a server of its own, so it is folded into the row
+// it copies, under "copies", and Delete takes it out with that row.
 func (r *R) ReadSyslogCollectors(ourAddress string) M {
 	collectors := L{}
 	tablesSeen := L{}
+	var listed []M
 	var ours any
-	for _, t := range SyslogTables {
+	for ti, t := range SyslogTables {
 		rows := []M{}
 		for _, row := range r.syslogRows(t) {
 			if hasAddress(row) {
@@ -159,6 +178,16 @@ func (r *R) ReadSyslogCollectors(ourAddress string) M {
 			tablesSeen = append(tablesSeen, fmt.Sprintf("%s (%d)", t.Name, len(rows)))
 		}
 		for _, row := range rows {
+			if ti > 0 {
+				if main := syslogMainOf(listed, row); main != nil {
+					cp, _ := main["copies"].(L)
+					main["copies"] = append(cp, M{"table": row["table"], "index": row["index"]})
+					continue
+				}
+			}
+			if ti == 0 {
+				listed = append(listed, row)
+			}
 			collectors = append(collectors, row)
 			if ours == nil && ourAddress != "" && row["address"] == ourAddress {
 				ours = row
@@ -170,6 +199,17 @@ func (r *R) ReadSyslogCollectors(ourAddress string) M {
 		global = Number(vb.Value) == 1
 	}
 	return M{"collectors": collectors, "tablesSeen": tablesSeen, "configured": ours != nil, "matching": ours, "globalEnabled": global}
+}
+
+// syslogMainOf is the snmpSyslogCollectorTable row that row copies, nil
+// when it copies none.
+func syslogMainOf(listed []M, row M) M {
+	for _, m := range listed {
+		if sameServer(m, row) {
+			return m
+		}
+	}
+	return nil
 }
 
 // syslogTryTable is a collector row in one table,
@@ -448,6 +488,12 @@ func (r *R) DeleteSyslogServer(table, index any) (M, error) {
 	if !syslogIndexRe.MatchString(ix) {
 		return nil, Fail("index must be a row number.")
 	}
+	var target M
+	for _, row := range r.syslogRows(t) {
+		if String(row["index"]) == ix && hasAddress(row) {
+			target = row
+		}
+	}
 	if err := r.SetVarbinds(I(fmt.Sprintf("%s.%d.%s", t.Entry, t.Cols["rowStatus"], ix), RowDestroy)); err != nil {
 		return nil, err
 	}
@@ -456,5 +502,45 @@ func (r *R) DeleteSyslogServer(table, index any) (M, error) {
 			return nil, Fail("The switch still lists that server.")
 		}
 	}
-	return M{"removed": ix, "table": t.Name}, nil
+	out := M{"removed": ix, "table": t.Name}
+	if target == nil || t.Name != SyslogTables[0].Name || syslogStillListed(r.syslogRows(t), target) {
+		return out, nil
+	}
+	// The switch's own copies of that server in its vendor tables go with
+	// it, so it does not stay listed (and sending) by its address alone.
+	copies := L{}
+	for _, vt := range SyslogTables[1:] {
+		for _, row := range r.syslogRows(vt) {
+			if !hasAddress(row) || !sameServer(target, row) {
+				continue
+			}
+			// A copy the switch took out with the row is already gone; a
+			// refusal here is read back below rather than reported.
+			if err := r.SetVarbinds(I(fmt.Sprintf("%s.%d.%s", vt.Entry, vt.Cols["rowStatus"], String(row["index"])), RowDestroy)); err != nil {
+				log.Printf("[syslog] Destroying the copy %s %s: %v", vt.Name, String(row["index"]), err)
+			}
+			copies = append(copies, M{"table": vt.Name, "index": row["index"]})
+		}
+		for _, row := range r.syslogRows(vt) {
+			if hasAddress(row) && sameServer(target, row) {
+				return nil, Fail("The switch still lists " + String(target["address"]) + " in " + vt.Name + ".")
+			}
+		}
+	}
+	if len(copies) > 0 {
+		out["copies"] = copies
+	}
+	return out, nil
+}
+
+// syslogStillListed is whether rows (snmpSyslogCollectorTable) still hold
+// another row for the same server as target: the copies are then that
+// row's, and stay.
+func syslogStillListed(rows []M, target M) bool {
+	for _, row := range rows {
+		if hasAddress(row) && String(row["address"]) == String(target["address"]) && Number(row["udpPort"]) == Number(target["udpPort"]) {
+			return true
+		}
+	}
+	return false
 }

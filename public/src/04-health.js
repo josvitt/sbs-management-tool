@@ -1094,6 +1094,17 @@
    * the dashboard you were reading, and there is nothing to read from it
    * beyond "working".
    */
+  /**
+   * Read everything now (App Settings, under Reading) while a full read runs:
+   * greyed out and saying so, since the page's spinner is on Health.
+   */
+  function readBusy(s, on) {
+    const b = s.refreshBtn;
+    if (!b) return;
+    b.disabled = on;
+    b.textContent = on ? 'Reading\u2026' : 'Read everything now';
+  }
+
   function showSpinner(s, on) {
     const host = s.views.overview;
     if (!host) return;
@@ -1986,7 +1997,7 @@
   function syncView(s, opts) {
     if (!s.host) return Promise.resolve();
     const nudge = !!(opts && opts.nudge);
-    if (nudge && s.refreshBtn) { showSpinner(s, true); s.refreshBtn.disabled = true; }
+    if (nudge && s.refreshBtn) { showSpinner(s, true); readBusy(s, true); }
     const req = nudge
       ? fetch('/api/collect/now', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ target: s.target }) })
@@ -1996,7 +2007,7 @@
           (s._checksAt ? '&checks=' + encodeURIComponent(s._checksAt) : ''))
           .then((r) => (r.status === 404 ? { none: true } : r.json()));
     return req.then((res) => {
-      if (nudge && s.refreshBtn) { showSpinner(s, false); s.refreshBtn.disabled = false; }
+      if (nudge && s.refreshBtn) { showSpinner(s, false); readBusy(s, false); }
       if (res.none) {
         // No snapshot yet (switch just added / collector hasn't polled). Nudge
         // once to populate; if a nudge already came back empty, wait a cycle.
@@ -2043,7 +2054,7 @@
         else s._followN = 0;
       }
     }).catch((e) => {
-      if (nudge && s.refreshBtn) { showSpinner(s, false); s.refreshBtn.disabled = false; }
+      if (nudge && s.refreshBtn) { showSpinner(s, false); readBusy(s, false); }
       appLog('error', 'View sync failed', { host: s.host, message: e.message });
     });
   }
@@ -2089,7 +2100,7 @@
     s._healthInFlight = true;
     subDot(s, 'overview', 'busy');
     if (!quiet) showSpinner(s, true);
-    s.refreshBtn.disabled = true;
+    readBusy(s, true);
     if (!s.health) {
       clear(s.grid);
     }
@@ -2099,7 +2110,7 @@
     })
       .then((r) => r.json().then((b) => ({ ok: r.ok, body: b })))
       .then(({ ok, body }) => {
-        s.refreshBtn.disabled = false;
+        readBusy(s, false);
         showSpinner(s, false);
         if (!ok || body.error) {
           const m = (body && body.error) || 'it gave no answer.';
@@ -2118,7 +2129,7 @@
         applyFullHealth(s, body);
       })
       .catch((e) => {
-        s.refreshBtn.disabled = false;
+        readBusy(s, false);
         showSpinner(s, false);
         appLog('error', 'Health request failed', { host: s.host, message: e.message });
         subDot(s, 'overview', 'err');

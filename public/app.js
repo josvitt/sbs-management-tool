@@ -2717,6 +2717,17 @@
    * the dashboard you were reading, and there is nothing to read from it
    * beyond "working".
    */
+  /**
+   * Read everything now (App Settings, under Reading) while a full read runs:
+   * greyed out and saying so, since the page's spinner is on Health.
+   */
+  function readBusy(s, on) {
+    const b = s.refreshBtn;
+    if (!b) return;
+    b.disabled = on;
+    b.textContent = on ? 'Reading\u2026' : 'Read everything now';
+  }
+
   function showSpinner(s, on) {
     const host = s.views.overview;
     if (!host) return;
@@ -3609,7 +3620,7 @@
   function syncView(s, opts) {
     if (!s.host) return Promise.resolve();
     const nudge = !!(opts && opts.nudge);
-    if (nudge && s.refreshBtn) { showSpinner(s, true); s.refreshBtn.disabled = true; }
+    if (nudge && s.refreshBtn) { showSpinner(s, true); readBusy(s, true); }
     const req = nudge
       ? fetch('/api/collect/now', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ target: s.target }) })
@@ -3619,7 +3630,7 @@
           (s._checksAt ? '&checks=' + encodeURIComponent(s._checksAt) : ''))
           .then((r) => (r.status === 404 ? { none: true } : r.json()));
     return req.then((res) => {
-      if (nudge && s.refreshBtn) { showSpinner(s, false); s.refreshBtn.disabled = false; }
+      if (nudge && s.refreshBtn) { showSpinner(s, false); readBusy(s, false); }
       if (res.none) {
         // No snapshot yet (switch just added / collector hasn't polled). Nudge
         // once to populate; if a nudge already came back empty, wait a cycle.
@@ -3666,7 +3677,7 @@
         else s._followN = 0;
       }
     }).catch((e) => {
-      if (nudge && s.refreshBtn) { showSpinner(s, false); s.refreshBtn.disabled = false; }
+      if (nudge && s.refreshBtn) { showSpinner(s, false); readBusy(s, false); }
       appLog('error', 'View sync failed', { host: s.host, message: e.message });
     });
   }
@@ -3712,7 +3723,7 @@
     s._healthInFlight = true;
     subDot(s, 'overview', 'busy');
     if (!quiet) showSpinner(s, true);
-    s.refreshBtn.disabled = true;
+    readBusy(s, true);
     if (!s.health) {
       clear(s.grid);
     }
@@ -3722,7 +3733,7 @@
     })
       .then((r) => r.json().then((b) => ({ ok: r.ok, body: b })))
       .then(({ ok, body }) => {
-        s.refreshBtn.disabled = false;
+        readBusy(s, false);
         showSpinner(s, false);
         if (!ok || body.error) {
           const m = (body && body.error) || 'it gave no answer.';
@@ -3741,7 +3752,7 @@
         applyFullHealth(s, body);
       })
       .catch((e) => {
-        s.refreshBtn.disabled = false;
+        readBusy(s, false);
         showSpinner(s, false);
         appLog('error', 'Health request failed', { host: s.host, message: e.message });
         subDot(s, 'overview', 'err');
@@ -22314,7 +22325,7 @@
       { key: 'reboot', title: 'Reboot' },
       { title: 'Diagnostics', kids: [['capture', 'Onboard Packet Capture'], ['mirror', 'SPAN & RSPAN'], ['monitor', 'RMON'], ['sflow', 'sFlow'], ['ping', 'Ping'], ['traceroute', 'Traceroute'], ['locate', 'Locate Device']] },
       { key: 'cli', title: 'Command line' },
-      { key: 'connection', title: 'Connection' }] }
+      { key: 'connection', title: 'App Settings' }] }
   ];
 
   // Each page's heading: the name the section list gives it. `own` pages
@@ -22563,7 +22574,7 @@
     traceroute: { title: 'Traceroute' },
     locate: { title: 'Locate Device' },
     cli: { title: 'Command line', own: true },
-    connection: { title: 'Connection', own: true }
+    connection: { title: 'App Settings', own: true }
   };
 
   /** What a built-in card shows on the page open now (BUILTIN `pages`), or null. */
@@ -22913,7 +22924,7 @@
       const ready = hasSsh(s) || hasConsole(s);
       body.appendChild(el('p', 'lead', ready
         ? 'The terminal opens over this page. Close it to come back here; the session stays open until you disconnect.'
-        : 'The command line needs an SSH sign-in or a console cable, and this switch has neither set up yet. Add one on the Connection page and the terminal opens as soon as you save it.'));
+        : 'The command line needs an SSH sign-in or a console cable, and this switch has neither set up yet. Add one on the App Settings page and the terminal opens as soon as you save it.'));
       const go = el('button', 'btn primary', ready ? 'Open the command line' : 'Set up SSH or the console');
       go.type = 'button';
       go.addEventListener('click', () => {
@@ -23551,7 +23562,7 @@
     });
   }
 
-  // ---------- Connection: how often the full read runs ----------
+  // ---------- App Settings: how often the full read runs ----------
 
   function initPages(s) {
     const sel = s.pane.querySelector('.f-reading');
@@ -23570,7 +23581,7 @@
   }
 
   /**
-   * What the last full read cost, under the schedule on Connection: "The last
+   * What the last full read cost, under the schedule on App Settings: "The last
    * full read took 2.2 seconds and sent 220 requests to the switch." The
    * server times each read (collector readStats); a slow switch shows here
    * instead of being guessed at.
@@ -23644,7 +23655,7 @@
     udldnbr: 'udld neighbour neighbours neighbor unidirectional',
     capture: 'pcap sniffer',
     cli: 'terminal console ssh telnet',
-    connection: 'credentials'
+    connection: 'connection credentials settings preferences refresh reload'
   };
 
   /**
@@ -23701,7 +23712,7 @@
       ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'mac'], ['Storm control', 'portsec'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mld'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dosmartian'], ['RA guard', 'fhs'], ['DHCPv6 guard', 'fhs'], ['ND inspection', 'fhs'], ['Neighbor binding', 'fhs'], ['IPv6 source guard', 'fhs'],
       ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Reboot later', 'reboot'], ['Restore to factory defaults', 'reboot', 'factory reset wipe erase'], ['Clear startup configuration', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
-      ['SNMP sign-in', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
+      ['SNMP sign-in', 'connection'], ['Read everything now', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
       ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'home'], ['SFP light levels', 'home'], ['Transceiver temperature', 'home'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'idle'],

@@ -174,8 +174,8 @@
     <div class="scroll-body main-col">
 
     <!-- The plate: the switch's name with its pencil, its state, its facts,
-         when it was last read and Read everything now. While a switch is
-         being added, the tabs pick which sign-in to give. -->
+         when it was last read. Read everything now is on App Settings,
+         under Reading. While a switch is being added, the tabs pick which sign-in to give. -->
     <header class="shead plate">
       <div class="shead-top">
         <div class="name">
@@ -185,7 +185,6 @@
         </div>
         <span class="spacer"></span>
         <span class="sh-fresh f-sh-fresh">Not read yet</span>
-        <button type="button" class="btn f-refresh-btn">Read everything now</button>
       </div>
       <dl class="facts f-sh-facts"></dl>
       <div class="subtabs">
@@ -211,7 +210,7 @@
 
     <!-- ---------- CREDENTIALS (setup, and later Settings) ---------- -->
     <div class="subview" data-view="creds">
-      <div class="sec-head creds-head"><h2>Connection</h2><p>How this app signs in to the switch and how often it reads it.</p></div>
+      <div class="sec-head creds-head"><h2>App Settings</h2><p>How this app signs in to the switch and how often it reads it.</p></div>
       <div class="form-view v-creds">
         <div class="card-form f-snmp-card">
           <div class="eyebrow">SNMP credentials</div>
@@ -323,6 +322,7 @@
             <label>Read everything</label>
             <select class="f-reading"></select>
           </div>
+          <button type="button" class="btn f-refresh-btn">Read everything now</button>
           <div class="form-hint f-last-read" hidden></div>
         </div>
 
