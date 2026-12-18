@@ -1282,23 +1282,10 @@
       // shows them immediately), but a live row is only inserted into the table
       // when traps are actually being shown - otherwise a hidden trap would pop
       // in and then vanish on the next repaint.
+      // The list pages (30 a page), so a shown trap repaints it rather than
+      // slipping a row into the page on screen.
       const showTraps = !s.eventSources || s.eventSources.trap;
-      if (showTraps && s.eventTable && s.eventTable.isConnected) {
-        const search = (s.trapSearch || '').toLowerCase();
-        if (!(search && m.name.toLowerCase().indexOf(search) < 0 &&
-          !m.varbinds.some((v) => String(v.value).toLowerCase().indexOf(search) >= 0))) {
-          const row = eventRow({
-            at: m.at, kind: 'trap', severity: m.severity, what: m.name,
-            detail: m.varbinds.map((v) => v.name.replace(/\.\d+$/, '') + ' ' + v.value).join('  \u00b7  ')
-          });
-          row.classList.add('syslog-new');   // background flash only, no layout shift
-          s.eventTable.insertBefore(row, s.eventTable.firstChild);
-          while (s.eventTable.children.length > 300) s.eventTable.lastChild.remove();
-          setTimeout(() => row.classList.remove('flash'), 1200);
-        }
-      } else if (!s.eventTable || !s.eventTable.isConnected) {
-        if (!s.traps) s.traps = null;
-      }
+      if (showTraps && s.traps) repaintSyslog(s);
       // A trap is the switch saying something changed; act on it regardless of
       // whether it is shown.
       onTrap(s, m);

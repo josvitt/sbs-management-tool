@@ -229,7 +229,9 @@
     wrap._tbody = tb; wrap._colspan = cols.length;
 
     let allRows = rows.slice();   // the full logical row set (reconcile replaces it)
-    let page = 0;
+    // A list repainted whole (Events) keeps its page: it passes the page it
+    // was on and hears of each move.
+    let page = pageSize > 0 ? Math.max(0, Math.min(opts.page || 0, Math.ceil(rows.length / pageSize) - 1)) : 0;
     let showAll = false;          // non-paginated: reveal rows past the cap
 
     const flash = (td) => { td.classList.add('value-changed'); setTimeout(() => { td.classList.remove('value-changed'); }, 1700); };
@@ -290,8 +292,8 @@
         const prev = el('button', 'btn btn-small', '\u2039 Prev'); prev.type = 'button'; prev.disabled = page === 0;
         const next = el('button', 'btn btn-small', 'Next \u203a'); next.type = 'button'; next.disabled = page >= pageCount - 1;
         const lbl = el('span', 'tbl-pager-lbl', 'Showing ' + (start + 1) + '\u2013' + Math.min(start + pageSize, allRows.length) + ' of ' + allRows.length.toLocaleString() + '  \u00b7  page ' + (page + 1) + '/' + pageCount);
-        prev.addEventListener('click', () => { if (page > 0) { page--; syncRows(); reflowTallPanels(s); } });
-        next.addEventListener('click', () => { if (page < pageCount - 1) { page++; syncRows(); reflowTallPanels(s); } });
+        prev.addEventListener('click', () => { if (page > 0) { page--; if (opts.onPage) opts.onPage(page); syncRows(); renderControls(); reflowTallPanels(s); } });
+        next.addEventListener('click', () => { if (page < pageCount - 1) { page++; if (opts.onPage) opts.onPage(page); syncRows(); renderControls(); reflowTallPanels(s); } });
         pager.appendChild(prev); pager.appendChild(lbl); pager.appendChild(next);
         controls.appendChild(pager);
       } else if (pageSize === 0 && !showAll && allRows.length > ROW_CAP) {

@@ -841,9 +841,9 @@
   // Times and dates, the same everywhere: 24-hour, and the day written out so
   // no one has to know which order the numbers come in ("1 Dec 2026, 16:30").
   // The Date argument may be a Date, a time in ms or an ISO string.
-  function timeOf(t, secs) {
+  function timeOf(t, secs, utc) {
     const d = new Date(t);
-    return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: secs ? '2-digit' : undefined, hourCycle: 'h23' });
+    return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: secs ? '2-digit' : undefined, hourCycle: 'h23', timeZone: utc ? 'UTC' : undefined });
   }
   function dateTimeOf(t) {
     const d = new Date(t);

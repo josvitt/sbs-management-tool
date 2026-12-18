@@ -1,6 +1,7 @@
   // =================================================================
   // 38-switch-log.js: the switch's own log and its unexpected restarts
-  // (Events and logs), and the failed sign-ins it counts and the
+  // (Events and logs; its messages show in the Events list,
+  // 12-syslog-events.js), and the failed sign-ins it counts and the
   // connections it has open (Who is signed in). Four cards on one reader.
   // =================================================================
 
@@ -71,7 +72,10 @@
     const c = d.counts;
     const counted = c ? [[worse(c), 'critical or worse'], [c.error, 'errors'], [c.warning, 'warnings'], [c.notice, 'notices'], [c.info, 'information']]
       .filter(([n]) => n).map(([n, w]) => grouped(n) + ' ' + w) : [];
-    p._slSwitch.textContent = 'In memory now.' + (counted.length ? ' The switch\u2019s own counters since it started: ' + counted.join(', ') + '.' : '');
+    // The messages themselves are listed under Events, with the syslog
+    // and traps, so the page holds one list.
+    p._slSwitch.textContent = (entries.length ? 'In memory now; the messages are listed under Events.' : 'The switch has no messages in memory.') +
+      (counted.length ? ' The switch\u2019s own counters since it started: ' + counted.join(', ') + '.' : '');
 
     sub('Log Settings', 'The lowest severity it writes to each place. Changing it changes the running configuration.');
     const lv = d.levels || {};
@@ -127,21 +131,17 @@
         ls.flashThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(ls.flashThreshold, 1, 99, (v, btn) => lsWrite({ flashThreshold: v }, 'Set the flash log threshold')(btn), 'Flash memory logging threshold, percent', { unit: '%', preset: { label: 'Off', value: 0 } }), sig: 'thr:' + ls.flashThreshold }),
       settingRow('ls:origin', 'Originator identifier', 'What each message sent to a log server names as its source.' + (ls.origin === 'text' && ls.originText ? ' Now: ' + ls.originText + '.' : ''),
         ls.origin == null ? { v: 'Not reported' } : { cellNode: originBox, sig: 'origin:' + ls.origin + ':' + (ls.originText || '') }),
-      settingRow('ls:tz', 'Log timestamp timezone', 'The clock the time in each message is written in.',
+      settingRow('ls:tz', 'Log timestamp timezone', 'The clock the time in each message is written in. Events shows its times the same way.',
         ls.timestamp == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Local time', value: 'local' }, { label: 'UTC', value: 'utc' }], ls.timestamp, (v, btn) => lsWrite({ timestamp: v }, 'Set the log timestamp')(btn), 'Log timestamp timezone'), sig: 'tz:' + ls.timestamp }),
       settingRow('ls:ms', 'Include milliseconds', 'Adds milliseconds to each message\u2019s time. Default: off.', lsSwitch('milliseconds', 'milliseconds in the time')),
       settingRow('ls:zone', 'Show timezone', 'Adds the timezone to each message\u2019s time. Default: off.', lsSwitch('showZone', 'the timezone in the time'))
     ]));
     mountSettings(body, s, p, 'logs:levels', [
-      settingRow('lvl:buffer', 'RAM memory logging', 'The messages listed below. Cleared when the switch restarts.', levelCell('buffer', 'memory log')),
+      settingRow('lvl:buffer', 'RAM memory logging', 'The messages listed under Events. Cleared when the switch restarts.', levelCell('buffer', 'memory log')),
       settingRow('lvl:flash', 'Flash memory logging', 'A log file that survives a restart' + (d.file && d.file.logged != null ? '; ' + grouped(d.file.logged) + ' messages written so far' : '') + '.', levelCell('flash', 'flash log')),
       settingRow('lvl:console', 'Console logging', 'The serial console. Set from the command line.', { v: LOG_LEVEL_WORDS[lv.console] || 'Not reported' })
     ]);
 
-    sub('Messages', entries.length ? nOf(entries.length, 'message', 'messages') + ', newest first. Times are the switch’s clock.' : '');
-    if (entries.length) {
-      mountInto(body, s, p, 'logs:entries', LOG_COLS, logRows(entries, 'log:'), { pageSize: 30, cls: 'log-table' });
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch has no messages in memory.'));
   }
 
   // ---- Failed sign-ins ----

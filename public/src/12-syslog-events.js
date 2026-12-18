@@ -60,32 +60,9 @@
     s.syslog.matched = (s.syslog.matched || 0) + 1;
     if (s.syslog.messages.length > 300) s.syslog.messages.pop();
 
-    // Insert into the live table when one is on screen; otherwise the next
-    // paint will pick it up from s.syslog.
-    const tbody = s.syslogTable;
-    if (tbody && tbody.isConnected) {
-      const row = syslogRow(m);
-      row.classList.add('syslog-new');
-      const first = tbody.querySelector('tr:not(:first-child)');
-      if (first) tbody.insertBefore(row, first);
-      else tbody.appendChild(row);
-      while (tbody.querySelectorAll('tr').length > 301) tbody.removeChild(tbody.lastChild);
-      setTimeout(() => row.classList.remove('syslog-new'), 1500);
-    } else {
-      repaintSyslog(s);
-    }
+    // The list pages, so a new message repaints it.
+    repaintSyslog(s);
     paintSyslogLiveState(s);
-  }
-
-  function syslogRow(m) {
-    const tr = document.createElement('tr');
-    tr.appendChild(el('td', 'col-value', timeOf(m.at, true)));
-    const sc = document.createElement('td');
-    sc.appendChild(el('span', 'pill ' + (SEV_CLASS[m.severityName] || 'idle'), m.severityName));
-    tr.appendChild(sc);
-    tr.appendChild(el('td', 'col-name', m.mnemonic || m.tag || m.facilityName || ''));
-    tr.appendChild(el('td', 'col-value', m.message));
-    return tr;
   }
 
   /** Update just the counter and the live badge, without a repaint. */
@@ -174,7 +151,25 @@
     });
   }
 
-  /** One row shape for both, so the list reads as a single sequence. */
+  // The switch's own log (the logs reader, 38-switch-log.js) in the same
+  // list: what it holds in memory is the syslog it sent, so Events is the
+  // one place to read either. Its time is the switch's clock,
+  // "02-Dec-2026 18:00:02"; a message that also came in over syslog shows
+  // once, as syslog.
+  const SEVERITY_NUMBER = { emergency: 0, alert: 1, critical: 2, error: 3, warning: 4, notice: 5, info: 6, debug: 7 };
+  const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  function switchLogTime(t, utc) {
+    const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})/.exec(String(t || '').trim());
+    if (!m || MONTHS[m[2].toLowerCase()] === undefined) return null;
+    const parts = [+m[3], MONTHS[m[2].toLowerCase()], +m[1], +m[4], +m[5], +m[6]];
+    return utc ? new Date(Date.UTC(...parts)) : new Date(...parts);
+  }
+  // Log Settings > Log timestamp timezone: the switch writes its log in UTC
+  // or its local time, and Events shows every time the same way.
+  const eventsInUTC = (s) => !!(s._logs && s._logs.data && s._logs.data.settings && s._logs.data.settings.timestamp === 'utc');
+  const bareText = (t) => String(t || '').replace(/^.*?%[A-Za-z0-9_]+-[A-Z]-[A-Za-z0-9_]+:\s*/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+  /** One row shape for every source, so the list reads as a single sequence. */
   function eventRows(s) {
     // Which sources to show. Default: syslog only — traps are off until the
     // user ticks them. Initialised once so the choice persists across repaints.
@@ -182,11 +177,32 @@
     const rows = [];
     if (s.eventSources.syslog) {
       const sys = (s.syslog && s.syslog.messages) || [];
+      const heard = [];
       for (const m of sys) {
         rows.push({
           at: m.at, kind: 'syslog', severity: m.severityName || 'info',
           what: m.mnemonic || m.severityName || 'message',
           detail: m.message
+        });
+        heard.push({ t: new Date(m.at).getTime(), text: bareText(m.message) });
+      }
+      const log = (s._logs && s._logs.data && !s._logs.data.error && s._logs.data.entries) || [];
+      const most = s.syslogSeverity !== undefined && s.syslogSeverity !== null && s.syslogSeverity !== '' ? Number(s.syslogSeverity) : null;
+      const search = String(s.syslogSearch || '').toLowerCase();
+      for (const e of log) {
+        const at = switchLogTime(e.time, eventsInUTC(s));
+        const text = String(e.text || '').replace(/^%[A-Z0-9_]+-[A-Z]-[A-Za-z0-9_]+:\s*/, '');
+        if (most !== null && SEVERITY_NUMBER[e.severity] !== undefined && SEVERITY_NUMBER[e.severity] > most) continue;
+        if (search && (e.text + ' ' + e.app + ' ' + e.mnemonic).toLowerCase().indexOf(search) < 0) continue;
+        const bare = bareText(e.text);
+        // One syslog message stands for one log entry: the same text repeats
+        // (a TFTP alert every 40 s on .253), so each one is matched once.
+        const twin = at ? heard.find((h) => !h.used && h.text === bare && Math.abs(h.t - at.getTime()) < 120000) : null;
+        if (twin) { twin.used = true; continue; }
+        rows.push({
+          at: at ? at.toISOString() : null, kind: 'switch log', severity: e.severity || 'info',
+          what: e.mnemonic || e.app || e.severity || 'message',
+          detail: text, key: 'log:' + e.index
         });
       }
     }
@@ -200,8 +216,19 @@
         });
       }
     }
-    rows.sort((a, b) => new Date(b.at) - new Date(a.at));
+    rows.sort((a, b) => (b.at ? new Date(b.at) : 0) - (a.at ? new Date(a.at) : 0));
     return rows;
+  }
+
+  /** The time of an event, in UTC or local time as the switch's Log timestamp timezone says: the clock alone today, with the day before that. */
+  function eventTime(at, utc) {
+    if (!at) return '';
+    const d = new Date(at);
+    if (isNaN(d)) return '';
+    const zone = utc ? { timeZone: 'UTC' } : {};
+    const day = (x) => x.toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short', year: 'numeric' }, zone));
+    const clock = timeOf(d, true, utc);
+    return day(d) === day(new Date()) ? clock : d.toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short' }, zone)) + ', ' + clock;
   }
 
   function paintEventsPanel(s, body) {
@@ -224,6 +251,9 @@
       }
     }
     s.eventsLoading = false;
+    // The switch's own log rides the logs reader; Events repaints when it
+    // lands (ALSO_READS).
+    if (s.target) panelEnsure(s, 'logs');
 
     const rows = eventRows(s);
     const receiver = (s.syslog && s.syslog.receiver) || null;
@@ -231,6 +261,8 @@
     const bar = el('div', 'syslog-bar');
     const counts = [];
     if (s.syslog && s.syslog.total) counts.push(s.syslog.total.toLocaleString() + ' syslog');
+    const inMemory = (s._logs && s._logs.data && s._logs.data.entries) || [];
+    if (inMemory.length) counts.push(nOf(inMemory.length.toLocaleString(), 'message') + ' in the switch\u2019s log');
     if (s.traps && s.traps.total) counts.push(nOf(s.traps.total.toLocaleString(), 'trap'));
     bar.appendChild(el('span', 'card-sub', counts.length
       ? counts.join('  \u00b7  ') + '  from ' + s.host : ''));
@@ -253,6 +285,7 @@
       const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!s.eventSources[key];
       cb.addEventListener('change', () => {
         s.eventSources[key] = cb.checked;
+        s.eventsPage = 0;
         const p = s.panels.find((x) => x.key === 'events');
         if (p) paintPanelBody(s, p);   // re-render with the new source set
       });
@@ -274,6 +307,7 @@
     sev.value = s.syslogSeverity || '';
     sev.addEventListener('change', () => {
       s.syslogSeverity = sev.value;
+      s.eventsPage = 0;
       const p = s.panels.find((x) => x.key === 'events');
       if (p) loadEvents(s, p);
     });
@@ -287,6 +321,7 @@
     search.value = s.syslogSearch || '';
     search.addEventListener('input', () => {
       s.syslogSearch = search.value;
+      s.eventsPage = 0;
       clearTimeout(s.eventSearchTimer);
       s.eventSearchTimer = setTimeout(() => {
         const p = s.panels.find((x) => x.key === 'events');
@@ -303,43 +338,15 @@
       return;
     }
 
-    const table = document.createElement('table');
-    table.className = 'data-table';
-    const thead = document.createElement('thead');
-    const hr = document.createElement('tr');
-    for (const h of ['Time', 'Via', 'What', 'Detail']) {
-      const th = document.createElement('th'); th.textContent = h; hr.appendChild(th);
-    }
-    thead.appendChild(hr); table.appendChild(thead);
-    const tbody = document.createElement('tbody');
-    for (const r of rows) tbody.appendChild(eventRow(r));
-    table.appendChild(tbody);
-    const scroll = el('div', 'table-scroll');
-    scroll.appendChild(table);
-    body.appendChild(scroll);
-    s.eventTable = tbody;
-  }
-
-  function eventRow(r) {
-    const tr = document.createElement('tr');
-    const time = document.createElement('td');
-    time.className = 'col-value';
-    time.textContent = timeOf(r.at, true);
-    tr.appendChild(time);
-
-    const via = document.createElement('td');
-    via.appendChild(el('span', 'pill ' + (r.kind === 'trap' ? 'info' : 'idle'), r.kind));
-    tr.appendChild(via);
-
-    const what = document.createElement('td');
-    what.appendChild(el('span', 'pill ' + severityClass(r.severity), r.what));
-    tr.appendChild(what);
-
-    const detail = document.createElement('td');
-    detail.className = 'col-value';
-    detail.textContent = r.detail;
-    tr.appendChild(detail);
-    return tr;
+    // 30 a page: the switch's log alone holds hundreds of messages. The
+    // list repaints whole as messages arrive, so it keeps its page in
+    // s.eventsPage; a new filter, search or source starts at page 1.
+    const utc = eventsInUTC(s);
+    body.appendChild(keyedTable(s, [utc ? 'Time (UTC)' : 'Time', 'Via', 'What', 'Detail'], rows.map((r, i) => ({
+      key: r.key || (r.kind + ':' + r.at + ':' + i),
+      cells: [{ v: eventTime(r.at, utc), mono: true }, { pill: r.kind === 'trap' ? 'info' : 'idle', v: r.kind },
+        { pill: severityClass(r.severity), v: r.what }, { v: r.detail }]
+    })), { pageSize: 30, cls: 'log-table', page: s.eventsPage || 0, onPage: (n) => { s.eventsPage = n; } }).node);
   }
 
   function severityClass(sev) {
