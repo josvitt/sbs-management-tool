@@ -29,8 +29,7 @@
 
   // The interfaces a filter can go on: front ports, then LAGs.
   function dosInterfaces(s) {
-    return ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 2000)
-      .sort((a, b) => a - b).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+    return portLagIfxs(s).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
   }
 
   const dosAddrWords = (r) => (r.ip === '0.0.0.0' && r.mask === '0.0.0.0' ? 'All addresses' : r.ip);

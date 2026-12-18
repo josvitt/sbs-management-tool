@@ -17,7 +17,10 @@
     const r = ((s.health && s.health.interfaces) || []).find((x) => String(x.index) === String(ifx));
     const c = r && r.rlifPresentName;
     const nm = c == null ? '' : String(c.display != null ? c.display : (c.value != null ? c.value : c)).trim();
-    return nm || ('ifIndex ' + ifx);
+    if (nm) return nm;
+    // A port channel the switch doesn't list (no members yet): Po1 is 1000.
+    if (isLagIfx(ifx)) return 'Po' + (Number(ifx) - 999);
+    return 'ifIndex ' + ifx;
   }
 
   const POE_WORDS = { deliveringPower: 'delivering power', searching: 'searching', disabled: 'off', fault: 'fault', otherFault: 'fault', test: 'testing' };

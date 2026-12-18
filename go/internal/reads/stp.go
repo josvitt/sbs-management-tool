@@ -48,20 +48,7 @@ func colsOr(m map[string]map[int]any, k string) map[int]any {
 	return map[int]any{}
 }
 
-func (r *R) presentBridgePorts() ([]int, error) {
-	list, err := r.PresentTypes()
-	if err != nil {
-		return nil, err
-	}
-	out := []int{}
-	for _, p := range list {
-		if (p.Type == 6 && p.IfIndex < 1000) || p.Type == 161 {
-			out = append(out, p.IfIndex)
-		}
-	}
-	sort.Ints(out)
-	return out, nil
-}
+func (r *R) presentBridgePorts() ([]int, error) { return r.PortsAndLags() }
 
 // ReadStp is readStp: everything the Spanning tree panel shows.
 func (r *R) ReadStp() (any, error) {

@@ -381,7 +381,7 @@
   function fhsAttachPortForm(s, d, a, pane) {
     const sec = formSection('Policy Attachment');
     pane.appendChild(sec.sec);
-    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((x, y) => x - y);
+    const ports = portLagIfxs(s);
     const port = selectInput(ports.map((i) => ({ value: String(i), label: portNameOf(s, i) })), a ? String(a.ifIndex) : String(ports[0]));
     port.setAttribute('aria-label', 'Interface');
     if (a) port.disabled = true;
@@ -595,7 +595,7 @@
     const d = readerReady(s, body, p, 'fhs', 'the IPv6 first hop security status');
     if (!d) return;
     if (d.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch does not answer for IPv6 first hop security.')); return; }
-    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((a, b) => a - b);
+    const ports = portLagIfxs(s);
     const vlans = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => Number.isInteger(n) && n >= 1).sort((a, b) => a - b);
     if (ports.length && !ports.includes(p._fhsPort)) p._fhsPort = ports[0];
     if (vlans.length && !vlans.includes(p._fhsVlan)) p._fhsVlan = vlans[0];

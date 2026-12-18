@@ -12,7 +12,7 @@
 
   // The ports and LAGs, for the picker.
   function aclIfOptions(s) {
-    const ids = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((x, y) => x - y);
+    const ids = portLagIfxs(s);
     return ids.map((i) => ({ label: portNameOf(s, i), value: String(i) }));
   }
 

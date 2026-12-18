@@ -273,16 +273,11 @@ func (r *R) readIpdt(s M) (M, error) {
 	if len(auto) == 1 && auto[0].Cols[6] != nil {
 		src = M{"ip": ipv4Text(auto[0].Cols[3]), "mask": ipv4Text(auto[0].Cols[5])}
 	}
-	present, err := r.PresentTypes()
+	present, err := r.PortsAndLags()
 	if err != nil {
 		return nil, err
 	}
-	var keys []string
-	for _, p := range present {
-		if (p.Type == 6 && p.IfIndex < 1000) || p.Type == 161 {
-			keys = append(keys, strconv.Itoa(p.IfIndex))
-		}
-	}
+	keys := Keys(present)
 	rows, err := r.GetRows(ipdtIf, []int{2, 3, 4, 5, 6, 7, 8}, keys)
 	if err != nil {
 		return nil, err

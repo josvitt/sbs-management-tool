@@ -18,7 +18,10 @@ type R struct {
 
 	present    []Present
 	presentSet bool
-	cache      map[string]any
+	// lagSlotsN is rlDot3adAggNumOfTrunks, read once (LagIfs).
+	lagSlotsN   int
+	lagSlotsSet bool
+	cache       map[string]any
 }
 
 // New is a read over a session.
@@ -365,22 +368,61 @@ func (r *R) PresentPorts() ([]int, error) {
 	return out, nil
 }
 
-// PresentPortsAndLags are the front-panel Ethernet ports, then the port
-// channels the switch lists as present (rlifPresentType 161): the
-// interfaces its web page offers where it says "Port" or "LAG".
-func (r *R) PresentPortsAndLags() ([]int, error) {
+// lagSlots is how many port channels the switch has
+// (rlDot3adAggNumOfTrunks, 8 on a C1300), read once.
+const lagSlots = V + ".65.3.0"
+
+// LagBase is the first port channel's ifIndex on these switches.
+const LagBase = 1000
+
+// LagIfs are every port channel the switch has, used or not: ifIndex
+// 1000 on for rlDot3adAggNumOfTrunks of them, and any the switch lists as
+// present (rlifPresentType 161). The switch's web page offers them all
+// where it says "LAG", so a channel can be set up before it has members.
+func (r *R) LagIfs() ([]int, error) {
 	list, err := r.PresentTypes()
 	if err != nil {
 		return nil, err
 	}
+	if !r.lagSlotsSet {
+		r.lagSlotsSet = true
+		if n := r.Int(lagSlots); n != nil && *n > 0 && *n <= 100 {
+			r.lagSlotsN = int(*n)
+		}
+	}
+	seen := map[int]bool{}
 	out := []int{}
+	add := func(i int) {
+		if !seen[i] {
+			seen[i] = true
+			out = append(out, i)
+		}
+	}
+	for i := 0; i < r.lagSlotsN; i++ {
+		add(LagBase + i)
+	}
 	for _, p := range list {
-		if (p.Type == 6 && p.IfIndex < 1000) || p.Type == 161 {
-			out = append(out, p.IfIndex)
+		if p.Type == 161 {
+			add(p.IfIndex)
 		}
 	}
 	sort.Ints(out)
 	return out, nil
+}
+
+// PortsAndLags are the front-panel Ethernet ports, then every port
+// channel (LagIfs): the interfaces the switch's web page offers where it
+// says "Port" or "LAG".
+func (r *R) PortsAndLags() ([]int, error) {
+	ports, err := r.PresentPorts()
+	if err != nil {
+		return nil, err
+	}
+	lags, err := r.LagIfs()
+	if err != nil {
+		return nil, err
+	}
+	return append(ports, lags...), nil
 }
 
 // Ifs are ints as answer values.

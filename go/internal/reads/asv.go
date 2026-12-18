@@ -1,7 +1,6 @@
 package reads
 
 import (
-	"sort"
 	"strconv"
 )
 
@@ -64,17 +63,10 @@ func (r *R) readAsvSources() L {
 // asvInterfaces are the front-panel ports and the port channels, which the
 // GUI's ASV Interface Settings lists (Port of Unit and LAG).
 func (r *R) asvInterfaces() []int {
-	list, err := r.PresentTypes()
+	out, err := r.PortsAndLags()
 	if err != nil {
 		return nil
 	}
-	out := []int{}
-	for _, p := range list {
-		if (p.Type == 6 && p.IfIndex < 1000) || p.Type == 161 {
-			out = append(out, p.IfIndex)
-		}
-	}
-	sort.Ints(out)
 	return out
 }
 

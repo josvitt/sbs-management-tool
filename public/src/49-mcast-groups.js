@@ -18,7 +18,7 @@
 
   // Ports and LAGs, for the membership table.
   function mcPortIds(s) {
-    return ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((a, b) => a - b);
+    return portLagIfxs(s);
   }
 
   // The group's ports: one row per port with Static, Forbidden or None, as

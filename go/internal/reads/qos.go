@@ -102,7 +102,7 @@ func (r *R) ReadQos() (any, error) {
 	// Trust and the shapers are set on a port or a port channel, as the
 	// switch's web page offers them; the rate limit is the storm control
 	// row, which only a front-panel port has.
-	ifs, err := r.PresentPortsAndLags()
+	ifs, err := r.PortsAndLags()
 	if err != nil {
 		ifs = []int{}
 	}

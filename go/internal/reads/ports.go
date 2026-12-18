@@ -594,7 +594,7 @@ func (r *R) ReadPorts() (any, error) {
 	// The settings the switch's web page offers on a LAG as well as a port
 	// (Port Security, Loopback Detection Settings, VLAN Interface Settings)
 	// are read for the port channels too.
-	withLags, err := r.PresentPortsAndLags()
+	withLags, err := r.PortsAndLags()
 	if err != nil {
 		withLags = ifs
 	}

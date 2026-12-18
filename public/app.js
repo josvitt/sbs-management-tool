@@ -18009,7 +18009,10 @@
     const r = ((s.health && s.health.interfaces) || []).find((x) => String(x.index) === String(ifx));
     const c = r && r.rlifPresentName;
     const nm = c == null ? '' : String(c.display != null ? c.display : (c.value != null ? c.value : c)).trim();
-    return nm || ('ifIndex ' + ifx);
+    if (nm) return nm;
+    // A port channel the switch doesn't list (no members yet): Po1 is 1000.
+    if (isLagIfx(ifx)) return 'Po' + (Number(ifx) - 999);
+    return 'ifIndex ' + ifx;
   }
 
   const POE_WORDS = { deliveringPower: 'delivering power', searching: 'searching', disabled: 'off', fault: 'fault', otherFault: 'fault', test: 'testing' };
@@ -21474,13 +21477,35 @@
   const isLagIfx = (i) => Number(i) >= 1000 && Number(i) < 1100;
 
   /**
-   * The front-panel ports, then the port channels the switch lists, as
-   * picker options: the interfaces a page offers where the switch's own
-   * web page says "Port" or "LAG".
+   * Every port channel the switch has, used or not: LAG 1 (1000) on for
+   * rlDot3adAggNumOfTrunks of them, and any it lists. The switch's own pages
+   * offer them all, so a channel can be set up before it has members.
+   */
+  function lagIfxs(s) {
+    const h = s.health || {};
+    const out = new Set((h.interfaces || []).map((r) => Number(r.index)).filter(isLagIfx));
+    const n = parseInt(cellValue(h.scalars && h.scalars.rlDot3adAggNumOfTrunks), 10);
+    if (n > 0 && n <= 100) for (let i = 0; i < n; i++) out.add(1000 + i);
+    return Array.from(out).sort((a, b) => a - b);
+  }
+
+  /**
+   * The interfaces the switch lists below 2000 (front ports and the like),
+   * with every port channel (lagIfxs) in place of only the listed ones.
+   */
+  function portLagIfxs(s) {
+    const own = ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 2000 && !isLagIfx(i));
+    return own.concat(lagIfxs(s)).sort((a, b) => a - b);
+  }
+
+  /**
+   * The front-panel ports, then every port channel, as picker options: the
+   * interfaces a page offers where the switch's own web page says "Port"
+   * or "LAG".
    */
   function portLagOptions(s) {
-    return ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => (i > 0 && i < 1000) || isLagIfx(i))
-      .sort((a, b) => a - b).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+    const ports = ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 1000);
+    return ports.concat(lagIfxs(s)).sort((a, b) => a - b).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
   }
 
   /** What a port looks like to every view: its row, name, state and settings rows from each reader. */
@@ -21526,14 +21551,15 @@
     // The port channels, for the cards whose switch page offers a LAG as
     // well as a port (FEATURE_CARDS `lags`). A channel opens the same
     // popout its Port Channels row does.
-    const lags = (h.interfaces || []).filter((r) => isLagIfx(r.index)).sort((a, b) => Number(a.index) - Number(b.index)).map((r) => {
-      const ifx = Number(r.index);
-      const name = String(dv(r.rlifPresentName) || r.index);
+    // Every channel, used or not; one the switch doesn't list has no row.
+    const lags = lagIfxs(s).map((ifx) => {
+      const r = (h.interfaces || []).find((x) => Number(x.index) === ifx) || { index: ifx };
+      const name = portNameOf(s, ifx);
       return Object.assign({
         r, ifx, name, isLag: true, lag: null, poe: null,
         st: frontPortState(r, null),
         detail: buildChannelDetail(s, h, ifx, name),
-        uplink: D.uplinks.get(name) || D.uplinks.get(String(r.index)) || null,
+        uplink: D.uplinks.get(name) || D.uplinks.get(String(ifx)) || null,
         pf: null, voice: null
       }, settingsOf(ifx));
     });
@@ -26760,7 +26786,7 @@
   function fhsAttachPortForm(s, d, a, pane) {
     const sec = formSection('Policy Attachment');
     pane.appendChild(sec.sec);
-    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((x, y) => x - y);
+    const ports = portLagIfxs(s);
     const port = selectInput(ports.map((i) => ({ value: String(i), label: portNameOf(s, i) })), a ? String(a.ifIndex) : String(ports[0]));
     port.setAttribute('aria-label', 'Interface');
     if (a) port.disabled = true;
@@ -26974,7 +27000,7 @@
     const d = readerReady(s, body, p, 'fhs', 'the IPv6 first hop security status');
     if (!d) return;
     if (d.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch does not answer for IPv6 first hop security.')); return; }
-    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((a, b) => a - b);
+    const ports = portLagIfxs(s);
     const vlans = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => Number.isInteger(n) && n >= 1).sort((a, b) => a - b);
     if (ports.length && !ports.includes(p._fhsPort)) p._fhsPort = ports[0];
     if (vlans.length && !vlans.includes(p._fhsVlan)) p._fhsVlan = vlans[0];
@@ -27265,8 +27291,7 @@
 
   // The interfaces a filter can go on: front ports, then LAGs.
   function dosInterfaces(s) {
-    return ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 2000)
-      .sort((a, b) => a - b).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+    return portLagIfxs(s).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
   }
 
   const dosAddrWords = (r) => (r.ip === '0.0.0.0' && r.mask === '0.0.0.0' ? 'All addresses' : r.ip);
@@ -27790,8 +27815,7 @@
 
   // The interfaces a setting can go on: ports, then LAGs.
   function vgInterfaces(s) {
-    return ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 2000)
-      .sort((a, b) => a - b).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+    return portLagIfxs(s).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
   }
 
   // ---- GVRP Settings ----
@@ -28864,7 +28888,7 @@
 
   // The ports and LAGs, for the picker.
   function aclIfOptions(s) {
-    const ids = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((x, y) => x - y);
+    const ids = portLagIfxs(s);
     return ids.map((i) => ({ label: portNameOf(s, i), value: String(i) }));
   }
 
@@ -32251,7 +32275,7 @@
 
   // Ports and LAGs, for the membership table.
   function mcPortIds(s) {
-    return ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 2000).sort((a, b) => a - b);
+    return portLagIfxs(s);
   }
 
   // The group's ports: one row per port with Static, Forbidden or None, as

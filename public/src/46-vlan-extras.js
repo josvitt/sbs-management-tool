@@ -38,8 +38,7 @@
 
   // The interfaces a setting can go on: ports, then LAGs.
   function vgInterfaces(s) {
-    return ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 2000)
-      .sort((a, b) => a - b).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
+    return portLagIfxs(s).map((i) => ({ label: portNameOf(s, i), value: String(i) }));
   }
 
   // ---- GVRP Settings ----
