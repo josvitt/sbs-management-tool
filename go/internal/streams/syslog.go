@@ -58,11 +58,13 @@ func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z"
 func sp(s string) *string { return &s }
 
 var (
-	priRe    = regexp.MustCompile(`^<(\d{1,3})>`)
-	v5424Re  = regexp.MustCompile(`(?s)^1\s+(\S+)\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+(?:\[[^\]]*\]|-)\s*(.*)$`)
-	v3164Re  = regexp.MustCompile(`(?s)^([A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s+(\S+)\s+(.*)$`)
-	tagRe    = regexp.MustCompile(`(?s)^([\w.\-/]+)(?:\[(\d+)\])?:\s*(.*)$`)
-	ciscoRe  = regexp.MustCompile(`(?s)%%?([A-Z0-9_]+(?:-[A-Z0-9_]+)*?)-([A-Z])-(\w+)\s*:\s*(.*)$`)
+	priRe   = regexp.MustCompile(`^<(\d{1,3})>`)
+	v5424Re = regexp.MustCompile(`(?s)^1\s+(\S+)\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+(?:\[[^\]]*\]|-)\s*(.*)$`)
+	v3164Re = regexp.MustCompile(`(?s)^([A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s+(\S+)\s+(.*)$`)
+	tagRe   = regexp.MustCompile(`(?s)^([\w.\-/]+)(?:\[(\d+)\])?:\s*(.*)$`)
+	// %FACILITY-S-MNEMONIC: the facility can be mixed case and the mnemonic
+	// can hold hyphens ("%Entity-I-SEND-ENT-CONF-CHANGE-TRAP:" on .253).
+	ciscoRe  = regexp.MustCompile(`(?s)%%?([A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*?)-([A-Z])-(\w+(?:-\w+)*)\s*:\s*(.*)$`)
 	trailNul = regexp.MustCompile("\x00+$")
 )
 

@@ -232,8 +232,28 @@ func RefreshFor(m Trap) *Refresh {
 
 type syslogRule struct {
 	facilities []string
-	rule       string // the trap rule whose re-read it gets
-	words      *regexp.Regexp
+	rule       string         // the trap rule (or logRules rule) whose re-read it gets
+	words      *regexp.Regexp // the message must match, when set
+	mnemonics  *regexp.Regexp // the mnemonic (after FACILITY-S-) must match, when set
+}
+
+// logRules are re-reads no trap asks for: only a syslog message or a row in
+// the switch's own log says these changed. The kinds are .253's own (lab
+// read-out log-survey, 19 Dec 2026).
+var logRules = []refreshRule{
+	// "%QOS_CLI-I-NETACLCHANGED: IP ACL '...' has been created", and
+	// NETACLIFCHANGED when one is applied to a port: the access lists and
+	// the QoS module that holds where each is applied.
+	{what: "acl", tables: []string{"aclNames", "aclAces", "aclTuples"}, modules: []string{"qos"}},
+	// "%RADIUS-I-RADIUSCREATION: RADIUS client - RADIUS server address ... has been added"
+	{what: "aaa-servers", tables: []string{"radiusServers", "tacacsServers"}},
+	// "%SYSLOG-N-NEWSYSLOGSERVER", NOSYSLOGSERVER, LOGGINGCNSL, LOGGINGFILE:
+	// remote log servers and log levels, in the logs module.
+	{what: "log-settings", modules: []string{"logs"}},
+	// "%FILE-I-DELETE: File Delete - URL flash://...", and a copy to flash.
+	{what: "flash-files", modules: []string{"flash"}},
+	// "%BUFCAP-I-ENABLE: Capture Point dai enabled"
+	{what: "captures", modules: []string{"captures"}},
 }
 
 var syslogRules = []syslogRule{
@@ -250,10 +270,28 @@ var syslogRules = []syslogRule{
 	{facilities: []string{"LOCK", "PORTSEC", "SWIF"}, rule: "port-security"},
 	{facilities: []string{"TIMEMANAGE", "CLKS", "CLK", "SNTP"}, rule: "clock"},
 	{facilities: []string{"VLAN", "GVRP"}, rule: "vlans"},
+	// "%Entity-I-SEND-ENT-CONF-CHANGE-TRAP: entity configuration change trap."
+	{facilities: []string{"ENTITY"}, rule: "inventory"},
+	{facilities: []string{"QOS_CLI", "ACL"}, rule: "acl"},
+	{facilities: []string{"RADIUS", "TACACS"}, rule: "aaa-servers"},
+	// Not "%SYSLOG-N-LOGGING: Logging started."
+	{facilities: []string{"SYSLOG"}, rule: "log-settings", mnemonics: regexp.MustCompile(`^(NEWSYSLOGSERVER|NOSYSLOGSERVER|LOGGING[A-Z]+)$`)},
+	// "%COPY-N-ACTIVE: Active-Image path changed", "%COPY-D-TRAP: The copy
+	// image operation was completed successfully". The app's own config
+	// pulls log COPY-I-FILECPY to tftp:// and COPY-N-TRAP all day: nothing.
+	{facilities: []string{"COPY"}, rule: "firmware", words: regexp.MustCompile(`(?i)image`)},
+	{facilities: []string{"COPY"}, rule: "flash-files", words: regexp.MustCompile(`(?i)destination URL flash:`)},
+	{facilities: []string{"FILE"}, rule: "flash-files"},
+	{facilities: []string{"BUFCAP"}, rule: "captures"},
+	// A stack's units joining: "%CSCDLAG-I-UP: Stack port te1 operational
+	// status is UP", "%DSYNCH-I-SYNCH_SUCCEEDED", "%MLDP-I-CONNECT".
+	{facilities: []string{"CSCDLAG", "DSYNCH", "MLDP"}, rule: "stack"},
+	// "%INIT-I-Startup: Warm Startup"
+	{facilities: []string{"INIT"}, rule: "restart", mnemonics: regexp.MustCompile(`^Startup$`)},
 }
 
 var (
-	syslogRuleByFacility = map[string]*syslogRule{}
+	syslogRuleByFacility = map[string][]*syslogRule{}
 	ruleByWhat           = map[string]*refreshRule{}
 )
 
@@ -264,13 +302,20 @@ func init() {
 			ruleByWhat[r.what] = r
 		}
 	}
+	for i := range logRules {
+		r := &logRules[i]
+		if _, dup := ruleByWhat[r.what]; dup {
+			panic("log rule repeats a trap rule: " + r.what)
+		}
+		ruleByWhat[r.what] = r
+	}
 	for i := range syslogRules {
 		sr := &syslogRules[i]
 		if ruleByWhat[sr.rule] == nil {
 			panic("syslog rule names no trap rule: " + sr.rule)
 		}
 		for _, f := range sr.facilities {
-			syslogRuleByFacility[f] = sr
+			syslogRuleByFacility[f] = append(syslogRuleByFacility[f], sr)
 		}
 	}
 }
@@ -281,11 +326,23 @@ func SyslogRefreshFor(e Entry) *Refresh {
 	if e.FacilityMnemonic == nil {
 		return nil
 	}
-	sr := syslogRuleByFacility[strings.ToUpper(*e.FacilityMnemonic)]
-	if sr == nil {
-		return nil
+	fac := strings.ToUpper(*e.FacilityMnemonic)
+	// The mnemonic alone: syslog gives FACILITY-S-MNEMONIC.
+	mn := ""
+	if e.Mnemonic != nil {
+		mn = *e.Mnemonic
+		if len(mn) > len(fac)+3 && strings.EqualFold(mn[:len(fac)+1], fac+"-") && mn[len(fac)+2] == '-' {
+			mn = mn[len(fac)+3:]
+		}
 	}
-	if sr.words != nil && !sr.words.MatchString(e.Message) {
+	var sr *syslogRule
+	for _, c := range syslogRuleByFacility[fac] {
+		if (c.words == nil || c.words.MatchString(e.Message)) && (c.mnemonics == nil || c.mnemonics.MatchString(mn)) {
+			sr = c
+			break
+		}
+	}
+	if sr == nil {
 		return nil
 	}
 	rule := ruleByWhat[sr.rule]

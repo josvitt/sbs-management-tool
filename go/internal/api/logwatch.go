@@ -1,7 +1,6 @@
 package api
 
 import (
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -31,8 +30,7 @@ var (
 	logWatchBatch = 40
 	// emptyLog is the "newest row" of a log with none: the switch numbers
 	// rows downward from 2147483647, so every row is newer.
-	emptyLog    = 1 << 31
-	logPrefixRe = regexp.MustCompile(`^%([A-Za-z0-9_]+)-([A-Z])-([A-Za-z0-9_]+):\s*`)
+	emptyLog = 1 << 31
 )
 
 // collectorEnvMs is a duration in ms from the environment, or def.
@@ -208,20 +206,18 @@ func (w *logWatch) look(host string, h *watchedLog, target map[string]any, last 
 	return newest
 }
 
-// logRowEntry is a log row as the syslog message it would have been. The
-// facility comes from the text's own %FACILITY-S-MNEMONIC: the app column
-// holds only its first 8 characters ("TIMEMANA" on .253, 19 Dec 2026).
+// logRowEntry is a log row as the syslog message it would have been,
+// parsed the same way. The facility comes from the text's own
+// %FACILITY-S-MNEMONIC: the app column holds only its first 8 characters
+// ("TIMEMANA" on .253, 19 Dec 2026). A stack unit's copy ("%STCK SYSL-N-
+// UNITTRP: UNIT ID 2,Trap:%TIMEMANAGE-N-...") is read as the message it
+// carries.
 func logRowEntry(host string, m reads.M) *streams.Entry {
-	text, fac, mn := str(m["text"]), str(m["app"]), str(m["mnemonic"])
-	if p := logPrefixRe.FindStringSubmatch(text); p != nil {
-		fac, mn = p[1], p[3]
-		text = text[len(p[0]):]
-	}
-	if fac == "" {
+	e := streams.ParseMessage(str(m["text"]), host)
+	if e.FacilityMnemonic == nil {
 		return nil
 	}
-	fac = strings.ToUpper(fac)
-	return &streams.Entry{From: host, Message: text, Mnemonic: &mn, FacilityMnemonic: &fac}
+	return &e
 }
 
 // str is a text value, "" for none.
