@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -44,7 +45,79 @@ func (s *Server) newStreams() {
 		m.Refresh = streams.RefreshFor(*m)
 	})
 	s.Traps.Subscribe(s.onTrap)
-	s.Syslog.Subscribe(func(e streams.Entry, _ int) { s.persistStreamLine("syslog", e.From, e) })
+	// A syslog message that says a part of the switch changed re-reads it
+	// as a trap of that kind would: switches sending only syslog here still
+	// keep the app current.
+	s.Syslog.Annotate = func(e *streams.Entry) { e.Refresh = streams.SyslogRefreshFor(*e) }
+	s.Syslog.Subscribe(func(e streams.Entry, _ int) {
+		s.persistStreamLine("syslog", e.From, e)
+		if e.Refresh != nil {
+			s.logWatch.heard(e.From, derefOr(e.Mnemonic, ""))
+			s.reReadFor(e.From, "Syslog message", derefOr(e.Mnemonic, "message"), e.Refresh)
+		}
+	})
+	s.logWatch = newLogWatch(s)
+}
+
+// trapCommunity is the community the switch puts on the traps it sends
+// here: the receiver takes any, and the switch's own communities must not
+// travel in every trap.
+const trapCommunity = "sbs-traps"
+
+// trapRecipientState is whether the recipients list holds this app (its
+// address on the trap port, as a trap or inform), and what has arrived.
+func (s *Server) trapRecipientState(host, addr string, recipients any) map[string]any {
+	st := s.Traps.Status()
+	port := DefaultTrapPortOr(st.Port)
+	configured := false
+	n := 0
+	list, _ := recipients.([]any)
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		if m == nil {
+			continue
+		}
+		n++
+		if reads.String(m["address"]) == addr && reads.String(m["port"]) == strconv.Itoa(port) &&
+			reads.String(m["status"]) == "active" {
+			configured = true
+		}
+	}
+	heard := 0
+	for _, src := range st.Sources {
+		if src == host {
+			heard, _ = s.Traps.MessagesFor(host, 1, nil)["total"].(int)
+		}
+	}
+	return map[string]any{"ourAddress": addr, "port": port, "receiver": st, "configured": configured,
+		"recipients": n, "heard": heard}
+}
+
+// DefaultTrapPortOr is the receiver's port, or the default when it has none.
+func DefaultTrapPortOr(p *int) int {
+	if p != nil && *p > 0 {
+		return *p
+	}
+	return streams.DefaultTrapPort
+}
+
+// firstFailure is the detail of the first step of an applied plan that failed.
+func firstFailure(ap reads.M) string {
+	if l, ok := ap["log"].(reads.L); ok {
+		for _, e := range l {
+			if m, ok := e.(reads.M); ok && m["ok"] == false {
+				return reads.String(m["title"]) + ": " + reads.String(m["detail"])
+			}
+		}
+	}
+	return "the switch refused the recipient"
+}
+
+func derefOr(p *string, or string) string {
+	if p == nil || *p == "" {
+		return or
+	}
+	return *p
 }
 
 // StartReceivers starts the syslog and trap receivers. A port that cannot be
@@ -149,16 +222,25 @@ func (s *Server) onTrap(m streams.Trap) {
 		s.Collector.FlagConfigChange(m.Source)
 	}
 	if r := m.Refresh; r != nil {
-		log.Printf("[traps] Trap re-reads part of the switch: %s %s, %s", m.Source, m.Name, r.What)
-		ports := make([]float64, len(r.Ports))
-		for i, p := range r.Ports {
-			ports[i] = float64(p)
-		}
-		parts := collector.Parts{Tables: r.Tables, Modules: r.Modules, Ports: ports, PortNames: r.PortNames,
-			PortTables: r.PortTables, Full: r.Full}
-		c := s.Collector
-		go c.Refresh(m.Source, parts)
+		s.reReadFor(m.Source, "Trap", m.Name, r)
 	}
+}
+
+// reReadFor re-reads the part of the switch at source that a trap or a
+// syslog message (what, named name) says changed.
+func (s *Server) reReadFor(source, what, name string, r *streams.Refresh) {
+	if s.Collector == nil || source == "" || source == "unknown" {
+		return
+	}
+	log.Printf("[traps] %s re-reads part of the switch: %s %s, %s", what, source, name, r.What)
+	ports := make([]float64, len(r.Ports))
+	for i, p := range r.Ports {
+		ports[i] = float64(p)
+	}
+	parts := collector.Parts{Tables: r.Tables, Modules: r.Modules, Ports: ports, PortNames: r.PortNames,
+		PortTables: r.PortTables, Full: r.Full}
+	c := s.Collector
+	go c.Refresh(source, parts)
 }
 
 // sse starts a server-sent event stream; send writes one event, and done
@@ -231,6 +313,106 @@ func (s *Server) streamRoutes() {
 		})
 	})
 
+	// Is this switch sending its traps to us? Its notification recipients,
+	// whether one is this app's address, and how many traps have arrived.
+	s.mux.HandleFunc("POST /api/traps/recipient", s.post(func(w http.ResponseWriter, b map[string]any) {
+		t, ok := targetOf(b)
+		if !ok {
+			fail(w, 400, "target.host is required.")
+			return
+		}
+		host := t["host"].(string)
+		addr := localAddressFor(host)
+		if addr == nil {
+			fail(w, 502, "Could not determine a local address reachable from "+host)
+			return
+		}
+		var kinds reads.M
+		out, err := s.withWriteSession(t, func(r *reads.R) (reads.M, error) {
+			m, _ := r.SnmpConfigAction("recipients", reads.SnmpMeta{}, false)
+			kinds, _ = r.LiveTraps()
+			return m, nil
+		})
+		if err != nil {
+			fail(w, 502, err.Error())
+			return
+		}
+		st := s.trapRecipientState(host, *addr, out["recipients"])
+		st["kinds"] = kinds
+		writeJSON(w, 200, st)
+	}))
+
+	// Writes to the switch: adds this machine as an SNMPv2c trap recipient,
+	// so the pages follow the switch's changes as they happen.
+	s.mux.HandleFunc("POST /api/traps/configure", s.post(func(w http.ResponseWriter, b map[string]any) {
+		end := s.hold(b)
+		defer end()
+		t, ok := targetOf(b)
+		if !ok {
+			fail(w, 400, "target.host is required.")
+			return
+		}
+		host := t["host"].(string)
+		started := s.Traps.Start(envPort("TRAP_PORT"))
+		if !started.Listening || started.Port == nil {
+			why := "unknown reason"
+			if started.Error != nil {
+				why = *started.Error
+			}
+			fail(w, 502, "The trap receiver is not running, so there is nothing to point the switch at: "+why)
+			return
+		}
+		addr := localAddressFor(host)
+		if addr == nil {
+			fail(w, 502, "Could not determine a local address reachable from "+host)
+			return
+		}
+		var list any
+		var kinds reads.M
+		out, err := s.withWriteSession(t, func(r *reads.R) (reads.M, error) {
+			m, _ := r.SnmpConfigAction("recipients", reads.SnmpMeta{}, false)
+			// The kinds of trap the pages use but the switch leaves off:
+			// LLDP neighbours and PoE (reads/live_traps.go).
+			k, err := r.TurnOnLiveTraps()
+			if err != nil {
+				return nil, err
+			}
+			kinds = k
+			if st := s.trapRecipientState(host, *addr, m["recipients"]); st["configured"] == true {
+				list = m["recipients"]
+				return reads.M{"already": true}, nil
+			}
+			res, _, err := r.SnmpConfigApply("recipient-add-apply", map[string]any{"cfg": map[string]any{
+				"ip": *addr, "port": float64(*started.Port), "ntype": "trap", "version": "2c", "community": trapCommunity}})
+			if err != nil {
+				return nil, err
+			}
+			if ap, ok := res["applied"].(reads.M); ok && ap["ok"] == false {
+				return nil, errors.New(firstFailure(ap))
+			}
+			m, _ = r.SnmpConfigAction("recipients", reads.SnmpMeta{}, false)
+			list = m["recipients"]
+			return res, nil
+		})
+		if err != nil {
+			log.Printf("[traps] Could not point the switch's traps here: %s %s", host, err.Error())
+			fail(w, 502, err.Error())
+			return
+		}
+		st := s.trapRecipientState(host, *addr, list)
+		st["kinds"] = kinds
+		if out["already"] != true {
+			log.Printf("[traps] The switch now sends its traps here: %s -> %s:%d", host, *addr, *started.Port)
+		}
+		log.Printf("[traps] Traps the pages use turned on: %s, LLDP on %v port(s), PoE on %v group(s)", host, kinds["lldpPortsOn"], kinds["poeGroupsOn"])
+		if s.Collector != nil {
+			c := s.Collector
+			go c.RefreshModules(host, []string{"snmpConfig", "phonepower"})
+		}
+		st["ok"] = st["configured"] == true
+		writeJSON(w, 200, st)
+	}))
+
 	// ---- syslog ----
 	s.mux.HandleFunc("GET /api/syslog/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, s.Syslog.Status())
@@ -238,11 +420,15 @@ func (s *Server) streamRoutes() {
 	s.mux.HandleFunc("GET /api/syslog/stream", func(w http.ResponseWriter, r *http.Request) {
 		host := r.URL.Query().Get("host")
 		sse(w, r, "keep-alive", func(send func(v any)) func() {
-			return s.Syslog.Subscribe(func(e streams.Entry, total int) {
+			off := s.Syslog.Subscribe(func(e streams.Entry, total int) {
 				if host == "" || e.From == host {
 					send(map[string]any{"message": e, "total": total})
 				}
 			})
+			// The switch's own log, watched while this page is open: new
+			// rows come as { logEntry, refresh }.
+			unwatch := s.logWatch.watch(host, send)
+			return func() { unwatch(); off() }
 		})
 	})
 	s.mux.HandleFunc("POST /api/syslog/messages", s.post(func(w http.ResponseWriter, b map[string]any) {

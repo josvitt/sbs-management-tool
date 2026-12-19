@@ -1795,7 +1795,11 @@
   function panelDependsOn(key, changedTables) {
     const deps = PANEL_TABLE_DEPS[key];
     if (!deps) return true;   // unknown/other panel: repaint to be safe
-    return changedTables.some((t) => deps.indexOf(t) !== -1);
+    // A panel always depends on the tables it shows (PANEL_TABLES): a trap's
+    // re-read of the LLDP table must repaint the neighbour pages even where
+    // the list above leaves it out.
+    const shown = PANEL_TABLES[key] || [];
+    return changedTables.some((t) => deps.indexOf(t) !== -1 || shown.indexOf(t) !== -1);
   }
 
   // Views that live OUTSIDE the panel grid (overlays, badges) but still derive

@@ -47,6 +47,9 @@ type Entry struct {
 	Mnemonic         *string `json:"mnemonic"`
 	Timestamp        *string `json:"timestamp,omitempty"`
 	FacilityMnemonic *string `json:"facilityMnemonic,omitempty"`
+	// Refresh is the part of the switch the message says changed
+	// (SyslogRefreshFor), so an open page re-reads it as for a trap.
+	Refresh *Refresh `json:"refresh,omitempty"`
 }
 
 // nowISO is new Date().toISOString().
@@ -153,6 +156,8 @@ type Syslog struct {
 	subs      map[int]func(Entry, int)
 	nextSub   int
 	limit     *limiter
+	// Annotate, when set, may add to a received message before it is kept.
+	Annotate func(*Entry)
 }
 
 // NewSyslog is a receiver, not yet listening.
@@ -283,7 +288,14 @@ func (s *Syslog) serve(conn *net.UDPConn) {
 		if v4 := from.IP.To4(); v4 != nil {
 			ip = v4.String()
 		}
-		s.Record(ParseMessage(string(buf[:min(n, maxSyslogBytes)]), ip))
+		e := ParseMessage(string(buf[:min(n, maxSyslogBytes)]), ip)
+		if s.Annotate != nil {
+			func() {
+				defer func() { _ = recover() }() // the message still counts
+				s.Annotate(&e)
+			}()
+		}
+		s.Record(e)
 	}
 }
 

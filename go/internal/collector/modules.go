@@ -59,8 +59,10 @@ var readers = map[string]reader{
 
 // One part of a module, read on its own for a trap ("module.part").
 var partReaders = map[string]reader{
-	"system.time":    func(r *reads.R, _ map[string]any) (any, error) { return r.ReadTime() },
-	"ports.security": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadPortSecurity() },
+	"system.time":      func(r *reads.R, _ map[string]any) (any, error) { return r.ReadTime() },
+	"ports.security":   func(r *reads.R, _ map[string]any) (any, error) { return r.ReadPortSecurity() },
+	"ports.errdisable": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadPortErrdisable() },
+	"ports.poe":        func(r *reads.R, _ map[string]any) (any, error) { return r.ReadPortPoe() },
 }
 
 func readerOf(k string) reader {

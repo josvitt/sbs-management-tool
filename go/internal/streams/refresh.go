@@ -55,11 +55,14 @@ var RefreshRules = []refreshRule{
 		"rlRedundantFanStateChange"}, full: true},
 	{what: "clock", names: []string{"rlSystemClockUpdate", "rlSystemClockOperationalSourceChanged", "rlSystemClockSummerTimeUpdate",
 		"rlSystemClockTimeZoneUpdate", "rlSystemClockSourceListUpdate"}, oids: clockOIDs(), modules: []string{"system.time"}},
+	// A link that goes down or comes back can be one the switch suspended
+	// or let out of suspension, so Error Recovery's list of suspended ports
+	// (a few small reads) is read with it.
 	{what: "link", names: []string{"linkUp", "linkDown", "mainLinkUp", "rlPortSuspended", "loopbackDetectionPortSuspended",
-		"sfpPortPresent", "sfpPortNotPresent", "sfpPortLoss", "sfpPortNotLoss", "sfpPortNonCompliant"},
-		oids: []string{"1.3.6.1.6.3.1.1.5.3", "1.3.6.1.6.3.1.1.5.4"}, portTables: []string{"interfaces"}},
+		"bpduGuardPortSuspended", "sfpPortPresent", "sfpPortNotPresent", "sfpPortLoss", "sfpPortNotLoss", "sfpPortNonCompliant"},
+		oids: []string{"1.3.6.1.6.3.1.1.5.3", "1.3.6.1.6.3.1.1.5.4"}, portTables: []string{"interfaces"}, modules: []string{"ports.errdisable"}},
 	{what: "spanning-tree", names: []string{"newRoot", "topologyChange", "rldot1dStpPortStateForwarding", "rldot1dStpPortStateNotForwarding",
-		"stpLoopbackDetection", "stpLoopbackDetectionResolved", "bpduGuardPortSuspended",
+		"stpLoopbackDetection", "stpLoopbackDetectionResolved",
 		"rlBrgPvstInconsistencyEnterStateTrap", "rlBrgPvstInconsistencyExitStateTrap"},
 		oids:       []string{"1.3.6.1.2.1.17.0.1", "1.3.6.1.2.1.17.0.2", "1.3.6.1.6.3.1.2.1.1", "1.3.6.1.6.3.1.2.1.2"},
 		portTables: stpPortTables, tables: stpTables},
@@ -67,7 +70,7 @@ var RefreshRules = []refreshRule{
 		"pseInrushPort", "pseOverloadPort", "poePowerNegotiationInfo", "poePowerNegotiation4Wire", "poePowerHWFail",
 		"poePowerNegotiationExpiredInfo", "poeNonPOEDetected", "poePowerPortHWFail", "poeSSInvalidSignature",
 		"poeDSInvalidSignature", "poeDeniedPower", "poeBTPortDetectSS", "poeBTPortDetectDS", "poeBTPortOnChannel",
-		"poeBTPowerDemoted"}, tables: []string{"poe", "poePorts"}},
+		"poeBTPowerDemoted"}, tables: []string{"poe", "poePorts"}, modules: []string{"ports.poe", "phonepower"}},
 	{what: "802.1x", names: []string{"rldot1xPortStatusAuthorizedTrap", "rldot1xPortStatusUnauthorizedTrap", "rldot1xSupplicantMacAuthorizedTrap",
 		"rldot1xSupplicantMacUnauthorizedTrap", "rldot1xSupplicantLoggedOutTrap", "rldot1xSupplicantQuietPeriodTrap",
 		"rldot1xSupplicantPortAuthorizedTrap", "rldot1xSupplicantPortUnauthorizedTrap",
@@ -87,7 +90,12 @@ var RefreshRules = []refreshRule{
 	{what: "vlans", names: []string{"vlanDynVlanAdded", "vlanDynVlanRemoved", "vlanDynPortAdded", "vlanDynPortRemoved",
 		"vlanDynamicToStatic", "vlanStaticToDynamic"}, tables: []string{"vlans", "vlansCurrent"}},
 	{what: "neighbours", names: []string{"lldpRemTablesChange", "lldpV2RemTablesChange", "lldpXMedTopologyChangeDetected"},
-		tables: []string{"lldp"}},
+		tables: []string{"lldp", "lldpMed"}, modules: []string{"neighbours"}},
+	{what: "cdp-neighbours", names: []string{"rlCdpLogMismatchDuplexTrap", "rlCdpLogMismatchNativeVlanTrap", "rlCdpLogMismatchVoiceVlanTrap"},
+		tables: []string{"cdp"}},
+	// IPv6 First Hop Security's neighbor binding table changed.
+	{what: "first-hop-security", names: []string{"rlNbrBindingIntegrityEntryAddedTrap", "rlNbrBindingIntegrityEntryDeletedTrap",
+		"rlNbrBindingIntegrityEntryStateChangeTrap", "rlNbrBindingIntegrityEntryAnchorChangeTrap"}, modules: []string{"fhs"}},
 	{what: "inventory", names: []string{"entConfigChange", "rlPhysicalDescriptionChanged"},
 		tables: []string{"inventory", "stack"}},
 	{what: "firmware", names: []string{"rlCopySWFinished", "rlCopySWToUnits", "rlImageLogChanges"},
@@ -210,6 +218,94 @@ func RefreshFor(m Trap) *Refresh {
 		r.Ports, r.PortNames, r.PortTables = ifs, names, portTables
 	} else {
 		r.Tables = append(r.Tables, portTables...)
+	}
+	return r
+}
+
+// ---- which part of the switch a syslog message says changed ----
+//
+// A switch pointed at the app's syslog but not its trap receiver still
+// says what changed, in words: "%LINK-W-Down: gi1/0/5". The message's
+// facility (the first part of its mnemonic) picks the same re-read a trap
+// of that kind gets, and the ports it names narrow it. Like a trap, the
+// message only decides when to re-read, never the value.
+
+type syslogRule struct {
+	facilities []string
+	rule       string // the trap rule whose re-read it gets
+	words      *regexp.Regexp
+}
+
+var syslogRules = []syslogRule{
+	// "%LINK-W-Down:  gi1/0/5", "%LINK-I-Up:  gi1/0/5". A VLAN's own
+	// interface coming up names no port and is left out.
+	{facilities: []string{"LINK"}, rule: "link", words: regexp.MustCompile(`(?i)\b(gi|te|fa|tw|fo|hu|xe)\d+/\d+/\d+|\bpo\d+`)},
+	{facilities: []string{"STP", "MSTP", "PVST", "RSTP"}, rule: "spanning-tree"},
+	{facilities: []string{"TRUNK", "LACP", "LAG"}, rule: "port-channel"},
+	{facilities: []string{"POE", "PSE", "POWER"}, rule: "poe"},
+	{facilities: []string{"LLDP"}, rule: "neighbours"},
+	{facilities: []string{"CDP"}, rule: "cdp-neighbours"},
+	{facilities: []string{"DOT1X", "SEC", "MACAUTH", "WEBAUTH"}, rule: "802.1x"},
+	{facilities: []string{"AAA"}, rule: "sessions"},
+	{facilities: []string{"LOCK", "PORTSEC", "SWIF"}, rule: "port-security"},
+	{facilities: []string{"TIMEMANAGE", "CLKS", "CLK", "SNTP"}, rule: "clock"},
+	{facilities: []string{"VLAN", "GVRP"}, rule: "vlans"},
+}
+
+var (
+	syslogRuleByFacility = map[string]*syslogRule{}
+	ruleByWhat           = map[string]*refreshRule{}
+)
+
+func init() {
+	for i := range RefreshRules {
+		r := &RefreshRules[i]
+		if _, dup := ruleByWhat[r.what]; !dup {
+			ruleByWhat[r.what] = r
+		}
+	}
+	for i := range syslogRules {
+		sr := &syslogRules[i]
+		if ruleByWhat[sr.rule] == nil {
+			panic("syslog rule names no trap rule: " + sr.rule)
+		}
+		for _, f := range sr.facilities {
+			syslogRuleByFacility[f] = sr
+		}
+	}
+}
+
+// SyslogRefreshFor is what a syslog message makes stale, or nil when it
+// concerns nothing the app shows.
+func SyslogRefreshFor(e Entry) *Refresh {
+	if e.FacilityMnemonic == nil {
+		return nil
+	}
+	sr := syslogRuleByFacility[strings.ToUpper(*e.FacilityMnemonic)]
+	if sr == nil {
+		return nil
+	}
+	if sr.words != nil && !sr.words.MatchString(e.Message) {
+		return nil
+	}
+	rule := ruleByWhat[sr.rule]
+	r := &Refresh{What: rule.what, Tables: clone(rule.tables), Modules: clone(rule.modules),
+		Ports: []int{}, PortNames: []string{}, PortTables: []string{}, Full: rule.full}
+	names := []string{}
+	if len(rule.portTables) > 0 {
+		seen := map[string]bool{}
+		for _, mm := range portNameRe.FindAllStringSubmatch(e.Message, -1) {
+			n := strings.ToLower(mm[1])
+			if !seen[n] {
+				seen[n] = true
+				names = append(names, n)
+			}
+		}
+	}
+	if len(names) > 0 {
+		r.PortNames, r.PortTables = names, clone(rule.portTables)
+	} else {
+		r.Tables = append(r.Tables, rule.portTables...)
 	}
 	return r
 }

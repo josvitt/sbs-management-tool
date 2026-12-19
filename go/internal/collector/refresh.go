@@ -636,3 +636,17 @@ func (c *Collector) forgetTargetedLocked(host string) {
 		}
 	}
 }
+
+// TargetFor is the saved switch at host's target (address and
+// credentials), or nil.
+func (c *Collector) TargetFor(host string) map[string]any {
+	t, _ := c.entryForHost(host)["target"].(map[string]any)
+	return t
+}
+
+// HeldForWrite is whether a write, or the quiet after one, stands on host.
+func (c *Collector) HeldForWrite(host string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.heldForWriteLocked(host, c.Now())
+}

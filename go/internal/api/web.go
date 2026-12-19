@@ -50,6 +50,7 @@ type Server struct {
 	deltas     *deltaCache         // the reads each page was sent (snapdelta.go)
 	Syslog     *streams.Syslog     // syslog.js
 	Traps      *streams.Traps      // traps.js
+	logWatch   *logWatch           // the switch's own log, while a page shows it (logwatch.go)
 	Terminals  *terminal.Hub       // routes/terminal.js, the WebSocket
 	Updater    *updater.Updater    // updater.js
 

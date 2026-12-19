@@ -77,3 +77,17 @@ func ClockScalars(system any) M {
 	}
 	return out
 }
+
+// ReadPortErrdisable is the Ports module's error recovery part alone: the
+// recovery interval, causes and the ports suspended now. A port suspended
+// by loopback detection, BPDU guard or port security is read again with it.
+func (r *R) ReadPortErrdisable() (any, error) {
+	s, err := r.GetScalars([]KV{{"errdisInterval", errdis + ".1.0"}}, 0)
+	if err != nil {
+		s = M{}
+	}
+	return r.readErrdisable(s["errdisInterval"])
+}
+
+// ReadPortPoe is the Ports module's per-port PoE part alone.
+func (r *R) ReadPortPoe() (any, error) { return r.readPoe() }

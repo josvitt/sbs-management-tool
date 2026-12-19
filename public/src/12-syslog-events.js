@@ -49,10 +49,14 @@
   }
 
   function onSyslogMessage(s, payload) {
+    if (payload && payload.logEntry) { onSwitchLogEntry(s, payload); return; }
     const m = payload.message;
     if (!s.syslog) s.syslog = { messages: [], total: 0, held: 0, matched: 0 };
     s.syslog.total = payload.total !== undefined ? payload.total : (s.syslog.total + 1);
     s.syslog.lastAt = m.at;
+    // A message that says a part of the switch changed re-reads it, as a
+    // trap of that kind does (the server named the part: refresh).
+    if (m && m.refresh) onTrap(s, { name: m.mnemonic || 'syslog', refresh: m.refresh });
 
     if (!syslogMatches(s, m)) { paintSyslogLiveState(s); return; }
 
@@ -63,6 +67,23 @@
     // The list pages, so a new message repaints it.
     repaintSyslog(s);
     paintSyslogLiveState(s);
+  }
+
+  /**
+   * A new row in the switch's own log. The server watches the log while this
+   * page is open, so a change the switch logs shows here within seconds even
+   * when the switch sends no syslog or trap: into Events now, and a re-read
+   * of the part it names (the server named it: refresh).
+   */
+  function onSwitchLogEntry(s, payload) {
+    const e = payload.logEntry;
+    const d = s._logs && s._logs.data;
+    if (e && d && !d.error && Array.isArray(d.entries) && !d.entries.some((x) => x.index === e.index)) {
+      d.entries.push(e);
+      if (d.entries.length > 1000) d.entries.shift();
+      repaintSyslog(s);
+    }
+    if (payload.refresh) onTrap(s, { name: (e && e.mnemonic) || 'switch log', refresh: payload.refresh });
   }
 
   /** Update just the counter and the live badge, without a repaint. */
@@ -144,9 +165,16 @@
       fetch('/api/traps/messages', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ host: s.host, limit: 300 })
-      }).then((r) => r.json()).catch(() => null)
-    ]).then(([, trapData]) => {
+      }).then((r) => r.json()).catch(() => null),
+      s.target
+        ? fetch('/api/traps/recipient', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target: s.target })
+          }).then((r) => r.json()).catch((e) => ({ error: e.message }))
+        : Promise.resolve(null)
+    ]).then(([, trapData, recipient]) => {
       s.traps = trapData;
+      if (recipient) s.trapRecipient = recipient;
       if (p._body) paintPanelBody(s, p);
     });
   }
@@ -274,6 +302,13 @@
     if (cfg && !cfg.error && !cfg.configured && !(cfg.heard && cfg.heard.total)) {
       body.appendChild(buildSyslogOffer(s, cfg));
     }
+    // Traps are how the pages follow the switch as it changes: offer to
+    // point them here too when the switch does not send them.
+    const tr = s.trapRecipient;
+    if (tr && !tr.error && (!tr.configured || trapKindsOff(tr))) {
+      body.appendChild(buildTrapOffer(s, tr));
+    }
+    if (s.trapConfigError) body.appendChild(errLine('Could not point the switch\u2019s traps here: ' + s.trapConfigError));
 
     const tools = el('div', 'event-tools');
 
@@ -391,6 +426,71 @@
     row.appendChild(go);
     box.appendChild(row);
     return box;
+  }
+
+  /** The kinds of trap the pages use that the switch has turned off (LLDP neighbours, PoE). */
+  function trapKindsOff(tr) {
+    const k = tr && tr.kinds;
+    return !!(k && ((k.lldpPortsOff || 0) + (k.poeGroupsOff || 0) > 0));
+  }
+
+  /**
+   * The offer to make this app one of the switch's trap recipients, and to
+   * turn on the traps for LLDP neighbours and PoE that the switch leaves off,
+   * so the pages show those changes within seconds.
+   */
+  function buildTrapOffer(s, tr) {
+    const box = el('div', 'cfg-sync');
+    const k = tr.kinds || {};
+    const off = [];
+    if (k.lldpPortsOff) off.push('new or lost LLDP neighbours (' + nOf(k.lldpPortsOff, 'port') + ')');
+    if (k.poeGroupsOff) off.push('PoE changes');
+    box.appendChild(el('div', 'card-sub', !tr.configured
+      ? 'This switch is not sending its traps here, so the app shows a change only when it next reads the switch. ' +
+        'With traps sent to ' + tr.ourAddress + ', a port going down, a new neighbour or a PoE change shows within seconds.'
+      : 'This switch sends its traps here, but sends none for ' + off.join(' or ') +
+        ', so those show only when the app next reads the switch.'));
+    const row = el('div', 'cfg-confirm');
+    row.style.display = 'flex';
+    const label = tr.configured ? 'Turn on these traps' : 'Send traps here';
+    const go = el('button', 'btn', s.trapConfigBusy ? 'Configuring\u2026' : label);
+    go.type = 'button'; go.style.width = 'auto';
+    go.disabled = !!s.trapConfigBusy;
+    // Two taps (B8): the first arms the button, the second writes.
+    withConfirm(go, () => configureTraps(s), {
+      danger: true,
+      confirmText: () => tr.configured
+        ? 'Tap again to turn on LLDP and PoE traps on ' + s.host
+        : 'Tap again to send ' + s.host + '\u2019s traps to ' + tr.ourAddress + ':' + (tr.port || 162)
+    });
+    row.appendChild(go);
+    box.appendChild(row);
+    return box;
+  }
+
+  function configureTraps(s) {
+    s.trapConfigBusy = true; s.trapConfigError = null;
+    repaintSyslog(s);
+    appLog('info', 'Configuring switch to send traps here', { host: s.host });
+    return fetch('/api/traps/configure', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: s.target })
+    })
+      .then((r) => r.json().then((b) => ({ ok: r.ok, body: b })))
+      .then(({ ok, body }) => {
+        s.trapConfigBusy = false;
+        if (!ok || !body || body.error || !body.configured || trapKindsOff(body)) {
+          s.trapConfigError = (body && body.error) || 'the switch did not list this app as a recipient afterwards.';
+          appLog('error', 'Trap configuration failed', { host: s.host, message: s.trapConfigError });
+          repaintSyslog(s);
+          return;
+        }
+        s.trapRecipient = body;
+        markConfigDirty(s);
+        appLog('info', 'Switch configured to send traps here', { host: s.host, address: body.ourAddress, port: body.port });
+        repaintSyslog(s);
+      })
+      .catch((e) => { s.trapConfigBusy = false; s.trapConfigError = e.message; repaintSyslog(s); });
   }
 
   function configureSyslog(s, severity) {
