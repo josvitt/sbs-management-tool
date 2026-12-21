@@ -227,9 +227,15 @@ type Collector struct {
 
 	pendingConfigHosts map[string]bool
 	writeHolds         map[string]time.Time
-	activeWrites       map[string]map[*writeMark]bool
-	targeted           map[string]*targetedRead
-	readbacks          map[string]*readBack
+	// lastWriteAt: when the app last wrote to each switch. A running
+	// config that changed with no write of ours since the last pull was
+	// changed by someone else (maybeConfigDiff).
+	lastWriteAt map[string]time.Time
+	// rereadSettings re-reads every setting of host now (a test replaces it).
+	rereadSettings func(host string)
+	activeWrites   map[string]map[*writeMark]bool
+	targeted       map[string]*targetedRead
+	readbacks      map[string]*readBack
 
 	// Now is the clock (tests set it).
 	Now func() time.Time
@@ -237,13 +243,17 @@ type Collector struct {
 
 // New makes a collector; Start runs it.
 func New(d Deps) *Collector {
-	return &Collector{
+	c := &Collector{
 		d: d, timers: map[string]*schedule{}, inflight: map[string]*flight{}, pulls: map[string]chan struct{}{}, stops: map[string]chan struct{}{},
 		snapshots: map[string]*Snapshot{}, state: map[string]*swState{},
-		pendingConfigHosts: map[string]bool{}, writeHolds: map[string]time.Time{},
+		pendingConfigHosts: map[string]bool{}, writeHolds: map[string]time.Time{}, lastWriteAt: map[string]time.Time{},
 		activeWrites: map[string]map[*writeMark]bool{}, targeted: map[string]*targetedRead{}, readbacks: map[string]*readBack{},
 		Now: time.Now,
 	}
+	c.rereadSettings = func(host string) {
+		c.Refresh(host, Parts{Modules: append([]string{}, d.OnSettings...), Tables: append([]string{}, d.SettingsTables...)})
+	}
+	return c
 }
 
 func targetPort(t map[string]any) string {
@@ -425,7 +435,13 @@ func (c *Collector) diffAlerts(host string, st *swState, data map[string]any) {
 func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swState, rebooted bool) {
 	c.mu.Lock()
 	trip := rebooted || st.configTripPending || st.configHash == ""
-	if !trip || c.d.FetchConfig == nil {
+	// While the switch says its running config differs from startup, a
+	// second change (someone at the CLI, the switch's web page, another
+	// SNMP tool) flips nothing: the flag already reads unsaved, and a change
+	// over SNMP logs nothing. So the running config is compared at every
+	// full read while it is unsaved.
+	unsaved := st.lastConfigEqual != nil && !*st.lastConfigEqual
+	if (!trip && !unsaved) || c.d.FetchConfig == nil {
 		c.mu.Unlock()
 		return
 	}
@@ -440,6 +456,9 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 		c.mu.Unlock()
 		return
 	}
+	// A write of ours since the last pull: its own route re-read what it
+	// changed, so a difference is ours, not someone else's.
+	ours := !st.lastConfigPullAt.IsZero() && c.lastWriteAt[host].After(st.lastConfigPullAt)
 	st.lastConfigPullAt = now
 	st.configTripPending = false
 	giveUp := make(chan struct{})
@@ -462,26 +481,40 @@ func (c *Collector) maybeConfigDiff(host string, target map[string]any, st *swSt
 	if err != nil {
 		logf("Config pull for change-detection failed: host %s: %v", host, err)
 		// Without the running config a change cannot be ruled out: the
-		// next full read reads every setting again.
-		c.mu.Lock()
-		st.settingsGen++
-		c.mu.Unlock()
+		// next full read reads every setting again. Not for the check made
+		// only because the config is unsaved: a pull that always fails (a
+		// firewall) would read every setting at every poll.
+		if trip {
+			c.mu.Lock()
+			st.settingsGen++
+			c.mu.Unlock()
+		}
 		return
 	}
 	sum := sha256.Sum256([]byte(text))
 	hash := hex.EncodeToString(sum[:])
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if st.configHash != "" && hash != st.configHash {
+	changed := st.configHash != "" && hash != st.configHash
+	now2 := changed && !ours && !rebooted
+	if changed {
 		ev := obj("type", "config-change", "hash", hash, "previousHash", st.configHash, "bytes", utf16Len(text))
 		if version != nil {
 			ev = append(ev, obj("version", version)...)
 		}
 		c.record(host, ev)
 		logf("Running-config change detected: host %s", host)
-		st.settingsGen++ // the next full read reads every setting again
+		if !now2 {
+			st.settingsGen++ // the next full read reads every setting again
+		}
 	}
 	st.configHash = hash
+	c.mu.Unlock()
+	if now2 {
+		// Someone else changed it: read every setting now, not at the next
+		// full read five minutes on.
+		logf("Running config changed outside the app: host %s: re-reading the settings now", host)
+		go c.rereadSettings(host)
+	}
 }
 
 // addModules reads the server-side panels with a full collection when due,
@@ -1360,6 +1393,7 @@ func (c *Collector) HoldForWrite(host string) {
 		return
 	}
 	c.mu.Lock()
+	c.lastWriteAt[host] = c.Now()
 	until := c.Now().Add(WriteQuiet)
 	if c.writeHolds[host].Before(until) {
 		c.writeHolds[host] = until
@@ -1409,6 +1443,7 @@ func (c *Collector) WriteStarted(host string) func() {
 	}
 	w := &writeMark{at: c.Now()}
 	c.mu.Lock()
+	c.lastWriteAt[host] = w.at
 	if c.activeWrites[host] == nil {
 		c.activeWrites[host] = map[*writeMark]bool{}
 	}
