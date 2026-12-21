@@ -1071,7 +1071,7 @@ func (s *Server) adminExtrasWrites() {
 		return r.SetBluetooth(reads.PickKeys(b, "service", "deviceName", "description", "address", "pin"))
 	})
 	w("/api/dashboard", "Dashboard settings changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetDashboard(reads.PickKeys(b, "probe", "logLevel", "logModules", "port", "connection"))
+		return r.SetDashboard(reads.PickKeys(b, "probe", "logLevel", "logModules", "port", "address", "connection"))
 	})
 	w("/api/dashboard/clear-probe", "Probe database cleared", func(r *R, b map[string]any) (M, error) { return r.ClearProbeDatabase() })
 	w("/api/bonjour", "Bonjour discovery changed", func(r *R, b map[string]any) (M, error) { return r.SetBonjour(b["enabled"]) })

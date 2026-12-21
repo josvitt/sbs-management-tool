@@ -70,6 +70,20 @@ func dashboardAddr(v any) string {
 	return string(b)
 }
 
+// dashboardAddrKind is how the address is set: "ipv4", "ipv6", "name", or
+// "" when there is none. Over SNMP it changes only within its kind.
+func dashboardAddrKind(v any) string {
+	switch b := BytesOf(v); len(b) {
+	case 0:
+		return ""
+	case 4:
+		return "ipv4"
+	case 16:
+		return "ipv6"
+	}
+	return "name"
+}
+
 // ReadAdminExtras is the Bluetooth, Dashboard and Bonjour pages.
 func (r *R) ReadAdminExtras() (any, error) {
 	s, err := r.GetScalars([]KV{{"btAdmin", btIfAdmin}, {"btAlias", btIfAlias}, {"btName", btName}, {"btDongle", btDongle}, {"btState", btState},
@@ -110,7 +124,7 @@ func (r *R) ReadAdminExtras() (any, error) {
 		out["dashboard"] = M{"probe": Number(s["fiState"]) == 1, "probeActive": Number(s["fiOper"]) == 1, "version": Text(s["fiVersion"]),
 			"logLevel": level, "logModules": mods, "connection": Number(s["fiConnect"]) == 1, "connected": Number(s["fiStatus"]) == 1,
 			"errorCode": Text(s["fiCode"]), "errorMessage": Text(s["fiMessage"]),
-			"address": dashboardAddr(s["fiAddr"]), "port": Num(s["fiPort"]),
+			"address": dashboardAddr(s["fiAddr"]), "addressKind": dashboardAddrKind(s["fiAddr"]), "port": Num(s["fiPort"]),
 			"keyIdSet": len(BytesOf(s["fiKeyID"])) > 0}
 	}
 	if s["bjPublish"] != nil {

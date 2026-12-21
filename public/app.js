@@ -29226,6 +29226,27 @@
     } };
   }
 
+  // The dashboard address: the switch takes a new one over SNMP only of the
+  // kind it holds (IPv4 over IPv4, a name over a name; .253, 21 Dec 2026).
+  function cbdAddrTab(s, c) {
+    const v4 = c.addressKind === 'ipv4';
+    return { label: 'IP address/name', fill: (pane) => {
+      const sec = formSection(v4 ? 'By IP address' : 'By name');
+      const box = textInput(c.address || '', v4 ? '192.0.2.10' : 'dashboard.example.com'); box.size = v4 ? 16 : 40; box.maxLength = v4 ? 15 : 253;
+      sec.body.appendChild(field(v4 ? 'IP address' : 'Name', box));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Set address');
+      apply.addEventListener('click', (e) => {
+        const a = box.value.trim();
+        if (!a) { toast('Enter the dashboard’s ' + (v4 ? 'IP address' : 'name') + '.', 'error'); return; }
+        adminxWrite(s, e.currentTarget, '/api/dashboard', { address: a }, 'Set the dashboard address', closePopoutOf(pane));
+      });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'The switch keeps this as ' + (v4 ? 'an IP address' : 'a name') + ', so the new one must be ' + (v4 ? 'an IPv4 address' : 'a name') +
+        ' too. To change to ' + (v4 ? 'a name' : 'an IP address') + ', use cbd address on the switch.'));
+    } };
+  }
+
   function paintCbdPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'adminextras', 'the Cisco Business Dashboard settings');
@@ -29267,7 +29288,12 @@
         toggleCell(c.connection, (btn) => adminxWrite(s, btn, '/api/dashboard', { connection: !c.connection }, (c.connection ? 'Turn off' : 'Turn on') + ' the dashboard connection'),
           { label: 'Dashboard connection' })),
       settingRow('cstatus', 'Dashboard status', 'Whether the switch is talking to the dashboard now.', { v: cbdStatusWords(c) }),
-      settingRow('addr', 'IP address/name', 'The dashboard the switch connects to. Set it on the switch with cbd address: the switch refuses it from here.', { v: c.address || 'Not set' }),
+      (c.addressKind === 'ipv4' || c.addressKind === 'name')
+        ? adminxChangeRow(s, 'addr', 'IP address/name', 'The dashboard the switch connects to. Here it changes to another ' + (c.addressKind === 'ipv4' ? 'IPv4 address' : 'name') +
+          '; to switch between an address and a name, or to remove it, use cbd address on the switch.', c.address, cbdAddrTab(s, c), 'addr:' + c.address)
+        : settingRow('addr', 'IP address/name', c.address
+          ? 'The dashboard the switch connects to. The switch takes an IPv6 address only from the cbd address command.'
+          : 'The dashboard the switch connects to. Set the first address on the switch with cbd address; after that it can be changed here.', { v: c.address || 'Not set', sig: 'addr:' + c.address }),
       adminxChangeRow(s, 'port', 'Dashboard port', 'The dashboard’s TCP port. Default: 443.', String(c.port) + (c.port === 443 ? ' (default)' : ''), cbdPortTab(s, c), 'port:' + c.port),
       settingRow('key', 'Access key', 'The key ID and secret the switch signs in to the dashboard with. Set them on the switch with cbd key id. Never shown.',
         { v: c.keyIdSet ? 'Key ID set' : 'Not set' })

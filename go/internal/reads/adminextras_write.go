@@ -314,6 +314,24 @@ func (r *R) SetDashboard(b map[string]any) (M, error) {
 		}
 		out["port"] = t
 	}
+	if v, ok := b["address"]; ok {
+		cur, err := r.dashboardAddrNow()
+		if err != nil {
+			return nil, err
+		}
+		want, err := dashboardAddrBytes(cur, strings.TrimSpace(String(v)))
+		if err != nil {
+			return nil, err
+		}
+		t, err := r.setOne("Dashboard address", []SetVBAlias{OCT(fiAddr, want)}, func() bool {
+			now, err := r.dashboardAddrNow()
+			return err == nil && string(now) == string(want)
+		})
+		if err != nil {
+			return nil, err
+		}
+		out["address"] = t
+	}
 	if v, ok := b["connection"]; ok && v != nil {
 		want := 2
 		if Truthy(v) {
@@ -329,6 +347,59 @@ func (r *R) SetDashboard(b map[string]any) (M, error) {
 		return nil, Fail("Name a setting to change.")
 	}
 	return out, nil
+}
+
+// dashboardAddrNow is the dashboard address as the switch holds it.
+func (r *R) dashboardAddrNow() ([]byte, error) {
+	s, err := r.GetScalars([]KV{{"v", fiAddr}}, 0)
+	if err != nil {
+		return nil, Fail("The switch did not answer its dashboard address: " + err.Error())
+	}
+	return BytesOf(s["v"]), nil
+}
+
+// dashboardHost is a host name the dashboard address takes: letters,
+// digits and hyphens in dot-separated labels of up to 63, 253 in all.
+var dashboardHost = regexp.MustCompile(`^(?i:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?i:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$`)
+
+// dashboardAddrBytes is the new dashboard address as the switch takes it
+// over SNMP, given the address it holds now. The switch keeps whether the
+// address is an IPv4 address or a name in a setting SNMP cannot reach
+// (only "cbd address" sets it), so over SNMP an address changes only to
+// another of the same kind: four bytes over four bytes, a name over a
+// name. From no address, between the kinds, to IPv6 and to none it
+// refuses (cbd-address-change-probe, .253, 4.1.9.92, 21 Dec 2026).
+func dashboardAddrBytes(cur []byte, want string) ([]byte, error) {
+	const cmd = " on the switch with the cbd address command"
+	switch {
+	case len(cur) == 0:
+		return nil, Fail("The first dashboard address must be set" + cmd + ": the switch takes a change from here only once an address is set.")
+	case len(cur) == 16:
+		return nil, Fail("The switch holds an IPv6 dashboard address, which must be changed" + cmd + ".")
+	case want == "":
+		return nil, Fail("The dashboard address must be removed" + cmd + " (no cbd address): the switch refuses an empty address from here.")
+	}
+	ip := net.ParseIP(want)
+	if ip != nil && ip.To4() == nil {
+		return nil, Fail("An IPv6 dashboard address must be set" + cmd + ".")
+	}
+	if len(cur) == 4 {
+		if ip == nil {
+			return nil, Fail("The dashboard is set by IP address, so the new one must be an IPv4 address too. To use a name, set it" + cmd + ".")
+		}
+		v4 := ip.To4()
+		if v4[0] == 0 || v4[0] >= 224 || v4[0] == 127 {
+			return nil, Fail("The dashboard address must be a unicast IPv4 address.")
+		}
+		return []byte(v4), nil
+	}
+	if ip != nil {
+		return nil, Fail("The dashboard is set by name, so the new one must be a name too. To use an IP address, set it" + cmd + ".")
+	}
+	if len(want) > 253 || !dashboardHost.MatchString(want) {
+		return nil, Fail("The dashboard name must be letters, digits, hyphens and dots, up to 253 characters.")
+	}
+	return []byte(want), nil
 }
 
 // ClearProbeDatabase clears what the Dashboard probe has learned
