@@ -1999,6 +1999,16 @@ html, body { overflow-x: clip; }
   background: var(--well); border: 1px solid var(--ctl-border); color: var(--text); border-radius: 8px;
   min-height: 36px; padding: 0 10px; font: inherit; font-size: 13px; min-width: 160px;
 }
+/* Two lists with arrows between them (movePick). */
+.move-pick { display: flex; align-items: center; gap: 12px; max-width: 520px; }
+.move-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.move-col label { font-size: 13px; color: var(--ink-3); }
+.move-col select {
+  width: 100%; padding: 4px; background: var(--sheet-2); border: 1px solid var(--rule-2); border-radius: var(--r-s);
+  color: var(--ink); font: inherit; font-size: 13px;
+}
+.move-col option { padding: 4px 8px; }
+.move-btns { display: flex; flex-direction: column; gap: 8px; padding-top: 20px; }
 .set-value { font-size: 14px; color: var(--text-2); }
 @media (max-width: 760px) {
   .table-scroll:has(> .set-table) { margin: 0 -16px; }

@@ -107,7 +107,12 @@
     paintRail(s);
     // Pages with no cards of their own: the command line and the connection.
     if (PAGES[page] && PAGES[page].own) { paintOwnPage(s, page); return; }
-    const at = (p) => BUILTIN.findIndex((b) => b.key === p.key);
+    // BUILTIN's order; a card's `pages` entry may ask for the page's end (last).
+    const at = (p) => {
+      const i = BUILTIN.findIndex((b) => b.key === p.key);
+      const per = i >= 0 && BUILTIN[i].pages && BUILTIN[i].pages[page];
+      return per && per.last ? BUILTIN.length + i : i;
+    };
     let visible = s.panels.filter((p) => {
       const def = p.kind === 'builtin' ? builtinDef(p.key) : null;
       if (!panelOnPage(p, page)) return false;

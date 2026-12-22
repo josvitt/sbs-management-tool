@@ -305,6 +305,53 @@
     }
     return { node, values: () => boxes.filter((b) => b.checked).map((b) => b.value) };
   }
+  // Two lists side by side with arrows between them, as the switch's page
+  // moves what is on offer to what is chosen, in order. all: every value on
+  // offer; chosen: the ones chosen, in order; labelOf(value) names one.
+  // opts.add(chosen, value) is the chosen list with value put in (at the end
+  // when left out); opts.onChange(chosen) runs after each move. Returns the
+  // node. A double-click moves a choice too.
+  function movePick(offTitle, onTitle, all, chosen, labelOf, opts) {
+    opts = opts || {};
+    let on = chosen.slice();
+    const node = el('div', 'move-pick');
+    const list = (title) => {
+      const sel = el('select'); sel.multiple = true; sel.size = Math.max(4, all.length);
+      node.appendChild(field(title, sel, 'move-col'));
+      return sel;
+    };
+    const off = list(offTitle);
+    const mid = el('div', 'move-btns');
+    node.appendChild(mid);
+    const sel = list(onTitle);
+    const arrow = (sign, title, run) => {
+      const b = el('button', 'btn head-btn', sign); b.type = 'button'; b.title = title;
+      b.setAttribute('aria-label', title);
+      b.addEventListener('click', run);
+      mid.appendChild(b);
+      return b;
+    };
+    const picked = (x) => Array.from(x.selectedOptions).map((o) => o.value);
+    const fill = (x, values, keep) => {
+      clear(x);
+      for (const v of values) { const o = el('option', '', labelOf(v)); o.value = v; o.selected = keep.includes(v); x.appendChild(o); }
+    };
+    const draw = (keep) => {
+      fill(off, all.concat(chosen.filter((v) => !all.includes(v))).filter((v) => !on.includes(v)), keep);
+      fill(sel, on, keep);
+      gate();
+    };
+    const move = (values, next) => { if (!values.length) return; on = next; draw(values); if (opts.onChange) opts.onChange(on.slice()); };
+    const put = () => { const v = picked(off); move(v, v.reduce(opts.add || ((have, x) => have.concat(x)), on)); };
+    const take = () => { const v = picked(sel); move(v, on.filter((x) => !v.includes(x))); };
+    const add = arrow('\u203a', 'Move to ' + onTitle, put);
+    const back = arrow('\u2039', 'Move to ' + offTitle, take);
+    const gate = () => { add.disabled = !off.selectedOptions.length; back.disabled = !sel.selectedOptions.length; };
+    off.addEventListener('change', gate); sel.addEventListener('change', gate);
+    off.addEventListener('dblclick', put); sel.addEventListener('dblclick', take);
+    draw([]);
+    return node;
+  }
   // Pick one of a few fixed choices, as the switch's own page offers them
   // with radio buttons ("Use Default" or "User Defined"): one per line, in
   // the switch's order. options: [{ label, value, extra }], where extra is a
@@ -1759,6 +1806,7 @@
         sysset: { title: 'Custom Banner Settings', sections: ['Custom Banner Settings'] },
         idle: { title: 'Idle Session Timeout', sections: ['Idle Session Timeout'] },
         mgmtauth: { title: 'Management Access Authentication', sections: ['Management Access Authentication'] },
+        who: { title: 'Sign-in methods', sections: ['Sign-in methods'], last: true },
         ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings'] },
         ssh: { title: 'SSH User Authentication', sections: ['SSH User Authentication'] },
         sshsrvauth: { title: 'SSH Server Authentication', sections: ['SSH Server Authentication'] },
@@ -4372,7 +4420,12 @@
     paintRail(s);
     // Pages with no cards of their own: the command line and the connection.
     if (PAGES[page] && PAGES[page].own) { paintOwnPage(s, page); return; }
-    const at = (p) => BUILTIN.findIndex((b) => b.key === p.key);
+    // BUILTIN's order; a card's `pages` entry may ask for the page's end (last).
+    const at = (p) => {
+      const i = BUILTIN.findIndex((b) => b.key === p.key);
+      const per = i >= 0 && BUILTIN[i].pages && BUILTIN[i].pages[page];
+      return per && per.last ? BUILTIN.length + i : i;
+    };
     let visible = s.panels.filter((p) => {
       const def = p.kind === 'builtin' ? builtinDef(p.key) : null;
       if (!panelOnPage(p, page)) return false;
@@ -25399,61 +25452,84 @@
     return none ? { v: 'No password', pill: 'warn' } : { v: m.methods.join(', then ') };
   }
 
-  // The methods the switch's page offers for signing in, by the words the
-  // server reports them in.
-  const SIGNIN_METHODS = [['RADIUS', 'RADIUS'], ['TACACS+', 'TACACS+'], ['local users', 'Local'], ['none', 'None']];
+  // Management Access Authentication, laid out as the switch's page: one
+  // Application at a time, its Authorization, and its methods moved between
+  // Optional Methods and Selected Methods, then Apply and Cancel.
+  // What is picked but not applied waits in s._mgmtAuth = { way, methods,
+  // authorization, rev }: null is what the switch has, and rev counts the
+  // times the picks were dropped, so the rows are drawn again.
+  const MGMT_WAYS = ['console', 'telnet', 'ssh', 'http', 'https'];
+  // The switch's methods in its order, by the words the server reports.
+  const SIGNIN_METHODS = [['RADIUS', 'RADIUS'], ['TACACS+', 'TACACS+'], ['none', 'None'], ['local users', 'Local']];
+  const methodLabel = (m) => (SIGNIN_METHODS.find(([v]) => v === m) || [m, sentenceCase(m)])[1];
+  // The switch tries nothing after these two.
+  const endsList = (m) => m === 'local users' || m === 'none';
 
-  // One way in's sign-in methods (Management Access Authentication): the
-  // order they are tried in, and whether the server also authorizes. Local
-  // and None end the list, since the switch tries nothing after them.
-  function signInMethodsTab(s, w) {
-    return { label: 'Sign-in methods', fill: (pane) => {
-      const now = w.signIn || {};
-      const have = (now.methods || []).filter((m) => SIGNIN_METHODS.some(([v]) => v === m));
-      const sec = formSection(WAY_NAME[w.way] || w.way);
-      const authz = checkPick([{ value: 'on', label: 'Enable' }], now.authorization ? ['on'] : [], 'Authorization');
-      sec.body.appendChild(field('Authorization', authz.node));
-      sec.body.appendChild(el('div', 'card-sub', 'The RADIUS or TACACS+ server also decides what the user may do.'));
-      const ends = (v) => !v || v === 'local users' || v === 'none';
-      const picks = ['First method', 'Then', 'Then', 'Then'].map((label, i) => {
-        const sel = selectInput((i ? [{ value: '', label: 'Nothing more' }] : []).concat(SIGNIN_METHODS.map(([value, l]) => ({ value, label: l }))), have[i] || (i ? '' : 'local users'));
-        sel.setAttribute('aria-label', label + ', method ' + (i + 1));
-        const f = field(label, sel);
-        sec.body.appendChild(f);
-        return { sel, f };
-      });
-      const chosen = () => {
-        const out = [];
-        for (const { sel } of picks) { if (!sel.value) break; out.push(sel.value); if (ends(sel.value)) break; }
-        return out;
-      };
-      // A method already used higher up is not offered again, and nothing
-      // follows Local or None.
-      const sync = () => {
-        const used = new Set();
-        let over = false;
-        for (const { sel, f } of picks) {
-          f.hidden = over;
-          if (over) continue;
-          if (used.has(sel.value)) sel.value = '';
-          for (const o of sel.options) o.disabled = used.has(o.value);
-          if (sel.value) used.add(sel.value);
-          if (ends(sel.value)) over = true;
-        }
-      };
-      for (const { sel } of picks) sel.addEventListener('change', sync);
-      sync();
-      pane.appendChild(sec.sec);
-      const { actions, apply } = applyActions('Apply');
-      const last = () => { const c = chosen(); return c[c.length - 1]; };
-      withConfirm(apply, (e) => panelWrite('access', e.currentTarget, s, '/api/access/methods',
-        { way: w.way, methods: chosen(), authorization: authz.values().length > 0 }, 'Set the sign-in methods', closePopoutOf(pane)), {
-        label: 'Apply', danger: true, when: () => last() !== 'local users',
+  // The application on the page: what the switch has and what is picked.
+  function mgmtAuthNow(s, me) {
+    const ways = MGMT_WAYS.map((k) => me.ways.find((w) => w.way === k)).filter((w) => w && w.signIn);
+    const pick = s._mgmtAuth || (s._mgmtAuth = { way: null, methods: null, authorization: null, rev: 0 });
+    const w = ways.find((x) => x.way === pick.way) || ways[0];
+    if (!w) return null;
+    const has = { methods: w.signIn.methods || [], authorization: !!w.signIn.authorization };
+    const methods = pick.methods || has.methods;
+    const authorization = pick.authorization == null ? has.authorization : pick.authorization;
+    return { ways, w, has, methods, authorization, changed: methods.join() !== has.methods.join() || authorization !== has.authorization };
+  }
+
+  function paintMgmtAuth(s, body, p, me) {
+    const at = mgmtAuthNow(s, me);
+    if (!at) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its sign-in methods.')); return; }
+    const pick = s._mgmtAuth;
+    const now = () => mgmtAuthNow(s, (s._access.data || {}).methods || me);
+    const sync = () => { const n = now(); if (p._maBtns) for (const b of p._maBtns) b.disabled = !n.changed; };
+    const drop = (way) => { pick.way = way; pick.methods = null; pick.authorization = null; pick.rev += 1; reconcilePanelInPlace(s, p); };
+
+    const app = selectInput(at.ways.map((w) => ({ label: WAY_NAME[w.way], value: w.way })), at.w.way);
+    app.setAttribute('aria-label', 'Application');
+    app.addEventListener('change', () => drop(app.value));
+    const appCtl = el('span', 'set-ctl'); appCtl.appendChild(app);
+
+    const authz = checkPick([{ value: 'on', label: 'Enable' }], at.authorization ? ['on'] : [], 'Authorization');
+    authz.node.addEventListener('change', () => { pick.authorization = authz.values().length > 0; sync(); });
+
+    const lists = movePick('Optional Methods', 'Selected Methods', SIGNIN_METHODS.map(([v]) => v), at.methods, methodLabel, {
+      // Local and None stay last, where the switch looks at them.
+      add: (have, m) => { const end = have.findIndex(endsList); return endsList(m) || end < 0 ? have.concat(m) : have.slice(0, end).concat(m, have.slice(end)); },
+      onChange: (list) => { pick.methods = list; sync(); }
+    });
+
+    const sig = [at.w.way, pick.rev, JSON.stringify(at.has)].join('|');
+    mountSettings(body, s, p, 'access:mgmtauth', [
+      settingRow('application', 'Application', 'The way of signing in that these settings are for.', { cellNode: appCtl, sig: at.ways.map((w) => w.way).join() }),
+      settingRow('authorization', 'Authorization', 'The RADIUS or TACACS+ server also decides what the user may do. Off: it only checks who they are.', { cellNode: authz.node, sig: 'z' + sig }),
+      settingRow('methods', 'Methods', 'Tried from the top. The switch goes on to the next one only when no server answers, and tries nothing after Local or None.', { cellNode: lists, sig: 'm' + sig })
+    ]);
+
+    // Apply and Cancel are made again with the rows, so an armed Apply never
+    // outlives the picks it was armed for.
+    if (!s._ktReconcile) { p._maActs = el('div'); p._maSig = null; body.appendChild(p._maActs); }
+    if (p._maActs && p._maSig !== sig) {
+      p._maSig = sig;
+      clear(p._maActs);
+      const cancel = el('button', 'btn btn-small', 'Cancel'); cancel.type = 'button';
+      const { actions, apply } = applyActions('Apply', { extra: [cancel] });
+      cancel.addEventListener('click', () => drop(now().w.way));
+      const last = () => { const m = now().methods; return m[m.length - 1]; };
+      withConfirm(apply, (e) => {
+        const n = now();
+        if (!n.methods.length) { toast('Move at least one method to Selected Methods.', 'error'); return; }
+        panelWrite('access', e.currentTarget, s, '/api/access/methods', { way: n.w.way, methods: n.methods, authorization: n.authorization },
+          'Set the sign-in methods', () => { pick.methods = null; pick.authorization = null; pick.rev += 1; });
+      }, {
+        label: 'Apply', danger: true, when: () => now().methods.length > 0 && last() !== 'local users',
         explain: () => (last() === 'none'
-          ? (chosen().length > 1 ? 'If no server answers, anyone can sign in this way without a password.' : 'Anyone can sign in this way without a password.')
+          ? (now().methods.length > 1 ? 'If no server answers, anyone can sign in this way without a password.' : 'Anyone can sign in this way without a password.')
           : 'If no server answers, nobody can sign in this way. Put Local last to keep a way in.') });
-      pane.appendChild(actions);
-    } };
+      p._maBtns = [apply, cancel];
+      p._maActs.appendChild(actions);
+    }
+    sync();
   }
 
   // Command authorization and accounting in one line each: which methods, on
@@ -25782,15 +25858,19 @@
     const meShape = me && me.ways.length ? 'm' : '';
     if (s._ktReconcile && p._meShape !== meShape) { s._ktStructural = true; return; }
     p._meShape = meShape;
-    sub('Management Access Authentication', 'What each way in checks a password against, in the order the switch tries. A server is asked first where one is set, and the switch goes on to the next method only when no server answers.');
+    sub('Management Access Authentication');
+    if (me && me.ways.length) paintMgmtAuth(s, body, p, me);
+    else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its sign-in methods.'));
+
+    // Every way in at once, with the enable password and command lists the
+    // switch's page leaves out: on Who is signed in, a page of the app's own.
+    sub('Sign-in methods', 'What each way in checks a password against, in the order the switch tries. Change them under Security, Management Access Authentication.');
     if (me && me.ways.length) {
-      mountInto(body, s, p, 'access:methods', ['Application', 'Authorization', 'Selected methods', 'Enable (privileged)', ''], me.ways.map((w) => ({
+      mountInto(body, s, p, 'access:methods', ['Application', 'Authorization', 'Selected methods', 'Enable (privileged)'], me.ways.map((w) => ({
         key: 'way:' + w.way,
         cells: [{ v: WAY_NAME[w.way] || w.way }, { v: !w.signIn || w.signIn.authorization == null ? '' : (w.signIn.authorization ? 'Enabled' : 'Disabled') },
           methodWords(w.signIn) || { v: 'Not reported' },
-          /^http/.test(w.way) ? { v: '' } : (methodWords(w.enable) || { v: 'Not reported' }),
-          w.signIn && w.signIn.methods ? { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, 'Management Access Authentication', [signInMethodsTab(s, w)], []), null,
-            'Change what ' + (WAY_NAME[w.way] || w.way) + ' checks a password against')]), sig: 'edit:' + JSON.stringify(w.signIn) } : { v: '' }]
+          /^http/.test(w.way) ? { v: '' } : (methodWords(w.enable) || { v: 'Not reported' })]
       })));
       const cw = commandWords(me);
       if (cw && !s._ktReconcile) body.appendChild(el('div', 'card-sub', cw));

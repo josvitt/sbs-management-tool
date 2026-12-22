@@ -136,6 +136,7 @@
         sysset: { title: 'Custom Banner Settings', sections: ['Custom Banner Settings'] },
         idle: { title: 'Idle Session Timeout', sections: ['Idle Session Timeout'] },
         mgmtauth: { title: 'Management Access Authentication', sections: ['Management Access Authentication'] },
+        who: { title: 'Sign-in methods', sections: ['Sign-in methods'], last: true },
         ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings'] },
         ssh: { title: 'SSH User Authentication', sections: ['SSH User Authentication'] },
         sshsrvauth: { title: 'SSH Server Authentication', sections: ['SSH Server Authentication'] },

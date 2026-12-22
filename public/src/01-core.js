@@ -293,6 +293,53 @@
     }
     return { node, values: () => boxes.filter((b) => b.checked).map((b) => b.value) };
   }
+  // Two lists side by side with arrows between them, as the switch's page
+  // moves what is on offer to what is chosen, in order. all: every value on
+  // offer; chosen: the ones chosen, in order; labelOf(value) names one.
+  // opts.add(chosen, value) is the chosen list with value put in (at the end
+  // when left out); opts.onChange(chosen) runs after each move. Returns the
+  // node. A double-click moves a choice too.
+  function movePick(offTitle, onTitle, all, chosen, labelOf, opts) {
+    opts = opts || {};
+    let on = chosen.slice();
+    const node = el('div', 'move-pick');
+    const list = (title) => {
+      const sel = el('select'); sel.multiple = true; sel.size = Math.max(4, all.length);
+      node.appendChild(field(title, sel, 'move-col'));
+      return sel;
+    };
+    const off = list(offTitle);
+    const mid = el('div', 'move-btns');
+    node.appendChild(mid);
+    const sel = list(onTitle);
+    const arrow = (sign, title, run) => {
+      const b = el('button', 'btn head-btn', sign); b.type = 'button'; b.title = title;
+      b.setAttribute('aria-label', title);
+      b.addEventListener('click', run);
+      mid.appendChild(b);
+      return b;
+    };
+    const picked = (x) => Array.from(x.selectedOptions).map((o) => o.value);
+    const fill = (x, values, keep) => {
+      clear(x);
+      for (const v of values) { const o = el('option', '', labelOf(v)); o.value = v; o.selected = keep.includes(v); x.appendChild(o); }
+    };
+    const draw = (keep) => {
+      fill(off, all.concat(chosen.filter((v) => !all.includes(v))).filter((v) => !on.includes(v)), keep);
+      fill(sel, on, keep);
+      gate();
+    };
+    const move = (values, next) => { if (!values.length) return; on = next; draw(values); if (opts.onChange) opts.onChange(on.slice()); };
+    const put = () => { const v = picked(off); move(v, v.reduce(opts.add || ((have, x) => have.concat(x)), on)); };
+    const take = () => { const v = picked(sel); move(v, on.filter((x) => !v.includes(x))); };
+    const add = arrow('\u203a', 'Move to ' + onTitle, put);
+    const back = arrow('\u2039', 'Move to ' + offTitle, take);
+    const gate = () => { add.disabled = !off.selectedOptions.length; back.disabled = !sel.selectedOptions.length; };
+    off.addEventListener('change', gate); sel.addEventListener('change', gate);
+    off.addEventListener('dblclick', put); sel.addEventListener('dblclick', take);
+    draw([]);
+    return node;
+  }
   // Pick one of a few fixed choices, as the switch's own page offers them
   // with radio buttons ("Use Default" or "User Defined"): one per line, in
   // the switch's order. options: [{ label, value, extra }], where extra is a
