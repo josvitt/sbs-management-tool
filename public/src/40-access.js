@@ -88,7 +88,7 @@
   // times the picks were dropped, so the rows are drawn again.
   const MGMT_WAYS = ['console', 'telnet', 'ssh', 'http', 'https'];
   // The switch's methods in its order, by the words the server reports.
-  const SIGNIN_METHODS = [['RADIUS', 'RADIUS'], ['TACACS+', 'TACACS+'], ['none', 'None'], ['local users', 'Local']];
+  const SIGNIN_METHODS = [['local users', 'Local'], ['RADIUS', 'RADIUS'], ['TACACS+', 'TACACS+'], ['none', 'None']];
   const methodLabel = (m) => (SIGNIN_METHODS.find(([v]) => v === m) || [m, sentenceCase(m)])[1];
   // The switch tries nothing after these two.
   const endsList = (m) => m === 'local users' || m === 'none';
@@ -131,7 +131,8 @@
     mountSettings(body, s, p, 'access:mgmtauth', [
       settingRow('application', 'Application', 'The way of signing in that these settings are for.', { cellNode: appCtl, sig: at.ways.map((w) => w.way).join() }),
       settingRow('authorization', 'Authorization', 'The RADIUS or TACACS+ server also decides what the user may do. Off: it only checks who they are.', { cellNode: authz.node, sig: 'z' + sig }),
-      settingRow('methods', 'Methods', 'Tried from the top. The switch goes on to the next one only when no server answers, and tries nothing after Local or None.', { cellNode: lists, sig: 'm' + sig })
+      settingRow('methods', 'Methods', 'Tried from the top. The switch goes on to the next one only when no server answers, and tries nothing after Local or None.' +
+        (/^http/.test(at.w.way) ? '' : ' Apply also sets these for enable, where Local is the enable password.'), { cellNode: lists, sig: 'm' + sig })
     ]);
 
     // Apply and Cancel are made again with the rows, so an armed Apply never
