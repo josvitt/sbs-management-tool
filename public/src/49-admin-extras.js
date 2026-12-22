@@ -164,6 +164,25 @@
     } };
   }
 
+  // The access key, written only: the switch never shows the secret again.
+  function cbdKeyTab(s, c) {
+    return { label: 'Access key', fill: (pane) => {
+      const sec = formSection('Access key');
+      const id = textInput('', '24 hex digits'); id.size = 28; id.maxLength = 24;
+      sec.body.appendChild(field('Key ID', id));
+      const secret = secretBox('Secret', 160);
+      sec.body.appendChild(field('Secret', secret));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Set key');
+      apply.addEventListener('click', (e) => adminxWrite(s, e.currentTarget, '/api/dashboard',
+        { key: { id: id.value.trim(), secret: secret.value } }, 'Set the access key', closePopoutOf(pane)));
+      if (c.keyIdSet) actions.insertBefore(actBtnConfirm('Remove key', (e) => adminxWrite(s, e.currentTarget, '/api/dashboard',
+        { key: null }, 'Remove the access key', closePopoutOf(pane)), 'danger', 'Take the access key off the switch'), actions.firstChild);
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'Create the key on the dashboard, under your user profile, and enter its ID and secret here. The switch never shows the secret again.'));
+    } };
+  }
+
   // The dashboard address: the switch takes a new one over SNMP only of the
   // kind it holds (IPv4 over IPv4, a name over a name; .253, 21 Dec 2026).
   function cbdAddrTab(s, c) {
@@ -233,8 +252,8 @@
           ? 'The dashboard the switch connects to. The switch takes an IPv6 address only from the cbd address command.'
           : 'The dashboard the switch connects to. Set the first address on the switch with cbd address; after that it can be changed here.', { v: c.address || 'Not set', sig: 'addr:' + c.address }),
       adminxChangeRow(s, 'port', 'Dashboard port', 'The dashboard’s TCP port. Default: 443.', String(c.port) + (c.port === 443 ? ' (default)' : ''), cbdPortTab(s, c), 'port:' + c.port),
-      settingRow('key', 'Access key', 'The key ID and secret the switch signs in to the dashboard with. Set them on the switch with cbd key id. Never shown.',
-        { v: c.keyIdSet ? 'Key ID set' : 'Not set' })
+      adminxChangeRow(s, 'key', 'Access key', 'The key ID and secret the switch signs in to the dashboard with. The secret is never shown.',
+        c.keyIdSet ? 'Set' : 'Not set', cbdKeyTab(s, c), 'key:' + c.keyIdSet)
     );
     mountSettings(body, s, p, 'cbd:rows', rows);
   }

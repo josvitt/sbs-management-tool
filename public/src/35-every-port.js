@@ -763,23 +763,31 @@
       sec.body.appendChild(field('Energy detect', ed));
       sec.body.appendChild(field('Short reach', sr));
       sec.body.appendChild(field('Energy saving (EEE)', eee));
-      note('Energy detect powers a port down while nothing is plugged in; short reach uses less power on a short cable. Each also needs turning on for the whole switch, under Properties.');
+      note('Energy detect powers a port down while nothing is plugged in; short reach uses less power on a short cable, and a port takes it or EEE, not both. Each also needs turning on for the whole switch, under Properties.');
       apply.addEventListener('click', (e) => {
         if (!ed.value && !sr.value && !eee.value) { nothing(); return; }
         bulkRun(s, e.currentTarget, 'Change Green Ethernet', ports, async (x) => {
           const g = x.pf && x.pf.green;
           let did = false;
+          // A port takes short reach or EEE, not both: EEE goes off before
+          // short reach comes on, and on after it is off.
+          const setEee = async () => {
+            if (!eee.value || !x.pf || !x.pf.eee) return null;
+            const r = bulkOk(await sidePost('/api/ports/discovery', { target: s.target, ifIndex: x.ifx, eee: eee.value === '1' }));
+            if (!r.ok) return { ok: false, error: 'energy saving ' + r.error };
+            did = true;
+            return null;
+          };
+          const early = eee.value === '0' ? await setEee() : null;
+          if (early) return early;
           for (const [k, sel] of [['energyDetect', ed], ['shortReach', sr]]) {
             if (!sel.value || !(g && g[k])) continue;
             const r = bulkOk(await sidePost('/api/ports/green/port', { target: s.target, ifIndex: x.ifx, kind: k, on: sel.value === '1' }));
             if (!r.ok) return r;
             did = true;
           }
-          if (eee.value && x.pf && x.pf.eee) {
-            const r = bulkOk(await sidePost('/api/ports/discovery', { target: s.target, ifIndex: x.ifx, eee: eee.value === '1' }));
-            if (!r.ok) return { ok: false, error: 'energy saving ' + r.error };
-            did = true;
-          }
+          const late = eee.value === '1' ? await setEee() : null;
+          if (late) return late;
           return did ? { ok: true } : { skip: true };
         }, () => panelLoad(s, 'portfeatures'), done);
       });

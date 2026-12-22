@@ -731,6 +731,9 @@ func (s *Server) accessWrites() {
 		return r.SetLockout(p)
 	})
 	w("/api/access/signin", "Sign-in setting set", func(r *R, b map[string]any) (M, error) { return r.SetSignInSetting(b["setting"], arg(b, "value")) })
+	w("/api/access/methods", "Sign-in methods set", func(r *R, b map[string]any) (M, error) {
+		return r.SetSignInMethods(b["way"], b["methods"], b["authorization"])
+	})
 	// The accounting settings of the RADIUS and TACACS+ client pages.
 	s.writeRoute("aaa", "/api/aaa/accounting", "Accounting setting set", func(r *R, b map[string]any) (M, error) {
 		return r.SetAccounting(b["setting"], b["value"])
@@ -1071,7 +1074,7 @@ func (s *Server) adminExtrasWrites() {
 		return r.SetBluetooth(reads.PickKeys(b, "service", "deviceName", "description", "address", "pin"))
 	})
 	w("/api/dashboard", "Dashboard settings changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetDashboard(reads.PickKeys(b, "probe", "logLevel", "logModules", "port", "address", "connection"))
+		return r.SetDashboard(reads.PickKeys(b, "probe", "logLevel", "logModules", "port", "address", "key", "connection"))
 	})
 	w("/api/dashboard/clear-probe", "Probe database cleared", func(r *R, b map[string]any) (M, error) { return r.ClearProbeDatabase() })
 	w("/api/bonjour", "Bonjour discovery changed", func(r *R, b map[string]any) (M, error) { return r.SetBonjour(b["enabled"]) })
@@ -1198,6 +1201,12 @@ func (s *Server) advsecWrites() {
 	})
 	w("/api/advsec/ssh-client/server-auth", "SSH client server authentication changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetSshClientServerAuth(pick(b, "enabled", "sourceV4", "sourceV6"))
+	})
+	w("/api/advsec/ssh-client/trusted", "Trusted SSH server added", func(r *R, b map[string]any) (M, error) {
+		return r.AddSshTrustedServer(b["address"], b["fingerprint"])
+	})
+	w("/api/advsec/ssh-client/trusted/delete", "Trusted SSH server deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteSshTrustedServer(b["address"], b["fingerprint"])
 	})
 	w("/api/advsec/ssh-client/algorithms", "SSH client algorithms changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetSshClientAlgorithms(b["kind"], b["list"])

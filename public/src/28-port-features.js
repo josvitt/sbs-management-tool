@@ -465,7 +465,7 @@
       const sec = formSection('Green Ethernet');
       const g = d.green;
       const kinds = [['energyDetect', 'Energy detect', 'Powers the port down while nothing is plugged in.'],
-        ['shortReach', 'Short reach', 'Uses less power on a short cable.']].filter(([k]) => green[k]);
+        ['shortReach', 'Short reach', 'Uses less power on a short cable. A port takes it or EEE, not both.']].filter(([k]) => green[k]);
       const sels = {};
       for (const [k, label, what] of kinds) {
         const x = green[k];

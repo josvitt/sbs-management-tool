@@ -22,14 +22,15 @@ const (
 	rip2Conf    = "1.3.6.1.2.1.23.3.1"
 	rip2Peer    = "1.3.6.1.2.1.23.4.1"
 	rsRip2Conf  = V + ".26.3.1.1"
-	ripDefMet   = V + ".26.3.3.0" // rlRip2RedistDefaultMetric
-	ripClear    = V + ".26.3.5.0" // rlRip2ClearStatistics
-	ripPassive  = V + ".26.3.6.0" // rlRip2IfConfGlobalPassiveInterface
-	ripDefInf   = V + ".26.3.7.0" // rlRip2GlobalDefInfOriginate
-	ripEnable   = V + ".26.9.0"   // rsRipEnable
-	arpProxyOID = V + ".26.4.3.0" // rsArpProxy
-	arpAgeOID   = V + ".26.4.2.0" // rsArpInactiveTimeOut, seconds (Unsigned32)
-	arpClearOID = V + ".26.4.1.0" // rsArpDeleteTable
+	ripDefMet   = V + ".26.3.3.0"  // rlRip2RedistDefaultMetric
+	ripClear    = V + ".26.3.5.0"  // rlRip2ClearStatistics
+	ripPassive  = V + ".26.3.6.0"  // rlRip2IfConfGlobalPassiveInterface
+	ripDefInf   = V + ".26.3.7.0"  // rlRip2GlobalDefInfOriginate
+	redistTable = V + ".26.27.1.1" // rlRedistTable (CISCOSB-redist)
+	ripEnable   = V + ".26.9.0"    // rsRipEnable
+	arpProxyOID = V + ".26.4.3.0"  // rsArpProxy
+	arpAgeOID   = V + ".26.4.2.0"  // rsArpInactiveTimeOut, seconds (Unsigned32)
+	arpClearOID = V + ".26.4.1.0"  // rsArpDeleteTable
 	stdAclTable = V + ".207.1.1"
 	stdAclFree  = V + ".207.2.0"
 	routeMapTbl = V + ".227.1.1"
@@ -168,9 +169,57 @@ func (r *R) readRip(s M) (M, error) {
 			pl = append(pl, M{"ip": ip, "lastUpdate": Num(w.Cols[3]), "version": Num(w.Cols[4]), "badPackets": Num(w.Cols[5]), "badRoutes": Num(w.Cols[6])})
 		}
 	}
+	redist, err := r.readRedist()
+	if err != nil {
+		return nil, err
+	}
+	from := func(proto int) M {
+		w, on := redist[proto]
+		if !on {
+			return M{"on": false, "metric": "default"}
+		}
+		return M{"on": true, "metric": w.metric}
+	}
 	return M{"state": NamedOrNil(RipStates, s["rip"]), "advertise": s["passive"] != nil && Number(s["passive"]) == 2,
 		"defaultRoute": NamedOrNil(ripGlobalDefInf, s["defInf"]), "defaultMetric": Num(s["defMetric"]),
+		"static": from(2), "connected": from(1),
 		"interfaces": ifs, "stats": st, "peers": pl}, nil
+}
+
+// ripSources are the routes RIP can redistribute, by their protocol number
+// in rlRedistTable's index.
+var ripSources = []struct {
+	key, what string
+	proto     int
+}{{"static", "static routes", 2}, {"connected", "connected routes", 1}}
+
+type redistRow struct{ key, metric string }
+
+// readRedist is what the switch redistributes into RIP, by the source's
+// protocol number: rlRedistTable, indexed by the protocol the routes go to
+// (3 is RIP), the one they come from (1 connected, 2 static), two process
+// ids, a match type and a route map's name. Column 8 is the metric taken
+// from the route (transparent), column 9 the metric to give it, 0 for RIP's
+// default metric.
+func (r *R) readRedist() (map[int]redistRow, error) {
+	rows, err := r.WalkColumns(redistTable, []int{8, 9, 13})
+	if err != nil {
+		return nil, err
+	}
+	out := map[int]redistRow{}
+	for _, w := range rows {
+		if len(w.Index) < 6 || w.Index[0] != 3 || Number(w.Cols[13]) != RowActive {
+			continue
+		}
+		m := "default"
+		if Number(w.Cols[8]) == 1 {
+			m = "transparent"
+		} else if n := Number(w.Cols[9]); n > 0 {
+			m = NumStr(n)
+		}
+		out[w.Index[1]] = redistRow{w.Key, m}
+	}
+	return out, nil
 }
 
 // readStdAcls is the standard IPv4 access lists (rlIpStdAclTable, indexed

@@ -53,22 +53,52 @@
     if (!d) return;
     const r = d.rip || {};
     const props = (payload, what) => (btn) => ripWrite(btn, s, '/api/rip/properties', payload, what);
+    const off = r.state === 'disable';
+    // The rest works only while RIP runs or is shut down, so it is hidden
+    // while RIP is off (A5).
+    const kept = [r.defaultMetric > 1 && 'default metric ' + r.defaultMetric, r.static && r.static.on && 'static routes redistributed', r.connected && r.connected.on && 'connected routes redistributed'];
+    if (gateMoved(s, p, 'rip', [off, kept])) return;
     const rows = [
       settingRow('state', 'RIP', 'Enable runs RIP on the interfaces set on RIPv2 Settings; Shutdown stops it and keeps its settings; Disable stops it.',
         r.state == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ value: 'enable', label: 'Enable' }, { value: 'disable', label: 'Disable' }, { value: 'shutdown', label: 'Shutdown' }],
-          r.state, (v, btn) => ripWrite(btn, s, '/api/rip/properties', { state: v }, 'Set RIP'), 'RIP'), sig: 'state:' + r.state }),
-      settingRow('adv', 'RIP Advertisement', 'Send RIP updates on every RIP interface. Off makes every interface passive: it listens and sends nothing.',
-        toggleCell(r.advertise, props({ advertise: !r.advertise }, 'Set RIP advertisement'), { label: 'RIP Advertisement' })),
-      settingRow('defroute', 'Default Route Advertisement', 'Advertise this switch as the way to the default route.',
-        toggleCell(r.defaultRoute == null ? null : r.defaultRoute === 'enabled', props({ defaultRoute: r.defaultRoute !== 'enabled' }, 'Set default route advertisement'), { label: 'Default Route Advertisement' })),
-      settingRow('defmetric', 'Default Metric', 'The metric of redistributed routes that use the default. Range: 1 to 15. Default: 1. Set it on the switch’s command line (default-metric): the switch refuses it over SNMP.',
-        { v: r.defaultMetric == null ? 'Not reported' : String(r.defaultMetric) }),
-      settingRow('static', 'Redistribute Static Route', 'Advertise the static routes into RIP. The switch neither reports nor changes this over SNMP: use its command line (redistribute static).',
-        { v: 'Not reported by the switch' }),
-      settingRow('connected', 'Redistribute Connected Route', 'Advertise the subnets of the switch’s own interfaces into RIP. The switch neither reports nor changes this over SNMP: use its command line (redistribute connected).',
-        { v: 'Not reported by the switch' })
+          r.state, (v, btn) => ripWrite(btn, s, '/api/rip/properties', { state: v }, 'Set RIP'), 'RIP'), sig: 'state:' + r.state })
     ];
+    // Routes RIP passes on, in two settings as the switch's page has them:
+    // on or off, and once on, the metric they get.
+    const redist = (key, title, desc) => {
+      const v = r[key];
+      if (!v) { rows.push(settingRow(key, title, desc, { v: 'Not reported' })); return; }
+      const word = title.replace('Redistribute ', '').toLowerCase();
+      rows.push(settingRow(key, title, desc, toggleCell(v.on, props({ [key]: { on: !v.on, metric: 'default' } }, 'Set redistribution of ' + word + 's'), { label: title })));
+      if (!v.on) return;
+      const num = numberBox(/^\d+$/.test(v.metric) ? v.metric : 1, 1, 15, 'User Defined Metric, 1 to 15');
+      num.className = 'set-num';
+      const cur = /^\d+$/.test(v.metric) ? 'own' : v.metric;
+      const pick = choicePick([{ value: 'default', label: 'Default Metric' }, { value: 'transparent', label: 'Transparent' }, { value: 'own', label: 'User Defined Metric' }],
+        cur, title.replace('Route', 'Metric'));
+      const set = el('button', 'btn head-btn', 'Set'); set.type = 'button'; set.dataset.restLabel = 'Set';
+      const sync = () => {
+        const m = pick.value();
+        num.disabled = m !== 'own';
+        set.disabled = m === 'own' ? num.value === '' || !num.checkValidity() || num.value === v.metric : m === cur;
+      };
+      pick.onChange(sync); num.addEventListener('input', sync); sync();
+      set.addEventListener('click', () => { const m = pick.value(); ripWrite(set, s, '/api/rip/properties', { [key]: { on: true, metric: m === 'own' ? Number(num.value) : m } }, 'Set the metric'); });
+      const wrap = el('span', 'set-ctl'); for (const n of [pick.node, num, set]) wrap.appendChild(n);
+      rows.push(settingRow(key + 'metric', title.replace('Route', 'Metric'), 'Transparent keeps the metric the route has in the routing table. Range: 1 to 15. Default: the default metric above.', { cellNode: wrap, sig: key + ':' + v.metric }));
+    };
+    if (!off) {
+      rows.push(settingRow('adv', 'RIP Advertisement', 'Send RIP updates on every RIP interface. Off makes every interface passive: it listens and sends nothing.',
+        toggleCell(r.advertise, props({ advertise: !r.advertise }, 'Set RIP advertisement'), { label: 'RIP Advertisement' })));
+      rows.push(settingRow('defroute', 'Default Route Advertisement', 'Advertise this switch as the way to the default route.',
+        toggleCell(r.defaultRoute == null ? null : r.defaultRoute === 'enabled', props({ defaultRoute: r.defaultRoute !== 'enabled' }, 'Set default route advertisement'), { label: 'Default Route Advertisement' })));
+      rows.push(settingRow('defmetric', 'Default Metric', 'The metric of redistributed routes that use the default. Range: 1 to 15. Default: 1.',
+        r.defaultMetric == null ? { v: 'Not reported' } : r.state === 'shutdown' ? { v: r.defaultMetric + ' (set RIP to Enable to change it)', sig: 'dmoff:' + r.defaultMetric } : { cellNode: numberSet(r.defaultMetric, 1, 15, (v, btn) => ripWrite(btn, s, '/api/rip/properties', { defaultMetric: v }, 'Set the default metric'), 'Default Metric'), sig: 'dm:' + r.defaultMetric }));
+      redist('static', 'Redistribute Static Route', 'Advertise the static routes into RIP.');
+      redist('connected', 'Redistribute Connected Route', 'Advertise the subnets of the switch’s own interfaces into RIP.');
+    }
     mountSettings(body, s, p, 'rip:props', rows);
+    if (off && !s._ktReconcile) body.appendChild(offNote('Turn on RIP to set what it advertises and redistributes', kept));
   }
 
   // ---- RIPv2 Settings ----

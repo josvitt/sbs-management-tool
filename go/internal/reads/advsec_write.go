@@ -834,6 +834,56 @@ func (r *R) SetSshClientServerAuth(b map[string]any) (M, error) {
 	return r.setScalars(sets)
 }
 
+// sshTrustedRow is the RowStatus of a trusted SSH server's row: the address
+// (IPv4, IPv6 or a name) and the MD5 fingerprint as 16 bytes, each after its
+// length. The fingerprint as text is refused with messages that read like an
+// access rule ("SSD: ..."), which is why this table was once thought closed
+// (refused-ssd-probe, .253, 4.1.9.92, 21 Dec 2026).
+func sshTrustedRow(address, fingerprint any) (string, error) {
+	a := strings.TrimSpace(jsOrEmpty(address))
+	addr := ""
+	if ip := net.ParseIP(a); ip != nil {
+		addr = inetIndex(ip)
+	} else if len(a) <= 160 && dashboardHost.MatchString(a) && !strings.Contains(a, "..") && strings.Trim(a, "0123456789.") != "" {
+		addr = "16." + NameIndex(a)
+	} else {
+		return "", Fail("Enter the server's IPv4 address, IPv6 address or name.")
+	}
+	h := strings.ToLower(strings.TrimSpace(jsOrEmpty(fingerprint)))
+	h = strings.NewReplacer(":", "", "-", "").Replace(strings.TrimPrefix(h, "md5:"))
+	b, err := hex.DecodeString(h)
+	if err != nil || len(b) != 16 {
+		return "", Fail("The fingerprint must be the MD5 one: 16 pairs of hexadecimal digits, such as 00:11:22 and so on.")
+	}
+	return sshTrusted + ".4." + addr + ".16." + joinInts(bytesToInts(b), "."), nil
+}
+
+// AddSshTrustedServer adds a server to the SSH client's Trusted SSH Servers
+// Table ("ip ssh-client server fingerprint").
+func (r *R) AddSshTrustedServer(address, fingerprint any) (M, error) {
+	row, err := sshTrustedRow(address, fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	if r.Int(row) != nil {
+		return nil, Fail("This server and fingerprint are in the table already.")
+	}
+	t, err := r.setOne("Trusted server", []SetVBAlias{I(row, RowCreateAndGo)}, func() bool { return IntIs(r.Int(row), 1) })
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// DeleteSshTrustedServer takes one out.
+func (r *R) DeleteSshTrustedServer(address, fingerprint any) (M, error) {
+	row, err := sshTrustedRow(address, fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	return r.setOne("Trusted server", []SetVBAlias{I(row, RowDestroy)}, func() bool { return r.Int(row) == nil })
+}
+
 // SetSshClientAlgorithms sets one kind of the SSH client's algorithms, as
 // SetSshAlgorithms does the server's.
 func (r *R) SetSshClientAlgorithms(kind, list any) (M, error) {

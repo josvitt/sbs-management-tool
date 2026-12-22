@@ -18561,7 +18561,7 @@
       const sec = formSection('Green Ethernet');
       const g = d.green;
       const kinds = [['energyDetect', 'Energy detect', 'Powers the port down while nothing is plugged in.'],
-        ['shortReach', 'Short reach', 'Uses less power on a short cable.']].filter(([k]) => green[k]);
+        ['shortReach', 'Short reach', 'Uses less power on a short cable. A port takes it or EEE, not both.']].filter(([k]) => green[k]);
       const sels = {};
       for (const [k, label, what] of kinds) {
         const x = green[k];
@@ -22283,23 +22283,31 @@
       sec.body.appendChild(field('Energy detect', ed));
       sec.body.appendChild(field('Short reach', sr));
       sec.body.appendChild(field('Energy saving (EEE)', eee));
-      note('Energy detect powers a port down while nothing is plugged in; short reach uses less power on a short cable. Each also needs turning on for the whole switch, under Properties.');
+      note('Energy detect powers a port down while nothing is plugged in; short reach uses less power on a short cable, and a port takes it or EEE, not both. Each also needs turning on for the whole switch, under Properties.');
       apply.addEventListener('click', (e) => {
         if (!ed.value && !sr.value && !eee.value) { nothing(); return; }
         bulkRun(s, e.currentTarget, 'Change Green Ethernet', ports, async (x) => {
           const g = x.pf && x.pf.green;
           let did = false;
+          // A port takes short reach or EEE, not both: EEE goes off before
+          // short reach comes on, and on after it is off.
+          const setEee = async () => {
+            if (!eee.value || !x.pf || !x.pf.eee) return null;
+            const r = bulkOk(await sidePost('/api/ports/discovery', { target: s.target, ifIndex: x.ifx, eee: eee.value === '1' }));
+            if (!r.ok) return { ok: false, error: 'energy saving ' + r.error };
+            did = true;
+            return null;
+          };
+          const early = eee.value === '0' ? await setEee() : null;
+          if (early) return early;
           for (const [k, sel] of [['energyDetect', ed], ['shortReach', sr]]) {
             if (!sel.value || !(g && g[k])) continue;
             const r = bulkOk(await sidePost('/api/ports/green/port', { target: s.target, ifIndex: x.ifx, kind: k, on: sel.value === '1' }));
             if (!r.ok) return r;
             did = true;
           }
-          if (eee.value && x.pf && x.pf.eee) {
-            const r = bulkOk(await sidePost('/api/ports/discovery', { target: s.target, ifIndex: x.ifx, eee: eee.value === '1' }));
-            if (!r.ok) return { ok: false, error: 'energy saving ' + r.error };
-            did = true;
-          }
+          const late = eee.value === '1' ? await setEee() : null;
+          if (late) return late;
           return did ? { ok: true } : { skip: true };
         }, () => panelLoad(s, 'portfeatures'), done);
       });
@@ -25346,7 +25354,7 @@
     ['consoleIdleSec', 'Console session timeout', 'Signs out of the console port after this long without typing.', 'minutes', 60, 1, 65535],
     ['telnetIdleSec', 'Telnet session timeout', 'Signs out of a Telnet session after this long without typing.', 'minutes', 60, 1, 65535],
     ['sshIdleSec', 'SSH session timeout', 'Signs out of an SSH session after this long without typing.', 'minutes', 60, 1, 65535],
-    ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Read only here: the switch refuses a change from this app, so set it on the switch.', 'hours', 3600, 1, 168, true],
+    ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Read only: the switch says it does not support a limit here (\u201cAbsolute timeout is not supported\u201d).', 'hours', 3600, 1, 168, true],
     ['webHttpsMaxSec', 'Web session limit (HTTPS)', 'The same, over HTTPS. Read only here, for the same reason.', 'hours', 3600, 1, 168, true],
     ['passwordDays', 'Password aging time', 'Local users must choose a new password after this many days.', 'days', 1, 1, 365],
     ['passwordHistory', 'Password history count', 'A new password may not be any of this many earlier ones.', 'passwords', 1, 1, 24],
@@ -25389,6 +25397,63 @@
     if (!m.methods) return { v: m.list + ' (not listed)', mono: true };
     const none = m.methods.length === 1 && m.methods[0] === 'none';
     return none ? { v: 'No password', pill: 'warn' } : { v: m.methods.join(', then ') };
+  }
+
+  // The methods the switch's page offers for signing in, by the words the
+  // server reports them in.
+  const SIGNIN_METHODS = [['RADIUS', 'RADIUS'], ['TACACS+', 'TACACS+'], ['local users', 'Local'], ['none', 'None']];
+
+  // One way in's sign-in methods (Management Access Authentication): the
+  // order they are tried in, and whether the server also authorizes. Local
+  // and None end the list, since the switch tries nothing after them.
+  function signInMethodsTab(s, w) {
+    return { label: 'Sign-in methods', fill: (pane) => {
+      const now = w.signIn || {};
+      const have = (now.methods || []).filter((m) => SIGNIN_METHODS.some(([v]) => v === m));
+      const sec = formSection(WAY_NAME[w.way] || w.way);
+      const authz = checkPick([{ value: 'on', label: 'Enable' }], now.authorization ? ['on'] : [], 'Authorization');
+      sec.body.appendChild(field('Authorization', authz.node));
+      sec.body.appendChild(el('div', 'card-sub', 'The RADIUS or TACACS+ server also decides what the user may do.'));
+      const ends = (v) => !v || v === 'local users' || v === 'none';
+      const picks = ['First method', 'Then', 'Then', 'Then'].map((label, i) => {
+        const sel = selectInput((i ? [{ value: '', label: 'Nothing more' }] : []).concat(SIGNIN_METHODS.map(([value, l]) => ({ value, label: l }))), have[i] || (i ? '' : 'local users'));
+        sel.setAttribute('aria-label', label + ', method ' + (i + 1));
+        const f = field(label, sel);
+        sec.body.appendChild(f);
+        return { sel, f };
+      });
+      const chosen = () => {
+        const out = [];
+        for (const { sel } of picks) { if (!sel.value) break; out.push(sel.value); if (ends(sel.value)) break; }
+        return out;
+      };
+      // A method already used higher up is not offered again, and nothing
+      // follows Local or None.
+      const sync = () => {
+        const used = new Set();
+        let over = false;
+        for (const { sel, f } of picks) {
+          f.hidden = over;
+          if (over) continue;
+          if (used.has(sel.value)) sel.value = '';
+          for (const o of sel.options) o.disabled = used.has(o.value);
+          if (sel.value) used.add(sel.value);
+          if (ends(sel.value)) over = true;
+        }
+      };
+      for (const { sel } of picks) sel.addEventListener('change', sync);
+      sync();
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      const last = () => { const c = chosen(); return c[c.length - 1]; };
+      withConfirm(apply, (e) => panelWrite('access', e.currentTarget, s, '/api/access/methods',
+        { way: w.way, methods: chosen(), authorization: authz.values().length > 0 }, 'Set the sign-in methods', closePopoutOf(pane)), {
+        label: 'Apply', danger: true, when: () => last() !== 'local users',
+        explain: () => (last() === 'none'
+          ? (chosen().length > 1 ? 'If no server answers, anyone can sign in this way without a password.' : 'Anyone can sign in this way without a password.')
+          : 'If no server answers, nobody can sign in this way. Put Local last to keep a way in.') });
+      pane.appendChild(actions);
+    } };
   }
 
   // Command authorization and accounting in one line each: which methods, on
@@ -25712,17 +25777,20 @@
     if (si) mountSettings(body, s, p, 'access:signin', signInPart('idle'));
     else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its timeouts.'));
 
-    // ---- Sign-in methods per way in (read only) ----
+    // ---- Sign-in methods per way in ----
     const me = d.methods;
     const meShape = me && me.ways.length ? 'm' : '';
     if (s._ktReconcile && p._meShape !== meShape) { s._ktStructural = true; return; }
     p._meShape = meShape;
-    sub('Management Access Authentication', 'What each way in checks a password against, in the order the switch tries. Read only here; change them on the switch.');
+    sub('Management Access Authentication', 'What each way in checks a password against, in the order the switch tries. A server is asked first where one is set, and the switch goes on to the next method only when no server answers.');
     if (me && me.ways.length) {
-      mountInto(body, s, p, 'access:methods', ['Application', 'Selected methods', 'Enable (privileged)'], me.ways.map((w) => ({
+      mountInto(body, s, p, 'access:methods', ['Application', 'Authorization', 'Selected methods', 'Enable (privileged)', ''], me.ways.map((w) => ({
         key: 'way:' + w.way,
-        cells: [{ v: WAY_NAME[w.way] || w.way }, methodWords(w.signIn) || { v: 'Not reported' },
-          /^http/.test(w.way) ? { v: '' } : (methodWords(w.enable) || { v: 'Not reported' })]
+        cells: [{ v: WAY_NAME[w.way] || w.way }, { v: !w.signIn || w.signIn.authorization == null ? '' : (w.signIn.authorization ? 'Enabled' : 'Disabled') },
+          methodWords(w.signIn) || { v: 'Not reported' },
+          /^http/.test(w.way) ? { v: '' } : (methodWords(w.enable) || { v: 'Not reported' }),
+          w.signIn && w.signIn.methods ? { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, 'Management Access Authentication', [signInMethodsTab(s, w)], []), null,
+            'Change what ' + (WAY_NAME[w.way] || w.way) + ' checks a password against')]), sig: 'edit:' + JSON.stringify(w.signIn) } : { v: '' }]
       })));
       const cw = commandWords(me);
       if (cw && !s._ktReconcile) body.appendChild(el('div', 'card-sub', cw));
@@ -29226,6 +29294,25 @@
     } };
   }
 
+  // The access key, written only: the switch never shows the secret again.
+  function cbdKeyTab(s, c) {
+    return { label: 'Access key', fill: (pane) => {
+      const sec = formSection('Access key');
+      const id = textInput('', '24 hex digits'); id.size = 28; id.maxLength = 24;
+      sec.body.appendChild(field('Key ID', id));
+      const secret = secretBox('Secret', 160);
+      sec.body.appendChild(field('Secret', secret));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Set key');
+      apply.addEventListener('click', (e) => adminxWrite(s, e.currentTarget, '/api/dashboard',
+        { key: { id: id.value.trim(), secret: secret.value } }, 'Set the access key', closePopoutOf(pane)));
+      if (c.keyIdSet) actions.insertBefore(actBtnConfirm('Remove key', (e) => adminxWrite(s, e.currentTarget, '/api/dashboard',
+        { key: null }, 'Remove the access key', closePopoutOf(pane)), 'danger', 'Take the access key off the switch'), actions.firstChild);
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'Create the key on the dashboard, under your user profile, and enter its ID and secret here. The switch never shows the secret again.'));
+    } };
+  }
+
   // The dashboard address: the switch takes a new one over SNMP only of the
   // kind it holds (IPv4 over IPv4, a name over a name; .253, 21 Dec 2026).
   function cbdAddrTab(s, c) {
@@ -29295,8 +29382,8 @@
           ? 'The dashboard the switch connects to. The switch takes an IPv6 address only from the cbd address command.'
           : 'The dashboard the switch connects to. Set the first address on the switch with cbd address; after that it can be changed here.', { v: c.address || 'Not set', sig: 'addr:' + c.address }),
       adminxChangeRow(s, 'port', 'Dashboard port', 'The dashboard’s TCP port. Default: 443.', String(c.port) + (c.port === 443 ? ' (default)' : ''), cbdPortTab(s, c), 'port:' + c.port),
-      settingRow('key', 'Access key', 'The key ID and secret the switch signs in to the dashboard with. Set them on the switch with cbd key id. Never shown.',
-        { v: c.keyIdSet ? 'Key ID set' : 'Not set' })
+      adminxChangeRow(s, 'key', 'Access key', 'The key ID and secret the switch signs in to the dashboard with. The secret is never shown.',
+        c.keyIdSet ? 'Set' : 'Not set', cbdKeyTab(s, c), 'key:' + c.keyIdSet)
     );
     mountSettings(body, s, p, 'cbd:rows', rows);
   }
@@ -29920,16 +30007,22 @@
       srcRow('sourceV4', 'IPv4 Source Interface', src.v4), srcRow('sourceV6', 'IPv6 Source Interface', src.v6)
     ]);
     const list = c.trusted || [];
-    if (!s._ktReconcile) body.appendChild(subHead('Trusted SSH Servers Table').node);
-    mountInto(body, s, p, 'sshc:trusted', ['Server IP Address/Name', 'Fingerprint'], list.map((r) => ({
-      key: 'ts:' + r.key, cells: [{ v: r.address, mono: true }, { v: r.fingerprint, mono: true }]
+    if (!s._ktReconcile) body.appendChild(subHead('Trusted SSH Servers Table', '', s.target ? [headBtn('+ Add', () => asOpen(s, 'Add a trusted SSH server', trustedServerTab(s)), 'Add an SSH server this switch may connect to')] : []).node);
+    mountInto(body, s, p, 'sshc:trusted', ['Server IP Address/Name', 'Fingerprint'].concat(s.target ? [''] : []), list.map((r) => ({
+      key: 'ts:' + r.key, cells: [{ v: r.address, mono: true }, { v: r.fingerprint, mono: true }].concat(s.target
+        ? [{ cellNode: actGroup([actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/ssh-client/trusted/delete', { address: r.address, fingerprint: r.fingerprint }, 'Delete the trusted server'), 'danger', 'Take this server out of the table')]) }] : [])
     })));
     asNone(body, s, p, '_tsNone', 'No trusted server yet.', !list.length);
-    if (!s._ktReconcile) {
-      const note = el('div', 'card-sub', 'The switch refuses changes to this table over SNMP (its Secure Sensitive Data rules). Add a server with “ip ssh-client server fingerprint <address> <fingerprint>” and remove it with “no ip ssh-client server fingerprint <address>” on the ');
-      note.appendChild(openPageLink(s, 'cli'));
-      body.appendChild(note);
-    }
+  }
+
+  function trustedServerTab(s) {
+    return asFormTab(s, 'Trusted server', 'Trusted SSH server', (sec) => {
+      const addr = textInput('', '192.0.2.30 or files.example.com'); addr.maxLength = 160;
+      sec.appendChild(field('Server IP Address/Name', addr));
+      const fp = textInput('', '00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff'); fp.maxLength = 60; fp.size = 48;
+      sec.appendChild(field('Fingerprint', fp));
+      return () => ({ url: '/api/advsec/ssh-client/trusted', payload: { address: addr.value.trim(), fingerprint: fp.value.trim() }, label: 'Add the trusted server' });
+    }, 'The MD5 fingerprint of the server\u2019s key. On a computer with OpenSSH, \u201cssh-keygen -E md5 -lf\u201d and the key file shows it.');
   }
 
   function paintSshcPasswordPanel(s, body, p) {
@@ -30949,22 +31042,52 @@
     if (!d) return;
     const r = d.rip || {};
     const props = (payload, what) => (btn) => ripWrite(btn, s, '/api/rip/properties', payload, what);
+    const off = r.state === 'disable';
+    // The rest works only while RIP runs or is shut down, so it is hidden
+    // while RIP is off (A5).
+    const kept = [r.defaultMetric > 1 && 'default metric ' + r.defaultMetric, r.static && r.static.on && 'static routes redistributed', r.connected && r.connected.on && 'connected routes redistributed'];
+    if (gateMoved(s, p, 'rip', [off, kept])) return;
     const rows = [
       settingRow('state', 'RIP', 'Enable runs RIP on the interfaces set on RIPv2 Settings; Shutdown stops it and keeps its settings; Disable stops it.',
         r.state == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ value: 'enable', label: 'Enable' }, { value: 'disable', label: 'Disable' }, { value: 'shutdown', label: 'Shutdown' }],
-          r.state, (v, btn) => ripWrite(btn, s, '/api/rip/properties', { state: v }, 'Set RIP'), 'RIP'), sig: 'state:' + r.state }),
-      settingRow('adv', 'RIP Advertisement', 'Send RIP updates on every RIP interface. Off makes every interface passive: it listens and sends nothing.',
-        toggleCell(r.advertise, props({ advertise: !r.advertise }, 'Set RIP advertisement'), { label: 'RIP Advertisement' })),
-      settingRow('defroute', 'Default Route Advertisement', 'Advertise this switch as the way to the default route.',
-        toggleCell(r.defaultRoute == null ? null : r.defaultRoute === 'enabled', props({ defaultRoute: r.defaultRoute !== 'enabled' }, 'Set default route advertisement'), { label: 'Default Route Advertisement' })),
-      settingRow('defmetric', 'Default Metric', 'The metric of redistributed routes that use the default. Range: 1 to 15. Default: 1. Set it on the switch’s command line (default-metric): the switch refuses it over SNMP.',
-        { v: r.defaultMetric == null ? 'Not reported' : String(r.defaultMetric) }),
-      settingRow('static', 'Redistribute Static Route', 'Advertise the static routes into RIP. The switch neither reports nor changes this over SNMP: use its command line (redistribute static).',
-        { v: 'Not reported by the switch' }),
-      settingRow('connected', 'Redistribute Connected Route', 'Advertise the subnets of the switch’s own interfaces into RIP. The switch neither reports nor changes this over SNMP: use its command line (redistribute connected).',
-        { v: 'Not reported by the switch' })
+          r.state, (v, btn) => ripWrite(btn, s, '/api/rip/properties', { state: v }, 'Set RIP'), 'RIP'), sig: 'state:' + r.state })
     ];
+    // Routes RIP passes on, in two settings as the switch's page has them:
+    // on or off, and once on, the metric they get.
+    const redist = (key, title, desc) => {
+      const v = r[key];
+      if (!v) { rows.push(settingRow(key, title, desc, { v: 'Not reported' })); return; }
+      const word = title.replace('Redistribute ', '').toLowerCase();
+      rows.push(settingRow(key, title, desc, toggleCell(v.on, props({ [key]: { on: !v.on, metric: 'default' } }, 'Set redistribution of ' + word + 's'), { label: title })));
+      if (!v.on) return;
+      const num = numberBox(/^\d+$/.test(v.metric) ? v.metric : 1, 1, 15, 'User Defined Metric, 1 to 15');
+      num.className = 'set-num';
+      const cur = /^\d+$/.test(v.metric) ? 'own' : v.metric;
+      const pick = choicePick([{ value: 'default', label: 'Default Metric' }, { value: 'transparent', label: 'Transparent' }, { value: 'own', label: 'User Defined Metric' }],
+        cur, title.replace('Route', 'Metric'));
+      const set = el('button', 'btn head-btn', 'Set'); set.type = 'button'; set.dataset.restLabel = 'Set';
+      const sync = () => {
+        const m = pick.value();
+        num.disabled = m !== 'own';
+        set.disabled = m === 'own' ? num.value === '' || !num.checkValidity() || num.value === v.metric : m === cur;
+      };
+      pick.onChange(sync); num.addEventListener('input', sync); sync();
+      set.addEventListener('click', () => { const m = pick.value(); ripWrite(set, s, '/api/rip/properties', { [key]: { on: true, metric: m === 'own' ? Number(num.value) : m } }, 'Set the metric'); });
+      const wrap = el('span', 'set-ctl'); for (const n of [pick.node, num, set]) wrap.appendChild(n);
+      rows.push(settingRow(key + 'metric', title.replace('Route', 'Metric'), 'Transparent keeps the metric the route has in the routing table. Range: 1 to 15. Default: the default metric above.', { cellNode: wrap, sig: key + ':' + v.metric }));
+    };
+    if (!off) {
+      rows.push(settingRow('adv', 'RIP Advertisement', 'Send RIP updates on every RIP interface. Off makes every interface passive: it listens and sends nothing.',
+        toggleCell(r.advertise, props({ advertise: !r.advertise }, 'Set RIP advertisement'), { label: 'RIP Advertisement' })));
+      rows.push(settingRow('defroute', 'Default Route Advertisement', 'Advertise this switch as the way to the default route.',
+        toggleCell(r.defaultRoute == null ? null : r.defaultRoute === 'enabled', props({ defaultRoute: r.defaultRoute !== 'enabled' }, 'Set default route advertisement'), { label: 'Default Route Advertisement' })));
+      rows.push(settingRow('defmetric', 'Default Metric', 'The metric of redistributed routes that use the default. Range: 1 to 15. Default: 1.',
+        r.defaultMetric == null ? { v: 'Not reported' } : r.state === 'shutdown' ? { v: r.defaultMetric + ' (set RIP to Enable to change it)', sig: 'dmoff:' + r.defaultMetric } : { cellNode: numberSet(r.defaultMetric, 1, 15, (v, btn) => ripWrite(btn, s, '/api/rip/properties', { defaultMetric: v }, 'Set the default metric'), 'Default Metric'), sig: 'dm:' + r.defaultMetric }));
+      redist('static', 'Redistribute Static Route', 'Advertise the static routes into RIP.');
+      redist('connected', 'Redistribute Connected Route', 'Advertise the subnets of the switch’s own interfaces into RIP.');
+    }
     mountSettings(body, s, p, 'rip:props', rows);
+    if (off && !s._ktReconcile) body.appendChild(offNote('Turn on RIP to set what it advertises and redistributes', kept));
   }
 
   // ---- RIPv2 Settings ----

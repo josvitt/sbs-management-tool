@@ -36,6 +36,7 @@ const (
 	fiAddr    = fiTable + ".4.1"
 	fiPort    = fiTable + ".5.1"
 	fiKeyID   = fiTable + ".6.1"
+	fiSecret  = fiTable + ".7.1" // rlFinditManagerSecret, written only, never read
 	fiVersion = fiTable + ".8.1"
 	fiConnect = fiTable + ".9.1" // rlFinditManagerConnection: "Dashboard Connection"
 	fiStatus  = fiBase + ".8.1"

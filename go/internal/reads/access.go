@@ -431,10 +431,13 @@ func indexOf(list []string, s string) int {
 }
 
 func (r *R) readSignInMethods() (any, error) {
-	lists := map[string]L{}
-	for _, w := range noErr(r.WalkColumns(methodLists, []int{2, 3, 4, 5, 6, 7, 8})) {
+	lists, authz := map[string]L{}, map[string]any{}
+	for _, w := range noErr(r.WalkColumns(methodLists, []int{2, 3, 4, 5, 6, 7, 8, 10})) {
 		if name, ok := nameOf(w.Index); ok {
 			lists[name] = methodsOf(w.Cols, 2, 8)
+			if w.Cols[10] != nil {
+				authz[name] = Number(w.Cols[10]) == 1
+			}
 		}
 	}
 	level1 := noErr(r.WalkColumns(aaaLines, []int{4}))
@@ -464,7 +467,8 @@ func (r *R) readSignInMethods() (any, error) {
 				methods = m
 			}
 		}
-		return M{"list": l, "methods": methods}
+		// Whether the server also decides what the user may do.
+		return M{"list": l, "methods": methods, "authorization": authz[list]}
 	}
 	type way struct {
 		name string

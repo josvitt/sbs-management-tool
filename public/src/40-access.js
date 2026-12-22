@@ -35,7 +35,7 @@
     ['consoleIdleSec', 'Console session timeout', 'Signs out of the console port after this long without typing.', 'minutes', 60, 1, 65535],
     ['telnetIdleSec', 'Telnet session timeout', 'Signs out of a Telnet session after this long without typing.', 'minutes', 60, 1, 65535],
     ['sshIdleSec', 'SSH session timeout', 'Signs out of an SSH session after this long without typing.', 'minutes', 60, 1, 65535],
-    ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Read only here: the switch refuses a change from this app, so set it on the switch.', 'hours', 3600, 1, 168, true],
+    ['webMaxSec', 'Web session limit (HTTP)', 'Signs out of the web page this long after signing in, however busy. Read only: the switch says it does not support a limit here (\u201cAbsolute timeout is not supported\u201d).', 'hours', 3600, 1, 168, true],
     ['webHttpsMaxSec', 'Web session limit (HTTPS)', 'The same, over HTTPS. Read only here, for the same reason.', 'hours', 3600, 1, 168, true],
     ['passwordDays', 'Password aging time', 'Local users must choose a new password after this many days.', 'days', 1, 1, 365],
     ['passwordHistory', 'Password history count', 'A new password may not be any of this many earlier ones.', 'passwords', 1, 1, 24],
@@ -78,6 +78,63 @@
     if (!m.methods) return { v: m.list + ' (not listed)', mono: true };
     const none = m.methods.length === 1 && m.methods[0] === 'none';
     return none ? { v: 'No password', pill: 'warn' } : { v: m.methods.join(', then ') };
+  }
+
+  // The methods the switch's page offers for signing in, by the words the
+  // server reports them in.
+  const SIGNIN_METHODS = [['RADIUS', 'RADIUS'], ['TACACS+', 'TACACS+'], ['local users', 'Local'], ['none', 'None']];
+
+  // One way in's sign-in methods (Management Access Authentication): the
+  // order they are tried in, and whether the server also authorizes. Local
+  // and None end the list, since the switch tries nothing after them.
+  function signInMethodsTab(s, w) {
+    return { label: 'Sign-in methods', fill: (pane) => {
+      const now = w.signIn || {};
+      const have = (now.methods || []).filter((m) => SIGNIN_METHODS.some(([v]) => v === m));
+      const sec = formSection(WAY_NAME[w.way] || w.way);
+      const authz = checkPick([{ value: 'on', label: 'Enable' }], now.authorization ? ['on'] : [], 'Authorization');
+      sec.body.appendChild(field('Authorization', authz.node));
+      sec.body.appendChild(el('div', 'card-sub', 'The RADIUS or TACACS+ server also decides what the user may do.'));
+      const ends = (v) => !v || v === 'local users' || v === 'none';
+      const picks = ['First method', 'Then', 'Then', 'Then'].map((label, i) => {
+        const sel = selectInput((i ? [{ value: '', label: 'Nothing more' }] : []).concat(SIGNIN_METHODS.map(([value, l]) => ({ value, label: l }))), have[i] || (i ? '' : 'local users'));
+        sel.setAttribute('aria-label', label + ', method ' + (i + 1));
+        const f = field(label, sel);
+        sec.body.appendChild(f);
+        return { sel, f };
+      });
+      const chosen = () => {
+        const out = [];
+        for (const { sel } of picks) { if (!sel.value) break; out.push(sel.value); if (ends(sel.value)) break; }
+        return out;
+      };
+      // A method already used higher up is not offered again, and nothing
+      // follows Local or None.
+      const sync = () => {
+        const used = new Set();
+        let over = false;
+        for (const { sel, f } of picks) {
+          f.hidden = over;
+          if (over) continue;
+          if (used.has(sel.value)) sel.value = '';
+          for (const o of sel.options) o.disabled = used.has(o.value);
+          if (sel.value) used.add(sel.value);
+          if (ends(sel.value)) over = true;
+        }
+      };
+      for (const { sel } of picks) sel.addEventListener('change', sync);
+      sync();
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      const last = () => { const c = chosen(); return c[c.length - 1]; };
+      withConfirm(apply, (e) => panelWrite('access', e.currentTarget, s, '/api/access/methods',
+        { way: w.way, methods: chosen(), authorization: authz.values().length > 0 }, 'Set the sign-in methods', closePopoutOf(pane)), {
+        label: 'Apply', danger: true, when: () => last() !== 'local users',
+        explain: () => (last() === 'none'
+          ? (chosen().length > 1 ? 'If no server answers, anyone can sign in this way without a password.' : 'Anyone can sign in this way without a password.')
+          : 'If no server answers, nobody can sign in this way. Put Local last to keep a way in.') });
+      pane.appendChild(actions);
+    } };
   }
 
   // Command authorization and accounting in one line each: which methods, on
@@ -401,17 +458,20 @@
     if (si) mountSettings(body, s, p, 'access:signin', signInPart('idle'));
     else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its timeouts.'));
 
-    // ---- Sign-in methods per way in (read only) ----
+    // ---- Sign-in methods per way in ----
     const me = d.methods;
     const meShape = me && me.ways.length ? 'm' : '';
     if (s._ktReconcile && p._meShape !== meShape) { s._ktStructural = true; return; }
     p._meShape = meShape;
-    sub('Management Access Authentication', 'What each way in checks a password against, in the order the switch tries. Read only here; change them on the switch.');
+    sub('Management Access Authentication', 'What each way in checks a password against, in the order the switch tries. A server is asked first where one is set, and the switch goes on to the next method only when no server answers.');
     if (me && me.ways.length) {
-      mountInto(body, s, p, 'access:methods', ['Application', 'Selected methods', 'Enable (privileged)'], me.ways.map((w) => ({
+      mountInto(body, s, p, 'access:methods', ['Application', 'Authorization', 'Selected methods', 'Enable (privileged)', ''], me.ways.map((w) => ({
         key: 'way:' + w.way,
-        cells: [{ v: WAY_NAME[w.way] || w.way }, methodWords(w.signIn) || { v: 'Not reported' },
-          /^http/.test(w.way) ? { v: '' } : (methodWords(w.enable) || { v: 'Not reported' })]
+        cells: [{ v: WAY_NAME[w.way] || w.way }, { v: !w.signIn || w.signIn.authorization == null ? '' : (w.signIn.authorization ? 'Enabled' : 'Disabled') },
+          methodWords(w.signIn) || { v: 'Not reported' },
+          /^http/.test(w.way) ? { v: '' } : (methodWords(w.enable) || { v: 'Not reported' }),
+          w.signIn && w.signIn.methods ? { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, 'Management Access Authentication', [signInMethodsTab(s, w)], []), null,
+            'Change what ' + (WAY_NAME[w.way] || w.way) + ' checks a password against')]), sig: 'edit:' + JSON.stringify(w.signIn) } : { v: '' }]
       })));
       const cw = commandWords(me);
       if (cw && !s._ktReconcile) body.appendChild(el('div', 'card-sub', cw));

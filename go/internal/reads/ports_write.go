@@ -545,7 +545,7 @@ func (r *R) SetEeePort(ifIndex any, on bool) (M, error) {
 		return nil, err
 	}
 	if err := r.SetVarbinds(I(eeePorts+".1."+strconv.Itoa(ifx), tv(on))); err != nil {
-		return nil, err
+		return nil, greenRefusal(err)
 	}
 	return M{"ifIndex": ifx, "eee": on}, nil
 }
@@ -761,6 +761,21 @@ func (r *R) SetGreen(p M) (M, error) {
 	return M{"energyDetect": ed, "shortReach": sr, "portLeds": leds}, nil
 }
 
+// greenRefusal says what to do about a refused short reach or EEE change. A
+// port takes only one of the two, and the 2.5G ports always have short reach
+// (refused-ports-probe, .253, 4.1.9.92, 21 Dec 2026).
+func greenRefusal(err error) error {
+	switch m := err.Error(); {
+	case strings.Contains(m, "EEE Enable prevents"):
+		return Fail("Turn off energy saving (EEE) on this port first: a port takes short reach or EEE, not both.")
+	case strings.Contains(m, "Short Reach Enable prevents"):
+		return Fail("Turn off short reach on this port first: a port takes short reach or EEE, not both.")
+	case strings.Contains(m, "Short Reach is always enabled"):
+		return Fail("Short reach is always on for this port; the switch does not let it change.")
+	}
+	return err
+}
+
 // SetGreenPort is setGreenPort.
 func (r *R) SetGreenPort(ifIndex, kind any, on bool) (M, error) {
 	ifx, err := checkFront(ifIndex)
@@ -773,12 +788,7 @@ func (r *R) SetGreenPort(ifIndex, kind any, on bool) (M, error) {
 	}
 	oid := greenPorts + ".2." + strconv.Itoa(ifx) + "." + strconv.Itoa(k)
 	if err := r.SetVarbinds(I(oid, tv(on))); err != nil {
-		// The lab switch refused short reach on a port that was shut down,
-		// even with short reach on switch-wide (SWITCH-NOTES).
-		if k == 2 && on {
-			return nil, Fail("The switch refused short reach on this port (" + err.Error() + "). The cause is unknown; the lab switch refused it on a port that was shut down.")
-		}
-		return nil, err
+		return nil, greenRefusal(err)
 	}
 	vbs, err := r.GetChunk([]string{oid})
 	if err != nil {

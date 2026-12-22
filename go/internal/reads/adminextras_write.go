@@ -243,8 +243,8 @@ func (r *R) DeleteBonjourInterface(v any) (M, error) {
 }
 
 // SetDashboard sets what Cisco Business Dashboard Settings changes: the
-// probe, its logging threshold and modules, the dashboard port and the
-// dashboard connection. Only the fields given change, in that order, so a
+// probe, its logging threshold and modules, the dashboard port, address and
+// access key, and the dashboard connection. Only the fields given change, in that order, so a
 // connection turned on comes after what it needs.
 func (r *R) SetDashboard(b map[string]any) (M, error) {
 	out := M{}
@@ -332,6 +332,13 @@ func (r *R) SetDashboard(b map[string]any) (M, error) {
 		}
 		out["address"] = t
 	}
+	if v, ok := b["key"]; ok {
+		t, err := r.setDashboardKey(v)
+		if err != nil {
+			return nil, err
+		}
+		out["key"] = t
+	}
 	if v, ok := b["connection"]; ok && v != nil {
 		want := 2
 		if Truthy(v) {
@@ -347,6 +354,52 @@ func (r *R) SetDashboard(b map[string]any) (M, error) {
 		return nil, Fail("Name a setting to change.")
 	}
 	return out, nil
+}
+
+// dashboardKeyID is an access key's ID: 24 hex digits.
+var dashboardKeyID = regexp.MustCompile(`^[0-9a-fA-F]{24}$`)
+
+// setDashboardKey sets the access key (an ID and its secret, in one PDU), or
+// takes it away when v is nil. The switch encrypts the secret and never
+// answers it, so the key ID is what is read back (refused-cbdkey-probe,
+// .253, 4.1.9.92, 21 Dec 2026).
+func (r *R) setDashboardKey(v any) (any, error) {
+	id, secret := "", ""
+	if v != nil {
+		m, _ := v.(map[string]any)
+		id, secret = strings.TrimSpace(jsOrEmpty(m["id"])), jsOrEmpty(m["secret"])
+		if !dashboardKeyID.MatchString(id) {
+			return nil, Fail("The access key ID must be 24 hexadecimal digits, as the dashboard shows it.")
+		}
+		if secret == "" {
+			return nil, Fail("Enter the access key's secret.")
+		}
+		if len(secret) > 160 {
+			return nil, Fail("The access key's secret must be up to 160 characters.")
+		}
+		for _, c := range secret {
+			if c <= ' ' || c > '~' {
+				return nil, Fail("The access key's secret must be letters, digits and symbols, with no spaces.")
+			}
+		}
+		if secret[0] == '$' {
+			return nil, Fail("The access key's secret must not start with $: the switch refuses it.")
+		}
+	}
+	if IntIs(r.Int(fiConnect), 1) {
+		return nil, Fail("Turn off the dashboard connection first: the switch does not change its access key while it is on.")
+	}
+	t, err := r.setOne("Access key", []SetVBAlias{OCT(fiKeyID, id), OCT(fiSecret, secret)}, func() bool {
+		s, err := r.GetScalars([]KV{{"v", fiKeyID}}, 0)
+		return err == nil && string(BytesOf(s["v"])) == id
+	})
+	if err != nil {
+		if strings.Contains(err.Error(), "Probe Agent not updated") {
+			return nil, Fail("The switch refused this access key. It does not take a secret with a quotation mark or question mark in it.")
+		}
+		return nil, err
+	}
+	return t, nil
 }
 
 // dashboardAddrNow is the dashboard address as the switch holds it.

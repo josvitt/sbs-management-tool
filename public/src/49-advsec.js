@@ -555,16 +555,22 @@
       srcRow('sourceV4', 'IPv4 Source Interface', src.v4), srcRow('sourceV6', 'IPv6 Source Interface', src.v6)
     ]);
     const list = c.trusted || [];
-    if (!s._ktReconcile) body.appendChild(subHead('Trusted SSH Servers Table').node);
-    mountInto(body, s, p, 'sshc:trusted', ['Server IP Address/Name', 'Fingerprint'], list.map((r) => ({
-      key: 'ts:' + r.key, cells: [{ v: r.address, mono: true }, { v: r.fingerprint, mono: true }]
+    if (!s._ktReconcile) body.appendChild(subHead('Trusted SSH Servers Table', '', s.target ? [headBtn('+ Add', () => asOpen(s, 'Add a trusted SSH server', trustedServerTab(s)), 'Add an SSH server this switch may connect to')] : []).node);
+    mountInto(body, s, p, 'sshc:trusted', ['Server IP Address/Name', 'Fingerprint'].concat(s.target ? [''] : []), list.map((r) => ({
+      key: 'ts:' + r.key, cells: [{ v: r.address, mono: true }, { v: r.fingerprint, mono: true }].concat(s.target
+        ? [{ cellNode: actGroup([actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/ssh-client/trusted/delete', { address: r.address, fingerprint: r.fingerprint }, 'Delete the trusted server'), 'danger', 'Take this server out of the table')]) }] : [])
     })));
     asNone(body, s, p, '_tsNone', 'No trusted server yet.', !list.length);
-    if (!s._ktReconcile) {
-      const note = el('div', 'card-sub', 'The switch refuses changes to this table over SNMP (its Secure Sensitive Data rules). Add a server with “ip ssh-client server fingerprint <address> <fingerprint>” and remove it with “no ip ssh-client server fingerprint <address>” on the ');
-      note.appendChild(openPageLink(s, 'cli'));
-      body.appendChild(note);
-    }
+  }
+
+  function trustedServerTab(s) {
+    return asFormTab(s, 'Trusted server', 'Trusted SSH server', (sec) => {
+      const addr = textInput('', '192.0.2.30 or files.example.com'); addr.maxLength = 160;
+      sec.appendChild(field('Server IP Address/Name', addr));
+      const fp = textInput('', '00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff'); fp.maxLength = 60; fp.size = 48;
+      sec.appendChild(field('Fingerprint', fp));
+      return () => ({ url: '/api/advsec/ssh-client/trusted', payload: { address: addr.value.trim(), fingerprint: fp.value.trim() }, label: 'Add the trusted server' });
+    }, 'The MD5 fingerprint of the server\u2019s key. On a computer with OpenSSH, \u201cssh-keygen -E md5 -lf\u201d and the key file shows it.');
   }
 
   function paintSshcPasswordPanel(s, body, p) {

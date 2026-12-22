@@ -334,14 +334,14 @@ func (r *R) readSshClient() M {
 		if !ok {
 			continue
 		}
-		f, _, ok := lenString(w.Index, at)
-		if !ok {
-			f = ""
-			for _, x := range w.Index[at:] {
-				f += string(rune(x))
+		// The MD5 fingerprint, a length and 16 bytes.
+		var f []string
+		if at < len(w.Index) {
+			for _, x := range w.Index[at+1:] {
+				f = append(f, fmt.Sprintf("%02x", x))
 			}
 		}
-		trusted = append(trusted, M{"key": w.Key, "address": addr, "fingerprint": f})
+		trusted = append(trusted, M{"key": w.Key, "address": addr, "fingerprint": strings.Join(f, ":")})
 	}
 	src := M{"v4": nil, "v6": nil}
 	if rows, err := r.GetRows(srcSelect, []int{2, 3}, []string{"115.115.104"}); err == nil && len(rows) == 1 {

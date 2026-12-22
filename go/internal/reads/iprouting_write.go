@@ -59,12 +59,16 @@ func (r *R) readOne() M {
 // SetRipProperties sets RIP's global settings (RIPv2 Properties). Only the
 // fields given change: state (enable, disable, shutdown), advertise,
 // defaultRoute, defaultMetric (1 to 15), static and connected ({ on,
-// metric }: default, transparent or 1 to 15; static takes no number).
+// metric }: default, transparent or 1 to 15).
 func (r *R) SetRipProperties(b map[string]any) (M, error) {
 	type step struct {
-		name string
-		vbs  []SetVBAlias
-		ok   func(M) bool
+		name  string
+		forms []Form
+		undo  func()
+		ok    func(M) bool
+	}
+	one := func(name string, ok func(M) bool, vbs ...SetVBAlias) step {
+		return step{name, []Form{{name, [][]SetVBAlias{vbs}}}, nil, ok}
 	}
 	var steps []step
 	rip := func(m M) M { x, _ := m["rip"].(M); return x }
@@ -79,11 +83,11 @@ func (r *R) SetRipProperties(b map[string]any) (M, error) {
 		if code == 0 {
 			return nil, Fail("The RIP state must be enable, disable or shutdown.")
 		}
-		steps = append(steps, step{"RIP", []SetVBAlias{I(ripEnable, code)}, func(m M) bool { return rip(m)["state"] == st }})
+		steps = append(steps, one("RIP", func(m M) bool { return rip(m)["state"] == st }, I(ripEnable, code)))
 	}
 	if v, ok := b["advertise"]; ok && v != nil {
 		on := Truthy(v)
-		steps = append(steps, step{"RIP advertisement", []SetVBAlias{I(ripPassive, tv(!on))}, func(m M) bool { return rip(m)["advertise"] == on }})
+		steps = append(steps, one("RIP advertisement", func(m M) bool { return rip(m)["advertise"] == on }, I(ripPassive, tv(!on))))
 	}
 	if v, ok := b["defaultRoute"]; ok && v != nil {
 		on := Truthy(v)
@@ -91,23 +95,80 @@ func (r *R) SetRipProperties(b map[string]any) (M, error) {
 		if on {
 			code, want = 2, "enabled"
 		}
-		steps = append(steps, step{"default route advertisement", []SetVBAlias{I(ripDefInf, code)}, func(m M) bool { return rip(m)["defaultRoute"] == want }})
+		steps = append(steps, one("default route advertisement", func(m M) bool { return rip(m)["defaultRoute"] == want }, I(ripDefInf, code)))
 	}
-	// The default metric and the static and connected redistribution are
-	// not written: on .253 (4.1.9.92, 15 Dec 2026) a SET of
-	// rlRip2RedistDefaultMetric failed (CommitFailed), and the redistribution
-	// objects took a SET and read it back without changing the running
-	// configuration, which they do not follow either (SWITCH-NOTES).
-	for _, k := range []string{"defaultMetric", "static", "connected"} {
-		if v, ok := b[k]; ok && v != nil {
-			return nil, Fail("The switch does not change " + map[string]string{"defaultMetric": "the default metric", "static": "static route redistribution", "connected": "connected route redistribution"}[k] + " over SNMP.")
+	if v, ok := b["defaultMetric"]; ok && v != nil {
+		n, err := checkRange(v, 1, 15, "The default metric")
+		if err != nil {
+			return nil, err
 		}
+		steps = append(steps, one("default metric", func(m M) bool { return Number(rip(m)["defaultMetric"]) == float64(n) }, G(ripDefMet, n)))
+	}
+	for _, src := range ripSources {
+		v, ok := b[src.key]
+		if !ok || v == nil {
+			continue
+		}
+		w, ok := v.(map[string]any)
+		if !ok {
+			return nil, Fail("Say whether to redistribute " + src.what + " (on) and with which metric.")
+		}
+		on, metric := Truthy(w["on"]), ""
+		if on {
+			var err error
+			if metric, err = checkRedistMetric(w["metric"]); err != nil {
+				return nil, err
+			}
+		}
+		rows, err := r.readRedist()
+		if err != nil {
+			return nil, err
+		}
+		row, has := rows[src.proto]
+		if !on && !has {
+			continue
+		}
+		ix := row.key
+		if !has {
+			ix = "3." + strconv.Itoa(src.proto) + ".0.0.0.0"
+		}
+		st := step{name: "redistribution of " + src.what, ok: func(m M) bool {
+			x, _ := rip(m)[src.key].(M)
+			return x["on"] == on && (!on || x["metric"] == metric)
+		}}
+		status := redistTable + ".13." + ix
+		set := []SetVBAlias{I(redistTable+".8."+ix, 1)}
+		if metric != "transparent" {
+			n, _ := strconv.Atoi(metric) // "default" is 0
+			set = []SetVBAlias{I(redistTable+".8."+ix, 2), I(redistTable+".9."+ix, n)}
+		}
+		switch {
+		case !on:
+			st.forms = []Form{{"row destroyed", [][]SetVBAlias{{I(status, RowDestroy)}}}}
+		case has:
+			st.forms = []Form{{"metric on the row", [][]SetVBAlias{set}}}
+		default:
+			st.forms = []Form{{"createAndGo with its metric", [][]SetVBAlias{append(append([]SetVBAlias{}, set...), I(status, RowCreateAndGo))}},
+				{"createAndGo, then its metric", [][]SetVBAlias{{I(status, RowCreateAndGo)}, set}}}
+			st.undo = r.UndoPDU(I(status, RowDestroy))
+		}
+		steps = append(steps, st)
+	}
+	// Redistribution already as asked for has nothing to send.
+	if len(steps) == 0 && (b["static"] != nil || b["connected"] != nil) {
+		return M{"via": "unchanged", "refused": L{}, "rip": rip(r.readOne())}, nil
 	}
 	if len(steps) == 0 {
 		return nil, Fail("Name a setting to change.")
 	}
-	// RIP's own state goes last when it turns RIP off: .253 refused the
-	// default route advertisement with RIP already off (15 Dec 2026).
+	// RIP's own state goes last when it turns RIP off, and the default route
+	// and default metric need RIP on: .253 refuses both while it is off, and
+	// the metric while it is shut down too (15 and 21 Dec 2026).
+	if b["state"] == nil && (b["defaultMetric"] != nil || b["defaultRoute"] != nil) {
+		if st := rip(r.readOne())["state"]; st == "disable" || (st == "shutdown" && b["defaultMetric"] != nil) {
+			return nil, Fail("Turn RIP on first: the switch takes this setting only while RIP is on.")
+		}
+	}
 	if len(steps) > 1 && steps[0].name == "RIP" {
 		if st := strings.ToLower(jsOrEmpty(b["state"])); st != "enable" {
 			steps = append(steps[1:], steps[0])
@@ -116,7 +177,7 @@ func (r *R) SetRipProperties(b map[string]any) (M, error) {
 	out := M{"refused": L{}}
 	for _, s := range steps {
 		s := s
-		t, err := r.TryForms([]Form{{s.name, [][]SetVBAlias{s.vbs}}}, func() (bool, error) { return s.ok(r.readOne()), nil }, nil, false)
+		t, err := r.TryForms(s.forms, func() (bool, error) { return s.ok(r.readOne()), nil }, s.undo, false)
 		if err != nil {
 			return nil, Fail(s.name + ": " + err.Error())
 		}
@@ -124,6 +185,19 @@ func (r *R) SetRipProperties(b map[string]any) (M, error) {
 	}
 	out["rip"] = rip(r.readOne())
 	return out, nil
+}
+
+// checkRedistMetric is a redistribution's metric: default, transparent or a
+// whole number from 1 to 15, as text.
+func checkRedistMetric(v any) (string, error) {
+	if v == nil {
+		return "default", nil
+	}
+	if s := strings.ToLower(strings.TrimSpace(String(v))); s == "default" || s == "transparent" {
+		return s, nil
+	}
+	n, err := checkRange(v, 1, 15, "The metric")
+	return strconv.Itoa(n), err
 }
 
 // ---- RIPv2 Settings ----
