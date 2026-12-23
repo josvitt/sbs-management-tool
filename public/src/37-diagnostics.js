@@ -98,8 +98,8 @@
     const fill = () => {
       const six = ver.value() === '6', d6 = (s._v6Set || {}).data || {};
       const keep = src.value || was.source || '', keepIf = ll.value || String(was.ifIndex || '');
-      const own = six ? (d6.rlAddresses || []).filter((a) => !/^ff/i.test(a.address)).map((a) => ({ ip: v6NoZone(a.address), ifIndex: a.ifIndex })) : ipv4Addresses(s).filter((a) => a.real);
-      const opts = [{ label: 'Auto', value: '' }].concat(own.map((a) => ({ label: a.ip + ' (' + l3Iface(s, a.ifIndex).name + ')', value: a.ip })));
+      const own = six ? (d6.rlAddresses || []).filter((a) => !/^ff/i.test(a.address)).map((a) => ({ ip: v6NoZone(a.address), ifIndex: a.ifIndex, ll: /^fe[89ab]/i.test(a.address) })) : ipv4Addresses(s).filter((a) => a.real);
+      const opts = [{ label: 'Auto', value: '' }].concat(own.map((a) => ({ label: a.ip + ' (' + l3Iface(s, a.ifIndex).name + ')', value: a.ll ? a.ip + '%' + a.ifIndex : a.ip })));
       const set = (sel, list, v) => { clear(sel); for (const o of list) { const x = el('option', '', o.label); x.value = o.value; sel.appendChild(x); } if (list.some((o) => o.value === v)) sel.value = v; };
       set(src, opts, keep);
       set(ll, (d6.summary || []).filter((r) => r.on).map((r) => ({ label: v6Name(s, r.ifIndex), value: String(r.ifIndex) })), keepIf);
@@ -117,12 +117,11 @@
     const row = (title, node, desc) => put(node, desc || '', title);
     return {
       box,
-      rows: [row('Host definition', by.node), row('IP version', ver.node), linkLocal ? settingRow('d:Source IP', 'Source IP', 'The switch picks the address its pings are sent from.', { v: 'Auto' })
-          : row('Source IP', src, 'The address it is sent from. Auto lets the switch pick.'),
-        linkLocal && row('Destination IPv6 address type', type.node), linkLocal && row('Link local interface', ll), row(targetTitle, box, linkLocal ? '' : 'A name is looked up by the computer this app runs on.')].filter(Boolean),
+      rows: [row('Host definition', by.node), row('IP version', ver.node), row('Source IP', src, 'The address it is sent from. Auto lets the switch pick.'),
+        linkLocal && row('Destination IPv6 address type', type.node), linkLocal && row('Link local interface', ll), row(targetTitle, box, linkLocal ? 'With a source picked, a name is looked up by the computer this app runs on.' : 'A name is looked up by the computer this app runs on.')].filter(Boolean),
       payload: () => {
         const six = ver.value() === '6', b = { address: box.value.trim(), by: by.value(), version: Number(ver.value()) };
-        if (src.value && !linkLocal) b.source = src.value;
+        if (src.value) b.source = src.value;
         if (six && b.by === 'address' && type.value() === 'll') b.ifIndex = Number(ll.value) || undefined;
         return b;
       }
