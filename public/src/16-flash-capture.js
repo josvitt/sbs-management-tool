@@ -27,14 +27,14 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], stpports: ['stpsettings'], qosports: ['qos'], trustports: ['portfeatures', 'security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], logservers: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsattvlan: ['fhs'], fhsattport: ['fhs'], fhsbind: ['fhs'], fhsstatus: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], arpset: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
+  const SHARES_READER = { multicast: ['security'], stpports: ['stpsettings'], qosports: ['qos'], trustports: ['portfeatures', 'security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], logset: ['logs'], logservers: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsattvlan: ['fhs'], fhsattport: ['fhs'], fhsbind: ['fhs'], fhsstatus: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], arpset: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader;
   // Events lists the switch's own log from the logs reader.
   // The panel repaints when that reader lands, and its Refresh re-reads the
   // reader as well as its own tables (refreshPanel).
-  const ALSO_READS = { hardware: ['watch'], events: ['logs'] };
+  const ALSO_READS = { hardware: ['watch'], events: ['logs'], security: ['dhcp'], access: ['system'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -205,7 +205,7 @@
       ok: (r) => r && r.ok,
       error: (r) => (r && r.error) || 'the switch gave no reason',
       onApplied: (r) => { if (steps.some(([url]) => CLEAN_WRITES.indexOf(url) < 0)) markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => panelLoad(s, key)
+      settle: () => { if (!applyBatch) return panelLoad(s, key); applyBatch.set(key, () => panelLoad(s, key)); return null; }
     });
   }
   const panelWrite = (key, btn, s, url, payload, failLabel, onApplied) =>
@@ -234,7 +234,9 @@
   // A setting that may not be reported, in words, as a pill cell, and as a select.
   const onOffWord = (v) => (v == null ? 'Not reported' : (v ? 'On' : 'Off'));
   const onOffCell = (v) => ({ pill: v ? 'good' : true, v: onOffWord(v) });
-  const onOffSelect = (on, yes, no) => selectInput([{ label: yes || 'On', value: '1' }, { label: no || 'Off', value: '0' }], on ? '1' : '0');
+  const onOffSelect = (on, yes, no) => wordsInput([{ label: yes || 'On', value: '1' }, { label: no || 'Off', value: '0' }], on ? '1' : '0');
+  /** A box in a form with the page's own range and default after it. */
+  const numberHint = (box, text) => { const w = el('span', 'num-hint'); w.appendChild(box); w.appendChild(el('span', 'set-hint', text)); return w; };
 
   const fmtFlashSize = (n) => {
     const v = Number(n); if (!Number.isFinite(v)) return String(n);
@@ -449,21 +451,32 @@
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not list captures: ' + d.error))); return; }
 
     // Design v3: + New capture in the card's header.
-    if (!s._ktReconcile) setHeadActions(p, headBtn('+ New capture', () => openCaptureForm(s, null), 'Set up a capture on the switch'));
-    // Where a capture goes when the switch crashes (Onboard Packet Capture's
-    // crash export).
-    if (d.crashExport != null) {
-      mountSettings(body, s, p, 'capture:crash', [settingRow('crash', 'Export on crash to', 'If the switch crashes, it saves the captures running then to this place before it restarts.',
-        { cellNode: selectSet([{ label: 'Flash', value: 'flash' }, { label: 'USB', value: 'usb' }], d.crashExport, (v, btn) => runButtonAction(btn, {
-          failLabel: 'Set the crash export destination',
-          run: async () => { s.writeBusy = true; try { return await sidePost('/api/opc/crash-export', { target: s.target, destination: v }); } finally { s.writeBusy = false; } },
-          ok: (r) => r && r.ok,
-          error: (r) => (r && r.error) || 'the switch gave no reason',
-          onApplied: () => markConfigDirty(s),
-          settle: () => captureLoad(s)
-        }), 'Export on crash to'), sig: 'crash:' + d.crashExport })]);
-    }
-    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture is set up. A capture records the traffic on a port or VLAN into the switch\u2019s memory, to download as a .pcap file.')); return; }
+    if (!s._ktReconcile) body.appendChild(subHead('Capture Point Settings Table', '', [headBtn('+ Add capture point', () => openCaptureForm(s, null), 'Set up a capture on the switch')]).node);
+    const crashExport = () => {
+      if (!s._ktReconcile) body.appendChild(subHead('Buffer File Operation', '').node);
+      // Where a capture goes when the switch crashes (Onboard Packet Capture's
+      // crash export).
+      if (d.crashExport != null) {
+        mountSettings(body, s, p, 'capture:crash', [settingRow('crash', 'Crash capture destination', 'If the switch crashes, it saves the captures running then to this place before it restarts.',
+          { cellNode: choiceSet([{ label: 'Flash', value: 'flash' }, { label: 'USB', value: 'usb' }], d.crashExport, (v, btn) => runButtonAction(btn, {
+            failLabel: 'Set the crash export destination',
+            run: async () => { s.writeBusy = true; try { return await sidePost('/api/opc/crash-export', { target: s.target, destination: v }); } finally { s.writeBusy = false; } },
+            ok: (r) => r && r.ok,
+            error: (r) => (r && r.error) || 'the switch gave no reason',
+            onApplied: () => markConfigDirty(s),
+            settle: () => captureLoad(s)
+          }), 'Crash capture destination'), sig: 'crash:' + d.crashExport })]);
+      }
+      if (s._ktReconcile) return;
+      body.appendChild(subHead('Export Capture', 'Writes a stopped capture to a .pcap file on flash and downloads it.').node);
+      const ready = caps.filter((c) => c.stateText !== 'active' && Number(c.packets) > 0);
+      if (!ready.length) { body.appendChild(el('div', 'card-sub', 'No capture has packets to export. Start one on Capture Point Settings, then stop it.')); return; }
+      const which = selectInput(ready.map((c) => ({ label: c.name, value: c.name })), ready[0].name); which.setAttribute('aria-label', 'Capture point name');
+      const ctl = el('span', 'set-ctl');
+      ctl.appendChild(which); ctl.appendChild(headBtn('Export', (e) => captureExport(s, e.currentTarget, which.value), 'Export the capture and download it'));
+      mountSettings(body, s, p, 'capture:export', [settingRow('export', 'Capture point name', '', { cellNode: ctl, sig: 'x' })]);
+    };
+    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture is set up. A capture records the traffic on a port or VLAN into the switch\u2019s memory, to download as a .pcap file.')); crashExport(); return; }
 
     // Every action spins until the list has been re-read (B6).
     const act = (label, url, payload) => (e) => runButtonAction(e.currentTarget, {
@@ -473,11 +486,11 @@
       error: (r) => (r && r.error) || 'the switch gave no reason',
       settle: () => captureLoad(s)
     });
-    mountInto(body, s, p, 'capture:list', ['Name', 'State', 'Buffer', 'Filter', 'Packets', 'Dropped', 'Used', 'Pkts/s', ''], caps.map((cap) => {
+    mountInto(body, s, p, 'capture:list', ['Name', 'Buffer mode', 'Buffer size (MB)', 'Filter', 'State', 'Packets', 'Dropped', 'Buffer used', 'Packets/s', ''], caps.map((cap) => {
       const nm = cap.name;
       const active = cap.stateText === 'active';
       const empty = (Number(cap.packets) || 0) <= 0;
-      const btns = [active
+      const btns = [actBtn('Edit', () => openCaptureForm(s, nm), null, 'Change this capture point'), active
         ? actBtn('Stop', act('Stop', '/api/opc/action', { name: nm, action: 'stop' }), '', 'Stop capturing')
         : actBtn('Start', act('Start', '/api/opc/action', { name: nm, action: 'start' }), '', 'Start capturing')];
       const exp = actBtn('Export', (e) => captureExport(s, e.currentTarget, nm), '', 'Export to a flash .pcap and download it');
@@ -491,16 +504,17 @@
       }
       btns.push(exp, clr, actBtnConfirm('Delete', act('Delete', '/api/opc/delete', { name: nm }), 'danger', 'Delete this capture'));
       return { key: 'cap:' + nm, cells: [
-        { v: nm, click: { open: () => openCaptureForm(s, nm) } },
-        { pill: true, v: cap.stateText || '' },
-        { v: (cap.bufferTypeText || '') + (Number(cap.bufferSize) ? ' ' + cap.bufferSize + 'MB' : '') },
-        { v: cap.filterText === 'acl' ? 'acl ' + (cap.aclName || '') : (cap.filterText || '') },
+        { v: nm, mono: true },
+        { v: sentenceCase(cap.bufferTypeText || '') }, { v: Number(cap.bufferSize) ? String(cap.bufferSize) : '', mono: true },
+        { v: cap.filterText === 'acl' ? 'ACL ' + (cap.aclName || '') : sentenceCase(cap.filterText || '') },
+        { pill: active ? 'good' : 'idle', v: sentenceCase(cap.stateText || '') },
         { v: cap.packets === undefined ? '' : String(cap.packets) },
         { v: cap.dropped === undefined ? '' : String(cap.dropped) },
         { v: cap.bufferUsed === undefined ? '' : String(cap.bufferUsed) },
         { v: cap.pps === undefined ? '' : String(cap.pps) },
         { cellNode: actGroup(btns), sig: (active ? 'a' : 's') + (empty ? 'e' : 'p') }] };
     }));
+    crashExport();
   }
 
   // New or existing capture settings in the standard pop-out (A5): one tap to
@@ -509,21 +523,21 @@
     const caps = (s._capture && s._capture.data && s._capture.data.captures) || [];
     const cap = name ? caps.find((c) => c.name === name) : null;
     if (name && !cap) return;
-    openTabbedPopout(s, cap ? 'Capture \u00b7 ' + cap.name : 'New packet capture', [{ label: 'Settings', fill: (pane, close) => {
+    openTabbedPopout(s, cap ? 'Capture \u00b7 ' + cap.name : 'Add capture point', [{ label: 'Settings', fill: (pane, close) => {
       const form = el('div', 'snmp-form acl-form');
       const sec = formSection('Capture');
       sec.body.classList.add('acl-stack');
       const nameIn = textInput(cap ? cap.name : (s.captureName || 'capture1')); nameIn.maxLength = 32;
       if (cap) nameIn.disabled = true;
-      sec.body.appendChild(field('Capture name', nameIn));
-      const dirSel = selectInput(['both', 'in', 'out'].map((v) => ({ label: v, value: v })), 'both');
-      sec.body.appendChild(field('Control-plane direction', dirSel));
-      const bufSel = selectInput(['linear', 'circular'].map((v) => ({ label: v, value: v })), (cap && cap.bufferTypeText) || 'linear');
-      sec.body.appendChild(field('Buffer type', bufSel));
+      sec.body.appendChild(field('Capture point name', nameIn));
+      const dirSel = wordsInput(['both', 'in', 'out'].map((v) => ({ label: sentenceCase(v), value: v })), 'both');
+      sec.body.appendChild(field('Capture direction', dirSel));
+      const bufSel = wordsInput(['linear', 'circular'].map((v) => ({ label: sentenceCase(v), value: v })), (cap && cap.bufferTypeText) || 'linear');
+      sec.body.appendChild(field('Buffer mode', bufSel));
       const num = (v, ph) => { const i = el('input'); i.type = 'number'; i.min = '0'; i.placeholder = ph; if (Number(v) > 0) i.value = String(v); return i; };
       const sizeIn = num(cap && cap.bufferSize, 'MB (optional)');
       sec.body.appendChild(field('Buffer size (MB)', sizeIn));
-      const filterSel = selectInput([{ label: 'match any', value: 'any' }, { label: 'match ACL', value: 'acl' }], cap && cap.filterText === 'acl' ? 'acl' : 'any');
+      const filterSel = wordsInput([{ label: 'Any traffic', value: 'any' }, { label: 'An ACL', value: 'acl' }], cap && cap.filterText === 'acl' ? 'acl' : 'any');
       sec.body.appendChild(field('Filter', filterSel));
       const aclIn = textInput(cap && cap.filterText === 'acl' ? (cap.aclName || '') : '', 'ACL name'); aclIn.maxLength = 32;
       const aclField = field('ACL name', aclIn);

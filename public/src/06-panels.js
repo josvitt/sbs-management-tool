@@ -8,7 +8,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsattvlan', 'fhsattport', 'fhsbind', 'fhsstatus', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'logservers', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'arpset', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind', 'dot1xhosts']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'ace', 'aclbind', 'stpports', 'qosports', 'trustports', 'dot1xports', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'lagset', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsattvlan', 'fhsattport', 'fhsbind', 'fhsstatus', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'logset', 'logservers', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'arpset', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind', 'dot1xhosts']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -20,6 +20,7 @@
   function reconcilePanelInPlace(s, p) {
     if (!p || !p._body || p.collapsed) return false;
     if (!KEYED_PANELS.has(p.key)) return false;
+    if (holdsChanges(p._body)) return true;   // changes wait for Apply: painted once they are sent or dropped
     const prev = s._ktReconcile, prevSeen = s._ktSeen, prevStruct = s._ktStructural;
     s._ktReconcile = true;
     s._ktSeen = new Set();
@@ -139,6 +140,7 @@
       const restoreRs = scrollKeeper(s);
       for (const p of visible) {
         if (p.kind === 'oid') continue;     // owns its own refresh cycle
+        if (holdsChanges(p._body)) continue;   // changes wait for Apply
         const keepScroll = p._body ? p._body.scrollTop : 0;
         paintPanelBody(s, p);
         if (p._body) p._body.scrollTop = keepScroll;
@@ -350,7 +352,7 @@
     const subLine = names.appendChild(el('small', '', opts.sub || ''));
     if (!opts.sub) subLine.hidden = true;
     head.appendChild(names);
-    const x = el('button', 'btn port-detail-x', 'Close'); x.type = 'button';
+    const x = el('button', 'btn port-detail-x', '\u00d7'); x.type = 'button'; x.title = 'Close'; x.setAttribute('aria-label', 'Close');
     x.addEventListener('click', close); head.appendChild(x);
     pop.appendChild(head);
 
@@ -538,7 +540,7 @@
 
     // A Configure page's port table opens only that page's settings: one tab,
     // or the part of one (PORT_FOCUS).
-    const shown = focus ? portFocusTabs(s, detail, focus, tabs, dot1xTab) : tabs;
+    const shown = focus ? portFocusTabs(s, detail, focus, tabs) : tabs;
 
     const out = openTabbedPopout(s, (opts.title || detail.name), shown, popTimers, {
       sub: info ? info.words : (opts.title ? '' : 'Interface'),
@@ -568,21 +570,31 @@
   // page's settings, or the parts of one. Keyed by the Every port view or
   // the feature card's form.
   const PORT_FOCUS = {
-    status: { tab: 'port' }, acl: { tab: 'acl' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { tab: 'stp' }, qos: { tab: 'qos' },
-    security: { parts: ['portsec'], label: 'Port Security' }, trust: { trust: true }, dot1x: { dot1x: true },
-    storm: { parts: ['storm'], label: 'Storm Control' }, lldp: { tab: 'discovery' }, udld: { parts: ['udld'], label: 'UDLD' },
+    status: { make: (s, d) => ({ label: 'Port Settings', fill: (pane) => {
+      pane.appendChild(el('div', 'card-sub', 'Loading settings…'));
+      const E = epPorts(s), x = E.list.concat(E.lags).find((y) => String(y.ifx) === String(d.ifIndex) && y.st);
+      fetchIfSettings(s, d.ifIndex).then((st) => {
+        clear(pane);
+        pane.appendChild(buildInterfaceSettings(s, d, st, x ? { admin: x.st.cls === 'shut' ? 'down' : 'up', words: x.st.up ? 'Up' : 'Down', prot: x.pf && x.pf.prot } : null));
+        closeBeside(pane);
+      }).catch((e) => { clear(pane); pane.appendChild(errLine('Could not read settings: ' + e.message)); });
+    } }) }, acl: { tab: 'acl' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { make: (s, d, i) => stpPortTab(s, i, 'stp') }, qos: { make: (s, d, i) => qosPortTab(s, i, 'trust') },
+    security: { parts: ['portsec'], label: 'Port Security' }, dot1x: { make: (s, d) => ({ label: 'Port Authentication', fill: (pane) => pane.appendChild(buildDot1xEditor(s, d, 'port')) }) },
+    dot1xhost: { make: (s, d) => ({ label: 'Host and Session Authentication', fill: (pane) => pane.appendChild(buildDot1xEditor(s, d, 'host')) }) },
+    dhcptrust: { make: (s, d, i) => secPortTab(s, i, 'dhcp') }, arptrust: { make: (s, d, i) => secPortTab(s, i, 'arp') }, ipsgport: { make: (s, d, i) => secPortTab(s, i, 'ipsg') },
+    rstp: { make: (s, d, i) => stpPortTab(s, i, 'rstp') },
+    storm: { parts: ['storm'], label: 'Storm Control' }, lldp: { parts: ['lldpport', 'lldpsends'], label: 'LLDP' }, udld: { parts: ['udld'], label: 'UDLD' },
     green: { tab: 'green' }, oui: { tab: 'vlans' }
   };
-  function portFocusTabs(s, detail, focus, tabs, dot1xTab) {
+  function portFocusTabs(s, detail, focus, tabs) {
     const f = PORT_FOCUS[focus];
     if (!f) return tabs;
     const ifn = Number(detail.ifIndex);
     let t = null;
     if (f.tab) t = tabs.find((x) => x.key === f.tab);
     else if (f.parts) t = portFeaturesTab(s, ifn, f.label, f.parts);
-    else if (f.trust) t = secPortTab(s, ifn);
-    else if (f.dot1x) t = dot1xTab;
-    return t ? [t] : tabs;
+    else if (f.make) t = f.make(s, detail, ifn);
+    return t ? [Object.assign({}, t, { fill: (pane, close) => { t.fill(pane, close); joinForms(pane); } })] : tabs;
   }
 
   /** What the port popout's actions need about a port, from the same reading as Every port. */

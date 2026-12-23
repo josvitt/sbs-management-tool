@@ -24,13 +24,14 @@
     { group: 'Configure', items: [
       { title: 'Administration', kids: [['sysset', 'System Settings'], ['console', 'Console Settings'], ['stack', 'Stack Management'], ['bluetooth', 'Bluetooth Settings'], ['users', 'User Accounts'], ['idle', 'Idle Session Timeout'],
         { title: 'Time Settings', kids: [['system', 'System Time'], ['sntpuni', 'SNTP Unicast'], ['sntpmulti', 'SNTP Multicast/Anycast'], ['sntpauth', 'SNTP Authentication'], ['timerange', 'Time Range'], ['recurring', 'Recurring Range']] },
+        { title: 'System Log', kids: [['logset', 'Log Settings'], ['logsrv', 'Remote Log Servers']] },
         ['cbd', 'Cisco Business Dashboard Settings'],
         { title: 'PNP', kids: [['pnp', 'PNP Settings']] },
         ['bonjour', 'Discovery - Bonjour'],
         { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpport', 'Port Settings'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpmedport', 'LLDP MED Port Settings'], ['lldpstatus', 'LLDP Port Status'], ['lldplocal', 'LLDP Local Information'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics'], ['lldpovl', 'LLDP Overloading']] },
         { title: 'Discovery - CDP', kids: [['cdp', 'Properties'], ['cdpif', 'Interface Settings'], ['cdplocal', 'CDP Local Information'], ['cdpnbr', 'CDP Neighbor Information'], ['cdpstats', 'CDP Statistics']] }] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
-        { title: 'Link Aggregation', kids: [['lag', 'LAG Management'], ['lacp', 'LACP']] },
+        { title: 'Link Aggregation', kids: [['lag', 'LAG Management'], ['lagset', 'LAG Settings'], ['lacp', 'LACP']] },
         { title: 'UDLD', kids: [['udld', 'UDLD Global Settings'], ['udldport', 'UDLD Interface Settings'], ['udldnbr', 'UDLD Neighbors']] },
         { title: 'PoE', kids: [['poe', 'Properties'], ['poeset', 'Settings']] },
         { title: 'Green Ethernet', kids: [['green', 'Properties'], ['greenport', 'Port Settings']] }] },
@@ -40,26 +41,27 @@
         ['pvlan', 'Private VLAN Settings'], ['gvrp', 'GVRP Settings'],
         { title: 'VLAN Groups', kids: [['vgmac', 'MAC-Based Groups'], ['vgmacmap', 'MAC-Based Groups to VLAN'], ['vgsub', 'Subnet-Based Groups'], ['vgsubmap', 'Subnet-Based Groups to VLAN'],
           ['vgproto', 'Protocol-Based Groups'], ['vgprotomap', 'Protocol-Based Groups to VLAN']] },
-        { title: 'Voice VLAN', kids: [['voice', 'Properties'], ['autovoice', 'Auto Voice VLAN'], ['ouiport', 'Telephony OUI Interface']] },
+        { title: 'Voice VLAN', kids: [['voice', 'Properties'], ['autovoice', 'Auto Voice VLAN'], ['voiceoui', 'Telephony OUI'], ['ouiport', 'Telephony OUI Interface']] },
         { title: 'Auto-Surveillance VLAN', kids: [['asvgen', 'ASV General Settings'], ['asvif', 'ASV Interface Settings']] },
         { title: 'Access Port Multicast TV VLAN', kids: [['tvgroups', 'Multicast Group to VLAN'], ['tvaccess', 'Port Multicast VLAN Membership']] },
         { title: 'Customer Port Multicast TV VLAN', kids: [['cpevlan', 'CPE VLAN to VLAN'], ['tvcustomer', 'Port Multicast VLAN Membership']] }] },
-      { title: 'Spanning Tree', kids: [['stp', 'STP Status & Global Settings'], ['stpif', 'STP Interface Settings'],
+      { title: 'Spanning Tree', kids: [['stp', 'STP Status & Global Settings'], ['stpif', 'STP Interface Settings'], ['rstpif', 'RSTP Interface Settings'],
         { title: 'MSTP', kids: [['mstpprops', 'MSTP Properties'], ['mstpinst', 'MSTP Instance Settings'], ['mstpif', 'MSTP Interface Settings'], ['mstpvlan', 'VLAN to MSTP Instance']] },
         { title: 'PVST', kids: [['pvstvlan', 'PVST VLAN Settings'], ['pvstif', 'PVST Interface Settings'], ['pvstincon', 'PVST Inconsistent Ports']] }] },
-      { title: 'MAC Address Tables', kids: [['macaging', 'Dynamic Address Settings'], ['mac', 'Dynamic Addresses'], ['macreserved', 'Reserved MAC Addresses']] },
+      { title: 'MAC Address Tables', kids: [['macstatic', 'Static Addresses'], ['macaging', 'Dynamic Address Settings'], ['mac', 'Dynamic Addresses'], ['macreserved', 'Reserved MAC Addresses']] },
       { title: 'Multicast', kids: [['mcprops', 'Properties'], ['mcmac', 'MAC Group Address'], ['mcip', 'IP Multicast Group Address'],
-        { title: 'IPv4 Multicast Configuration', kids: [['mcast', 'IGMP Snooping'], ['igmpif', 'IGMP Interface Settings'], ['igmpproxy', 'IGMP Proxy']] },
-        { title: 'IPv6 Multicast Configuration', kids: [['mld', 'MLD Snooping'], ['mldif', 'MLD Interface Settings'], ['mldproxy', 'MLD Proxy']] },
-        ['mcrouter', 'Multicast Router Port'], ['mcfwdall', 'Forward All'], ['mcunreg', 'Unregistered Multicast']] },
+        { title: 'IPv4 Multicast Configuration', kids: [['mcast', 'IGMP Snooping'], ['igmpif', 'IGMP Interface Settings'], ['igmpvlan', 'IGMP VLAN Settings'], ['igmpproxy', 'IGMP Proxy']] },
+        { title: 'IPv6 Multicast Configuration', kids: [['mld', 'MLD Snooping'], ['mldif', 'MLD Interface Settings'], ['mldvlan', 'MLD VLAN Settings'], ['mldproxy', 'MLD Proxy']] },
+        ['mcgroups', 'IGMP/MLD Snooping IP Multicast Group'], ['mcrouter', 'Multicast Router Port'], ['mcfwdall', 'Forward All'], ['mcunreg', 'Unregistered Multicast']] },
       { title: 'IPv4 Configuration', kids: [['ipv4', 'IPv4 Interface'], ['ipv4routes', 'IPv4 Static Routes'], ['ipv4fwd', 'IPv4 Forwarding Table'],
         { title: 'RIPv2', kids: [['ripprops', 'RIPv2 Properties'], ['ripset', 'RIPv2 Settings'], ['ripstats', 'RIPv2 Statistics'], ['rippeers', 'RIPv2 Peer Router Database']] },
         { title: 'Access List', kids: [['stdacl', 'Access List Settings'], ['stdaclsrc', 'Source IPv4 Address List']] },
         ['arp', 'ARP'], ['arpproxy', 'ARP Proxy'], ['udprelay', 'UDP Relay/IP Helper'],
-        { title: 'DHCP Snooping/Relay', kids: [['dhcpsrv', 'Properties'], ['opt82', 'Option 82 Settings']] },
+        { title: 'DHCP Snooping/Relay', kids: [['dhcpsrv', 'Properties'], ['opt82', 'Option 82 Settings'], ['dhcpif', 'Interface Settings'],
+          ['dhcptrust', 'DHCP Snooping Trusted Interfaces'], ['dhcpdb', 'DHCP Snooping Binding Database']] },
         { title: 'DHCP Server', kids: [['dhcpsprops', 'Properties'], ['dhcpspools', 'Network Pools'], ['dhcpsexcl', 'Excluded Addresses'], ['dhcpshosts', 'Static Hosts'],
           ['dhcpsopts', 'DHCP Options'], ['dhcpsbind', 'Address Binding']] }] },
-      { title: 'IPv6 Configuration', kids: [['ipv6', 'IPv6 Interfaces'], ['v6tunnel', 'IPv6 Tunnel'], ['ipv6addr', 'IPv6 Addresses'],
+      { title: 'IPv6 Configuration', kids: [['v6global', 'IPv6 Global Configuration'], ['ipv6', 'IPv6 Interfaces'], ['v6tunnel', 'IPv6 Tunnel'], ['ipv6addr', 'IPv6 Addresses'],
         { title: 'IPv6 Router Configuration', kids: [['v6ra', 'Router Advertisement'], ['v6prefix', 'IPv6 Prefixes']] },
         ['v6defrtr', 'IPv6 Default Router List'], ['v6nbr', 'IPv6 Neighbors'], ['v6preflist', 'IPv6 Prefix List'], ['v6acl', 'IPv6 Access List'], ['ipv6routes', 'IPv6 Routes'],
         { title: 'DHCPv6 Relay', kids: [['v6relayg', 'Global Destinations'], ['v6relayif', 'Interface Settings']] }] },
@@ -84,28 +86,36 @@
         ['tcpudp', 'TCP/UDP Services'],
         { title: 'Storm Control', kids: [['storm', 'Storm Control Settings']] },
         ['portsec', 'Port Security'],
-        { title: '802.1X Authentication', kids: [['dot1x', 'Properties'], ['dot1xport', 'Port Authentication'], ['supplicant', 'Supplicant Credentials'],
+        { title: '802.1X Authentication', kids: [['dot1x', 'Properties'], ['dot1xport', 'Port Authentication'], ['dot1xhost', 'Host and Session Authentication'], ['supplicant', 'Supplicant Credentials'], ['dot1xmac', 'MAC-Based Authentication Settings'],
           ['dot1xhosts', 'Authenticated Hosts'], ['locked', 'Locked Clients'], ['webauth', 'Web Authentication Customization'], ['dot1xsess', 'Authenticated Sessions']] },
-        { title: 'Denial of Service Prevention', kids: [['dos', 'Security Suite Settings'], ['dosmartian', 'Martian Addresses'],
+        { title: 'Denial of Service Prevention', kids: [['dos', 'Security Suite Settings'], ['dossynp', 'SYN Protection'], ['dosmartian', 'Martian Addresses'],
           ['dossyn', 'SYN Filtering'], ['dosrate', 'SYN Rate Protection'], ['dosicmp', 'ICMP Filtering'], ['dosfrag', 'IP Fragments Filtering']] },
         { title: 'IP Source Guard', kids: [['ipsg', 'Properties'], ['ipsgif', 'Interface Settings'], ['ipsgdb', 'Binding Database']] },
-        { title: 'ARP Inspection', kids: [['arpinsp', 'Properties'], ['arpif', 'Interface Settings'], ['arpacl', 'ARP Access Control'], ['arpvlan', 'VLAN Settings']] },
-        { title: 'IPv6 First Hop Security', kids: [['fhs', 'FHS Settings'], ['fhsattvlan', 'Policy Attachment (VLAN)'], ['fhsattport', 'Policy Attachment (Port)'],
-          ['fhsbind', 'Neighbor Binding Table'], ['fhsstatus', 'FHS Status'], ['fhsstats', 'FHS Statistics']] },
+        { title: 'ARP Inspection', kids: [['arpinsp', 'Properties'], ['arpif', 'Interface Settings'], ['arpacl', 'ARP Access Control'], ['arpaclrule', 'ARP Access Control Rules'], ['arpvlan', 'VLAN Settings']] },
+        { title: 'IPv6 First Hop Security', kids: [['fhs', 'FHS Settings'], ['fhsra', 'RA Guard Settings'], ['fhsdhcp', 'DHCPv6 Guard Settings'], ['fhsnd', 'ND Inspection Settings'],
+          ['fhsnb', 'Neighbor Binding Settings'], ['fhssg', 'IPv6 Source Guard Settings'],
+          ['fhsattvlan', 'Policy Attachment (VLAN)'], ['fhsattport', 'Policy Attachment (Port)'],
+          ['fhsbind', 'Neighbor Binding Table'], ['fhsprefix', 'Neighbor Prefix Table'], ['fhsstatus', 'FHS Status'], ['fhsstats', 'FHS Statistics']] },
         { title: 'Certificate Settings', kids: [['cacert', 'CA Certificate Settings'], ['carevoke', 'CA Certificate Revocation List']] }] },
-      { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acl', 'IPv4-Based ACL'], ['aclv6', 'IPv6-Based ACL'], ['aclif', 'IPv4 per Interface ACL']] },
+      { title: 'Access Control', kids: [['aclmac', 'MAC-Based ACL'], ['acemac', 'MAC-Based ACE'], ['acl', 'IPv4-Based ACL'], ['ace', 'IPv4-Based ACE'], ['aclv6', 'IPv6-Based ACL'], ['acev6', 'IPv6-Based ACE'],
+        ['aclbindvlan', 'ACL Binding (VLAN)'], ['aclbindport', 'ACL Binding (Port)'], ['aclif', 'IPv4 per Interface ACL']] },
       { title: 'Quality of Service', kids: [
-        { title: 'General', kids: [['qos', 'QoS Properties'], ['qoscos', 'CoS/802.1p to Queue'], ['qosdscp', 'DSCP to Queue'],
-          ['qosbw', 'Bandwidth'], ['qosqshape', 'Egress Shaping Per Queue'], ['qosvlanrate', 'VLAN Ingress Rate Limit'], ['qosiscsi', 'iSCSI']] },
+        { title: 'General', kids: [['qos', 'QoS Properties'], ['qosqueue', 'Queue'], ['qoscos', 'CoS/802.1p to Queue'], ['qosdscp', 'DSCP to Queue'],
+          ['qosbw', 'Bandwidth'], ['qosqshape', 'Egress Shaping Per Queue'], ['qosvlanrate', 'VLAN Ingress Rate Limit'], ['qosiscsi', 'iSCSI'], ['qostcp', 'TCP Congestion Avoidance']] },
         { title: 'QoS Basic Mode', kids: [['qosbasic', 'Global Settings'], ['qosports', 'Interface Settings']] },
-        { title: 'QoS Advanced Mode', kids: [['qosadv', 'Global Settings'], ['qosclass', 'Class Mapping'], ['qospolicer', 'Aggregate Policer'],
+        { title: 'QoS Advanced Mode', kids: [['qosadv', 'Global Settings'], ['qosoop', 'Out of Profile DSCP Mapping'], ['qosclass', 'Class Mapping'], ['qospolicer', 'Aggregate Policer'],
           ['qospolicy', 'Policy Table'], ['qospolclass', 'Policy Class Maps'], ['qosbind', 'Policy Binding']] }] },
-      { title: 'SNMP', kids: [['snmpengine', 'Engine ID'], ['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmpnotify', 'Notification Recipients SNMPv1,2'], ['snmpfilter', 'Notification Filter']] }] },
+      { title: 'SNMP', kids: [['snmpengine', 'Engine ID'], ['snmpviews', 'Views'], ['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmptraps', 'Trap Settings'], ['snmpnotify', 'Notification Recipients SNMPv1,2'], ['snmpnotify3', 'Notification Recipients SNMPv3'], ['snmpfilter', 'Notification Filter']] }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
       { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
       { key: 'reboot', title: 'Reboot' },
-      { title: 'Diagnostics', kids: [['capture', 'Onboard Packet Capture'], ['mirror', 'SPAN & RSPAN'], ['monitor', 'RMON'], ['sflow', 'sFlow'], ['ping', 'Ping'], ['traceroute', 'Traceroute'], ['locate', 'Locate Device']] },
+      { title: 'Diagnostics', kids: [
+        { title: 'SPAN & RSPAN', kids: [['rspanvlan', 'RSPAN VLAN'], ['mirror', 'Session Destinations'], ['mirrorsrc', 'Session Sources']] },
+        { title: 'Onboard Packet Capture', kids: [['capture', 'Capture Point Settings'], ['capbuf', 'Buffer File Operation']] },
+        { title: 'RMON', kids: [['rmonhist', 'History'], ['rmonev', 'Events'], ['monitor', 'Alarms']] },
+        { title: 'sFlow', kids: [['sflow', 'sFlow Receivers'], ['sflowif', 'sFlow Interface Settings']] },
+        ['ping', 'Ping'], ['traceroute', 'Traceroute'], ['locate', 'Locate Device']] },
       { key: 'cli', title: 'Command line' },
       { key: 'connection', title: 'App Settings' }] }
   ];
@@ -337,9 +347,49 @@
     snmpgroups: { title: 'Groups' },
     snmpusers: { title: 'Users' },
     snmp: { title: 'Communities' },
+    snmpviews: { title: 'Views' },
+    snmptraps: { title: 'Trap Settings' },
+    logset: { title: 'Log Settings' },
+    logsrv: { title: 'Remote Log Servers' },
     snmpnotify: { title: 'Notification Recipients SNMPv1,2' },
     snmpfilter: { title: 'Notification Filter' },
     snmpengine: { title: 'Engine ID' },
+    voiceoui: { title: 'Telephony OUI' },
+    rstpif: { title: 'RSTP Interface Settings' },
+    lagset: { title: 'LAG Settings' },
+    macstatic: { title: 'Static Addresses' },
+    igmpvlan: { title: 'IGMP VLAN Settings' },
+    mldvlan: { title: 'MLD VLAN Settings' },
+    mcgroups: { title: 'IGMP/MLD Snooping IP Multicast Group' },
+    dhcpif: { title: 'Interface Settings' },
+    dhcptrust: { title: 'DHCP Snooping Trusted Interfaces' },
+    dhcpdb: { title: 'DHCP Snooping Binding Database' },
+    v6global: { title: 'IPv6 Global Configuration' },
+    dot1xhost: { title: 'Host and Session Authentication' },
+    dot1xmac: { title: 'MAC-Based Authentication Settings' },
+    dossynp: { title: 'SYN Protection' },
+    arpaclrule: { title: 'ARP Access Control Rules' },
+    fhsra: { title: 'RA Guard Settings' },
+    fhsdhcp: { title: 'DHCPv6 Guard Settings' },
+    fhsnd: { title: 'ND Inspection Settings' },
+    fhsnb: { title: 'Neighbor Binding Settings' },
+    fhssg: { title: 'IPv6 Source Guard Settings' },
+    fhsprefix: { title: 'Neighbor Prefix Table' },
+    acemac: { title: 'MAC-Based ACE' },
+    ace: { title: 'IPv4-Based ACE' },
+    acev6: { title: 'IPv6-Based ACE' },
+    aclbindvlan: { title: 'ACL Binding (VLAN)' },
+    aclbindport: { title: 'ACL Binding (Port)' },
+    qosqueue: { title: 'Queue' },
+    qostcp: { title: 'TCP Congestion Avoidance' },
+    qosoop: { title: 'Out of Profile DSCP Mapping' },
+    snmpnotify3: { title: 'Notification Recipients SNMPv3' },
+    rspanvlan: { title: 'RSPAN VLAN' },
+    mirrorsrc: { title: 'Session Sources' },
+    capbuf: { title: 'Buffer File Operation' },
+    rmonhist: { title: 'History' },
+    rmonev: { title: 'Events' },
+    sflowif: { title: 'sFlow Interface Settings' },
     config: { title: 'Unsaved changes' },
     cfghist: { title: 'Versions' },
     cfgdl: { title: 'Backup and tech-support' },
@@ -680,7 +730,7 @@
       case 'metrics': paintPulse(s, body); return true;
       case 'checks': paintChecks(s, body, p); return true;
       case 'recent': paintRecentEvents(s, body, p); return true;
-      case 'stpports': case 'qosports': case 'trustports': case 'dot1xports': paintFeatureCard(s, body, p); return true;
+      case 'stpports': case 'qosports': case 'trustports': case 'dot1xports': paintEveryPortPanel(s, body, p); return true;
       case 'cfgfiles': paintCfgFiles(s, body, p); return true;
       case 'backup': paintBackup(s, body, p); return true;
       case 'ping': paintPing(s, body, p); return true;
@@ -1103,171 +1153,6 @@
     } }], []);
   }
 
-  // ---------- Ports cards in each category ----------
-
-  // A category's Ports card: the ports using the feature (or all of them),
-  // and "+ Change ports", which opens the front panel to pick any port and
-  // the same change form as Ports > Every port (buildBulkForm). `lags`:
-  // the switch's own page for it offers a LAG as well as a port, so the
-  // port channels are listed and picked too.
-  const FEATURE_CARDS = {
-    stpports: { view: 'stp', lags: true, form: 'stp', has: 'With a link', inUse: (x) => x.st.up, add: 'Change ports', verb: 'Change',
-      title: 'Change spanning tree on ports', lead: 'The tree as each port sees it. Change edge port, root guard, BPDU guard or BPDU handling, or turn STP off, on any port.',
-      risky: 'faces another switch. Turning spanning tree off or BPDU guard on there can cut this app off.' },
-    qosports: { view: 'qos', form: 'qos', lags: true, has: 'Changed from default', inUse: (x) => !!(x.qos && (x.qos.trust === false || x.qos.rateLimit || (x.qos.shaper && x.qos.shaper.on))),
-      add: 'Change ports', verb: 'Change', title: 'Change QoS on ports', lead: 'Ports whose trust or rate limits differ from the switch default. Every port trusts the marks unless it is turned off here.' },
-    trustports: { view: 'security', form: 'trust', lags: true, has: 'Trusted', inUse: (x) => !!(x.trust && (x.trust.dhcp || x.trust.arp)), add: 'Trust ports', verb: 'Change',
-      title: 'Trust ports for DHCP and ARP', lead: 'Trust the ports toward your DHCP server and your other switches. Untrusted ports have their DHCP and ARP checked.',
-      cols: ['DHCP', 'ARP', 'Plugged in'],
-      cells: (s, x) => [!x.trust ? { v: 'Reading…' } : { v: x.trust.dhcp ? 'Trusted' : 'Not trusted' }, !x.trust ? { v: 'Reading…' } : { v: x.trust.arp ? 'Trusted' : 'Not trusted' }, { v: pluggedWords(x) }] },
-    dot1xports: { view: 'security', form: 'dot1x', has: 'Asking', inUse: (x) => /^auto$/i.test(String((x.detail.dot1x || {}).control || '')), add: 'Add ports', verb: 'Change',
-      title: 'Make ports ask devices to sign in', lead: 'Only these ports check devices with 802.1X. Every other port lets devices straight in.',
-      cols: ['802.1X', 'Plugged in'],
-      cells: (s, x) => { const d1 = x.detail.dot1x || {}; return [{ v: (d1.control ? (D1X_CONTROL_WORDS[d1.control] || sentenceCase(d1.control)) : '—') + (d1.status ? ', ' + String(d1.status).toLowerCase() : '') }, { v: pluggedWords(x) }]; },
-      risky: 'faces another switch. If it cannot sign in, that link stops, and with it this app’s connection.' }
-  };
-
-  function paintFeatureCard(s, body, p) {
-    const cfg = FEATURE_CARDS[p.key];
-    if (!s._ktReconcile) clear(body);
-    const h = s.health;
-    if (!cfg || !h || !(h.interfaces || []).length) return;
-    const view = EP_VIEWS.find((v) => v.key === cfg.view) || EP_VIEWS[0];
-    if (!s._ktReconcile && s.target) for (const k of view.readers) panelEnsure(s, k);
-    const E = epPorts(s);
-    const ready = view.readers.every((k) => E.ready[k]);
-    s._fcAll = s._fcAll || {};
-    const all = !!s._fcAll[p.key];
-    const every = cfg.lags ? E.list.concat(E.lags) : E.list;
-    const using = ready ? every.filter(cfg.inUse) : [];
-    const rows = all ? every : using;
-    const shape = [ready ? 1 : 0, all ? 1 : 0, using.length, rows.length ? 1 : 0].join(':');
-    if (s._ktReconcile && p._fcShape !== shape) { s._ktStructural = true; return; }
-    p._fcShape = shape;
-    if (!s._ktReconcile) {
-      const seg = el('div', 'seg');
-      [cfg.has + (ready ? ' (' + using.length + ')' : ''), cfg.lags ? 'All ports and LAGs' : 'All ports'].forEach((t, i) => {
-        const b = el('button', null, t);
-        b.type = 'button';
-        b.setAttribute('aria-pressed', String(all === (i === 1)));
-        b.addEventListener('click', () => { if (s._fcAll[p.key] !== (i === 1)) { s._fcAll[p.key] = i === 1; repaintPanel(s, p.key); } });
-        seg.appendChild(b);
-      });
-      const add = headBtn('+ ' + cfg.add, () => openPortPicker(s, cfg));
-      add.classList.add('primary');
-      add.disabled = !s.target;
-      setHeadActions(p, [seg, add]);
-      if (cfg.lead) body.appendChild(el('p', 'lead', cfg.lead));
-    }
-    if (!ready) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reading the ports’ settings…')); return; }
-    if (!rows.length) {
-      if (!s._ktReconcile) {
-        const e = el('div', 'empty');
-        e.appendChild(document.createTextNode((cfg.lags ? 'No port or LAG is ' : 'No port is ') + cfg.has.toLowerCase() + ' yet. '));
-        const b = el('button', 'btn small primary', '+ ' + cfg.add);
-        b.type = 'button';
-        b.disabled = !s.target;
-        b.addEventListener('click', () => openPortPicker(s, cfg));
-        e.appendChild(b);
-        body.appendChild(e);
-      }
-      return;
-    }
-    const cols = cfg.cols || epColumns(cfg.view);
-    mountInto(body, s, p, 'fc:' + p.key, [cfg.lags ? 'Interface' : 'Port'].concat(cols, s.target ? [''] : []), rows.map((x) => {
-      const cells = [{ v: x.name, click: { open: () => openPortDetail(s, x.detail, { focus: cfg.form }) }, tag: x.lag ? 'In ' + x.lag : undefined }]
-        .concat(cfg.cells ? cfg.cells(s, x) : epCells(s, cfg.view, x));
-      if (s.target) cells.push({ cellNode: actGroup([actBtn(cfg.inUse(x) ? 'Edit' : cfg.verb, () => openPortPicker(s, cfg, [x.ifx]), '', cfg.title + ': ' + x.name)]), sig: cfg.inUse(x) ? 'e' : 'a' });
-      return { key: 'p:' + x.ifx, cells };
-    }));
-  }
-
-  /**
-   * The front-panel picker: every port drawn as it sits on the switch,
-   * outlined when it already uses the feature. Pick any ports, then set
-   * them with the change form below, which follows the picked ports.
-   */
-  function openPortPicker(s, cfg, pre) {
-    const view = EP_VIEWS.find((v) => v.key === cfg.view) || EP_VIEWS[0];
-    if (s.target) for (const k of view.readers) panelEnsure(s, k);
-    const picked = new Set((pre || []).map(String));
-    openTabbedPopout(s, cfg.title, [{ label: cfg.title, fill: (pane, close) => {
-      const E = epPorts(s);
-      // The port channels go in a row of their own under the front panel.
-      const lags = cfg.lags ? E.lags : [];
-      const pool = E.list.concat(lags);
-      pane.appendChild(el('div', 'step', lags.length ? '1. Pick the ports and LAGs' : '1. Pick the ports'));
-      const legend = el('div', 'pick-legend');
-      for (const [cls, t] of [['has', cfg.has], ['on', 'Picked'], ['up', 'Link up']]) {
-        const sp = el('span');
-        sp.appendChild(el('i', 'lg-' + cls));
-        sp.appendChild(document.createTextNode(t));
-        legend.appendChild(sp);
-      }
-      pane.appendChild(legend);
-      const face = el('div', 'fp-face ep-face pickgrid');
-      const btns = new Map();
-      const pickBtn = (x, label) => {
-        const has = cfg.inUse(x);
-        const b = el('button', 'fp-port ep-pick' + (x.st.fault ? ' st-fault' : (x.st.cls === 'shut' ? ' st-shut' : (x.st.up ? ' st-up' : ''))) + (has ? ' has' : ''), label);
-        b.type = 'button';
-        b.title = x.name + ', ' + x.st.word + (has ? ', ' + cfg.has.toLowerCase() : '');
-        b.setAttribute('aria-label', x.name);
-        b.addEventListener('click', () => { const k = String(x.ifx); if (picked.has(k)) picked.delete(k); else picked.add(k); paint(); });
-        btns.set(String(x.ifx), b);
-        return b;
-      };
-      for (const list of E.face.blocks) {
-        const block = el('div', 'fp-block');
-        for (const r of list) {
-          const x = E.list.find((y) => y.r === r);
-          if (!x) continue;
-          const b = pickBtn(x, faceLabel(x.name));
-          placeOnFace(b, x.name, list, r);
-          block.appendChild(b);
-        }
-        face.appendChild(block);
-      }
-      pane.appendChild(face);
-      if (lags.length) {
-        const row = el('div', 'pick-lags');
-        row.appendChild(el('span', 'pick-lags-label', 'LAGs'));
-        for (const x of lags) row.appendChild(pickBtn(x, x.name));
-        pane.appendChild(row);
-      }
-      const tools = el('div', 'pick-tools');
-      const summary = el('span', 'grow');
-      tools.appendChild(summary);
-      const quick = (label, test, from) => { const b = el('button', 'btn small', label); b.type = 'button'; b.addEventListener('click', () => { (from || pool).filter(test).forEach((x) => picked.add(String(x.ifx))); paint(); }); tools.appendChild(b); };
-      quick(lags.length ? 'With a link' : 'Ports with a link', (x) => x.st.up);
-      if (!/^with a link$/i.test(cfg.has)) quick(cfg.has, cfg.inUse);
-      quick('Copper ports', (x) => !/^te|^xe/i.test(x.name), E.list);
-      const clr = el('button', 'btn small', 'Clear'); clr.type = 'button';
-      clr.addEventListener('click', () => { picked.clear(); paint(); });
-      tools.appendChild(clr);
-      pane.appendChild(tools);
-      const warn = el('div', 'warnline');
-      pane.appendChild(warn);
-      pane.appendChild(el('div', 'step', '2. Set them'));
-      const form = el('div', 'pick-form');
-      pane.appendChild(form);
-      const paint = () => {
-        for (const [k, b] of btns) b.setAttribute('aria-pressed', picked.has(k) ? 'true' : 'false');
-        const list = pool.filter((x) => picked.has(String(x.ifx)));
-        summary.textContent = list.length
-          ? nOf(list.length, lags.length ? 'interface' : 'port') + ': ' + (list.length > 6 ? list.slice(0, 6).map((x) => x.name).join(', ') + ' and ' + (list.length - 6) + ' more' : list.map((x) => x.name).join(', '))
-          : (lags.length ? 'Nothing picked yet. Click ports or LAGs above.' : 'No ports picked yet. Click ports above.');
-        const risky = cfg.risky ? list.filter((x) => x.uplink) : [];
-        warn.hidden = !risky.length;
-        warn.textContent = risky.length ? risky.map((x) => x.name).join(', ') + ' ' + cfg.risky : '';
-        clear(form);
-        if (!list.length) { form.appendChild(el('div', 'card-sub', lags.length ? 'Pick at least one port or LAG above.' : 'Pick at least one port above.')); return; }
-        buildBulkForm(s, cfg.form, list, form, close);
-      };
-      paint();
-    } }], [], { wide: true, sub: s.sysName || s.host });
-  }
-
   // ---------- Maintain: the configuration files ----------
 
   /**
@@ -1403,7 +1288,9 @@
   // matches them as whole words (findMatches); they are never shown.
   const FIND_WORDS = {
     home: 'dashboard status overview',
-    activity: 'syslog log server remote logging traps',
+    activity: 'syslog log logging traps',
+    logset: 'syslog logging severity',
+    logsrv: 'syslog collector',
     ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters',
     lag: 'port channel port-channel etherchannel lacp bundle',
     lacp: 'lacp system priority port priority timeout link aggregation',
@@ -1424,7 +1311,21 @@
     dhcpshosts: 'dhcp server reservation static',
     dhcpsopts: 'dhcp server option',
     dhcpsbind: 'dhcp server leases bindings',
-    acl: 'acl ace access-list permit deny filter block',
+    acl: 'acl access-list permit deny filter block',
+    ace: 'acl access-list rule rules entry permit deny',
+    acemac: 'acl access-list rule rules entry permit deny mac',
+    acev6: 'acl access-list rule rules entry permit deny ipv6',
+    aclbindvlan: 'acl access-list access-group apply vlan',
+    aclbindport: 'acl access-list access-group apply port interface',
+    macstatic: 'fdb forwarding database static mac',
+    lagset: 'port channel port-channel etherchannel speed description',
+    dhcptrust: 'dhcp snooping trust port',
+    dhcpif: 'dhcp snooping relay vlan',
+    dhcpdb: 'dhcp snooping bindings leases',
+    rspanvlan: 'rspan remote span mirror',
+    mirrorsrc: 'mirror mirroring monitor session source',
+    dot1xhost: 'aaa nac single host multiple sessions violation',
+    dot1xmac: 'aaa nac mab mac authentication bypass',
     aclmac: 'acl ace access-list permit deny filter block mac',
     aclv6: 'acl ace access-list permit deny filter block ipv6',
     aclif: 'acl ace access-list permit deny filter interface port rules',
@@ -1447,7 +1348,7 @@
     cfgdl: 'export',
     firmware: 'upgrade update image software',
     reboot: 'restart reload factory reset defaults erase wipe clear startup',
-    mirror: 'mirror mirroring monitor session rspan remote span vlan',
+    mirror: 'mirror mirroring monitor session span destination',
     lldpovl: 'lldp overload overloaded tlv frame size',
     arp: 'arp table age out aging clear entries mac ip neighbour',
     udldnbr: 'udld neighbour neighbours neighbor unidirectional',
@@ -1506,14 +1407,14 @@
     }
     const extra = [['Save to startup', 'config'], ['Download the configuration', 'cfgdl'], ['show tech-support', 'cfgdl'], ['Install firmware', 'firmware'],
       ['Time zone', 'system'], ['Summer time', 'system'], ['SNTP', 'sntpuni'], ['Time servers', 'sntpuni'], ['Clock source', 'system'], ['Poll interval', 'sntpuni'], ['SNTP authentication', 'sntpauth'], ['SNTP multicast and anycast', 'sntpmulti'], ['Local users', 'users'], ['Management access list', 'mgmtrules'], ['Plug and Play', 'pnp'], ['Restore a configuration', 'cfghist'], ['SSH and Telnet', 'tcpudp'], ['Communities', 'snmp'], ['Notification recipients', 'snmpnotify'], ['SNMPv3 users', 'snmpusers'], ['SNMPv3 groups', 'snmpgroups'],
-      ['RADIUS', 'dot1x'], ['TACACS+', 'dot1x'], ['802.1X', 'dot1x'], ['PortFast', 'stpif'], ['BPDU guard', 'stpif'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['ISATAP', 'v6tunnel'], ['DHCPv6 relay', 'v6relayg'], ['Neighbor discovery', 'v6nbr'], ['Default gateway', 'ipv4'],
-      ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'mac'], ['Storm control', 'portsec'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
-      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mld'], ['Phone makers (OUI)', 'voice'], ['Trusted ports', 'dhcpsrv'], ['ARP inspection', 'dhcpsrv'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'dhcpsrv'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dos'], ['Martian addresses', 'dosmartian'], ['RA guard', 'fhs'], ['DHCPv6 guard', 'fhs'], ['ND inspection', 'fhs'], ['Neighbor binding', 'fhs'], ['IPv6 source guard', 'fhs'],
-      ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Reboot later', 'reboot'], ['Restore to factory defaults', 'reboot', 'factory reset wipe erase'], ['Clear startup configuration', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'monitor'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
+      ['RADIUS', 'radius'], ['TACACS+', 'tacacs'], ['802.1X', 'dot1x'], ['PortFast', 'stpif'], ['BPDU guard', 'stpif'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['ISATAP', 'v6tunnel'], ['DHCPv6 relay', 'v6relayg'], ['Neighbor discovery', 'v6nbr'], ['Default gateway', 'ipv4'],
+      ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'macstatic'], ['Storm control', 'storm'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
+      ['IGMP snooping', 'mcast'], ['MLD snooping', 'mld'], ['Phone makers (OUI)', 'voiceoui'], ['Trusted ports', 'dhcptrust'], ['ARP inspection', 'arpinsp'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'ipsg'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dossynp'], ['Martian addresses', 'dosmartian'], ['RA guard', 'fhsra'], ['DHCPv6 guard', 'fhsdhcp'], ['ND inspection', 'fhsnd'], ['Neighbor binding', 'fhsnb'], ['IPv6 source guard', 'fhssg'],
+      ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Reboot later', 'reboot'], ['Restore to factory defaults', 'reboot', 'factory reset wipe erase'], ['Clear startup configuration', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'rmonhist'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['Read everything now', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
-      ['Logging levels', 'activity'], ['Log buffer', 'activity'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
+      ['Logging levels', 'logset'], ['Log buffer', 'logset'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'home'], ['SFP light levels', 'home'], ['Transceiver temperature', 'home'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
-      ['PoE power limit', 'poe'], ['LLDP-MED network policies', 'voice'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'idle'],
+      ['PoE power limit', 'poeset'], ['LLDP-MED network policies', 'lldpmed'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'idle'],
       ['SSH keys', 'ssh'], ['SSH host keys', 'sshsrvauth'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
     for (const [t, pg, words] of extra) {
       const where = (navOf(pg) || {}).label || PAGES[pg].title;

@@ -857,6 +857,67 @@ func (r *R) SetPasswordRecovery(on bool) (M, error) {
 	return out, nil
 }
 
+// SetPasswordRules changes Login Settings' password strength rules: the
+// fewest characters (rlAAAMinPasswordLength), how often a character may come
+// in a row (rlAAAPasswordComplexityCharRepeat), no keyboard or counting order
+// (rlAAAPasswordComplexityNotSequentialQwerty) and how many classes of
+// character (rlAAAPasswordComplexityMinClasses). The limits are the ones on
+// the switch's own page.
+func (r *R) SetPasswordRules(p M) (M, error) {
+	var vbs []SetVBAlias
+	var kv []KV
+	want, out := map[string]int{}, M{}
+	add := func(name string, v int) {
+		vbs, kv = append(vbs, I(sysOID(name), v)), append(kv, KV{name, sysOID(name)})
+		want[name] = v
+	}
+	for _, x := range []struct {
+		key, name, label string
+		min, max         float64
+	}{{"minLength", "pwMinLength", "The minimal password length", 8, 64}, {"maxRepeat", "pwRepeat", "The allowed character repetition", 1, 16},
+		{"minClasses", "pwMinClasses", "The number of character classes", 1, 4}} {
+		if !is(p, x.key) {
+			continue
+		}
+		n := Number(p[x.key])
+		if !isWhole(n) || n < x.min || n > x.max {
+			return nil, Fail(x.label + " must be a whole number from " + NumStr(x.min) + " to " + NumStr(x.max) + ".")
+		}
+		add(x.name, int(n))
+		out[x.key] = n
+	}
+	if is(p, "notSequence") {
+		on, v := Truthy(p["notSequence"]), 2
+		if on {
+			v = 1
+		}
+		add("pwNotSequence", v)
+		out["notSequence"] = on
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	t, err := r.TryForms([]Form{{"one SET", [][]SetVBAlias{vbs}}}, func() (bool, error) {
+		back, err := r.GetScalars(kv, 0)
+		if err != nil {
+			return false, err
+		}
+		for k, v := range want {
+			if !numIs(back[k], v) {
+				return false, nil
+			}
+		}
+		return true, nil
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range t.M() {
+		out[k] = v
+	}
+	return out, nil
+}
+
 // SetAutoProvision is setAutoProvision: 'config', 'firmware' or 'pnp'.
 // Plug and Play is written on the static table's "next" row (row 1): off
 // is admin disable (1) with its owner static (2) in one PDU, as the

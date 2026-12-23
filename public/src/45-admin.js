@@ -27,20 +27,6 @@
   // days come from its list.
   const recurringWords = (x) => (x.day ? dayWord(x.day) + ' ' : '') + x.time;
 
-  // One text setting's form (location, contact): its box and Set.
-  function adminTextTab(s, key, title, value, max) {
-    return { label: title, fill: (pane) => {
-      const sec = formSection(title);
-      const box = textInput(value || ''); box.maxLength = max; box.size = 40;
-      sec.body.appendChild(field(title + ' (up to ' + max + ' characters)', box));
-      pane.appendChild(sec.sec);
-      const { actions, apply } = applyActions('Set');
-      apply.addEventListener('click', (e) => panelWrite('admin', e.currentTarget, s, '/api/admin/system', { [key]: box.value },
-        'Set the ' + title.toLowerCase(), () => { adoptIdentity(s, { [key === 'location' ? 'sysLocation' : 'sysContact']: box.value }); closePopoutOf(pane)(); }));
-      pane.appendChild(actions);
-    } };
-  }
-
   // The host name's form: the switch's default, or one set here.
   function hostNameTab(s, host) {
     return { label: 'Host Name', fill: (pane) => {
@@ -65,10 +51,10 @@
     } };
   }
 
-  // A setting row whose value changes in a popout.
-  function adminChangeRow(s, key, title, desc, words, tab, sig) {
-    return settingRow(key, title, desc, { cellNode: actGroup([el('span', 'set-value', words),
-      actBtn('Change', () => openTabbedPopout(s, title, [tab], []), null, 'Change the ' + title.toLowerCase())]), sig });
+  // System Location and System Contact: a text box each.
+  function adminTextRow(s, key, title, desc, value) {
+    return settingRow(key, title, desc, { cellNode: textSet(value, (v, btn) => panelWrite('admin', btn, s, '/api/admin/system', { [key]: v },
+      'Set the ' + title.toLowerCase(), () => adoptIdentity(s, { [key === 'location' ? 'sysLocation' : 'sysContact']: v })), title, { max: 160 }), sig: key + ':' + value });
   }
 
   function paintSysSettingsPanel(s, body, p) {
@@ -80,12 +66,10 @@
     const host = d.host || {};
     mountSettings(body, s, p, 'sysset:rows', [
       settingRow('descr', 'System Description', 'What the switch says it is.', { v: sc('sysDescr') || 'Not reported' }),
-      adminChangeRow(s, 'location', 'System Location', 'Where the switch is, up to 160 characters.', loc || 'Not set',
-        adminTextTab(s, 'location', 'System Location', loc, 160), 'loc:' + loc),
-      adminChangeRow(s, 'contact', 'System Contact', 'Who looks after the switch, up to 160 characters.', contact || 'Not set',
-        adminTextTab(s, 'contact', 'System Contact', contact, 160), 'contact:' + contact),
-      adminChangeRow(s, 'host', 'Host Name', 'The switch’s name. Default: ' + (host.defaultName || 'switch and the end of its MAC address') + '.',
-        (name || host.name || '') + (host.userDefined ? '' : ' (default)'), hostNameTab(s, host), 'host:' + name + ':' + JSON.stringify(host))
+      adminTextRow(s, 'location', 'System Location', 'Where the switch is.', loc),
+      adminTextRow(s, 'contact', 'System Contact', 'Who looks after the switch.', contact),
+      settingRow('host', 'Host Name', 'The switch’s name. Default: ' + (host.defaultName || 'switch and the end of its MAC address') + '.',
+        { cellNode: formSet(hostNameTab(s, host)), sig: 'host:' + name + ':' + JSON.stringify(host) })
     ]);
   }
 
@@ -95,11 +79,23 @@
     if (!d) return;
     const c = d.console || {};
     const cur = c.auto ? 'auto' : String(c.baud || '');
-    const opts = [{ value: 'auto', label: 'Auto Detection' }].concat(CONSOLE_BAUDS.map((b) => ({ value: String(b), label: 'Static, ' + b + ' bits/sec' })));
+    // Auto Detection or Static with its speed, as on the switch's page.
+    const speedCtl = () => {
+      const wrap = el('span', 'set-ctl');
+      const way = choicePick([{ value: 'auto', label: 'Auto Detection' }, { value: 'static', label: 'Static' }], c.auto ? 'auto' : 'static', 'Console port baud rate');
+      const speed = selectInput(CONSOLE_BAUDS.map((x) => ({ value: String(x), label: String(x) })), String(c.baud || 115200));
+      speed.setAttribute('aria-label', 'Bits/sec');
+      const gate = () => { speed.disabled = way.value() === 'auto'; };
+      way.node.addEventListener('change', gate);
+      wrap.appendChild(way.node); wrap.appendChild(speed); wrap.appendChild(el('span', 'set-unit', 'bits/sec'));
+      const value = () => (way.value() === 'auto' ? 'auto' : speed.value);
+      gate();
+      return staged(wrap, { dirty: () => value() !== cur, reset: () => { way.set(c.auto ? 'auto' : 'static'); speed.value = String(c.baud || 115200); gate(); },
+        send: (btn) => panelWrite('admin', btn, s, '/api/admin/console', way.value() === 'auto' ? { auto: true } : { auto: false, baud: Number(speed.value) }, 'Set the console speed') });
+    };
     mountSettings(body, s, p, 'console:rows', [
       settingRow('baud', 'Console Port Baud Rate', 'How fast the console port talks. Auto detection matches the computer plugged in; a static speed must match its terminal. Default: 115200.',
-        c.auto == null ? { v: 'Not reported' } : { cellNode: selectSet(opts, cur, (v, btn) => panelWrite('admin', btn, s, '/api/admin/console',
-          v === 'auto' ? { auto: true } : { auto: false, baud: Number(v) }, 'Set the console speed'), 'Console port baud rate'), sig: 'baud:' + cur })
+        c.auto == null ? { v: 'Not reported' } : { cellNode: speedCtl(), sig: 'baud:' + cur })
     ]);
   }
 

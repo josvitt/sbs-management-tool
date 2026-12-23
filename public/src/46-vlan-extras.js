@@ -48,8 +48,6 @@
     if (!d) return;
     const g = d.gvrp || {};
     const ports = g.ports || [];
-    const portWrite = (btn, ifx, setting, on) => panelWrite('vlanextras', btn, s, '/api/vlan-extras/gvrp-port',
-      { ifIndex: ifx, set: { [setting]: on } }, on ? 'On' : 'Off');
     mountSettings(body, s, p, 'gvrp:global', [
       settingRow('on', 'GVRP Global Status', 'Lets the switch learn and announce VLANs with neighbouring switches over GVRP.',
         toggleCell(g.on, (btn) => panelWrite('vlanextras', btn, s, '/api/vlan-extras/gvrp', { on: !g.on }, g.on ? 'On' : 'Off'),
@@ -65,13 +63,31 @@
       return;
     }
     if (!s._ktReconcile) body.appendChild(subHead('GVRP Setting Table', 'Dynamic VLAN Creation lets a port add VLANs it learns; GVRP Registration lets it join them.').node);
-    mountInto(body, s, p, 'gvrp:ports', ['Interface', 'GVRP State', 'Dynamic VLAN Creation', 'GVRP Registration'], ports.map((x) => ({
-      key: String(x.ifIndex),
-      cells: [{ v: portNameOf(s, x.ifIndex) },
-        toggleCell(x.gvrp, (btn) => portWrite(btn, x.ifIndex, 'gvrp', !x.gvrp), { label: 'GVRP State on ' + portNameOf(s, x.ifIndex) }),
-        toggleCell(x.dynamicCreation, (btn) => portWrite(btn, x.ifIndex, 'dynamicCreation', !x.dynamicCreation), { label: 'Dynamic VLAN Creation on ' + portNameOf(s, x.ifIndex) }),
-        toggleCell(x.registration, (btn) => portWrite(btn, x.ifIndex, 'registration', !x.registration), { label: 'GVRP Registration on ' + portNameOf(s, x.ifIndex) })]
-    })));
+    const row = (x) => ({ key: 'gv:' + x.ifIndex, cells: [{ v: portNameOf(s, x.ifIndex) }, { v: onWord(x.gvrp) }, { v: onWord(x.dynamicCreation) }, { v: onWord(x.registration) },
+      { cellNode: actGroup([actBtn('Edit', () => openGvrpPorts(s, [x]), '', 'Edit ' + portNameOf(s, x.ifIndex))]), sig: 'e' }] });
+    mountInto(body, s, p, 'gvrp:ports', ['Interface', 'GVRP State', 'Dynamic VLAN Creation', 'GVRP Registration', ''], ports.map(row),
+      { editMany: (keys) => openGvrpPorts(s, ports.filter((x) => keys.includes('gv:' + x.ifIndex))) });
+  }
+
+  /** The Edit window of the GVRP Setting Table, for one interface or several. */
+  function openGvrpPorts(s, xs) {
+    const one = xs.length === 1;
+    const f = [['gvrp', 'GVRP State'], ['dynamicCreation', 'Dynamic VLAN Creation'], ['registration', 'GVRP Registration']].map(([key, label]) => {
+      if (one) { const b = enableBox(xs[0][key], label); return { key, label, node: b.node, on: b.on }; }
+      const c = choicePick([{ label: 'Leave as it is', value: '' }, { label: 'Enable', value: '1' }, { label: 'Disable', value: '0' }], '', label);
+      return { key, label, node: c.node, on: () => (c.value() === '' ? null : c.value() === '1') };
+    });
+    fieldsDialog(s, 'Edit GVRP Setting', [!one && ['Interfaces', el('span', 'mono', xs.map((x) => portNameOf(s, x.ifIndex)).join(', '))],
+      ...f.map((x) => [x.label, x.node])], (btn) => {
+      const steps = [];
+      for (const x of xs) {
+        const set = {};
+        for (const k of f) if (k.on() != null && k.on() !== !!x[k.key]) set[k.key] = k.on();
+        if (Object.keys(set).length) steps.push(['/api/vlan-extras/gvrp-port', { ifIndex: x.ifIndex, set }]);
+      }
+      if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+      panelWriteAll('vlanextras', btn, s, steps, 'Edit GVRP Setting');
+    });
   }
 
   // ---- VLAN Groups ----
@@ -146,7 +162,7 @@
     let check;
     if (def.kind === 'mac') {
       const mac = textInput('', '00:00:5e:00:53:00'); mac.setAttribute('aria-label', 'MAC address'); mac.size = 18;
-      const maskMode = selectInput([{ label: 'Host (48)', value: 'host' }, { label: 'Length', value: 'len' }], 'host');
+      const maskMode = wordsInput([{ label: 'Host (48)', value: 'host' }, { label: 'Length', value: 'len' }], 'host');
       const len = numberBox('', 9, 48, 'Prefix mask length');
       sec.body.appendChild(field('MAC Address', mac));
       sec.body.appendChild(field('Prefix Mask', maskMode));

@@ -56,10 +56,8 @@
   }
 
   /**
-   * The 802.1X switch-wide settings. The three that matter most (on or off,
-   * the guest VLAN and its timeout) are setting rows that apply at once;
-   * MAC authentication and the traps are a form under "More 802.1X
-   * settings", built on a full paint. Returns whether the switch has 802.1X.
+   * The 802.1X switch-wide settings, one row each in the switch's order.
+   * Returns whether the switch has 802.1X.
    */
   function buildDot1xGlobal(s, body, h, p) {
     const sc = (name) => (h.scalars && h.scalars[name]);
@@ -75,7 +73,7 @@
     const curGuest = dvS('rldot1xGuestVlanVID') != null ? String(dvS('rldot1xGuestVlanVID')) : '0';
     const voiceVid = String(dvS('vlanVoiceOperVid') || '').replace(/[^\d]/g, '');
     const vlanList = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => Number.isFinite(n) && n > 1 && String(n) !== voiceVid).sort((a, b) => a - b);
-    const gOpts = [{ label: 'None', value: '0' }].concat(vlanList.map((v) => ({ label: vlanLabel(s, v), value: String(v) })));
+    const gOpts = [].concat(vlanList.map((v) => ({ label: vlanLabel(s, v), value: String(v) })));
     // Keep the current value visible even if it's VLAN 1 or the voice VLAN (so state is honest).
     if (curGuest !== '0' && !vlanList.some((v) => String(v) === curGuest)) gOpts.push({ label: curGuest + (curGuest === voiceVid ? ' (voice)' : (curGuest === '1' ? ' (default)' : '')), value: curGuest });
     const rawTime = dvS('rldot1xGuestVlanTimeInterval');
@@ -98,159 +96,86 @@
       if (!s._ktReconcile) body.appendChild(offNote('Turn on port-based authentication to set its guest VLAN, MAC authentication and traps', kept));
       return true;
     }
+    const gOn = enableBox(curGuest !== '0', 'Guest VLAN');
+    const gId = selectInput(gOpts, curGuest !== '0' ? curGuest : (gOpts[0] || {}).value);
+    gId.setAttribute('aria-label', 'Guest VLAN ID');
+    const gCtl = el('span', 'set-ctl'); gCtl.appendChild(gId);
+    const gSync = () => { gId.disabled = !gOn.on(); };
+    gOn.onChange(gSync); gSync();
+    stagedTogether([gOn.node, gCtl], {
+      value: () => (gOn.on() ? gId.value : '0'),
+      send: (val, btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.guestVid.oid + '.0', type: 'Gauge', value: parseInt(val, 10) }], 'Set the guest VLAN'),
+      reset: () => { gOn.set(curGuest !== '0'); if (curGuest !== '0') gId.value = curGuest; gSync(); }
+    });
+    const gSig = 'g:' + curGuest + ':' + gOpts.map((o) => o.value + o.label).join(',');
     mountSettings(body, s, p, 'd1x:sw', [
       onRow,
       // rldot1xGuestVlanVID is a VlanIndex - this firmware wants it as Gauge,
       // not Integer (Integer gave WrongType), matching the switchport VLAN writes.
-      settingRow('guest', 'Guest VLAN', 'Where devices go when they can’t sign in.',
-        { cellNode: selectSet(gOpts, curGuest, (val, btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.guestVid.oid + '.0', type: 'Gauge', value: parseInt(val, 10) }], 'Set the guest VLAN'), 'Guest VLAN'),
-          sig: 'g:' + curGuest + ':' + gOpts.map((o) => o.value + o.label).join(',') }),
+      settingRow('guest', 'Guest VLAN', 'Puts devices that can’t sign in on a VLAN of their own.', { cellNode: gOn.node, sig: gSig }),
+      settingRow('guestid', 'Guest VLAN ID', '', { cellNode: gCtl, sig: gSig }),
       settingRow('gtime', 'Guest VLAN timeout', 'Seconds a port waits for a sign-in before it puts the device in the guest VLAN.',
         timeCtl ? { cellNode: timeCtl, sig: 't:' + curTime } : { v: 'Not reported' })
     ]);
-    if (s._ktReconcile) return true;
+    const sub = (title) => { if (!s._ktReconcile) body.appendChild(subHead(title, '').node); };
+    const numOf = (name) => { const v = String(dvS(name) == null ? '' : dvS(name)); const m = v.match(/\((\d+)\)/) || v.match(/^(\d+)$/); return m ? parseInt(m[1], 10) : 0; };
 
-    body.appendChild(subHead('More 802.1X settings', 'MAC authentication, and the traps the switch sends.').node);
-    const wrap = el('div', 'd1xg');
-    // The label names its control (aria-label), so a screen reader says which setting this is.
-    const field = (grid, label, node, narrow) => { const f = el('div', 'd1xg-field' + (narrow ? ' narrow' : '')); f.appendChild(el('label', '', label)); node.setAttribute('aria-label', label); f.appendChild(node); grid.appendChild(f); return node; };
-
-    // MAB (MAC Authentication Bypass) global settings: the format of the
-    // username the switch builds from a client's MAC when doing MAC auth.
-    wrap.appendChild(el('div', 'aaa-sub', 'MAC authentication (MAB)'));
-    const mabGrid = el('div', 'd1xg-grid');
-    // RADIUS attribute format: EAP (true) vs PAP/Call-Check (false).
-    const eapSel = el('select'); for (const o of [['on', 'EAP'], ['off', 'PAP (Call-Check)']]) { const op = el('option', '', o[1]); op.value = o[0]; eapSel.appendChild(op); }
-    eapSel.value = truthy(dvS('rldot1xMacAuthEapEnabled')) ? 'on' : 'off';
-    field(mabGrid, 'RADIUS format', eapSel);
-    // Username group size (how MAC octets are grouped): 1 / 2 / 4 / 12.
-    const gsCur = String(dvS('rldot1xMacAuthUserGroupsize') || '').replace(/[^\d]/g, '') || '2';
-    const gsSel = el('select'); for (const g of ['1', '2', '4', '12']) { const o = el('option', '', g); o.value = g; gsSel.appendChild(o); }
-    gsSel.value = ['1', '2', '4', '12'].indexOf(gsCur) >= 0 ? gsCur : '2';
-    field(mabGrid, 'Group size', gsSel, true);
-    // Separator: hyphen(1) / colon(2) / dot(3).
-    const sepMap = { '1': 'hyphen', '2': 'colon', '3': 'dot' };
-    const sepCur = String(dvS('rldot1xMacAuthUserSeparator') || '').match(/\((\d)\)/);
-    const sepVal = sepCur ? sepCur[1] : (/hyphen/i.test(String(dvS('rldot1xMacAuthUserSeparator'))) ? '1' : /colon/i.test(String(dvS('rldot1xMacAuthUserSeparator'))) ? '2' : /dot/i.test(String(dvS('rldot1xMacAuthUserSeparator'))) ? '3' : '1');
-    const sepSel = el('select'); for (const [v, label] of [['1', 'hyphen (-)'], ['2', 'colon (:)'], ['3', 'dot (.)']]) { const o = el('option', '', label); o.value = v; sepSel.appendChild(o); }
-    sepSel.value = sepVal;
-    field(mabGrid, 'Separator', sepSel);
-    // Lowercase MAC in username.
-    const lcSel = el('select'); for (const o of [['on', 'Lowercase'], ['off', 'Uppercase']]) { const op = el('option', '', o[1]); op.value = o[0]; lcSel.appendChild(op); }
-    lcSel.value = truthy(dvS('rldot1xMacAuthUserLowercase')) ? 'on' : 'off';
-    field(mabGrid, 'MAC case', lcSel);
-    wrap.appendChild(mabGrid);
-
-    // Trap toggles.
-    wrap.appendChild(el('div', 'aaa-sub', 'Trap settings'));
-    const trapGrid = el('div', 'd1xg-traps');
-    // The success/failure traps are controlled by a PER-METHOD enum (one scalar
-    // for success, one for failure): the value encodes which auth methods send
-    // a trap. Confirmed from the switch/MIB:
-    //   0 none | 1 eapol(802.1x) | 2 mac+eapol | 3 mac | 4 web
-    //   5 web+eapol | 6 web+mac | 7 web+mac+eapol
-    // So the GUI's four 802.1x/MAC success/failure checkboxes are really two
-    // enums. We present 802.1x, MAC and Web checkboxes for each of success and
-    // failure, and encode/decode the enum from them.
-    const ENUM_METHODS = { 0: [], 1: ['eapol'], 2: ['mac', 'eapol'], 3: ['mac'], 4: ['web'], 5: ['web', 'eapol'], 6: ['web', 'mac'], 7: ['web', 'mac', 'eapol'] };
-    const methodsToEnum = (set) => {
-      const has = (m) => set.has(m);
-      for (const v of Object.keys(ENUM_METHODS)) {
-        const ms = ENUM_METHODS[v];
-        if (ms.length === set.size && ms.every((m) => has(m))) return Number(v);
-      }
-      return 0;
+    // ---- Trap Settings ----
+    // The switch keeps one value for success and one for failure, each saying
+    // which sign-in methods send a trap (switch and MIB):
+    //   0 none | 1 802.1X | 2 MAC and 802.1X | 3 MAC | 4 web
+    //   5 web and 802.1X | 6 web and MAC | 7 all three
+    // The page shows them as the switch's does, one tick box for each.
+    const TRAP_METHODS = [[], ['x'], ['mac', 'x'], ['mac'], ['web'], ['web', 'x'], ['web', 'mac'], ['web', 'mac', 'x']];
+    const succ = numOf('rldot1xMacWebAuthSuccessTrapEnabled'), fail = numOf('rldot1xMacWebAuthFailureTrapEnabled');
+    const flags = [['suppFail', truthy(dvS(D1XG_SCALAR.suppFail))], ['suppSucc', truthy(dvS(D1XG_SCALAR.suppSucc))], ['webQuiet', truthy(dvS(D1XG_SCALAR.webQuiet))]];
+    const has = (n, m) => (TRAP_METHODS[n] || []).includes(m);
+    const was = { xFail: has(fail, 'x'), xSucc: has(succ, 'x'), macFail: has(fail, 'mac'), macSucc: has(succ, 'mac'), webFail: has(fail, 'web'), webSucc: has(succ, 'web') };
+    for (const [k, on] of flags) was[k] = on;
+    const TRAPS = [['xFail', '802.1X authentication failure traps', 'A device could not sign in with 802.1X.'], ['xSucc', '802.1X authentication success traps', 'A device signed in with 802.1X.'],
+      ['macFail', 'MAC authentication failure traps', 'A device was refused by its MAC address.'], ['macSucc', 'MAC authentication success traps', 'A device was let in by its MAC address.'],
+      ['suppFail', 'Supplicant authentication failure traps', 'This switch could not sign in to the switch it is plugged into.'], ['suppSucc', 'Supplicant authentication success traps', 'This switch signed in to the switch it is plugged into.'],
+      ['webFail', 'Web authentication failure traps', 'Someone could not sign in on the web page.'], ['webSucc', 'Web authentication success traps', 'Someone signed in on the web page.'],
+      ['webQuiet', 'Web authentication quiet traps', 'A device failed too many web sign-ins and is held off for a while.']];
+    const boxes = TRAPS.map(([k, title]) => enableBox(was[k], title));
+    const methodOf = (now, kind) => {
+      const on = [['x', 'x'], ['mac', 'mac'], ['web', 'web']].filter(([m]) => now[m + kind]).map(([m]) => m);
+      return TRAP_METHODS.findIndex((l) => l.length === on.length && on.every((m) => l.includes(m)));
     };
-    const enumOf = (name) => { const raw = dvS(name); const m = String(raw == null ? '' : raw).match(/\((\d+)\)/) || String(raw).match(/^(\d+)$/); return m ? parseInt(m[1], 10) : 0; };
-    const succEnum = enumOf('rldot1xMacWebAuthSuccessTrapEnabled');
-    const failEnum = enumOf('rldot1xMacWebAuthFailureTrapEnabled');
-    const succSet = new Set(ENUM_METHODS[succEnum] || []);
-    const failSet = new Set(ENUM_METHODS[failEnum] || []);
-
-    // A compact matrix: columns are the auth methods (802.1X / MAC / Web),
-    // rows are Success and Failure. Checkboxes line up under their column at any
-    // width, which reads far better than a wrapping row of labels.
-    const methodCbs = { succ: {}, fail: {} };
-    const methods = [['eapol', '802.1X'], ['mac', 'MAC'], ['web', 'Web']];
-    const matrix = el('table', 'd1xg-trap-matrix');
-    const mhead = el('tr');
-    mhead.appendChild(el('th', 'd1xg-trap-rowhead', ''));
-    for (const [, label] of methods) mhead.appendChild(el('th', '', label));
-    matrix.appendChild(mhead);
-    for (const [which, rowLabel, set] of [['succ', 'Success', succSet], ['fail', 'Failure', failSet]]) {
-      const tr = el('tr');
-      tr.appendChild(el('td', 'd1xg-trap-rowhead', rowLabel));
-      for (const [m] of methods) {
-        const cell = el('td', 'd1xg-trap-cell');
-        const cb = el('input'); cb.type = 'checkbox'; cb.checked = set.has(m);
-        cb.setAttribute('aria-label', 'Trap on ' + rowLabel.toLowerCase() + ' by ' + methods.find((x) => x[0] === m)[1]);
-        methodCbs[which][m] = cb;
-        cell.appendChild(cb);
-        tr.appendChild(cell);
-      }
-      matrix.appendChild(tr);
-    }
-    trapGrid.appendChild(matrix);
-
-    // The remaining genuine TruthValue toggles (supplicant, web quiet) as a
-    // clean checkbox list below the matrix.
-    const trapDefs = [
-      ['suppSucc', 'Supplicant auth success'], ['suppFail', 'Supplicant auth failure'],
-      ['webQuiet', 'Web quiet failure']
-    ];
-    const trapCbs = {};
-    const extraList = el('div', 'd1xg-trap-extra');
-    for (const [key, label] of trapDefs) {
-      const lab = el('label', 'check-label');
-      const cb = el('input'); cb.type = 'checkbox'; cb.checked = truthy(dvS(D1XG_SCALAR[key]));
-      trapCbs[key] = cb;
-      lab.appendChild(cb); lab.appendChild(el('span', '', label));
-      extraList.appendChild(lab);
-    }
-    trapGrid.appendChild(extraList);
-    wrap.appendChild(trapGrid);
-
-    // Apply.
-    const { actions, apply, msg } = applyActions('Apply');
-    apply.addEventListener('click', (ev) => {
-      clear(msg);
-      const vbs = [];
-      const curTruth = (key) => truthy(dvS(D1XG_SCALAR[key]));
-      const changedCtls = [];
-      // Success/failure method-trap enums (encode the checked methods).
-      const newSucc = methodsToEnum(new Set(['eapol', 'mac', 'web'].filter((m) => methodCbs.succ[m].checked)));
-      const newFail = methodsToEnum(new Set(['eapol', 'mac', 'web'].filter((m) => methodCbs.fail[m].checked)));
-      if (newSucc !== succEnum) { vbs.push({ oid: '1.3.6.1.4.1.9.6.1.101.95.26.0', type: 'Integer', value: newSucc }); for (const m of ['eapol', 'mac', 'web']) changedCtls.push(methodCbs.succ[m]); }
-      if (newFail !== failEnum) { vbs.push({ oid: '1.3.6.1.4.1.9.6.1.101.95.27.0', type: 'Integer', value: newFail }); for (const m of ['eapol', 'mac', 'web']) changedCtls.push(methodCbs.fail[m]); }
-      // Remaining TruthValue toggles: true(1)/false(2)
-      for (const [key] of trapDefs) {
-        const want = trapCbs[key].checked;
-        if (want !== curTruth(key)) { vbs.push({ oid: DOT1X_G[key].oid + '.0', type: 'Integer', value: want ? 1 : 2 }); changedCtls.push(trapCbs[key]); }
-      }
-      // MAB global settings.
-      const numOf = (name) => { const m = String(dvS(name) || '').match(/\((\d+)\)/) || String(dvS(name)).match(/^(\d+)$/); return m ? parseInt(m[1], 10) : null; };
-      if ((eapSel.value === 'on') !== truthy(dvS('rldot1xMacAuthEapEnabled'))) { vbs.push({ oid: '1.3.6.1.4.1.9.6.1.101.95.35.0', type: 'Integer', value: eapSel.value === 'on' ? 1 : 2 }); changedCtls.push(eapSel); }
-      if (parseInt(gsSel.value, 10) !== numOf('rldot1xMacAuthUserGroupsize')) { vbs.push({ oid: '1.3.6.1.4.1.9.6.1.101.95.36.0', type: 'Integer', value: parseInt(gsSel.value, 10) }); changedCtls.push(gsSel); }
-      if (parseInt(sepSel.value, 10) !== numOf('rldot1xMacAuthUserSeparator')) { vbs.push({ oid: '1.3.6.1.4.1.9.6.1.101.95.37.0', type: 'Integer', value: parseInt(sepSel.value, 10) }); changedCtls.push(sepSel); }
-      if ((lcSel.value === 'on') !== truthy(dvS('rldot1xMacAuthUserLowercase'))) { vbs.push({ oid: '1.3.6.1.4.1.9.6.1.101.95.38.0', type: 'Integer', value: lcSel.value === 'on' ? 1 : 2 }); changedCtls.push(lcSel); }
-      if (!vbs.length) { msg.appendChild(el('div', 'card-sub', 'No changes.')); return; }
-      runButtonAction(ev.currentTarget, {
-        failLabel: 'Apply the 802.1X settings',
-        run: () => snmpSetResult(s, vbs),
-        ok: (res) => res && res.ok && !(res.body && res.body.error),
-        error: (res) => { msg.appendChild(errLine('Change failed: ' + ((res && res.body && res.body.error) || 'the switch gave no reason'))); return (res && res.body && res.body.error) || 'the switch gave no reason'; },
-        onApplied: () => markConfigDirty(s, changedCtls),
-        settle: () => {
-          // These settings ARE scalars, so re-read just the scalar OIDs we wrote
-          // and update h.scalars in place. The auth-panel repaint is scheduled
-          // AFTER runButtonAction's Done flash finishes - repainting during the
-          // flash recreates the panel and destroys the button mid-flash.
-          return refreshScalars(s, d1xScalarMap()).then(() => { setTimeout(() => repaintPanel(s, 'aaa'), 1900); });
-        }
-      });
+    stagedTogether(boxes.map((b) => b.node), {
+      value: () => Object.fromEntries(TRAPS.map(([k], i) => [k, boxes[i].on()])),
+      send: (now, btn) => {
+        const vbs = [], base = '1.3.6.1.4.1.9.6.1.101.95.';
+        const s1 = methodOf(now, 'Succ'), f1 = methodOf(now, 'Fail');
+        if (s1 !== succ) vbs.push({ oid: base + '26.0', type: 'Integer', value: s1 });
+        if (f1 !== fail) vbs.push({ oid: base + '27.0', type: 'Integer', value: f1 });
+        for (const [k, on] of flags) if (now[k] !== on) vbs.push({ oid: DOT1X_G[k].oid + '.0', type: 'Integer', value: now[k] ? 1 : 2 });
+        return d1xWrite(s, btn, vbs, 'Set the 802.1X traps');
+      },
+      reset: () => TRAPS.forEach(([k], i) => boxes[i].set(was[k]))
     });
-    wrap.appendChild(actions); wrap.appendChild(msg);
-    body.appendChild(wrap);
+    sub('Trap Settings');
+    const trapSig = 'tr:' + JSON.stringify(was);
+    mountSettings(body, s, p, 'd1x:traps', TRAPS.map(([k, title, desc], i) => settingRow('t:' + k, title, desc, { cellNode: boxes[i].node, sig: trapSig })));
+
+    // ---- MAC-Based Authentication Settings ----
+    // How the switch writes a device's MAC address as the user name it signs
+    // the device in with.
+    const mab = (oid, label, of) => (v, btn) => d1xWrite(s, btn, [{ oid: '1.3.6.1.4.1.9.6.1.101.95.' + oid + '.0', type: 'Integer', value: of ? of(v) : Number(v) }], label);
+    const pick = (key, title, desc, opts, cur, send) => settingRow(key, title, desc, { cellNode: choiceSet(opts, cur, send, title), sig: key + ':' + cur });
+    const eap = truthy(dvS('rldot1xMacAuthEapEnabled')) ? '1' : '2', low = truthy(dvS('rldot1xMacAuthUserLowercase')) ? '1' : '2';
+    sub('MAC-Based Authentication Settings');
+    mountSettings(body, s, p, 'd1x:mab', [pick('m:type', 'MAC authentication type', 'How the switch asks the RADIUS server about a device: over EAP, or as a plain RADIUS request.',
+      [{ label: 'EAP', value: '1' }, { label: 'RADIUS', value: '2' }], eap, mab(35, 'Set the MAC authentication type'))]);
+    sub('Username Format');
+    mountSettings(body, s, p, 'd1x:mabname', [
+      pick('m:group', 'Group size', 'How many characters of the MAC address stand together in the user name.',
+        ['1', '2', '4', '12'].map((v) => ({ label: v, value: v })), String(numOf('rldot1xMacAuthUserGroupsize') || 2), mab(36, 'Set the group size')),
+      pick('m:sep', 'Group separator', 'What stands between the groups.',
+        [{ label: '-', value: '1' }, { label: ':', value: '2' }, { label: '.', value: '3' }], String(numOf('rldot1xMacAuthUserSeparator') || 1), mab(37, 'Set the group separator')),
+      pick('m:case', 'Case', 'Whether letters in the user name are small or capital.',
+        [{ label: 'Lowercase', value: '1' }, { label: 'Uppercase', value: '2' }], low, mab(38, 'Set the case'))
+    ]);
     return true;
   }
 
@@ -380,19 +305,24 @@
     }, 'danger', 'Delete server ' + addr);
     const acts = (kind, addr, delBtn) => ({ cellNode: actGroup([actBtn(editable ? 'Edit' : 'Open', () => openAaaServer(s, kind, addr)), editable ? delBtn : null]), sig: 'a' + (editable ? 1 : 0) });
     const byOrder = (x, y) => x.order - y.order;
+    // 0 or none of its own: the switch-wide default stands.
+    const bare = (v) => String(v == null ? '' : v).replace(/,/g, '');
+    const dfl = (v) => ({ v: bare(v) === '' || bare(v) === '0' ? 'Default' : bare(v), mono: true });
+    const keyCell = (r) => ({ v: r.useGlobalKey ? 'Default' : (r.key === 'set' ? 'Set' : 'None') });
     const kinds = [
       { kind: 'radius', title: 'RADIUS Table', add: '+ RADIUS server', on: 'rlAAARadiusEnabled', word: 'RADIUS',
-        cols: ['Address', 'Used for', 'Order', 'Status', ''],
+        cols: ['Server', 'Priority', 'Key string', 'Timeout for reply', 'Authentication port', 'Accounting port', 'Retries', 'Dead time', 'Usage type', 'Status', ''],
         rows: model.radius.map((r) => ({ order: Number(r.priority) || 0, key: 'radius:' + r.addr, cells: [
           { v: r.addr, click: { open: () => openAaaServer(s, 'radius', r.addr) } },
-          { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, { v: r.priority }, radiusState(r.stats),
+          { v: bare(r.priority), mono: true }, keyCell(r), dfl(r.timeout), { v: bare(r.authPort), mono: true }, { v: bare(r.acctPort), mono: true }, dfl(r.retries), dfl(r.deadtime),
+          { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, radiusState(r.stats),
           acts('radius', r.addr, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.addr))] })),
         none: 'No RADIUS server yet. Without one, 802.1X has no one to ask, and admin logins can only use TACACS+ or the switch’s own users.' },
       { kind: 'tacacs', title: 'TACACS+ Server Table', add: '+ TACACS+ server', on: 'rlAAATacacsEnabled', word: 'TACACS+',
-        cols: ['Address', 'Used for', 'Order', 'Status', ''],
+        cols: ['Server', 'Priority', 'Key string', 'Timeout for reply', 'Authentication IP port', 'Single connection', 'Status', ''],
         rows: model.tacacs.map((r) => ({ order: Number(r.priority) || 0, key: 'tacacs:' + r.addr, cells: [
           { v: r.addr, click: { open: () => openAaaServer(s, 'tacacs', r.addr) } },
-          { v: 'Admin login' }, { v: r.priority }, { pill: r.connected ? 'good' : 'idle', v: r.connected ? 'Connected' : 'Not connected' },
+          { v: bare(r.priority), mono: true }, keyCell(r), dfl(r.timeout), { v: bare(r.port), mono: true }, { v: r.single == null ? '' : (r.single ? 'Enabled' : 'Disabled') }, { pill: r.connected ? 'good' : 'idle', v: r.connected ? 'Connected' : 'Not connected' },
           acts('tacacs', r.addr, del('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.addr))] })),
         none: 'No TACACS+ server yet. Without one, admin logins use RADIUS or the switch’s own users.' }
     ];
@@ -425,7 +355,6 @@
     rlAAAAccountingDot1xInterimUpdateInterval: '1.3.6.1.4.1.9.6.1.101.79.89'
   };
   const ACCT_METHOD = { 1: 'none', 2: 'radius', 3: 'tacacs' };
-  const ACCT_WORDS = { none: 'Off', radius: 'RADIUS', tacacs: 'TACACS+' };
   // A scalar's number: "radius (2)", "2" or 2 -> 2; null when not reported.
   function acctNum(cell) {
     if (!cell) return null;
@@ -433,10 +362,14 @@
     const m = str.match(/\((\d+)\)\s*$/) || str.match(/^(\d+)$/);
     return m ? parseInt(m[1], 10) : null;
   }
-  function acctWrite(s, btn, setting, value, failLabel) {
+  function acctWrite(s, btn, steps, failLabel) {
     return runButtonAction(btn, {
       failLabel,
-      run: () => aaaWrite(s, '/api/aaa/accounting', { setting, value }),
+      run: async () => {
+        let r = { ok: true };
+        for (const [setting, value] of steps) { r = await aaaWrite(s, '/api/aaa/accounting', { setting, value }); if (!r || !r.ok) return r; }
+        return r;
+      },
       ok: (r) => r && r.ok,
       error: (r) => (r && r.error) || 'the switch rejected it',
       onApplied: () => markConfigDirty(s),
@@ -450,25 +383,33 @@
     const interim = acctNum(sc('rlAAAAccountingDot1xInterimUpdateInterval'));
     if (!mng && !d1x && interim == null) return;
     const editable = aaaEditable(s);
-    if (!s._ktReconcile) body.appendChild(subHead('Accounting', 'A record of each session, sent to the RADIUS or TACACS+ servers.').node);
-    const methodCell = (cur, setting, choices, label) => {
-      if (!cur) return { v: 'Not reported' };
-      if (!editable) return { v: ACCT_WORDS[cur] };
-      return { cellNode: selectSet(choices.map((c) => ({ label: ACCT_WORDS[c], value: c })), cur,
-        (v, btn) => acctWrite(s, btn, setting, v, 'Set ' + label.toLowerCase()), label), sig: setting + ':' + cur + ':e' };
+    // ---- RADIUS Client ----
+    const both = (now, btn) => {
+      const steps = [];
+      const wantM = now === 'mgmt' || now === 'both' ? 'radius' : (mng === 'radius' ? 'none' : mng), wantD = now === 'port' || now === 'both' ? 'radius' : 'none';
+      if (mng && wantM !== mng) steps.push(['management', wantM]);
+      if (d1x && wantD !== d1x) steps.push(['dot1x', wantD]);
+      return acctWrite(s, btn, steps, 'Set RADIUS accounting');
     };
-    const rows = [
-      settingRow('mng', 'Management accounting', 'Records each sign-in to the switch itself: console, SSH, Telnet and the web page.',
-        methodCell(mng, 'management', ['none', 'radius', 'tacacs'], 'Management accounting')),
-      settingRow('d1x', '802.1X accounting', 'Records each device that signs in on a port, and when it leaves.',
-        methodCell(d1x, 'dot1x', ['none', 'radius'], '802.1X accounting'))
-    ];
-    if (interim != null) {
-      rows.push(settingRow('interim', 'Interim updates', 'How often, in minutes, an 802.1X session reports while it lasts. 0 sends none.',
-        editable ? { cellNode: numberSet(interim, 0, 65535, (n, btn) => acctWrite(s, btn, 'interim', n, 'Set interim updates'), 'Interim updates, in minutes', { unit: 'minutes' }), sig: 'i:' + interim }
-          : { v: interim ? nOf(interim, 'minute') : 'Off' }));
-    }
-    mountSettings(body, s, p, 'aaa:acct', rows);
+    const cur = mng === 'radius' ? (d1x === 'radius' ? 'both' : 'mgmt') : (d1x === 'radius' ? 'port' : 'none');
+    const tac = mng === 'tacacs';
+    const opts = [{ label: 'Port Based Access Control (802.1X, MAC Based, Web Authentication)', value: 'port' }]
+      .concat(tac ? [] : [{ label: 'Management Access', value: 'mgmt' }, { label: 'Both Port Based Access Control and Management Access', value: 'both' }], [{ label: 'None', value: 'none' }]);
+    const words = (o) => (opts.find((x) => x.value === o) || { label: 'None' }).label;
+    if (!s._ktReconcile) body.appendChild(subHead('RADIUS Client', '').node);
+    mountSettings(body, s, p, 'aaa:acctr', [
+      settingRow('rad', 'RADIUS accounting', 'Which sessions the RADIUS servers get a record of.' + (tac ? ' Management access is recorded by TACACS+: turn TACACS+ accounting off to choose it here.' : ''),
+        editable ? { cellNode: choiceSet(opts, cur, both, 'RADIUS accounting'), sig: 'rad:' + cur + tac } : { v: words(cur) })
+    ].concat(interim == null ? [] : [settingRow('interim', 'Accounting period', 'Minutes between the records of a port session while it lasts. 0 sends none.',
+      editable ? { cellNode: numberSet(interim, 0, 65535, (n, btn) => acctWrite(s, btn, [['interim', n]], 'Set the accounting period'), 'Accounting period, in minutes', { unit: 'min' }), sig: 'i:' + interim }
+        : { v: interim ? nOf(interim, 'minute') : 'Off' })]));
+
+    // ---- TACACS+ Client ----
+    if (!s._ktReconcile) body.appendChild(subHead('TACACS+ Client', '').node);
+    mountSettings(body, s, p, 'aaa:acctt', [settingRow('tac', 'TACACS+ accounting', 'Sends the TACACS+ servers a record of each sign-in to the switch itself.' +
+      (mng === 'radius' ? ' It can only be turned on when RADIUS accounting for management access is off.' : ''),
+      !mng ? { v: 'Not reported' } : (!editable || mng === 'radius' ? { v: tac ? 'Enabled' : 'Disabled' }
+        : toggleCell(tac, (btn) => acctWrite(s, btn, [['management', tac ? 'none' : 'tacacs']], 'Set TACACS+ accounting'), { label: 'TACACS+ accounting' })))]);
   }
 
   // Open a server (addr) or the add form (addr null) in the standard pop-out,
@@ -527,47 +468,44 @@
     const sec = formSection('Server');
     const addr = textInput(cur ? cur.addr : '', 'e.g. 192.168.1.3');
     if (cur) addr.disabled = true;   // the address is the row's identity
-    sec.body.appendChild(field('Server IP', addr));
-    let authPort, acctPort, port, usageSel;
-    if (kind === 'radius') {
-      authPort = num(cur ? cur.authPort : 1812); sec.body.appendChild(field('Auth port', authPort));
-      acctPort = num(cur ? cur.acctPort : 1813); sec.body.appendChild(field('Acct port', acctPort));
-      const want = String((cur && cur.usage) || 'all').toLowerCase();
-      usageSel = selectInput(['all', 'login', '802.1X', 'wireless'].map((u) => ({ label: u, value: u })), '');
-      for (const o of usageSel.options) if (o.value.toLowerCase() === want) usageSel.value = o.value;
-      sec.body.appendChild(field('Usage', usageSel));
-    } else {
-      port = num(cur ? cur.port : 49); sec.body.appendChild(field('Port', port));
-    }
-    // RADIUS: Force Message Authenticator; TACACS+: Single Connection.
-    const extraBox = el('input'); extraBox.type = 'checkbox';
-    extraBox.checked = kind === 'radius' ? !!(cur && cur.forceMsgAuth) : !!(cur && cur.single);
-    const extraWrap = el('label', 'snmp-field-check'); extraWrap.appendChild(extraBox);
-    extraWrap.appendChild(el('span', '', kind === 'radius' ? 'Force message authenticator' : 'Single connection'));
-    sec.body.appendChild(extraWrap);
-    const prio = num(cur ? cur.priority : 0); sec.body.appendChild(field('Priority', prio));
-    const timeout = num(cur ? cur.timeout : '', 'optional'); sec.body.appendChild(field('Timeout (s)', timeout));
-    form.appendChild(sec.sec);
-
-    const keySec = formSection('Shared key');
-    if (!v3Priv) keySec.body.appendChild(el('div', 'sw-warn', 'This session is not SNMPv3 with privacy, so a shared key entered here is sent in cleartext.'));
-    const gk = el('input'); gk.type = 'checkbox'; gk.checked = !!(cur && cur.useGlobalKey);
-    const gkWrap = el('label', 'snmp-field-check'); gkWrap.appendChild(gk); gkWrap.appendChild(el('span', '', 'Use global default key'));
-    keySec.body.appendChild(gkWrap);
-    const key = el('input'); key.type = 'password'; key.placeholder = cur ? '(unchanged)' : 'shared secret';
+    sec.body.classList.add('form-col');
+    const put = (label, ctl, hint) => { const fl = field(label, ctl); if (hint) fl.appendChild(hint); sec.body.appendChild(fl); };
+    put('Server IP address', addr);
+    const prio = num(cur ? cur.priority : 0); put('Priority', prio, rangeHint(0, 65535));
+    if (!v3Priv) pane.appendChild(el('div', 'sw-warn', 'This session is not SNMPv3 with privacy, so a shared key entered here is sent in cleartext.'));
+    const key = el('input'); key.type = 'password'; key.placeholder = cur ? '(unchanged)' : 'shared secret'; key.setAttribute('aria-label', 'Key string, user defined');
     const keyRow = el('div', 'key-row');
     const show = el('button', 'btn btn-small', 'Show'); show.type = 'button';
     show.addEventListener('click', () => { const shown = key.type === 'text'; key.type = shown ? 'password' : 'text'; show.textContent = shown ? 'Show' : 'Hide'; });
     keyRow.appendChild(key); keyRow.appendChild(show);
-    const keyField = field('Key', keyRow);
-    keySec.body.appendChild(keyField);
-    const syncKey = () => { keyField.style.display = gk.checked ? 'none' : ''; };
-    gk.addEventListener('change', syncKey); syncKey();
-    form.appendChild(keySec.sec);
+    const keyPick = choicePick([{ label: 'Use Default', value: 'default' }, { label: 'User Defined', value: 'user' }], cur && cur.useGlobalKey ? 'default' : 'user', 'Key string');
+    keyPick.node.appendChild(keyRow);
+    const gk = { get checked() { return keyPick.value() === 'default'; } };
+    const syncKey = () => { key.disabled = gk.checked; show.disabled = gk.checked; };
+    keyPick.onChange(syncKey); syncKey();
+    put('Key string', keyPick.node);
+    const timeout = num(cur ? cur.timeout : '', 'default'); put('Timeout for reply (sec)', timeout, rangeHint(1, 30));
+    let authPort, acctPort, port, usageSel;
+    if (kind === 'radius') {
+      authPort = num(cur ? cur.authPort : 1812); put('Authentication port', authPort, rangeHint(0, 65535, 1812));
+      acctPort = num(cur ? cur.acctPort : 1813); put('Accounting port', acctPort, rangeHint(0, 65535, 1813));
+      const want = String((cur && cur.usage) || 'all').toLowerCase();
+      const uses = [{ label: 'Login', value: 'login' }, { label: '802.1x', value: '802.1X' }, { label: 'All', value: 'all' }].concat(want === 'wireless' ? [{ label: 'Wireless', value: 'wireless' }] : []);
+      const usage = choicePick(uses, (uses.find((u) => u.value.toLowerCase() === want) || uses[2]).value, 'Usage type');
+      usageSel = { get value() { return usage.value(); } };
+      put('Usage type', usage.node);
+    } else {
+      port = num(cur ? cur.port : 49); put('Authentication IP port', port, rangeHint(0, 65535, 49));
+    }
+    // RADIUS: Force Message Authenticator; TACACS+: Single Connection.
+    const extra = enableBox(kind === 'radius' ? !!(cur && cur.forceMsgAuth) : !!(cur && cur.single), kind === 'radius' ? 'Force message authenticator' : 'Single connection');
+    const extraBox = { get checked() { return extra.on(); } };
+    put(kind === 'radius' ? 'Force message authenticator' : 'Single connection', extra.node);
+    form.appendChild(sec.sec);
 
     const keyTyped = () => !gk.checked && !!key.value;
     let warned = false;   // the server said the key would go in cleartext
-    const { actions, apply, msg } = applyActions(cur ? 'Save' : 'Add server');
+    const { actions, apply, msg } = applyActions('Apply');
     withConfirm(apply, (ev) => {
       clear(msg);
       const a = (addr.value || '').trim();
@@ -593,7 +531,7 @@
         settle: () => aaaRefresh(s).then(() => close())
       });
     }, { when: () => keyTyped() && !v3Priv && !warned, confirmText: 'Tap again to send the key as plain text' });
-    apply.dataset.restLabel = cur ? 'Save' : 'Add server';
+    apply.dataset.restLabel = 'Apply';
     form.appendChild(actions); form.appendChild(msg);
     pane.appendChild(form);
     if (!cur) addr.focus();

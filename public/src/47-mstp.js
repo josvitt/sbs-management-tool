@@ -34,20 +34,6 @@
     body.appendChild(note);
   }
 
-  function mstpRegionTab(s, m) {
-    return { label: 'Region Name', fill: (pane) => {
-      const sec = formSection('Region Name');
-      const box = textInput(m.name || ''); box.maxLength = 32; box.size = 34;
-      sec.body.appendChild(field('Region Name (up to 32 characters)', box));
-      pane.appendChild(sec.sec);
-      const { actions, apply } = applyActions('Set');
-      apply.addEventListener('click', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/mstp', { name: box.value.trim() },
-        'Set the region name', closePopoutOf(pane)));
-      pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'Switches are in one MST region when their region name, revision and VLAN to instance mapping all match.'));
-    } };
-  }
-
   function paintMstpPropsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = mstpReady(s, body, p, 'the MSTP properties');
@@ -56,8 +42,8 @@
     const m = d.mstp;
     const set = (key, label) => (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/mstp', { [key]: v }, 'Set the ' + label);
     mountSettings(body, s, p, 'mstp:props', [
-      settingRow('name', 'Region Name', 'The MST region this switch belongs to, up to 32 characters.',
-        { cellNode: actGroup([el('span', 'set-value', m.name || ''), actBtn('Change', () => openTabbedPopout(s, 'Region Name', [mstpRegionTab(s, m)], []), null, 'Change the region name')]), sig: 'name:' + m.name }),
+      settingRow('name', 'Region Name', 'The MST region this switch belongs to.',
+        { cellNode: textSet(m.name || '', (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/mstp', { name: v.trim() }, 'Set the region name'), 'Region Name', { max: 32 }), sig: 'name:' + m.name }),
       settingRow('revision', 'Revision', 'The region\u2019s revision number. Every switch in the region needs the same one.',
         m.revision == null ? { v: 'Not reported' } : { cellNode: numberSet(m.revision, 0, 65535, set('revision', 'revision'), 'Revision', { dflt: 0 }), sig: 'rev:' + m.revision }),
       settingRow('hops', 'Max Hops', 'How many switches the region’s BPDUs cross before they are dropped.',

@@ -18,12 +18,12 @@
 
   function localEngineTab(s, d) {
     return { label: 'Local Engine ID', fill: (pane) => {
-      const sec = formSection('Local Engine ID');
+      const sec = formSection('');
       const id = engineHexInput(d.state === 'user' ? d.localId : '');
       id.setAttribute('aria-label', 'User Defined engine ID');
       const pick = radioPick([{ value: 'default', label: 'Use Default' }, { value: 'none', label: 'None' },
         { value: 'user', label: 'User Defined', extra: id }], d.state || 'default', 'Local Engine ID');
-      sec.body.appendChild(field('Local Engine ID', pick.node));
+      sec.body.appendChild(pick.node);
       sec.body.appendChild(el('div', 'card-sub', '10 to 64 hexadecimal characters. The default is made from the switch’s MAC address.' +
         ' With None the switch has no engine ID, which SNMPv3 needs.'));
       pane.appendChild(sec.sec);
@@ -72,7 +72,7 @@
     const word = ENGINE_STATES[d.state] || 'Not reported';
     mountSettings(body, s, p, 'snmpengine:local', [
       settingRow('local', 'Local Engine ID', word + (d.engineId && d.state !== 'none' ? ': ' + d.engineId : '') + '.',
-        s.target ? { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'Local Engine ID', [localEngineTab(s, d)], []), null, 'Change the local engine ID')]),
+        s.target ? { cellNode: formSet(localEngineTab(s, d), { note: true }),
           sig: [d.state, d.engineId, d.v3Users].join('|') } : { v: '' })
     ]);
     const list = d.remote || [];

@@ -196,7 +196,6 @@
 
   function v6cRaForm(s, r) {
     v6cForm(s, 'Router advertisement on ' + v6cName(s, r.ifIndex), 'Router Advertisement', (sec, pane, close) => {
-      sec.body.appendChild(field('Interface', el('span', 'set-value', v6cName(s, r.ifIndex))));
       const yn = [{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }];
       const tf = [{ value: 'true', label: 'True' }, { value: 'false', label: 'False' }];
       const sup = radioPick(yn, String(!!r.suppress), 'Suppress Router Advertisement');
@@ -285,8 +284,7 @@
     v6cForm(s, x ? 'IPv6 prefix on ' + v6cName(s, x.ifIndex) : 'Add IPv6 prefix', 'IPv6 Prefixes', (sec, pane, close) => {
       const ifs = v6cIfaces(s, d, false);
       const iface = selectInput(ifs, x ? String(x.ifIndex) : (ifs[0] ? ifs[0].value : ''));
-      if (x) iface.disabled = true;
-      sec.body.appendChild(field('Interface', iface));
+      if (!x) sec.body.appendChild(field('Interface', iface));
       const addr = textInput(x ? (x.isDefault ? 'Default' : x.prefix) : '', '2001:db8:1::'); addr.size = 30; addr.maxLength = 45;
       const len = numberBox(x && !x.isDefault ? x.length : 64, 0, 128, 'Prefix Length');
       if (x) { addr.disabled = true; len.disabled = true; }
@@ -365,17 +363,10 @@
   function paintV6Neighbors(s, body, p, d) {
     const list = d.neighbors || [];
     if (!s._ktReconcile) {
-      const wrap = el('span', 'set-ctl');
-      const pick = choicePick(V6C_CLEAR, 'dynamic', 'Clear Table');
-      const btn = el('button', 'btn head-btn', 'Clear');
-      btn.type = 'button';
-      btn.dataset.restLabel = 'Clear';
-      withConfirm(btn, () => v6cWrite(btn, s, 'neighbor/clear', { scope: pick.value() }, 'Clear the neighbor table'),
-        { label: 'Clear', danger: true, confirmText: 'Tap again to clear' });
-      wrap.appendChild(pick.node);
-      wrap.appendChild(btn);
+      const wipe = onceSet(V6C_CLEAR, (v, btn) => v6cWrite(btn, s, 'neighbor/clear', { scope: v }, 'Clear the neighbor table'), 'Clear Table',
+        { explain: 'The switch finds the devices it still talks to again; entries added by hand are gone.' });
       mountSettings(body, s, p, 'v6nbr:clear', [settingRow('clear', 'Clear table', 'Removes neighbors from the table: the ones added by hand, the ones the switch learnt, or both.',
-        { cellNode: wrap, sig: 'clear' })]);
+        { cellNode: wipe, sig: 'clear' })]);
       body.appendChild(subHead('IPv6 Neighbor Table', '', s.target ? [headBtn('+ Add', () => v6cNeighborForm(s, d), 'Add a static neighbor')] : []).node);
     }
     if (gateMoved(s, p, 'v6nbr', [list.length > 0])) return;

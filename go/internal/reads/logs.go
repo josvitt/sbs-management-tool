@@ -23,9 +23,9 @@ var (
 		{"unknownEngine", "1.3.6.1.6.3.15.1.1.4.0"}, {"wrongDigest", "1.3.6.1.6.3.15.1.1.5.0"}, {"decryption", "1.3.6.1.6.3.15.1.1.6.0"}}
 	logScalars = []KV{{"console", syslogT + ".2.0"}, {"flash", syslogT + ".3.0"}, {"buffer", syslogT + ".4.0"},
 		{"fileIgnored", syslogT + ".11.0"}, {"fileLogged", syslogT + ".12.0"}, {"restarted", syslogT + ".27.0"},
-		// Log Settings: the syslog aggregator and its time, the flash
+		// Log Settings: logging as a whole (off leaves only the console), the syslog aggregator and its time, the flash
 		// threshold (0 is off), the originator and the timestamp.
-		{"aggregator", syslogT + ".14.0"}, {"aggregationSec", syslogT + ".15.0"}, {"flashThreshold", syslogT + ".29.0"},
+		{"logging", syslogT + ".1.0"}, {"aggregator", syslogT + ".14.0"}, {"aggregationSec", syslogT + ".15.0"}, {"flashThreshold", syslogT + ".29.0"},
 		{"origin", syslogT + ".18.0"}, {"originText", syslogT + ".19.0"}, {"msec", syslogT + ".32.0"},
 		{"showZone", syslogT + ".33.0"}, {"timeMode", syslogT + ".34.0"}}
 	logOrigin   = map[int]string{1: "none", 2: "hostname", 3: "ipv4", 4: "ipv6", 5: "text"}
@@ -207,7 +207,7 @@ func (r *R) ReadLogs() (any, error) {
 	return M{
 		"levels": M{"buffer": Named(severity, s["buffer"]), "flash": Named(severity, s["flash"]), "console": Named(severity, s["console"])},
 		"file":   M{"logged": Num(s["fileLogged"]), "ignored": Num(s["fileIgnored"])},
-		"settings": M{"aggregator": Truth(s["aggregator"]), "aggregationSec": Num(s["aggregationSec"]), "flashThreshold": Num(s["flashThreshold"]),
+		"settings": M{"logging": Truth(s["logging"]), "aggregator": Truth(s["aggregator"]), "aggregationSec": Num(s["aggregationSec"]), "flashThreshold": Num(s["flashThreshold"]),
 			"origin": Named(logOrigin, s["origin"]), "originText": textOrNil(s["originText"]), "milliseconds": Truth(s["msec"]),
 			"showZone": Truth(s["showZone"]), "timestamp": Named(logTimeMode, s["timeMode"])},
 		"counts":        r.readCounts(),

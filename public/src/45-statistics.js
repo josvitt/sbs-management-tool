@@ -42,6 +42,50 @@
     })), { pageSize: 30 });
   }
 
+  /**
+   * A statistics page as the switch has it: an Interface picker and that
+   * interface's counters under their headings, with "View All Interfaces
+   * Statistics" for the same counters as tables, a row per interface.
+   * sections: [title, note, id, [[label, field]], pick, extra]; `extra`
+   * gives an interface's rows that are not counters ([label, value]).
+   */
+  function statSections(s, body, p, rows, sections, history) {
+    const all = !!p._statAll;
+    if (!rows.some((r) => r.ifIndex === p._statIf)) p._statIf = rows[0].ifIndex;
+    const again = () => repaintPanel(s, p.key);
+    if (!s._ktReconcile) {
+      const bar = el('div', 'stat-bar');
+      if (!all) {
+        const sel = selectInput(rows.map((r) => ({ value: String(r.ifIndex), label: portNameOf(s, r.ifIndex) })), String(p._statIf));
+        sel.setAttribute('aria-label', 'Interface');
+        sel.addEventListener('change', () => { p._statIf = Number(sel.value); again(); });
+        bar.appendChild(field('Interface', sel));
+        if (s.target) bar.appendChild(headBtn('Clear Interface Counters', (e) => runButtonAction(e.currentTarget, {
+          failLabel: 'Clear Interface Counters', run: () => clearPortCounters(s, p._statIf),
+          ok: (r) => r && r.ok !== false, error: (r) => (r && r.error) || 'the switch gave no reason', settle: () => panelLoad(s, 'stats')
+        }), 'Set this interface’s counters back to zero'));
+        if (history) bar.appendChild(headBtn('View Interface History Graph', () => openPortGraph(s, p._statIf)));
+      }
+      bar.appendChild(headBtn(all ? 'View Interface Statistics' : 'View All Interfaces Statistics', () => { p._statAll = !all; again(); }));
+      body.appendChild(bar);
+    }
+    const one = rows.find((r) => r.ifIndex === p._statIf);
+    for (const [title, note, id, cols, pick, extra] of sections) {
+      if (title && !s._ktReconcile) body.appendChild(subHead(title, note || '').node);
+      const val = pick || ((r) => r);
+      if (!all) {
+        mountSettings(body, s, p, id + ':one', cols.map(([label, k]) => settingRow(k, label, '', countCell(val(one)[k])))
+          .concat(extra ? extra(one).map(([label, v]) => settingRow('x:' + label, label, '', { v })) : []));
+        continue;
+      }
+      const more = extra ? extra(rows[0]).map((x) => x[0]) : [];
+      mountInto(body, s, p, id, ['Interface'].concat(cols.map((c) => c[0]), more), rows.map((r) => ({
+        key: id + ':' + r.ifIndex,
+        cells: [ifCell(s, r.ifIndex, history)].concat(cols.map((c) => countCell(val(r)[c[1]])), extra ? extra(r).map(([, v]) => ({ v, mono: true })) : [])
+      })), { pageSize: 30 });
+    }
+  }
+
   // The rows for one card, in ifIndex order, or a note when there are none
   // (noteOrTable, 39-drops.js), with the lead that says what they count.
   function statCard(s, body, p, rows, empty, lead, tables) {
@@ -73,23 +117,17 @@
 
   // ---- Interface ----
 
-  const IF_RX = [['Rx Total Bytes', 'rxOctets'], ['Rx Unicast', 'rxUnicast'], ['Rx Multicast', 'rxMulticast'], ['Rx Broadcast', 'rxBroadcast'], ['Rx Packets with Errors', 'rxErrors']];
-  const IF_TX = [['Tx Total Bytes', 'txOctets'], ['Tx Unicast', 'txUnicast'], ['Tx Multicast', 'txMulticast'], ['Tx Broadcast', 'txBroadcast']];
+  const IF_RX = [['Total Bytes (Octets)', 'rxOctets'], ['Unicast Packets', 'rxUnicast'], ['Multicast Packets', 'rxMulticast'], ['Broadcast Packets', 'rxBroadcast'], ['Packets with Errors', 'rxErrors']];
+  const IF_TX = [['Total Bytes (Octets)', 'txOctets'], ['Unicast Packets', 'txUnicast'], ['Multicast Packets', 'txMulticast'], ['Broadcast Packets', 'txBroadcast']];
 
   function paintIfStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'stats', 'the interface counters');
     if (!d) return;
     const rows = d.interfaces || [];
-    const sub = (t, n) => { if (!s._ktReconcile) body.appendChild(subHead(t, n).node); };
     statCard(s, body, p, rows, 'The switch reports no interface counters.',
-      'What each port and port channel received and sent since the switch started or its counters were cleared (in port detail, Diagnostics). Select an interface to open its Interface History Graph.',
-      () => {
-        sub('Receive Statistics', '');
-        statTable(s, body, p, 'stats:ifrx', rows.slice().sort(byIfIndex), IF_RX, null, true);
-        sub('Transmit Statistics', '');
-        statTable(s, body, p, 'stats:iftx', rows.slice().sort(byIfIndex), IF_TX, null, true);
-      });
+      'What each port and port channel received and sent since the switch started or its counters were cleared.',
+      () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Receive Statistics', '', 'stats:ifrx', IF_RX], ['Transmit Statistics', '', 'stats:iftx', IF_TX]], true));
   }
 
   // ---- Etherlike ----
@@ -105,7 +143,7 @@
     const rows = d.etherlike || [];
     statCard(s, body, p, rows, 'The switch reports no Etherlike counters.',
       'Ethernet errors and pause frames on each port. FCS errors usually mean a bad cable or connector; collisions only happen at half duplex.',
-      () => statTable(s, body, p, 'stats:ether', rows.slice().sort(byIfIndex), ETHERLIKE));
+      () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['', '', 'stats:ether', ETHERLIKE]]));
   }
 
   // ---- GVRP ----
@@ -120,18 +158,10 @@
     if (!d) return;
     const g = d.gvrp || {};
     const rows = g.on ? (g.ports || []) : [];
-    const sub = (t) => { if (!s._ktReconcile) body.appendChild(subHead(t, '').node); };
     statCard(s, body, p, rows, g.on ? 'The switch reports no GVRP counters.' : 'GVRP is currently disabled, so the switch counts no GVRP messages.',
       'GVRP messages each port received and transmitted, and the bad ones it threw away.',
-      () => {
-        const sorted = rows.slice().sort(byIfIndex);
-        sub('Received');
-        statTable(s, body, p, 'stats:gvrx', sorted, GVRP_MSG, (r) => r.rx || {});
-        sub('Transmitted');
-        statTable(s, body, p, 'stats:gvtx', sorted, GVRP_MSG, (r) => r.tx || {});
-        sub('GVRP Error Statistics');
-        statTable(s, body, p, 'stats:gverr', sorted, GVRP_ERR, (r) => r.errors || {});
-      });
+      () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Received', '', 'stats:gvrx', GVRP_MSG, (r) => r.rx || {}],
+        ['Transmitted', '', 'stats:gvtx', GVRP_MSG, (r) => r.tx || {}], ['GVRP Error Statistics', '', 'stats:gverr', GVRP_ERR, (r) => r.errors || {}]]));
   }
 
   // ---- 802.1x EAP ----
@@ -151,20 +181,11 @@
     if (!d) return;
     const e = d.eap || {};
     const rows = e.on ? (e.ports || []) : [];
-    const sub = (t) => { if (!s._ktReconcile) body.appendChild(subHead(t, '').node); };
     statCard(s, body, p, rows, e.on ? 'The switch reports no EAPOL counters.' : '802.1X authentication is off on this switch, so its EAPOL counters are not read. Turn it on under Security, 802.1X Authentication.',
       'The 802.1X frames (EAPOL) each port received and transmitted.',
-      () => {
-        const sorted = rows.slice().sort(byIfIndex);
-        sub('Received');
-        mountInto(body, s, p, 'stats:eaprx', ['Interface'].concat(EAP_RX.map((c) => c[0]), ['Last EAPOL Frame Version', 'Last EAPOL Frame Source']), sorted.map((r) => ({
-          key: 'er:' + r.ifIndex,
-          cells: [{ v: portNameOf(s, r.ifIndex) }].concat(EAP_RX.map((c) => countCell(r[c[1]])),
-            [{ v: r.lastVersion ? String(r.lastVersion) : '—', mono: true }, { v: r.lastSource || '—', mono: true }])
-        })), { pageSize: 30 });
-        sub('Transmitted');
-        statTable(s, body, p, 'stats:eaptx', sorted, EAP_TX);
-      });
+      () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Received', '', 'stats:eaprx', EAP_RX, null,
+        (r) => [['Last EAPOL Frame Version', r.lastVersion ? String(r.lastVersion) : '—'], ['Last EAPOL Frame Source', r.lastSource || '—']]],
+      ['Transmitted', '', 'stats:eaptx', EAP_TX]]));
   }
 
   // ---- RMON Statistics ----
@@ -180,16 +201,10 @@
     const d = readerReady(s, body, p, 'stats', 'the RMON statistics');
     if (!d) return;
     const rows = d.rmon || [];
-    const sub = (t, n) => { if (!s._ktReconcile) body.appendChild(subHead(t, n).node); };
     statCard(s, body, p, rows, 'The switch reports no RMON statistics.',
       'What RMON counted on each port: everything received, with errors and frame sizes. History, Events and Alarms are under Maintain, Diagnostics, RMON.',
-      () => {
-        const sorted = rows.slice().sort(byIfIndex);
-        sub('Packets and errors', '');
-        statTable(s, body, p, 'stats:rmon', sorted, RMON_PKTS);
-        sub('Frame sizes', 'Frames received and sent, by size.');
-        statTable(s, body, p, 'stats:rmonsz', sorted, RMON_SIZES);
-      });
+      () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Packets and errors', '', 'stats:rmon', RMON_PKTS],
+        ['Frame sizes', 'Frames received and sent, by size.', 'stats:rmonsz', RMON_SIZES]]));
   }
 
   // ---- sFlow Statistics ----

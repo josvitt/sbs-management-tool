@@ -12,11 +12,25 @@
 
   const ASV_TYPES = [{ value: 'oui', label: 'OUI Prefix' }, { value: 'mac', label: 'MAC Address' }];
 
-  // A time in minutes as the switch's page writes it: days, hours, minutes.
-  function asvAgingWords(min) {
-    if (min == null) return '';
-    const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
-    return [d ? nOf(d, 'day') : '', h ? nOf(h, 'hour') : '', m || (!d && !h) ? nOf(m, 'minute') : ''].filter(Boolean).join(' ');
+  // A time in minutes as the switch's page takes it: days, hours, minutes.
+  function asvAgingCtl(min, apply) {
+    const wrap = el('span', 'set-ctl');
+    const boxes = [['Days', Math.floor(min / 1440), 30], ['Hours', Math.floor((min % 1440) / 60), 23], ['Minutes', min % 60, 59]].map(([unit, v, max]) => {
+      const box = numberBox(v, 0, max, 'Membership aging time, ' + unit.toLowerCase());
+      box.className = 'set-num';
+      wrap.appendChild(box); wrap.appendChild(el('span', 'set-unit', unit));
+      return [box, v];
+    });
+    wrap.appendChild(el('span', 'set-hint', '(Range: 1 min - 30 days, Default: 1 day)'));
+    const total = () => Number(boxes[0][0].value) * 1440 + Number(boxes[1][0].value) * 60 + Number(boxes[2][0].value);
+    return staged(wrap, {
+      dirty: () => total() !== min,
+      send: (btn) => {
+        if (!(total() >= 1 && total() <= 43200)) { toast('Enter a time from 1 minute to 30 days.', 'error'); return null; }
+        return apply(total(), btn);
+      },
+      reset: () => { for (const [b, v] of boxes) b.value = String(v); }
+    });
   }
 
   function paintAsvGeneralPanel(s, body, p) {
@@ -32,11 +46,10 @@
     mountSettings(body, s, p, 'asv:gen', [
       settingRow('vlan', 'Auto Surveillance-VLAN ID', 'The VLAN cameras and recorders are put on when their traffic is seen on a port that allows it. None turns ASV off.',
         { cellNode: selectSet(vlanOpts, String(d.vlan || 0), set('vlan', 'Set the Auto Surveillance-VLAN ID'), 'Auto Surveillance-VLAN ID'), sig: 'av:' + d.vlan + ':' + vids.join(',') }),
-      settingRow('cos', 'CoS', 'The priority given to surveillance traffic, 0 to 7. Default: 5.',
-        d.cos == null ? { v: 'Not reported' } : { cellNode: numberSet(d.cos, 0, 7, set('cos', 'Set the surveillance CoS'), 'CoS'), sig: 'ac:' + d.cos }),
-      settingRow('aging', 'Membership aging time', 'How long a port stays in the VLAN after the last surveillance device on it goes quiet, 1 minute to 30 days (43200 minutes). Default: 1 day' +
-        (d.aging ? '. Now ' + asvAgingWords(d.aging) : ''),
-        d.aging == null ? { v: 'Not reported' } : { cellNode: numberSet(d.aging, 1, 43200, set('aging', 'Set the membership aging time'), 'Membership aging time, minutes', 'min'), sig: 'aa:' + d.aging })
+      settingRow('cos', 'CoS', 'The priority given to surveillance traffic.',
+        d.cos == null ? { v: 'Not reported' } : { cellNode: numberSet(d.cos, 0, 7, set('cos', 'Set the surveillance CoS'), 'CoS', { dflt: 5 }), sig: 'ac:' + d.cos }),
+      settingRow('aging', 'Membership aging time', 'How long a port stays in the VLAN after the last surveillance device on it goes quiet.',
+        d.aging == null ? { v: 'Not reported' } : { cellNode: asvAgingCtl(d.aging, set('aging', 'Set the membership aging time')), sig: 'aa:' + d.aging })
     ]);
 
     const list = d.sources || [];

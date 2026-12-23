@@ -101,7 +101,7 @@
     pane.appendChild(sec.sec);
     const ifs = dosInterfaces(s);
     const iface = selectInput(ifs, ifs.length ? ifs[0].value : '');
-    const addrMode = selectInput([{ label: 'User Defined', value: 'user' }, { label: 'All addresses', value: 'all' }], 'user');
+    const addrMode = wordsInput([{ label: 'User Defined', value: 'user' }, { label: 'All addresses', value: 'all' }], 'user');
     const ip = textInput('', '192.0.2.10'); ip.setAttribute('aria-label', 'IP address'); ip.size = 16;
     const mask = textInput('', '255.255.255.255 or 32'); mask.setAttribute('aria-label', 'Network mask or prefix length'); mask.size = 18;
     sec.body.appendChild(field('Interface', iface));

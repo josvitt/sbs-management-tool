@@ -85,20 +85,25 @@
     ]);
   }
 
-  // A default key's form: none, or a new plaintext key. Keep existing is Close.
-  function defaultKeyTab(s, title, url, noneBody) {
-    return asFormTab(s, title, title, (form) => {
+  // The key a list falls back on, as the switch's page has it: Keep existing
+  // default key, None, or a new one in plain text.
+  function defaultKeySet(s, md5, title, url, noneBody) {
+    const what = title.toLowerCase();
+    return formSet({ fill: (pane) => {
       const key = secretBox('Key, plaintext', 128);
-      const pick = radioPick([{ value: 'none', label: 'None' }, { value: 'plain', label: 'Plaintext', extra: key }], 'plain', title);
-      form.appendChild(pick.node);
+      const pick = radioPick([{ value: 'keep', label: md5 ? 'Keep existing default key (' + md5 + ')' : 'None' }]
+        .concat(md5 ? [{ value: 'none', label: 'None' }] : [], [{ value: 'plain', label: 'Plaintext', extra: key }]), 'keep', title);
+      pane.appendChild(pick.node);
       const warn = cleartextWarning(s, 'the key');
-      if (warn) form.appendChild(warn);
-      return () => {
-        if (pick.value() === 'none') return { url, payload: noneBody, label: 'Remove the ' + title.toLowerCase() };
-        if (!key.value) { toast('Enter the key, or pick None.', 'error'); return null; }
-        return { url, payload: { key: key.value }, label: 'Set the ' + title.toLowerCase() };
-      };
-    }, 'The switch keeps only the key’s MD5 digest on show. Close keeps the existing key.');
+      if (warn) { warn.hidden = true; pick.onChange(() => { warn.hidden = pick.value() !== 'plain'; }); pane.appendChild(warn); }
+      const { actions, apply } = applyActions();
+      apply.addEventListener('click', (e) => {
+        if (pick.value() === 'none') { asWrite(s, e.currentTarget, url, noneBody, 'Remove the ' + what); return; }
+        if (!key.value) { toast('Enter the key.', 'error'); return; }
+        asWrite(s, e.currentTarget, url, { key: key.value }, 'Set the ' + what);
+      });
+      pane.appendChild(actions);
+    } });
   }
 
   // ---- RADIUS Server Keys ----
@@ -128,9 +133,7 @@
     if (!d) return;
     const g = d.radiusServer || {};
     mountSettings(body, s, p, 'radsrv:defkey', [
-      settingRow('def', 'Default Key', 'The key a NAS uses when it has none of its own. Shown as its MD5 digest.', { cellNode: actGroup([
-        el('span', 'set-value mono', g.defaultKeyMd5 || 'None'),
-        s.target ? actBtn('Change', () => asOpen(s, 'Default Key', defaultKeyTab(s, 'Default Key', '/api/advsec/radius-server/default-key', { none: true })), null, 'Change the default key') : null]),
+      settingRow('def', 'Default Key', 'The key a NAS uses when it has none of its own. Shown as its MD5 digest.', { cellNode: defaultKeySet(s, g.defaultKeyMd5, 'Default Key', '/api/advsec/radius-server/default-key', { none: true }),
       sig: 'k:' + g.defaultKeyMd5 })
     ]);
     const list = g.nas || [];
@@ -334,9 +337,7 @@
       tog('enforceTimestamp', 'Enforce Timestamp on Rx', 'Drop a request with no Event-Timestamp, or one more than 5 minutes off.'),
       tog('handleDisablePort', 'Handle Disable Port Commands', 'Carry out a request to shut the port a session is on.'),
       tog('handleBouncePort', 'Handle Bounce Port Commands', 'Carry out a request to take a session’s port down and up again.'),
-      settingRow('key', 'Default Server Key MD5', 'The key a client uses when it has none of its own.', { cellNode: actGroup([
-        el('span', 'set-value mono', x.defaultKeyMd5 || 'None'),
-        s.target ? actBtn('Change', () => asOpen(s, 'Default Server Key', defaultKeyTab(s, 'Default Server Key', '/api/advsec/das', { noKey: true })), null, 'Change the default server key') : null]),
+      settingRow('key', 'Default Server Key MD5', 'The key a client uses when it has none of its own.', { cellNode: defaultKeySet(s, x.defaultKeyMd5, 'Default Server Key', '/api/advsec/das', { noKey: true }),
       sig: 'k:' + x.defaultKeyMd5 }),
       settingRow('port', 'Port', 'The UDP port requests come in on. Default: 1700.', { cellNode: numberSet(x.port, 0, 59999, put('port'), 'Port'), sig: 'p:' + x.port }),
       settingRow('strip', 'Domain Stripping', 'Drop the domain from a user name before matching it.', { cellNode: choiceSet([{ value: 'none', label: 'None' }, { value: 'left-to-right', label: 'Left to Right' },
@@ -503,16 +504,7 @@
 
   // ---- SSH Client ----
   const SSHC_METHODS = [{ value: 'password', label: 'By Password' }, { value: 'rsa', label: 'By RSA Public Key' }, { value: 'dsa', label: 'By DSA Public Key' }];
-  function sshcTextTab(s, title, isSecret) {
-    return asFormTab(s, title, title, (form) => {
-      const box = isSecret ? secretBox(title, 70) : textInput('', 'anonymous');
-      box.maxLength = 70;
-      form.appendChild(field(title + ' (up to 70 characters, no “:” or “@”)', box));
-      const warn = isSecret ? cleartextWarning(s, 'the password') : null;
-      if (warn) form.appendChild(warn);
-      return () => ({ url: '/api/advsec/ssh-client', payload: { [isSecret ? 'password' : 'username']: box.value }, label: 'Set the SSH client ' + title.toLowerCase() });
-    }, isSecret ? 'The switch uses it when it signs in to another SSH server, for a file copy by SCP. Default: anonymous.' : null);
-  }
+  const sshcTextCheck = (v) => (/[:@]/.test(v) ? 'The switch does not take “:” or “@” here.' : '');
 
   function paintSshcAuthPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
@@ -526,10 +518,10 @@
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('Credentials').node);
     mountSettings(body, s, p, 'sshc:cred', [
-      settingRow('user', 'Username', '', { cellNode: actGroup([el('span', 'set-value mono', c.username || ''),
-        s.target ? actBtn('Change', () => asOpen(s, 'Username', sshcTextTab(s, 'Username', false)), null, 'Change the SSH client user name') : null]), sig: 'u:' + c.username }),
-      settingRow('pw', 'Password', 'Never shown. Default: anonymous.', { cellNode: actGroup([
-        s.target ? actBtn('Change', () => asOpen(s, 'Password', sshcTextTab(s, 'Password', true)), null, 'Change the SSH client password') : null]), sig: 'pw' })
+      settingRow('user', 'Username', '', { cellNode: textSet(c.username || '', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { username: v }, 'Set the SSH client username'),
+        'Username', { max: 70, size: 32, check: sshcTextCheck }), sig: 'u:' + c.username }),
+      settingRow('pw', 'Password', 'Never shown. Default: anonymous.', { cellNode: textSet('', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { password: v }, 'Set the SSH client password'),
+        'Password', { max: 70, size: 32, secret: true, check: sshcTextCheck }), sig: 'pw' })
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('SSH User Key Table').node);
     mountInto(body, s, p, 'sshc:keys', ['Key Type', 'Key Source', 'Fingerprint'], (c.keys || []).map((k) => ({
@@ -578,47 +570,32 @@
     if (!s.target) { body.appendChild(el('div', 'card-sub', 'Connect with SNMP to change a password on an SSH server.')); return; }
     if (s._ktReconcile) return;
     body.appendChild(el('div', 'card-sub', 'The change affects only the remote SSH server. Reconfigure the password of the local user as needed.'));
-    const sec = formSection('Change User Password on SSH Server');
     const addr = textInput('', '192.0.2.30 or files.example.com'); addr.maxLength = 160;
-    sec.body.appendChild(field('Server IP Address/Name', addr));
     const user = textInput('', 'backup'); user.maxLength = 70;
-    sec.body.appendChild(field('Username', user));
     const oldPw = secretBox('Old password', 70), newPw = secretBox('New password', 70), again = secretBox('Confirm password', 70);
-    sec.body.appendChild(field('Old Password', oldPw));
-    sec.body.appendChild(field('New Password', newPw));
-    sec.body.appendChild(field('Confirm Password', again));
-    const warn = cleartextWarning(s, 'the passwords');
-    if (warn) sec.body.appendChild(warn);
-    body.appendChild(sec.sec);
-    const { actions, apply, msg } = applyActions('Apply');
-    apply.addEventListener('click', (e) => {
-      if (newPw.value !== again.value) { toast('The new password and its confirmation differ.', 'error'); return; }
-      runButtonAction(e.currentTarget, {
-        failLabel: 'Change the password on the SSH server',
-        run: () => sidePost('/api/advsec/ssh-client/change-password', { target: s.target, address: addr.value.trim(), username: user.value.trim(), oldPassword: oldPw.value, newPassword: newPw.value }),
-        ok: (r) => r && r.ok,
-        error: (r) => (r && r.error) || 'the switch gave no reason',
-        onApplied: (r) => {
-          oldPw.value = newPw.value = again.value = '';
-          msg.textContent = r.changed ? 'The server took the new password.' : 'The server did not take it' + (r.reason ? ': ' + r.reason : '.');
-        }
-      });
+    addr.setAttribute('aria-label', 'Server IP address/name'); user.setAttribute('aria-label', 'Username');
+    const msg = el('div', 'card-sub');
+    const boxes = [addr, user, oldPw, newPw, again];
+    const cells = boxes.map((b) => { const c = el('span', 'set-ctl'); c.appendChild(b); b.addEventListener('input', syncApplyBars); return c; });
+    staged(cells[0], {
+      dirty: () => boxes.some((b) => b.value !== ''),
+      reset: () => { for (const b of boxes) b.value = ''; },
+      send: (btn) => {
+        if (newPw.value !== again.value) { toast('The new password and its confirmation differ.', 'error'); return null; }
+        return runButtonAction(btn, {
+          failLabel: 'Change the password on the SSH server',
+          run: () => sidePost('/api/advsec/ssh-client/change-password', { target: s.target, address: addr.value.trim(), username: user.value.trim(), oldPassword: oldPw.value, newPassword: newPw.value }),
+          ok: (r) => r && r.ok,
+          error: (r) => (r && r.error) || 'the switch gave no reason',
+          onApplied: (r) => { msg.textContent = r.changed ? 'The server took the new password.' : 'The server did not take it' + (r.reason ? ': ' + r.reason : '.'); }
+        });
+      }
     });
-    body.appendChild(actions);
+    mountSettings(body, s, p, 'sshc:changepw', ['Server IP address/name', 'Username', 'Old password', 'New password', 'Confirm password']
+      .map((label, i) => settingRow('pw' + i, label, '', { cellNode: cells[i], sig: 'pw' + i })));
+    const warn = cleartextWarning(s, 'the passwords');
+    if (warn) body.appendChild(warn);
     body.appendChild(msg);
-  }
-
-  function sshcAlgTab(s, kind, label, now) {
-    return asFormTab(s, label, label + ' the SSH client offers', (form) => {
-      const all = (SSH_KINDS.find(([k]) => k === kind) || [])[2] || [];
-      const pick = checkPick(now.concat(all.filter((x) => !now.includes(x))).map((n) => ({ value: n, label: SSH_SHORT(n) })), now, label);
-      form.appendChild(field('Selected', pick.node, 'snmp-field field-wide'));
-      return () => {
-        const list = pick.values();
-        if (!list.length) { toast('Keep at least one.', 'error'); return null; }
-        return { url: '/api/advsec/ssh-client/algorithms', payload: { kind, list }, label: 'Set the SSH client ' + label.toLowerCase() + ' algorithms' };
-      };
-    }, 'The switch’s SSH client connects only to a server that shares at least one algorithm of each kind.');
   }
 
   function paintSshcAlgPanel(s, body, p) {
@@ -627,11 +604,9 @@
     if (!d) return;
     const algs = (d.sshClient || {}).algorithms || {};
     const kinds = [['hostkey', 'SSH Host Key Algorithm'], ['enc', 'SSH Encryption Algorithm'], ['mac', 'SSH Host Mac Algorithm'], ['kex', 'SSH Key-Exchange Algorithm']];
-    mountInto(body, s, p, 'sshc:algs', ['Kind', 'Selected', ''], kinds.map(([k, label]) => {
-      const list = algs[k] || [];
-      return { key: 'ca:' + k, cells: [{ v: label }, { v: algs[k] == null ? 'Not reported' : (list.map(SSH_SHORT).join(', ') || 'None selected'), mono: true },
-        { cellNode: actGroup([s.target && algs[k] ? actBtn('Change', () => asOpen(s, label, sshcAlgTab(s, k, label, list)), null, 'Choose the ' + label) : null]), sig: list.join() }] };
-    }));
+    mountSettings(body, s, p, 'sshc:algs', kinds.map(([k, label]) => settingRow('ca:' + k, label, '',
+      algs[k] == null ? { v: 'Not reported' } : { cellNode: sshAlgorithmsSet(k, label.replace(/^SSH | Algorithm$/g, ''), algs[k], [], (list, btn) => asWrite(s, btn, '/api/advsec/ssh-client/algorithms',
+        { kind: k, list }, 'Set the ' + label)), sig: k + ':' + algs[k].join() })));
   }
 
   // ---- FIPS Properties ----

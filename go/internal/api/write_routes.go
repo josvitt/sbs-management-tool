@@ -102,6 +102,9 @@ func (s *Server) systemWrites() {
 	w("/api/system/password-recovery", "Password recovery turned on or off", func(r *R, b map[string]any) (M, error) {
 		return r.SetPasswordRecovery(reads.Truthy(b["on"]))
 	})
+	w("/api/system/password-rules", "Password strength rules changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetPasswordRules(reads.PickKeys(b, "minLength", "maxRepeat", "notSequence", "minClasses"))
+	})
 	w("/api/system/auto-update", "DHCP auto update settings changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetAutoUpdateProtocol(reads.PickKeys(b, "protocol", "scpExtension", "backupServer", "backupConfigFile", "backupImageFile"))
 	})
@@ -352,7 +355,7 @@ func (s *Server) logsAndClearWrites() {
 		return r.SetLogLevels(pick(b, "buffer", "flash"))
 	}, regexp.MustCompile(`must be one of|Nothing to change`), nil)
 	s.writeRoute("logs", "/api/logs/settings", "Log settings changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetLogSettings(pick(b, "aggregator", "aggregationSec", "flashThreshold", "origin", "originText", "timestamp", "milliseconds", "showZone"))
+		return r.SetLogSettings(pick(b, "logging", "aggregator", "aggregationSec", "flashThreshold", "origin", "originText", "timestamp", "milliseconds", "showZone"))
 	}, regexp.MustCompile(`must be|is at most|Nothing to change`), nil)
 	s.writeRoute("logs", "/api/syslog/servers/add", "Remote log server added", func(r *R, b map[string]any) (M, error) {
 		return r.AddSyslogServer(pick(b, "server", "port", "facility", "description", "severity"))

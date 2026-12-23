@@ -161,13 +161,13 @@
   // for 10G" - so the encoding is Mb/s, with 10G special-cased as the literal
   // 10. (10 Mb/s is not offered: these switches are GE/2.5GE/10GE, and 10 is
   // claimed by 10G.)
-  const SPEED_OPTS = [{ label: 'auto/unset', value: 0 },
+  const SPEED_OPTS = [{ label: 'Not set', value: 0 },
     { label: '100 Mb/s', value: 100 }, { label: '1 Gb/s', value: 1000 },
     { label: '2.5 Gb/s', value: 2500 }, { label: '5 Gb/s', value: 5000 }, { label: '10 Gb/s', value: 10 }];
-  const DUPLEX_OPTS = [{ label: 'full', value: 3 }, { label: 'half', value: 2 }, { label: 'none', value: 1 }];
-  const AUTONEG_OPTS = [{ label: 'enabled', value: 1 }, { label: 'disabled', value: 2 }];
-  const FLOW_OPTS = [{ label: 'on', value: 1 }, { label: 'off', value: 2 }, { label: 'auto-negotiation', value: 3 }];
-  const MDIX_OPTS = [{ label: 'auto', value: 3 }, { label: 'normal', value: 2 }, { label: 'cross', value: 1 }];
+  const DUPLEX_OPTS = [{ label: 'Half', value: 2 }, { label: 'Full', value: 3 }, { label: 'None', value: 1 }];
+  const AUTONEG_OPTS = [{ label: 'Enable', value: 1 }, { label: 'Disable', value: 2 }];
+  const FLOW_OPTS = [{ label: 'Enable', value: 1 }, { label: 'Disable', value: 2 }, { label: 'Auto Negotiation', value: 3 }];
+  const MDIX_OPTS = [{ label: 'MDIX', value: 1 }, { label: 'MDI', value: 2 }, { label: 'Auto', value: 3 }];
 
   // The Port Settings page's link fields beyond speed, duplex, flow control
   // and MDI/MDIX (docs/GUI-PAGES.md, Port Management > Port Settings > Edit):
@@ -319,10 +319,10 @@
     return out;
   }
 
-  function buildInterfaceSettings(s, detail, st) {
+  function buildInterfaceSettings(s, detail, st, page) {
     const box = el('div', 'port-detail-settings');
     detail.alias = st.alias;   // used by the Apply diff
-    const sel = (opts, cur) => { const e = el('select'); for (const o of opts) { const op = el('option', '', o.label); op.value = String(o.value); if (o.value === cur) op.selected = true; e.appendChild(op); } return e; };
+    const sel = (opts, cur) => { const e = el('select'); e._words = opts.length <= 6; for (const o of opts) { const op = el('option', '', o.label); op.value = String(o.value); if (o.value === cur) op.selected = true; e.appendChild(op); } return e; };
     const grid = el('div', 'snmp-form-grid');
 
     const aliasIn = el('input'); aliasIn.type = 'text'; aliasIn.maxLength = 64;
@@ -330,6 +330,14 @@
     aliasIn.placeholder = 'port description';
     grid.appendChild(field('Port Description', aliasIn));
     const onOffOpts = [{ label: 'Enable', value: 1 }, { label: 'Disable', value: 2 }];
+    // Port Settings' own Administrative Status and Protected Port, in the same
+    // form there; elsewhere they are buttons and a section of their own.
+    const adminNow = page && page.admin;
+    const adminSel = adminNow ? sel([{ label: 'Up', value: 'up' }, { label: 'Down', value: 'down' }], adminNow) : null;
+    if (adminSel) {
+      grid.appendChild(field('Administrative Status', adminSel));
+      if (page.words) grid.appendChild(field('Operational Status', el('span', 'set-value', page.words)));
+    }
     const trapSel = st.linkTrap == null ? null : sel(onOffOpts, st.linkTrap);
     if (trapSel) grid.appendChild(field('Link Status SNMP Traps', trapSel));
 
@@ -404,9 +412,20 @@
     // refuses it with WrongValue (C1300 4.1.9.92, scripts/switch-test-vlans.js;
     // on and off both work). Offered only on a port that already holds it.
     const flowSel = sel(FLOW_OPTS.filter((o) => o.value !== 3 || st.flow === 3), st.flow);
+    flowSel._radios = true;   // the switch has Enable and Disable buttons here, not a box
     grid.appendChild(field('Flow Control', flowSel));
     const mdixSel = sel(MDIX_OPTS, st.mdix);
     grid.appendChild(field('MDI/MDIX', mdixSel));
+    const prot = page && page.prot;
+    const protSel = prot ? sel([{ label: 'Enable', value: 1 }, { label: 'Disable', value: 0 }], prot.on ? 1 : 0) : null;
+    if (protSel) {
+      const f = field('Protected Port', protSel);
+      const up = uplinkOf(s, detail.ifIndex);
+      // Protecting the port this app reaches the switch through could cut
+      // that path, if this computer sits on another protected port (§B6).
+      if (up && !prot.on) { protSel.disabled = true; f.appendChild(el('div', 'card-sub', 'Not offered here: this port faces ' + up + ', so it likely carries this app’s connection to the switch.')); }
+      grid.appendChild(f);
+    }
     box.appendChild(grid);
 
     const { actions, apply, msg } = applyActions('Apply interface settings');
@@ -422,6 +441,9 @@
       const newMdix = parseInt(mdixSel.value, 10);
       const newAlias = aliasIn.value;
       const steps = [];
+      const post = (url, body) => async () => { const r = await apiPost(url, Object.assign({ target: s.target, ifIndex: ix }, body)); const b = (r && r.body) || {}; if (!r || !r.ok || b.error || b.ok === false) throw new Error(b.error || 'the switch gave no reason'); };
+      if (protSel && (protSel.value === '1') !== !!prot.on) steps.push(['protected port', post('/api/ports/protected', { on: protSel.value === '1' })]);
+      if (adminSel && adminSel.value !== adminNow) steps.push(['status', post('/api/port/admin', { action: adminSel.value })]);
       // Order: set auto-neg first (it gates speed/duplex), then the rest.
       if (newAuto !== st.autoneg) steps.push(['autoneg', IFSET.autoneg.oid + '.' + ix, 'Integer', newAuto, newAuto]);
       if (newAuto === 2) {   // only meaningful when auto-neg disabled
@@ -463,7 +485,7 @@
           s._ifWriteUntil = Date.now() + 12000;
           const failures = [];
           for (const [name, oid, type, value] of steps) {
-            try { await setOne(oid, type, value); }
+            try { if (typeof oid === 'function') await oid(); else await setOne(oid, type, value); }
             catch (e) { failures.push(name + ': ' + e.message); }
           }
           s.writeBusy = false;
@@ -522,6 +544,7 @@
           }
 
           syncAuto();
+          if (protSel) panelLoad(s, 'portfeatures');
           // The description shows in the port tables at once.
           const row = s.health && (s.health.interfaces || []).find((x) => String(x.index) === String(res.ix));
           if (row) { row.rlifPresentAlias = { value: st.alias || '' }; portRowChanged(s, res.ix); }
@@ -549,12 +572,12 @@
     const box = el('div', 'port-detail-settings');
     const ix = detail.ifIndex;
     const grid = el('div', 'snmp-form-grid');
-    const voiceSel = selectInput([{ label: 'Disabled', value: 2 }, { label: 'Enabled', value: 1 }], (st.voiceEnable === 1 ? 1 : 2));
+    const voiceSel = wordsInput([{ label: 'Disabled', value: 2 }, { label: 'Enabled', value: 1 }], (st.voiceEnable === 1 ? 1 : 2));
     const memb = (st.voiceMembership === 1) ? ' (active)' : '';
     grid.appendChild(field('Voice VLAN' + memb, voiceSel));
     // Secure mode is not exposed; a port is always added in standard (off) mode.
     // It is still set (to off) as part of the atomic row write when enabling.
-    const voiceQosSel = selectInput([{ label: 'Telephony source MAC', value: 1 }, { label: 'All', value: 2 }], (st.voiceQos === 2 ? 2 : 1));
+    const voiceQosSel = wordsInput([{ label: 'Telephony source MAC', value: 1 }, { label: 'All', value: 2 }], (st.voiceQos === 2 ? 2 : 1));
     grid.appendChild(field('QoS mode', voiceQosSel));
     box.appendChild(grid);
 
@@ -926,19 +949,21 @@
   const SWIF_HOSTMODE_OID = '1.3.6.1.4.1.9.6.1.101.43.1.1.30'; // swIfHostMode
   const GUEST_VLAN_PORTS_OID = '1.3.6.1.4.1.9.6.1.101.95.5';   // rldot1xGuestVlanPorts (PortList scalar)
   const PORT_METHOD_OID = '1.3.6.1.4.1.9.6.1.101.95.10.1.1';   // rldot1xAuthenticationPortMethod (per-port)
-  // In words, as Every port's 802.1X view says them (D1X_CONTROL_WORDS); the
-  // switch's own names stay in the title for anyone matching the CLI.
-  const CONTROL_OPTS = [{ label: 'Never allow (force-unauthorized)', value: 1 }, { label: 'Ask: devices sign in (auto)', value: 2 }, { label: 'Off: let everything through (force-authorized)', value: 3 }];
-  const HOSTMODE_OPTS = [{ label: 'One device (single)', value: 1 }, { label: 'Several, once one signs in (multiple)', value: 2 }, { label: 'Several, each signs in (multiple-auth)', value: 3 }];
+  // The switch's names for a port's 802.1X control and its host mode.
+  const CONTROL_OPTS = [{ label: 'Force Unauthorized', value: 1 }, { label: 'Auto', value: 2 }, { label: 'Force Authorized', value: 3 }];
+  const HOSTMODE_OPTS = [{ label: 'Single Host', value: 1 }, { label: 'Multiple Host (802.1X)', value: 2 }, { label: 'Multiple Sessions', value: 3 }];
 
-  function buildDot1xEditor(s, detail) {
+  function buildDot1xEditor(s, detail, part) {
+    // part: 'port' is Port Authentication, 'host' is Host and Session
+    // Authentication; without it, both.
+    const shows = (k) => !part || part === k;
     const box = el('div', 'port-detail-dot1x');
     const d = detail.dot1x;
     // Current state, always shown.
     const dl = el('dl', 'port-detail-grid');
     const row = (k, v) => { if (v) { dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', enumWord(v))); } };
     // Port control and host mode are the two selects below; only the state is said here.
-    row('Status', camelWords(enumWord(d.status || 'unknown')));
+    row('Current port control', camelWords(enumWord(d.status || 'unknown')));
     box.appendChild(dl);
 
     // The editor is always shown (like the switchport editor in this same
@@ -946,12 +971,12 @@
     // the switch rather than being hidden. Only shown for ports the switch
     // actually reports 802.1X config for.
     const grid = el('div', 'snmp-form-grid');
-    const ctlSel = el('select');
+    const ctlSel = el('select'); ctlSel._words = true;
     for (const o of CONTROL_OPTS) { const op = el('option', '', o.label); op.value = String(o.value); if (o.value === d.controlCode) op.selected = true; ctlSel.appendChild(op); }
-    grid.appendChild(field('Port control', ctlSel));
-    const hmSel = el('select');
+    if (shows('port')) grid.appendChild(field('Administrative port control', ctlSel));
+    const hmSel = el('select'); hmSel._words = true;
     for (const o of HOSTMODE_OPTS) { const op = el('option', '', o.label); op.value = String(o.value); if (o.value === d.hostModeCode) op.selected = true; hmSel.appendChild(op); }
-    grid.appendChild(field('Devices on the port', hmSel));
+    if (shows('host')) grid.appendChild(field('Host authentication', hmSel));
 
     // Authentication methods on this port (802.1X / MAC / Web). MAC = MAB (MAC
     // Authentication Bypass). The switch stores this as one enum encoding the
@@ -964,15 +989,12 @@
     };
     const curMethodSet = new Set(PORT_METHOD_ENUM[d.methodCode] || (d.methodCode == null ? ['eapol'] : []));
     const methodCbs = {};
-    const methodBox = el('div', 'dot1x-method-row');
-    for (const [m, label] of [['eapol', '802.1X'], ['mac', 'MAC (MAB)'], ['web', 'Web']]) {
-      const lab = el('label', 'check-label');
+    const guestAt = [];
+    for (const [m, label] of [['eapol', '802.1x based authentication'], ['mac', 'MAC based authentication'], ['web', 'Web based authentication']]) {
       const cb = el('input'); cb.type = 'checkbox'; cb.checked = curMethodSet.has(m);
       methodCbs[m] = cb;
-      lab.appendChild(cb); lab.appendChild(el('span', '', label));
-      methodBox.appendChild(lab);
+      if (shows('port')) guestAt.push([label, cb]);
     }
-    grid.appendChild(field('Auth methods', methodBox));
 
     // Guest VLAN enable for this port. Driven by the rldot1xGuestVlanPorts
     // PortList bitmap (a scalar): this port's bit set = guest VLAN enabled.
@@ -981,8 +1003,7 @@
     const portNum = Number(detail.ifIndex);
     const gvWasOn = portBitSet(gvHex, portNum);
     const gvCb = el('input'); gvCb.type = 'checkbox'; gvCb.checked = gvWasOn;
-    const gvWrap = el('label', 'snmp-field-check'); gvWrap.appendChild(gvCb); gvWrap.appendChild(el('span', '', 'Guest VLAN enabled'));
-    grid.appendChild(gvWrap);
+    if (shows('port')) for (const [label, cb] of [['Guest VLAN', gvCb]].concat(guestAt)) grid.appendChild(field(label, enableWrap(cb, label)));
     box.appendChild(grid);
 
     const { actions, apply, msg } = applyActions('Apply');

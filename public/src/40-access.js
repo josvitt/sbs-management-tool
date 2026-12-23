@@ -42,6 +42,13 @@
     ['delaySec', 'Response delay period', 'Makes the next try wait after a failed sign-in, which slows down password guessing.', 'seconds', 1, 1, 10]
   ];
   const IDLE_CHOICES = [1, 5, 10, 30].map((m) => ({ label: m + (m === 1 ? ' minute' : ' minutes'), value: String(m * 60) })).concat([{ label: 'Never', value: '0' }]);
+  // A setting the switch's page shows as Enable and a number under it: the
+  // Enable row's name, the number's line, and [min, max, default, unit].
+  const SIGNIN_PAIRS = {
+    passwordDays: ['Password aging', 'How long a password lasts.', [1, 365, 180, 'days']],
+    passwordHistory: ['Recent password prevention', 'How many earlier passwords are remembered.', [1, 24, 12, '']],
+    delaySec: ['Login response delay', 'How long the next try waits.', [1, 10, 1, 's']]
+  };
   const SIGNIN_PARTS = { passwordDays: 'login', passwordHistory: 'login', delaySec: 'lockdown' };
   // The switch's Application names.
   const WAY_NAME = { console: 'Console', ssh: 'Secure Telnet (SSH)', telnet: 'Telnet', http: 'HTTP', https: 'Secure HTTP (HTTPS)' };
@@ -52,23 +59,6 @@
     if (!v) return key === 'passwordDays' ? 'Never expire' : (key === 'delaySec' || key === 'passwordHistory' ? 'Off' : (/Max/.test(key) ? 'No limit' : 'Never'));
     if (key === 'passwordHistory') return 'The last ' + nOf(v, 'password');
     return unit === 'days' ? nOf(v, 'day') : (v % per === 0 ? nOf(v / per, unit.slice(0, -1)) : durWords(v));
-  }
-
-  // One sign-in setting: a box in its unit, 0 for off, then Set.
-  function signInTab(s, row) {
-    const [key, title, desc, unit, per, min, max] = row;
-    return { label: 'Setting', fill: (pane) => {
-      const cur = (((s._access.data || {}).signIn) || {})[key];
-      const sec = formSection(title);
-      const box = numberBox(cur == null ? '' : Math.round(cur / per), 0, max, title + ', in ' + unit);
-      sec.body.appendChild(numberField(unit.charAt(0).toUpperCase() + unit.slice(1) + ' (0 for off)', box));
-      pane.appendChild(sec.sec);
-      const { actions, apply } = applyActions('Set');
-      apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/signin',
-        { setting: key, value: Number(box.value) * per }, 'Set ' + title.toLowerCase(), closePopoutOf(pane)));
-      pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', desc + ' ' + min + ' to ' + max + ' ' + unit + ', or 0 for off.'));
-    } };
   }
 
   // A method list in words: "local users, then RADIUS".
@@ -110,21 +100,36 @@
     if (!at) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its sign-in methods.')); return; }
     const pick = s._mgmtAuth;
     const now = () => mgmtAuthNow(s, (s._access.data || {}).methods || me);
-    const sync = () => { const n = now(); if (p._maBtns) for (const b of p._maBtns) b.disabled = !n.changed; };
+    const last = () => { const m = now().methods; return m[m.length - 1]; };
     const drop = (way) => { pick.way = way; pick.methods = null; pick.authorization = null; pick.rev += 1; reconcilePanelInPlace(s, p); };
 
     const app = selectInput(at.ways.map((w) => ({ label: WAY_NAME[w.way], value: w.way })), at.w.way);
     app.setAttribute('aria-label', 'Application');
-    app.addEventListener('change', () => drop(app.value));
+    app.addEventListener('change', () => { drop(app.value); syncApplyBars(); });
     const appCtl = el('span', 'set-ctl'); appCtl.appendChild(app);
 
     const authz = checkPick([{ value: 'on', label: 'Enable' }], at.authorization ? ['on'] : [], 'Authorization');
-    authz.node.addEventListener('change', () => { pick.authorization = authz.values().length > 0; sync(); });
+    authz.node.addEventListener('change', () => { pick.authorization = authz.values().length > 0; syncApplyBars(); });
 
     const lists = movePick('Optional Methods', 'Selected Methods', SIGNIN_METHODS.map(([v]) => v), at.methods, methodLabel, {
       // Local and None stay last, where the switch looks at them.
       add: (have, m) => { const end = have.findIndex(endsList); return endsList(m) || end < 0 ? have.concat(m) : have.slice(0, end).concat(m, have.slice(end)); },
-      onChange: (list) => { pick.methods = list; sync(); }
+      onChange: (list) => { pick.methods = list; syncApplyBars(); }
+    });
+
+    // Both rows are one change on the switch, sent by the page's Apply.
+    staged(lists, {
+      dirty: () => now().changed,
+      reset: () => drop(now().w.way),
+      send: (btn) => {
+        const n = now();
+        if (!n.methods.length) { toast('Move at least one method to Selected Methods.', 'error'); return null; }
+        return panelWrite('access', btn, s, '/api/access/methods', { way: n.w.way, methods: n.methods, authorization: n.authorization },
+          'Set the sign-in methods', () => { pick.methods = null; pick.authorization = null; pick.rev += 1; });
+      },
+      warn: () => (!now().methods.length || last() === 'local users' ? null : { danger: true, explain: last() === 'none'
+        ? (now().methods.length > 1 ? 'If no server answers, anyone can sign in this way without a password.' : 'Anyone can sign in this way without a password.')
+        : 'If no server answers, nobody can sign in this way. Put Local last to keep a way in.' })
     });
 
     const sig = [at.w.way, pick.rev, JSON.stringify(at.has)].join('|');
@@ -134,31 +139,6 @@
       settingRow('methods', 'Methods', 'Tried from the top. The switch goes on to the next one only when no server answers, and tries nothing after Local or None.' +
         (/^http/.test(at.w.way) ? '' : ' Apply also sets these for enable, where Local is the enable password.'), { cellNode: lists, sig: 'm' + sig })
     ]);
-
-    // Apply and Cancel are made again with the rows, so an armed Apply never
-    // outlives the picks it was armed for.
-    if (!s._ktReconcile) { p._maActs = el('div'); p._maSig = null; body.appendChild(p._maActs); }
-    if (p._maActs && p._maSig !== sig) {
-      p._maSig = sig;
-      clear(p._maActs);
-      const cancel = el('button', 'btn btn-small', 'Cancel'); cancel.type = 'button';
-      const { actions, apply } = applyActions('Apply', { extra: [cancel] });
-      cancel.addEventListener('click', () => drop(now().w.way));
-      const last = () => { const m = now().methods; return m[m.length - 1]; };
-      withConfirm(apply, (e) => {
-        const n = now();
-        if (!n.methods.length) { toast('Move at least one method to Selected Methods.', 'error'); return; }
-        panelWrite('access', e.currentTarget, s, '/api/access/methods', { way: n.w.way, methods: n.methods, authorization: n.authorization },
-          'Set the sign-in methods', () => { pick.methods = null; pick.authorization = null; pick.rev += 1; });
-      }, {
-        label: 'Apply', danger: true, when: () => now().methods.length > 0 && last() !== 'local users',
-        explain: () => (last() === 'none'
-          ? (now().methods.length > 1 ? 'If no server answers, anyone can sign in this way without a password.' : 'Anyone can sign in this way without a password.')
-          : 'If no server answers, nobody can sign in this way. Put Local last to keep a way in.') });
-      p._maBtns = [apply, cancel];
-      p._maActs.appendChild(actions);
-    }
-    sync();
   }
 
   // Command authorization and accounting in one line each: which methods, on
@@ -194,56 +174,43 @@
   ];
   const BANNER_WAYS = [['ssh', 'SSH'], ['telnet', 'Telnet'], ['console', 'Console']];
 
-  // The lockout's settings: failures, window and block, then Turn on.
-  function lockoutTab(s) {
-    return { label: 'Lockout', fill: (pane) => {
-      const lo = ((s._access.data || {}).lockout) || {};
-      const sec = formSection('Block sign-ins after failures');
-      const attempts = numberBox(lo.on ? lo.attempts : 5, 1, 100, 'Triggering attempts');
-      const within = numberBox(lo.on ? lo.withinSec : 60, 1, 3600, 'Triggering interval, in seconds');
-      const block = numberBox(lo.on ? lo.blockSec : 300, 1, 65535, 'Quiet period length, in seconds');
-      // In the switch's order: quiet period, then what triggers it.
-      sec.body.appendChild(numberField('Quiet period length (seconds)', block, 300));
-      sec.body.appendChild(numberField('Triggering attempts', attempts, 4));
-      sec.body.appendChild(numberField('Triggering interval (seconds)', within, 60));
-      // The GUI's Quiet Period Access Profile: who may still sign in while it blocks.
-      const rules = ((((s._system || {}).data || {}).access || {}).mgmtAcl || {}).rules || [];
-      const names = Array.from(new Set(['console-only'].concat(rules.map((r) => r.list), lo.accessList ? [lo.accessList] : []))).filter(Boolean);
-      const profile = selectInput(names.map((n) => ({ label: n === 'console-only' ? 'console-only (the console port alone)' : n, value: n })),
-        lo.accessList || 'console-only');
-      sec.body.appendChild(field('Quiet period access profile', profile));
-      pane.appendChild(sec.sec);
-      const { actions, apply } = applyActions(lo.on ? 'Change lockout' : 'Turn lockout on');
-      apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout',
-        Object.assign({ on: true, attempts: Number(attempts.value), withinSec: Number(within.value), blockSec: Number(block.value) },
-          profile.value !== (lo.accessList || 'console-only') ? { accessList: profile.value } : {}),
-        'Set the sign-in lockout', closePopoutOf(pane)));
-      pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'Counts failures from every user and address together. While it blocks, the switch lets in only what the quiet period access profile allows.'));
-    } };
+  // Quiet Period Enforcement and the four settings it opens, one change on
+  // the switch, in its order.
+  function lockoutRows(s, lo) {
+    const on = enableBox(lo.on, 'Quiet period enforcement');
+    const len = numberCtl(lo.on ? lo.blockSec : 300, 1, 65535, 'Quiet period length', { unit: 's', dflt: 300 });
+    const tries = numberCtl(lo.on ? lo.attempts : 4, 1, 100, 'Triggering attempts', { dflt: 4 });
+    const within = numberCtl(lo.on ? lo.withinSec : 60, 1, 3600, 'Triggering interval', { unit: 's', dflt: 60 });
+    const rules = ((((s._system || {}).data || {}).access || {}).mgmtAcl || {}).rules || [];
+    const names = Array.from(new Set(['console-only'].concat(rules.map((r) => r.list), lo.accessList ? [lo.accessList] : []))).filter(Boolean);
+    const profile = selectInput(names.map((n) => ({ label: n === 'console-only' ? 'console-only (the console port alone)' : n, value: n })), lo.accessList || 'console-only');
+    profile.setAttribute('aria-label', 'Quiet period access profile');
+    const profileCtl = el('span', 'set-ctl'); profileCtl.appendChild(profile);
+    const start = [len.box.value, tries.box.value, within.box.value, profile.value];
+    const gate = () => { for (const c of [len.box, tries.box, within.box, profile]) c.disabled = !on.on(); };
+    on.onChange(gate);
+    stagedTogether([on.node, len.node, tries.node, within.node, profileCtl], {
+      value: () => (on.on() ? [len.box.value, tries.box.value, within.box.value, profile.value] : null),
+      send: (v, btn) => {
+        if (!v) return panelWrite('access', btn, s, '/api/access/lockout', { on: false }, 'Turn the lockout off');
+        const bad = [[len, 'The quiet period length'], [tries, 'The triggering attempts'], [within, 'The triggering interval']].find(([c]) => !c.ok());
+        if (bad) { toast(bad[1] + ' must be a whole number from ' + bad[0].box.min + ' to ' + bad[0].box.max + '.', 'error'); bad[0].box.focus(); return null; }
+        return panelWrite('access', btn, s, '/api/access/lockout', Object.assign({ on: true, attempts: tries.value(), withinSec: within.value(), blockSec: len.value() },
+          profile.value !== (lo.accessList || 'console-only') ? { accessList: profile.value } : {}), 'Set the sign-in lockout');
+      },
+      reset: () => { on.set(lo.on); len.box.value = start[0]; tries.box.value = start[1]; within.box.value = start[2]; profile.value = start[3]; gate(); }
+    });
+    const sig = 'lo:' + JSON.stringify([lo.on, lo.attempts, lo.withinSec, lo.blockSec, lo.accessList, names]);
+    return [
+      settingRow('lockout', 'Quiet period enforcement', 'After too many failed sign-ins in a short time, the switch refuses every sign-in for a while. Failures from every user and address count together.', { cellNode: on.node, sig }),
+      settingRow('lockout:len', 'Quiet period length', 'How long sign-ins are refused.', { cellNode: len.node, sig }),
+      settingRow('lockout:tries', 'Triggering attempts', 'Failed sign-ins that start a quiet period.', { cellNode: tries.node, sig }),
+      settingRow('lockout:within', 'Triggering interval', 'The time those failures must fall within.', { cellNode: within.node, sig }),
+      settingRow('lockout:profile', 'Quiet period access profile', 'Who may still sign in during a quiet period.', { cellNode: profileCtl, sig })
+    ];
   }
 
   // One banner's text, with Set and Clear.
-  function bannerTab(s, kind, title, desc) {
-    return { label: 'Text', fill: (pane) => {
-      const b = (((s._access.data || {}).banners) || {})[kind] || {};
-      const sec = formSection(title + ': ' + desc.charAt(0).toLowerCase() + desc.slice(1, -1));
-      const box = el('textarea'); box.rows = 8; box.value = b.text || ''; box.spellcheck = false;
-      box.maxLength = 2000; box.setAttribute('aria-label', title + ' text');
-      const f = field('Text, up to 2,000 characters', box, 'snmp-field field-wide');
-      sec.body.appendChild(f);
-      pane.appendChild(sec.sec);
-      const clearBtn = el('button', 'btn btn-small', 'Clear'); clearBtn.type = 'button';
-      withConfirm(clearBtn, (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: '' }, 'Clear the banner', closePopoutOf(pane)),
-        { label: 'Clear', danger: true, confirmText: 'Tap again to clear', explain: 'Removes this banner’s text from the switch.' });
-      const { actions, apply } = applyActions('Set banner', { extra: [b.text ? clearBtn : null] });
-      apply.addEventListener('click', (e) => panelWrite('access', e.currentTarget, s, '/api/access/banner', { banner: kind, text: box.value },
-        'Set the banner', closePopoutOf(pane)));
-      pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'Shown as typed, line by line. The switch replaces the whole text each time.'));
-    } };
-  }
-
   // A new self-signed certificate in one slot.
   function certificateTab(s, id, inUse) {
     return { label: 'New certificate', fill: (pane) => {
@@ -254,7 +221,7 @@
       const org = textInput((cur.subject && cur.subject.O) || '', 'optional');
       const country = textInput((cur.subject && cur.subject.C) || '', 'US'); country.size = 3; country.maxLength = 2;
       const days = numberBox(730, 30, 3650, 'Days valid');
-      const bits = selectInput([{ label: '2048 bits', value: '2048' }, { label: '3072 bits', value: '3072' }], String(cur.keyBits === 3072 ? 3072 : 2048));
+      const bits = wordsInput([{ label: '2048 bits', value: '2048' }, { label: '3072 bits', value: '3072' }], String(cur.keyBits === 3072 ? 3072 : 2048));
       sec.body.appendChild(field('Common name', cn));
       sec.body.appendChild(field('Organization', org));
       sec.body.appendChild(field('Country (two letters)', country));
@@ -337,40 +304,32 @@
   // The SSH server's algorithm kinds, with every algorithm the switch knows
   // (switch-access.js SSH_ALGORITHMS), strongest first.
   const SSH_KINDS = [
-    ['enc', 'Encryption', ['aes256-gcm@openssh.com', 'aes128-gcm@openssh.com', 'chacha20-poly1305@openssh.com', 'aes256-ctr', 'aes192-ctr', 'aes128-ctr']],
-    ['mac', 'Integrity (MAC)', ['hmac-sha2-512', 'hmac-sha2-256', 'hmac-sha1']],
-    ['kex', 'Key exchange', ['diffie-hellman-group16-sha512', 'diffie-hellman-group14-sha1']],
-    ['hostkey', 'Host key signature', ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa', 'ssh-dss']]
+    ['hostkey', 'SSH Host Key Algorithm', ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa', 'ssh-dss']],
+    ['enc', 'SSH Encryption Algorithm', ['aes256-gcm@openssh.com', 'aes128-gcm@openssh.com', 'chacha20-poly1305@openssh.com', 'aes256-ctr', 'aes192-ctr', 'aes128-ctr']],
+    ['mac', 'SSH Host Mac Algorithm', ['hmac-sha2-512', 'hmac-sha2-256', 'hmac-sha1']],
+    ['kex', 'SSH Key-Exchange Algorithm', ['diffie-hellman-group16-sha512', 'diffie-hellman-group14-sha1']]
   ];
   const SSH_SHORT = (n) => String(n).replace('@openssh.com', '');
 
   // Which algorithms of one kind the switch offers: a box each. Ones kept
   // stay in the switch's order; ones added go after them.
-  function sshAlgorithmsTab(s, kind, label, now, old) {
-    return { label, fill: (pane) => {
-      const all = (SSH_KINDS.find(([k]) => k === kind) || [])[2] || [];
-      const sec = formSection(label + ' the switch offers');
-      const boxes = {};
-      const row = el('div', 'dot1x-method-row');
-      for (const n of now.concat(all.filter((x) => !now.includes(x)))) {
-        const lab = el('label', 'check-label');
-        const cb = el('input'); cb.type = 'checkbox'; cb.checked = now.includes(n);
-        cb.setAttribute('aria-label', SSH_SHORT(n));
-        boxes[n] = cb;
-        lab.appendChild(cb); lab.appendChild(el('span', '', SSH_SHORT(n) + (old.includes(n) ? ' (old)' : '')));
-        row.appendChild(lab);
-      }
-      sec.body.appendChild(field('Offered', row, 'snmp-field field-wide'));
-      pane.appendChild(sec.sec);
-      const { actions, apply } = applyActions('Apply');
-      apply.addEventListener('click', (e) => {
-        const list = Object.keys(boxes).filter((n) => boxes[n].checked);
-        if (list.join() === now.join()) { toast('Nothing changed.', 'ok'); return; }
-        panelWrite('access', e.currentTarget, s, '/api/access/ssh-algorithms', { kind, list }, 'Set the SSH ' + label.toLowerCase() + ' algorithms', closePopoutOf(pane));
-      });
-      pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'A client connects only if it shares at least one algorithm of each kind with the switch. Keep at least one; the app’s own terminal speaks all of these.'));
-    } };
+  // One kind of SSH algorithm as the switch's page has it: Available and
+  // Selected lists with arrows between them. `old` are marked.
+  function sshAlgorithmsSet(kind, label, now, old, send) {
+    const all = (SSH_KINDS.find(([k]) => k === kind) || [])[2] || [];
+    const wrap = el('div', 'form-set');
+    let list = now.slice();
+    const draw = () => {
+      list = now.slice();
+      clear(wrap);
+      wrap.appendChild(movePick('Available ' + label, 'Selected ' + label, all, now, (n) => SSH_SHORT(n) + (old.includes(n) ? ' (old)' : ''),
+        { onChange: (next) => { list = next; syncApplyBars(); } }));
+    };
+    draw();
+    return staged(wrap, { dirty: () => list.join() !== now.join(), reset: draw, send: (btn) => {
+      if (!list.length) { toast('Keep at least one ' + label.toLowerCase() + ' algorithm.', 'error'); return null; }
+      return send(list, btn);
+    } });
   }
 
   // SSH Server Authentication: the switch's own host keys (RSA and DSA), as
@@ -447,30 +406,31 @@
         return settingRow(key, title, desc, { cellNode: selectSet(opts, String(v), (nv, btn) => panelWrite('access', btn, s, '/api/access/signin',
           { setting: key, value: Number(nv) }, 'Set ' + title.toLowerCase()), title), sig: key + ':' + v });
       }
-      return settingRow(key, title, desc, v == null ? { v: 'Not reported' } : {
-        cellNode: actGroup([el('span', 'set-value', words),
-          actBtn('Change', () => openTabbedPopout(s, title, [signInTab(s, row)], []), null, 'Change ' + title.toLowerCase())]),
-        sig: key + ':' + v + ':' + si.delayNowSec
-      });
+      const pair = SIGNIN_PAIRS[key];
+      if (!pair || v == null) return settingRow(key, title, desc, { v: words });
+      const note = key === 'delaySec' && si.delayNowSec != null && si.delayNowSec !== v ? ' ' + (si.delayNowSec ? si.delayNowSec + ' seconds' : 'Off') + ' in force now.' : '';
+      return enableNumberRows(key, [pair[0], desc + note], [title, pair[1]], v, pair[2], (n, btn) => panelWrite('access', btn, s, '/api/access/signin',
+        { setting: key, value: n }, 'Set ' + title.toLowerCase()));
     };
-    const signInPart = (part) => SIGNIN_ROWS.filter((r) => (SIGNIN_PARTS[r[0]] || 'idle') === part).map(signInRow);
-    sub('Login Settings', 'How often passwords must change, and how many earlier ones may not come back. 0 turns each off.');
-    if (si) mountSettings(body, s, p, 'access:passwords', signInPart('login'));
+    const signInPart = (part) => SIGNIN_ROWS.filter((r) => (SIGNIN_PARTS[r[0]] || 'idle') === part).map(signInRow).flat();
+    sub('Login Settings', '');
+    // The strength rules come with the user accounts (the system reader).
+    if (pageKey(s) === 'login' && !s._ktReconcile) panelEnsure(s, 'system');
+    const pr = ((((s[SERVER_PANELS.system.state] || {}).data || {}).users) || {}).rules || {};
+    const ruleRow = (key, title, desc, min, max, dflt) => (pr[key] == null ? [] : [settingRow('pw:' + key, title, desc, { cellNode: numberSet(pr[key], min, max,
+      (n, btn) => ruleWrite(btn, { [key]: n }, title), title, { dflt }), sig: key + ':' + pr[key] })]);
+    const ruleWrite = (btn, b, title) => panelWriteAll('access', btn, s, [['/api/system/password-rules', b]], 'Set ' + title.toLowerCase(), () => panelLoad(s, 'system'));
+    const rulePart = [].concat(ruleRow('minLength', 'Minimal password length', 'The fewest characters a new password may have.', 8, 64, 8),
+      ruleRow('maxRepeat', 'Allowed character repetition', 'How many times in a row a character may come.', 1, 16, 3),
+      pr.notSequence == null ? [] : [settingRow('pw:seq', 'Keyboard pattern prevention', 'Refuses passwords with characters in keyboard or counting order, such as qwerty.',
+        toggleCell(pr.notSequence, (btn) => ruleWrite(btn, { notSequence: !pr.notSequence }, 'Keyboard pattern prevention'), { label: 'Keyboard pattern prevention' }))],
+      ruleRow('minClasses', 'Minimal number of character classes', 'How many of these a password must mix: upper case, lower case, numerical and special characters.', 1, 4, 3));
+    if (si) mountSettings(body, s, p, 'access:passwords', signInPart('login').concat(rulePart));
     else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its password settings.'));
 
     const lo = d.lockout || {};
-    sub('Login Lockdown', 'After too many failed sign-ins in a short time, the switch refuses every sign-in for a while. SNMP is not a sign-in, so this app keeps working.');
-    const loWords = lo.on == null ? 'Not reported' : (lo.on
-      ? 'On: ' + nOf(lo.attempts, 'failure', 'failures') + ' within ' + durWords(lo.withinSec) + ' blocks sign-ins for ' + durWords(lo.blockSec) + '.' +
-        (lo.accessList ? ' While it blocks, only the access profile \u201c' + lo.accessList + '\u201d may sign in.' : '')
-      : 'Off.');
-    const loCtl = lo.on == null ? { v: 'Not reported' } : {
-      cellNode: actGroup([
-        actBtn(lo.on ? 'Change' : 'Turn on', () => openTabbedPopout(s, 'Quiet period enforcement', [lockoutTab(s)], []), null, 'Set the quiet period'),
-        lo.on ? actBtnConfirm('Turn off', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout', { on: false }, 'Turn the lockout off'), null, 'Stop blocking sign-ins after failures') : null]),
-      sig: 'lo:' + JSON.stringify([lo.on, lo.attempts, lo.withinSec, lo.blockSec, lo.accessList])
-    };
-    const rows = (si ? signInPart('lockdown') : []).concat([settingRow('lockout', 'Quiet period enforcement', loWords, loCtl)]);
+    sub('Login Lockdown', 'SNMP is not a sign-in, so this app keeps working while sign-ins are refused.');
+    const rows = (si ? signInPart('lockdown') : []).concat(lo.on == null ? [settingRow('lockout', 'Quiet period enforcement', 'After too many failed sign-ins in a short time, the switch refuses every sign-in for a while.', { v: 'Not reported' })] : lockoutRows(s, lo));
     if (lo.blocking) {
       rows.push(settingRow('blocking', 'Blocking now', 'Sign-ins are refused' + (lo.blockLeftSec ? ' for ' + durWords(lo.blockLeftSec) + ' more' : '') + '.',
         { cellNode: actGroup([actBtnConfirm('End the block', (e) => panelWrite('access', e.currentTarget, s, '/api/access/lockout/end', {}, 'End the block'), 'danger',
@@ -478,7 +438,7 @@
     }
     mountSettings(body, s, p, 'access:lockout', rows);
 
-    sub('Idle Session Timeout', 'How long a session may sit idle, and how long a web session may last. 0 turns each off.');
+    sub('Idle Session Timeout', 'How long a session may sit idle, and how long a web session may last.');
     if (si) mountSettings(body, s, p, 'access:signin', signInPart('idle'));
     else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its timeouts.'));
 
@@ -506,20 +466,21 @@
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its sign-in methods.'));
 
     // ---- Login banners ----
-    sub('Custom Banner Settings', 'Text the switch shows on its command line. Each one can be shown or hidden on SSH, Telnet and the console port.');
+    sub('Custom Banner Settings', 'Text the switch shows on its command line, as typed, line by line.');
     const banners = d.banners;
     if (banners) {
-      mountInto(body, s, p, 'access:banners', ['Banner', 'Text', 'SSH', 'Telnet', 'Console', ''], BANNER_KINDS.map(([kind, title, desc]) => {
+      mountSettings(body, s, p, 'access:bannertext', BANNER_KINDS.map(([kind, title, desc]) => {
+        const text = (banners[kind] || {}).text || '';
+        return settingRow('text:' + kind, title, desc, { cellNode: textSet(text, (v, btn) => panelWrite('access', btn, s, '/api/access/banner',
+          { banner: kind, text: v }, (v ? 'Set the ' : 'Clear the ') + title.toLowerCase()), title, { max: 2000, lines: 5 }), sig: 'bt:' + text });
+      }));
+      mountInto(body, s, p, 'access:banners', ['Where banners show', 'SSH', 'Telnet', 'Console'], BANNER_KINDS.map(([kind, title]) => {
         const b = banners[kind] || {};
-        const first = (b.text || '').split(/\r?\n/).find((l) => l.trim()) || '';
         return {
           key: 'banner:' + kind,
-          cells: [{ v: title },
-            { v: b.text ? first.slice(0, 60) + (first.length > 60 || b.text.trim() !== first.trim() ? '…' : '') : 'None', mono: !!b.text }]
+          cells: [{ v: title }]
             .concat(BANNER_WAYS.map(([way, label]) => toggleCell(b[way], (btn) => panelWrite('access', btn, s, '/api/access/banner/show',
               { banner: kind, way, on: !b[way] }, (b[way] ? 'Hide ' : 'Show ') + title.toLowerCase() + ' on ' + label), { label: title + ' on ' + label })))
-            .concat([{ cellNode: actGroup([actBtn(b.text ? 'Edit' : 'Add', () => openTabbedPopout(s, title + ' banner', [bannerTab(s, kind, title, desc)], []), null, 'Set this banner’s text')]),
-              sig: 'edit:' + (b.text ? 1 : 0) }])
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its banners.'));
@@ -527,17 +488,21 @@
     // ---- HTTPS certificates ----
     const h = d.https || {};
     const certs = d.certificates || [];
-    sub('SSL Server Authentication Settings', 'The switch’s web page uses ' + (h.certificate ? 'certificate ' + h.certificate : 'one of these') +
-      (h.on === false ? ', but HTTPS is off' : (h.port && h.port !== 443 ? ', on port ' + h.port : '')) + '.' +
-      (certs.length && certs.every((c) => c.selfSigned) ? ' ' + (certs.length > 1 ? 'Both are' : 'It is') + ' self-signed, so browsers warn about ' + (certs.length > 1 ? 'them' : 'it') + '.' : '') +
-      (certs.some((c) => Date.parse(String(c.validFrom).replace(' ', 'T') + 'Z') > Date.now()) ? ' A start date after today means the switch\u2019s clock was wrong when it was made.' : ''));
-    mountSettings(body, s, p, 'access:https', [
+    sub('SSL Server Authentication Settings', '');
+    mountSettings(body, s, p, 'access:https', (certs.length > 1 && h.certificate ? [settingRow('httpsCert', 'SSL active certificate number', 'The certificate the switch’s web page uses.',
+      { cellNode: choiceSet(certs.map((c) => ({ label: String(c.id), value: String(c.id) })), String(h.certificate),
+        (v, btn) => panelWrite('access', btn, s, '/api/access/https-certificate', { certificate: Number(v) }, 'Use certificate ' + v), 'SSL active certificate number',
+        { confirm: { explain: 'Browsers open to the switch see the new certificate the next time they connect.' } }), sig: 'cert:' + h.certificate + ':' + certs.length })] : []).concat([
       settingRow('httpsLog', 'HTTPS session logging', 'Writes a log message when a web session opens and closes. Default: off.',
         toggleCell(h.logging, (btn) => panelWrite('access', btn, s, '/api/access/ssh-key/option', { option: 'httpsLogging', on: !h.logging },
           (h.logging ? 'Turn off ' : 'Turn on ') + 'HTTPS session logging'), { label: 'HTTPS session logging' }))
-    ]);
+    ]));
+    sub('SSL Server Key Table', 'The switch’s web page uses ' + (h.certificate ? 'certificate ' + h.certificate : 'one of these') +
+      (h.on === false ? ', but HTTPS is off' : (h.port && h.port !== 443 ? ', on port ' + h.port : '')) + '.' +
+      (certs.length && certs.every((c) => c.selfSigned) ? ' ' + (certs.length > 1 ? 'Both are' : 'It is') + ' self-signed, so browsers warn about ' + (certs.length > 1 ? 'them' : 'it') + '.' : '') +
+      (certs.some((c) => Date.parse(String(c.validFrom).replace(' ', 'T') + 'Z') > Date.now()) ? ' A start date after today means the switch\u2019s clock was wrong when it was made.' : ''));
     if (certs.length) {
-      mountInto(body, s, p, 'access:certs', ['Certificate ID', 'Common name', 'Valid from', 'Valid to', 'Key', 'Fingerprint', ''], certs.map((c) => {
+      mountInto(body, s, p, 'access:certs', ['Certificate ID', 'Common name', 'Organization unit', 'Organization name', 'Location', 'State', 'Country', 'Valid from', 'Valid to', 'Certificate source', 'Key', 'Fingerprint', ''], certs.map((c) => {
         const inUse = h.certificate === c.id;
         const name = (c.subject && c.subject.CN) || '';
         // A start after today: the switch's clock was wrong when it was made.
@@ -545,15 +510,14 @@
         return {
           key: 'cert:' + c.id,
           cells: [{ v: String(c.id) + (inUse ? ' (in use)' : ''), pill: inUse ? 'good' : 'idle' },
-            { v: name, mono: !!name },
+            { v: name, mono: !!name }].concat(['OU', 'O', 'L', 'ST', 'C'].map((k) => ({ v: (c.subject && c.subject[k]) || '' })), [
             later ? { v: day(c.validFrom) + ' (later)', pill: 'warn' } : { v: day(c.validFrom), mono: true },
             c.whyNot ? { v: day(c.validTo) + ' (' + c.whyNot + ')', pill: 'warn' } : { v: day(c.validTo), mono: true },
+            { v: c.selfSigned == null ? '' : (c.selfSigned ? 'Self-signed' : 'Signed by a CA') },
             { v: (c.keyBits ? c.keyBits + '-bit ' : '') + (/rsa/i.test(c.signature) ? 'RSA' : (c.signature || '')) },
             { v: c.fingerprint, mono: true },
-            { cellNode: actGroup([inUse ? null : actBtnConfirm('Make active', (e) => panelWrite('access', e.currentTarget, s, '/api/access/https-certificate', { certificate: c.id }, 'Use certificate ' + c.id),
-              '', 'Use this certificate for the switch\u2019s web page', { explain: 'Browsers open to the switch see the new certificate the next time they connect.' }),
-              actBtn('New', () => openTabbedPopout(s, 'Certificate ' + c.id, [certificateTab(s, c.id, inUse), certificateRequestTab(s, c.id), certificateImportTab(s, c.id, inUse)], []), null,
-              'Make a new certificate, a signing request, or install one a CA signed')]), sig: 'new:' + inUse }]
+            { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, 'Certificate ' + c.id, [certificateTab(s, c.id, inUse), certificateRequestTab(s, c.id), certificateImportTab(s, c.id, inUse)], []), null,
+              'Make a new certificate, a signing request, or install one a CA signed')]), sig: 'new:' + inUse }])
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any certificates.'));
@@ -564,8 +528,7 @@
     const keyShape = keys.length ? 'k' : '';
     if (s._ktReconcile && p._skShape !== keyShape) { s._ktStructural = true; return; }
     p._skShape = keyShape;
-    sub('SSH User Authentication', 'Sign in to the switch’s command line with a key instead of typing a password.',
-      s.target ? [headBtn('+ Add key', () => openTabbedPopout(s, 'SSH key', [sshKeyTab(s)], []), 'Give a user an SSH public key')] : null);
+    sub('SSH User Authentication', '');
     const keyOpt = (option, on, label) => toggleCell(on, (btn) => panelWrite('access', btn, s, '/api/access/ssh-key/option', { option, on: !on },
       (on ? 'Turn off ' : 'Turn on ') + label), { label });
     // Hidden until on (A5): "no password after a key" is part of key
@@ -585,6 +548,8 @@
       settingRow('keyAlone', 'Automatic login', 'A user whose key matches and who is a local user is signed in without the password.', keyOpt('keyAlone', ssh.keyAlone, 'Automatic login'))
     ]));
     if (keyOff && !s._ktReconcile) body.appendChild(offNote('Turn on SSH user authentication by public key to choose whether a key alone signs a user in', [ssh.keyAlone && 'a key alone signs a user in']));
+    sub('SSH User Authentication Table (by Public Key)', 'Sign in to the switch’s command line with a key instead of typing a password.',
+      s.target ? [headBtn('+ Add key', () => openTabbedPopout(s, 'SSH key', [sshKeyTab(s)], []), 'Give a user an SSH public key')] : null);
     if (keys.length) {
       mountInto(body, s, p, 'access:sshkeys', ['SSH user name', 'Key type', 'Fingerprint', ''], keys.map((k) => ({
         key: 'sshkey:' + k.user,
@@ -641,15 +606,10 @@
       sub('SSH Server Algorithm', 'What the switch’s SSH server offers' + (srv.on === false ? ' (SSH is off)' : srv.port && srv.port !== 22 ? ' on port ' + srv.port : '') +
         ', strongest first. ' + (anyOld ? 'Old ones, which current OpenSSH no longer uses, are marked.' : 'None of the old SHA-1 or DSA ones are offered.') +
         '', tighten ? [tighten] : null);
-      mountInto(body, s, p, 'access:sshalgs', ['Kind', 'Offered', ''], SSH_KINDS.map(([k, label]) => {
+      mountSettings(body, s, p, 'access:sshalgs', SSH_KINDS.map(([k, label]) => {
         const list = algs[k] || [];
-        return {
-          key: 'sshalg:' + k,
-          cells: [{ v: label },
-            { v: list.map((n) => SSH_SHORT(n) + (old.includes(n) ? ' (old)' : '')).join(', '), mono: true },
-            { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'SSH ' + label.toLowerCase(), [sshAlgorithmsTab(s, k, label, list, old)], []), null,
-              'Choose which ' + label.toLowerCase() + ' algorithms the switch offers')]), sig: list.join() }]
-        };
+        return settingRow('sshalg:' + k, label, '', { cellNode: sshAlgorithmsSet(k, label.replace(/^SSH | Algorithm$/g, ''), list, old, (next, btn) => panelWrite('access', btn, s, '/api/access/ssh-algorithms',
+          { kind: k, list: next }, 'Set the ' + label)), sig: k + ':' + list.join() + '|' + old.join() });
       }));
     }
   }

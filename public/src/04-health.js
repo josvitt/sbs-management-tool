@@ -57,9 +57,11 @@
     // ---- Watch: Events and logs ----
     { key: 'events', title: 'Events', page: 'activity', needs: () => true },
     // The switch's own log, read with every full collection (38-switch-log.js).
-    { key: 'logservers', title: 'Remote Log Servers', page: 'activity', needs: () => true },
     { key: 'swlog', title: 'View Log', page: 'activity',
-      also: ['RAM Memory', 'Flash Memory', 'Log Settings'], words: 'switch log', needs: () => true },
+      also: ['RAM Memory', 'Flash Memory'], words: 'switch log', needs: () => true },
+    // Administration > System Log, from the same reader.
+    { key: 'logset', title: 'Log Settings', page: 'logset', untitled: true, words: 'syslog aggregator originator', needs: () => true },
+    { key: 'logservers', title: 'Remote Log Servers', page: 'logsrv', untitled: true, words: 'syslog server', needs: () => true },
     // Why and when it last restarted on its own, from the same reader.
     { key: 'restarts', title: 'Unexpected restarts', page: 'activity', needs: () => true },
     // ---- Watch: Drops and hardware (39-drops.js) ----
@@ -104,7 +106,7 @@
     // LLDP Overloading and UDLD Neighbors, read when shown (51-link-pages.js).
     { key: 'lldpovl', title: 'LLDP Overloading Table', page: 'lldpovl', needs: () => true },
     { key: 'udldnbr', title: 'UDLD Neighbor Table', page: 'udldnbr', needs: () => true },
-    { key: 'cdpif', title: 'Interface Settings', page: 'cdpif', untitled: true, needs: () => true },
+    { key: 'cdpif', title: 'CDP Interface Settings Table', page: 'cdpif', untitled: true, needs: () => true },
     { key: 'cdplocal', title: 'CDP Local Information', page: 'cdplocal', untitled: true, needs: () => true },
     { key: 'cdpstats', title: 'CDP Statistics', page: 'cdpstats', untitled: true, needs: () => true },
     // Bluetooth Settings, Cisco Business Dashboard Settings and Discovery -
@@ -118,13 +120,13 @@
     { key: 'sptif', title: 'Interface Settings', page: 'sptif', untitled: true, needs: () => true },
     { key: 'stackmgmt', title: 'Stack Management', page: 'stack', untitled: true, needs: () => true },
     { key: 'system', title: 'Clock and time servers', page: 'system', needs: () => true,
-      pages: { system: { title: 'System Time', sections: ['Clock Source Settings', 'Manual Settings', 'Time Zone Settings', 'Daylight Savings Settings'] },
-        sntpuni: { title: 'SNTP Unicast', sections: ['SNTP Unicast'] },
+      pages: { system: { title: 'System Time', sections: ['', 'Clock Source Settings', 'Manual Settings', 'Time Zone Settings', 'Daylight Savings Settings'] },
+        sntpuni: { title: 'SNTP Unicast', sections: ['SNTP Unicast', 'Unicast SNTP Server Table'] },
         sntpmulti: { title: 'SNTP Multicast/Anycast', sections: ['SNTP Multicast/Anycast'] },
-        sntpauth: { title: 'SNTP Authentication', sections: ['SNTP Authentication'] },
-        users: { title: 'User Accounts', sections: ['User Accounts'] },
-        mgmtaccess: { title: 'Access Profiles', sections: ['Access Profiles'] },
-        mgmtrules: { title: 'Profile Rules', sections: ['Profile Rules'] },
+        sntpauth: { title: 'SNTP Authentication', sections: ['SNTP Authentication', 'SNTP Authentication Key Table'] },
+        users: { title: 'User Accounts', sections: ['User Accounts', 'User Account Table'] },
+        mgmtaccess: { title: 'Access Profiles', sections: ['Access Profiles', 'Access Profile Table'] },
+        mgmtrules: { title: 'Profile Rules', sections: ['Profile Rule Table'] },
         tcpudp: { title: 'TCP/UDP Services', sections: ['TCP/UDP Services'] },
         autoupd: { title: 'DHCP Auto Update', sections: ['DHCP Auto Update'] },
         pnp: { title: 'PNP Settings', sections: ['PNP Settings'] } } },
@@ -137,16 +139,18 @@
         idle: { title: 'Idle Session Timeout', sections: ['Idle Session Timeout'] },
         mgmtauth: { title: 'Management Access Authentication', sections: ['Management Access Authentication'] },
         who: { title: 'Sign-in methods', sections: ['Sign-in methods'], last: true },
-        ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings'] },
-        ssh: { title: 'SSH User Authentication', sections: ['SSH User Authentication'] },
+        ssl: { title: 'SSL Server Authentication Settings', sections: ['SSL Server Authentication Settings', 'SSL Server Key Table'] },
+        ssh: { title: 'SSH User Authentication', sections: ['SSH User Authentication', 'SSH User Authentication Table (by Public Key)', 'SSH Active User Table'] },
         sshsrvauth: { title: 'SSH Server Authentication', sections: ['SSH Server Authentication'] },
         sshalg: { title: 'SSH Server Algorithm', sections: ['SSH Server Algorithm'] } } },
     // SNMP, one reader (17-snmp-config.js), each part on the switch's page for it.
     { key: 'snmpcfg', title: 'SNMP', page: 'snmp', needs: () => true,
-      pages: { snmpgroups: { title: 'Groups', sections: ['Groups'] },
-        snmpusers: { title: 'Users', sections: ['Users'] },
-        snmp: { title: 'Communities', sections: ['Communities'] },
-        snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification Recipients'] } } },
+      pages: { snmpviews: { title: 'Views', sections: ['View Table'] }, snmpgroups: { title: 'Groups', sections: ['Group Table'] },
+        snmpusers: { title: 'Users', sections: ['User Table'] },
+        snmp: { title: 'Communities', sections: ['Community Table'] },
+        snmptraps: { title: 'Trap Settings', sections: ['Trap Settings'] },
+        snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification Recipient Table'] },
+        snmpnotify3: { title: 'Notification Recipients SNMPv3', sections: ['Notification Recipient Table SNMPv3'] } } },
     // SNMP > Notification Filter, a reader of its own (49-snmp-filter.js).
     { key: 'snmpfilter', title: 'Notification Filter', page: 'snmpfilter', untitled: true, needs: () => true },
     // SNMP > Engine ID, a reader of its own (49-snmp-engine.js).
@@ -158,10 +162,10 @@
     { key: 'portfeatures', title: 'Port defaults', page: 'neighbors', needs: () => true,
       pages: { neighbors: { title: 'Properties', sections: ['LLDP Properties'] },
         cdp: { title: 'Properties', sections: ['CDP Properties'] },
-        errrec: { title: 'Error Recovery Settings', sections: ['Automatic ErrDisable Recovery', 'Suspended (errDisabled) Interface Table'] },
+        errrec: { title: 'Error Recovery Settings', sections: ['', 'Automatic ErrDisable Recovery', 'Suspended (errDisabled) Interface Table'] },
         loopback: { title: 'Loopback Detection Settings', sections: ['Loopback Detection Settings', 'Loopback Detection Port Setting Table'] },
         lacp: { title: 'LACP', sections: ['LACP', 'LACP Interface Table'] },
-        vlanif: { title: 'Interface Settings', sections: ['Interface Settings Table'] },
+        vlanif: { title: 'Interface Settings', sections: ['Interface Settings Table'], empty: 'This switch did not report its ports’ frame types and ingress filtering.' },
         udld: { title: 'UDLD Global Settings', sections: ['UDLD Global Settings', 'Fiber Port Settings'] },
         green: { title: 'Properties', sections: ['Green Ethernet Properties'] },
         ports: { title: 'Jumbo frames', sections: ['Jumbo frames'] } } },
@@ -171,9 +175,10 @@
     // Discovery pages, and the MAC table on MAC Address Tables.
     { key: 'connected', title: 'Devices on the ports', page: 'neighbors',
       needs: (s) => s.health && (s.health.cdp.length || s.health.lldp.length || s.health.macTable.length),
-      pages: { lldpnbr: { title: 'LLDP Neighbor Information', sections: ['Neighbours'] },
-        cdpnbr: { title: 'CDP Neighbor Information', sections: ['Neighbours'] },
-        mac: { title: 'Static and Dynamic Addresses', sections: ['MAC address table'] } } },
+      pages: { lldpnbr: { title: 'LLDP Neighbor Information', proto: 'lldp' },
+        cdpnbr: { title: 'CDP Neighbor Information', proto: 'cdp' },
+        macstatic: { title: 'Static Addresses', sections: ['Static Address Table'], view: 'static' },
+        mac: { title: 'Dynamic Addresses', sections: ['Dynamic Address Table'], view: 'dynamic' } } },
     // What each end of a link told the other over LLDP (42-neighbours.js).
     { key: 'nbchecks', title: 'Neighbour checks', page: 'lldpstats', needs: () => true },
 
@@ -186,15 +191,17 @@
     // one view: what the switch's own page of that name shows per port.
     { key: 'everyport', title: 'Ports', page: 'ports',
       needs: (s) => s.health && s.health.interfaces.length,
-      pages: { ports: { title: 'Ports', view: 'status' },
-        poeset: { title: 'Settings', view: 'poe' },
+      pages: { ports: { title: 'Port Settings Table', view: 'status' },
+        poeset: { title: 'PoE Setting Table', view: 'poe' },
         vlanports: { title: 'Port VLAN Membership', view: 'vlans' },
         portsec: { title: 'Port Security', view: 'security' },
         storm: { title: 'Storm Control Settings', view: 'storm' },
-        lldpport: { title: 'Port Settings', view: 'lldp' },
+        lldpport: { title: 'LLDP Port Setting Table', view: 'lldp' },
         udldport: { title: 'UDLD Interface Settings', view: 'udld' },
         greenport: { title: 'Port Settings', view: 'green' },
         ouiport: { title: 'Telephony OUI Interface', view: 'oui' } } },
+    { key: 'lagset', title: 'LAG Settings', page: 'lagset', view: 'lag',
+      needs: (s) => s.health && s.health.interfaces.length },
     { key: 'portchannels', title: 'LAG Management', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
 
@@ -202,8 +209,9 @@
     { key: 'stpsettings', title: 'Global Settings', page: 'stp', needs: () => true,
       pages: { stp: { sections: ['', 'Bridge Settings'] },
         pvstvlan: { title: 'PVST VLAN Settings', sections: ['PVST VLAN Settings'], empty: 'Bridge priority per VLAN is set here while the STP operation mode is Per VLAN STP or Rapid Per VLAN STP.' } } },
-    { key: 'stpports', title: 'STP Interface Settings', page: 'stpif', feature: true,
-      needs: (s) => s.health && s.health.interfaces.length },
+    { key: 'stpports', title: 'STP Interface Settings', page: 'stpif',
+      needs: (s) => s.health && s.health.interfaces.length,
+      pages: { stpif: { title: 'STP Interface Settings', view: 'stp' }, rstpif: { title: 'RSTP Interface Settings', view: 'rstp' } } },
     // The running tree, as each switch and port sees it now.
     { key: 'stp', title: 'Designated Root', page: 'stp',
       needs: (s) => s.health && (s.health.stpPorts.length || s.health.stpMode !== 'unknown') },
@@ -238,7 +246,9 @@
     { key: 'cpevlan', title: 'Mapping CPE VLAN To VLAN Table', page: 'cpevlan', needs: () => true },
     { key: 'tvcustomer', title: 'Customer Port Multicast VLAN Membership', page: 'tvcustomer', needs: () => true },
     { key: 'voice', title: 'Properties', page: 'voice',
-      needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState },
+      needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState,
+      pages: { voice: { title: 'Properties', hide: ['Telephony OUI', 'Telephony OUI Table'] },
+        voiceoui: { title: 'Telephony OUI', sections: ['Telephony OUI', 'Telephony OUI Table'], empty: 'Shown while Dynamic voice VLAN is set to Enable Telephony OUI on Voice VLAN, Properties.' } } },
     // Auto Voice VLAN, read with the voice settings (08-vlans.js).
     { key: 'autovoice', title: 'Auto Voice VLAN', page: 'autovoice', untitled: true, needs: () => true },
     // Auto-Surveillance VLAN: ASV General Settings and ASV Interface Settings (49-asv.js).
@@ -250,17 +260,19 @@
     { key: 'mcmac', title: 'MAC Group Address Table', page: 'mcmac', needs: () => true },
     { key: 'mcip', title: 'IP Multicast Group Address Table', page: 'mcip', needs: () => true },
     { key: 'multicast', title: 'IGMP and MLD Snooping', page: 'mcast', needs: () => true,
-      pages: { mcast: { title: 'IGMP Snooping', hideRows: ['g:mld'] },
-        mld: { title: 'MLD Snooping', hideRows: ['g:igmp', 'g:querier'] } } },
+      pages: { mcast: { title: 'IGMP Snooping', view: 'IGMP' }, mld: { title: 'MLD Snooping', view: 'MLD' },
+        mcgroups: { title: 'IGMP/MLD Snooping IP Multicast Group', view: 'groups' } } },
     // Properties, Multicast Router Port, Forward All and Unregistered
     // Multicast, from the `mcastcfg` reader (49-multicast.js).
     { key: 'mcprops', title: 'Properties', page: 'mcprops', untitled: true, needs: () => true },
     { key: 'mcrouter', title: 'Multicast Router Port', page: 'mcrouter', untitled: true, needs: () => true },
     { key: 'mcfwdall', title: 'Forward All', page: 'mcfwdall', untitled: true, needs: () => true },
     { key: 'mcunreg', title: 'Unregistered Multicast', page: 'mcunreg', untitled: true, needs: () => true },
-    { key: 'igmpif', title: 'IGMP Interface Settings', page: 'igmpif', untitled: true, needs: () => true },
+    { key: 'igmpif', title: 'IGMP Interface Settings', page: 'igmpif', needs: () => true,
+      pages: { igmpif: { untitled: true }, igmpvlan: { untitled: true, view: 'vlan' } } },
     { key: 'igmpproxy', title: 'IGMP Proxy', page: 'igmpproxy', untitled: true, needs: () => true },
-    { key: 'mldif', title: 'MLD Interface Settings', page: 'mldif', untitled: true, needs: () => true },
+    { key: 'mldif', title: 'MLD Interface Settings', page: 'mldif', needs: () => true,
+      pages: { mldif: { untitled: true }, mldvlan: { untitled: true, view: 'vlan' } } },
     { key: 'mldproxy', title: 'MLD Proxy', page: 'mldproxy', untitled: true, needs: () => true },
 
     // ---- IPv4 Configuration, IPv6 Configuration, General IP Configuration ----
@@ -271,7 +283,8 @@
         ipv4: { title: 'IPv4 Interface', parts: { IPv4: ['', 'IPv4 Interface Table'] }, hideRows: ['dns'] },
         ipv4routes: { title: 'IPv4 Static Routes', parts: { IPv4: ['IPv4 Static Routes Table'] } },
         ipv4fwd: { title: 'IPv4 Forwarding Table', parts: { IPv4: ['IPv4 Forwarding Table'] } },
-        ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['', 'IPv6 Global Configuration', 'IPv6 Interface Table'] } },
+        v6global: { title: 'IPv6 Global Configuration', parts: { IPv6: ['', 'IPv6 Global Configuration'] } },
+        ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['IPv6 Interface Table'] } },
         ipv6addr: { title: 'IPv6 Addresses', parts: { IPv6: ['IPv6 Address Table'] } },
         ipv6routes: { title: 'IPv6 Routes', parts: { IPv6: ['IPv6 Forwarding Table'] } },
         dns: { title: 'DNS Settings', parts: { IPv4: ['', 'DNS Server Table'], IPv6: ['DNS Server Table (IPv6)'] }, hideRows: ['routing'] },
@@ -324,30 +337,36 @@
     // 802.1X's switch-wide settings, and the RADIUS and TACACS+ servers
     // with accounting (09-aaa.js), each on the switch's page for it.
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true,
-      pages: { dot1x: { title: 'Properties', sections: ['', 'More 802.1X settings'] },
-        tacacs: { title: 'TACACS+ Client', sections: ['TACACS+ Server Table', 'Accounting'], hideRows: ['d1x', 'interim'] },
-        radius: { title: 'RADIUS Client', sections: ['RADIUS Table', 'Accounting'] } } },
+      pages: { dot1x: { title: 'Properties', sections: ['', 'Trap Settings'] },
+        dot1xmac: { title: 'MAC-Based Authentication Settings', sections: ['MAC-Based Authentication Settings', 'Username Format'], empty: 'Shown while 802.1X is on. Turn on port-based authentication on 802.1X Authentication, Properties.' },
+        tacacs: { title: 'TACACS+ Client', sections: ['TACACS+ Client', 'TACACS+ Server Table'] },
+        radius: { title: 'RADIUS Client', sections: ['RADIUS Client', 'RADIUS Table'] } } },
     // The devices signed in on the ports, as on Who is signed in (11-panel-bodies.js).
     { key: 'dot1xhosts', title: 'Authenticated Hosts', page: 'dot1xhosts', needs: () => true,
       pages: { dot1xhosts: { title: 'Authenticated Hosts', view: 'hosts' }, dot1xsess: { title: 'Authenticated Sessions', view: 'sessions' } } },
-    { key: 'dot1xports', title: 'Port Authentication', page: 'dot1xport', feature: true,
-      needs: (s) => s.health && s.health.interfaces.length },
+    { key: 'dot1xports', title: 'Port Authentication', page: 'dot1xport',
+      needs: (s) => s.health && s.health.interfaces.length,
+      pages: { dot1xport: { title: 'Port Authentication', view: 'dot1x' }, dot1xhost: { title: 'Host and Session Authentication', view: 'dot1xhost' } } },
     // DHCP snooping, ARP inspection and IP source guard: one reader
     // (30-switch-security.js), each part on the switch's page for it.
     { key: 'security', title: 'DHCP Snooping', page: 'dhcpsrv', needs: () => true,
-      pages: { dhcpsrv: { title: 'DHCP Snooping', sections: ['', 'By VLAN', 'Addresses handed out'] },
+      pages: { dhcpsrv: { title: 'DHCP Snooping', sections: ['', 'DHCP Relay Server Table'] },
+        dhcpif: { title: 'Interface Settings', sections: ['DHCP Interfaces Table'] },
+        dhcpdb: { title: 'DHCP Snooping Binding Database', sections: ['Binding Database Table'] },
         arpinsp: { title: 'ARP Inspection Properties', sections: ['ARP Inspection Properties'] },
-        arpif: { title: 'ARP Inspection Interface Settings', sections: ['ARP Inspection Interface Settings'] },
-        arpacl: { title: 'ARP Access Control', sections: ['ARP Access Control'] },
-        arpvlan: { title: 'ARP Inspection VLAN Settings', sections: ['ARP Inspection VLAN Settings'] },
+        arpacl: { title: 'ARP Access Control', sections: ['ARP Access Control Table'] },
+        arpaclrule: { title: 'ARP Access Control Rules', sections: ['ARP Access Control Rule Table'] },
+        arpvlan: { title: 'VLAN Settings', sections: ['VLAN Settings Table'] },
         ipsg: { title: 'IP Source Guard Properties', sections: ['IP Source Guard Properties'] },
-        ipsgif: { title: 'IP Source Guard Interface Settings', sections: ['IP Source Guard Interface Settings'] },
         ipsgdb: { title: 'IP Source Guard Binding Database', sections: ['IP Source Guard Binding Database'] } } },
-    { key: 'trustports', title: 'DHCP Snooping Trusted Interfaces', page: 'dhcpsrv', feature: true,
-      needs: (s) => s.health && s.health.interfaces.length },
+    { key: 'trustports', title: 'DHCP Snooping Trusted Interfaces', page: 'dhcptrust',
+      needs: (s) => s.health && s.health.interfaces.length,
+      pages: { dhcptrust: { title: 'DHCP Snooping Trusted Interfaces', view: 'dhcptrust' },
+        arpif: { title: 'Interface Settings', view: 'arptrust' }, ipsgif: { title: 'Interface Settings', view: 'ipsgport' } } },
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
     { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true,
-      pages: { dos: { title: 'Security Suite Settings', hide: ['Martian Addresses'] },
+      pages: { dos: { title: 'Security Suite Settings', hide: ['Martian Addresses', 'SYN Protection'] },
+        dossynp: { title: 'SYN Protection', sections: ['SYN Protection'], empty: 'Shown while DoS prevention is on. Choose its mode on Security Suite Settings.' },
         dosmartian: { title: 'Martian Addresses', sections: ['Martian Addresses'] } } },
     // The per-port DoS filters, one GUI page each, from the same reader (45-dos-filters.js).
     { key: 'dossyn', title: 'SYN Filtering Table', page: 'dossyn', needs: () => true },
@@ -356,11 +375,24 @@
     { key: 'dosfrag', title: 'IP Fragments Filtering Table', page: 'dosfrag', needs: () => true },
     // IPv6 First Hop Security, read by the server-side `fhs` reader (44-fhs.js):
     // the settings of each feature, its policies, the binding tables, the counters.
-    { key: 'fhs', title: 'FHS Settings', page: 'fhs', needs: () => true },
-    { key: 'fhspol', title: 'Policies', page: 'fhs', needs: () => true },
+    { key: 'fhs', title: 'FHS Settings', page: 'fhs', needs: () => true,
+      pages: { fhs: { title: 'FHS Settings', view: 'fhs' },
+        fhsra: { title: 'RA Guard Settings', view: 'raGuard' },
+        fhsdhcp: { title: 'DHCPv6 Guard Settings', view: 'dhcpGuard' },
+        fhsnd: { title: 'ND Inspection Settings', view: 'ndInspection' },
+        fhsnb: { title: 'Neighbor Binding Settings', view: 'binding' },
+        fhssg: { title: 'IPv6 Source Guard Settings', view: 'sourceGuard' } } },
+    { key: 'fhspol', title: 'FHS Policy Table', page: 'fhs', needs: () => true,
+      pages: { fhs: { title: 'FHS Policy Table', view: 'fhs' },
+        fhsra: { title: 'RA Guard Policy Table', view: 'raGuard' },
+        fhsdhcp: { title: 'DHCPv6 Guard Policy Table', view: 'dhcpGuard' },
+        fhsnd: { title: 'ND Inspection Policy Table', view: 'ndInspection' },
+        fhsnb: { title: 'Neighbor Binding Policy Table', view: 'binding' },
+        fhssg: { title: 'IPv6 Source Guard Policy Table', view: 'sourceGuard' } } },
     { key: 'fhsattvlan', title: 'FHS Policy Binding Table', page: 'fhsattvlan', untitled: true, needs: () => true },
     { key: 'fhsattport', title: 'FHS Policy Binding Table', page: 'fhsattport', untitled: true, needs: () => true },
-    { key: 'fhsbind', title: 'Neighbor Binding Table', page: 'fhsbind', needs: () => true },
+    { key: 'fhsbind', title: 'Neighbor Binding Table', page: 'fhsbind', needs: () => true,
+      pages: { fhsbind: {}, fhsprefix: { title: 'Neighbor Prefix Table', view: 'prefix' } } },
     { key: 'fhsstatus', title: 'FHS Status', page: 'fhsstatus', untitled: true, needs: () => true },
     { key: 'fhsstats', title: 'FHS Statistics', page: 'fhsstats', needs: () => true },
     // RADIUS Server, Dynamic Authorization Server, Key Management, SSD, SSH
@@ -394,6 +426,11 @@
     // One card, one page for each kind of list (14-acl.js reads `family`).
     { key: 'acl', title: 'Access lists', page: 'acl', needs: () => true,
       pages: { aclmac: { title: 'MAC-Based ACL', family: 'mac' }, acl: { title: 'IPv4-Based ACL', family: 'ip' }, aclv6: { title: 'IPv6-Based ACL', family: 'ipv6' } } },
+    // The rules of each kind of list, and where the lists are bound (14-acl.js).
+    { key: 'ace', title: 'Access list rules', page: 'ace', needs: () => true,
+      pages: { acemac: { title: 'MAC-Based ACE Table', family: 'mac' }, ace: { title: 'IPv4-Based ACE Table', family: 'ip' }, acev6: { title: 'IPv6-Based ACE Table', family: 'ipv6' } } },
+    { key: 'aclbind', title: 'ACL Binding', page: 'aclbindvlan', needs: () => true,
+      pages: { aclbindvlan: { title: 'ACL Binding (VLAN) Table', view: 'vlan' }, aclbindport: { title: 'ACL Binding (Port) Table', view: 'port' } } },
     // What the deny rules dropped, from the Drops reader (39-drops.js).
     { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
     // The IPv4 rules in force on one port (49-acl-if.js).
@@ -406,28 +443,32 @@
     { key: 'signins', title: 'Failed sign-ins', page: 'who', needs: () => true,
       pages: { who: {}, loginprot: { title: 'Login Failure Table' } } },
     // What the switch has open: connections and listening ports (38-switch-log.js).
-    { key: 'conns', title: 'Open connections', page: 'who', needs: () => true },
+    { key: 'conns', title: 'Open connections', page: 'who', needs: () => true,
+      pages: { tcpudp: { title: 'TCP Service Table', view: 'tables' } } },
 
     // ---- Quality of Service ----
     // One reader (32-qos.js); each of the switch's QoS pages shows its part.
     // A part the switch's mode leaves out says why on its page.
     { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
-      pages: { qos: { title: 'QoS Properties', sections: ['QoS Properties', 'Queue', 'TCP Congestion Avoidance'] },
+      pages: { qos: { title: 'QoS Properties', sections: ['QoS Properties'] },
+        qosqueue: { title: 'Queue', sections: ['Queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
+        qostcp: { title: 'TCP Congestion Avoidance', sections: ['TCP Congestion Avoidance'] },
         qoscos: { title: 'CoS/802.1p to Queue', sections: ['CoS/802.1p to Queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
         qosdscp: { title: 'DSCP to Queue', sections: ['DSCP to Queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
-        qosvlanrate: { title: 'VLAN Ingress Rate Limit', sections: ['VLAN Ingress Rate Limit'] },
-        qosiscsi: { title: 'iSCSI', sections: ['iSCSI'] },
+        qosvlanrate: { title: 'VLAN Ingress Rate Limit', sections: ['VLAN Ingress Rate Limit Table'] },
+        qosiscsi: { title: 'iSCSI', sections: ['iSCSI', 'iSCSI Flow Table'] },
         qosbasic: { title: 'Global Settings', sections: ['Global Settings', 'DSCP Override Table'], empty: 'The trust mode and DSCP override are set here while the QoS mode is Basic. Change the mode on QoS Properties.' },
-        qosadv: { title: 'Global Settings', sections: ['QoS Advanced Mode', 'Out of Profile DSCP Mapping'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qosclass: { title: 'Class Mapping', sections: ['Class Mapping'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qospolicer: { title: 'Aggregate Policer', sections: ['Aggregate Policer'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qosadv: { title: 'Global Settings', sections: ['QoS Advanced Mode'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qosoop: { title: 'Out of Profile DSCP Mapping', sections: ['Out of Profile DSCP Mapping'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qosclass: { title: 'Class Mapping', sections: ['Class Mapping Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qospolicer: { title: 'Aggregate Policer', sections: ['Aggregate Policer Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
         qospolicy: { title: 'Policy Table', sections: ['Policy Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qospolclass: { title: 'Policy Class Maps', sections: ['Policy Class Maps'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qosbind: { title: 'Policy Binding', sections: ['Policy Binding'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' } } },
+        qospolclass: { title: 'Policy Class Maps', sections: ['Policy Class Map Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
+        qosbind: { title: 'Policy Binding', sections: ['Policy Binding Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' } } },
     // Bandwidth and Egress Shaping Per Queue, from the same reader (49-bandwidth.js).
     { key: 'qosbw', title: 'Bandwidth', page: 'qosbw', untitled: true, needs: () => true },
     { key: 'qosqshape', title: 'Egress Shaping Per Queue', page: 'qosqshape', untitled: true, needs: () => true },
-    { key: 'qosports', title: 'Interface Settings', page: 'qosports', feature: true,
+    { key: 'qosports', title: 'Interface Settings', page: 'qosports', view: 'qos',
       needs: (s) => s.health && s.health.interfaces.length },
 
     // ---- Maintain ----
@@ -442,15 +483,19 @@
     // Reboot is read with the firmware (the maint reader) but is its own page.
     { key: 'reboot', title: 'Reboot', page: 'reboot', needs: () => true },
     // Packet capture: driven by writes rather than the health poll.
-    { key: 'capture', title: 'Capture Point Settings', page: 'capture', needs: () => true },
+    { key: 'capture', title: 'Capture Point Settings', page: 'capture', needs: () => true,
+      pages: { capture: { title: 'Capture Point Settings', sections: ['Capture Point Settings Table'] }, capbuf: { title: 'Buffer File Operation', sections: ['Buffer File Operation', 'Export Capture'] } } },
     // The RSPAN VLAN, then the port mirroring sessions, both read with the
     // port defaults (51-link-pages.js, 28-port-features.js).
-    { key: 'rspan', title: 'RSPAN VLAN', page: 'mirror', needs: () => true },
-    { key: 'mirror', title: 'SPAN Sessions', page: 'mirror', needs: () => true },
+    { key: 'rspan', title: 'RSPAN VLAN', page: 'rspanvlan', needs: () => true },
+    { key: 'mirror', title: 'Session Destinations', page: 'mirror', needs: () => true,
+      pages: { mirror: { title: 'Session Destinations', sections: ['Session Destination Table'] }, mirrorsrc: { title: 'Session Sources', sections: ['Session Source Table'] } } },
     // RMON and sFlow, one reader (37-monitor.js, switch-monitor.js), each on
     // its own page as on the switch.
-    { key: 'rmon', title: 'RMON History, Events and Alarms', page: 'monitor', needs: () => true },
-    { key: 'sflow', title: 'sFlow Receivers and Interface Settings', page: 'sflow', needs: () => true },
+    { key: 'rmon', title: 'Alarms', page: 'monitor', needs: () => true,
+      pages: { rmonhist: { title: 'History', sections: ['History Control Table'] }, rmonev: { title: 'Events', sections: ['Event Table', 'Event Log Table'] }, monitor: { title: 'Alarms', sections: ['Alarm Table'] } } },
+    { key: 'sflow', title: 'sFlow Receivers', page: 'sflow', needs: () => true,
+      pages: { sflow: { title: 'sFlow Receivers', sections: ['', 'sFlow Receiver Table'] }, sflowif: { title: 'sFlow Interface Settings', sections: ['', 'sFlow Interface Table'] } } },
     // Ping run by the switch itself (37-diagnostics.js), and the SNMP check
     // run from this app's PC (36-pages.js).
     { key: 'swping', title: 'Ping from the switch', page: 'ping', needs: () => true },
@@ -1676,6 +1721,7 @@
     rmon: ['interfaces'],
     sflow: ['interfaces'],
     swlog: [],
+    logset: [],
     logservers: [],
     restarts: [],
     signins: [],
@@ -2161,7 +2207,7 @@
     for (const k of ALSO_READS[p.key] || []) panelLoad(s, k);
     // A panel that shares readers re-reads each of them (only those its
     // view shows, for Every port).
-    const readerKeys = p.key === 'everyport' ? epView(s).readers : (SHARES_READER[p.key] || [p.key]);
+    const readerKeys = ['everyport', 'lagset', 'stpports', 'qosports', 'trustports', 'dot1xports'].includes(p.key) ? epView(s, p).readers : (SHARES_READER[p.key] || [p.key]);
     // A shared reader is a settings reader, or the flash listing (the crash
     // report on Unexpected restarts).
     const loadReader = (x, k) => (SERVER_PANELS[k] ? panelLoad(x, k) : flashLoad(x));

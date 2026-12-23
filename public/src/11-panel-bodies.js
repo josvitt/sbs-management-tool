@@ -10,6 +10,7 @@
     if (p.kind === 'oid') { paintOidPanel(s, p, body); return; }
     try {
       paintBuiltin(s, p.key, body, p);
+      if (p._box) placeTableTools(p._box);
       applyPageFilter(s, p);
     } catch (e) {
       body.appendChild(el('div', 'panel-err', plainError('Could not render this panel: ' + e.message)));
@@ -339,6 +340,8 @@
     if (paintPagePart(s, key, body, p)) return;
     if (key === 'snmpcfg') { paintSnmpPanel(s, body, p); return; }
     if (key === 'acl') { paintAclPanel(s, body, p); return; }
+    if (key === 'ace') { paintAcePanel(s, body, p); return; }
+    if (key === 'aclbind') { paintAclBindPanel(s, body, p); return; }
     if (key === 'aclif') { paintAclIfPanel(s, body, p); return; }
     if (key === 'arp') { paintArpPanel(s, body, p); return; }
     if (key === 'routing') { paintParts(s, body, p, [['IPv4', paintRoutingPanel], ['IPv6', paintIpv6Panel]]); return; }
@@ -353,7 +356,7 @@
     if (key === 'portfeatures') { paintPortFeaturesPanel(s, body, p); return; }
     if (key === 'stpsettings') { paintStpSettingsPanel(s, body, p); return; }
     if (key === 'security') { paintSecurityPanel(s, body, p); return; }
-    if (key === 'everyport') { paintEveryPortPanel(s, body, p); return; }
+    if (key === 'everyport' || key === 'lagset') { paintEveryPortPanel(s, body, p); return; }
     if (key === 'mirror') { paintMirrorPanel(s, body, p); return; }
     if (key === 'portchannels') {
       if (!s._ktReconcile) clear(body);
@@ -381,6 +384,7 @@
     if (key === 'rmon') { paintRmonPanel(s, body, p); return; }
     if (key === 'sflow') { paintSflowPanel(s, body, p); return; }
     if (key === 'swlog') { paintSwitchLogPanel(s, body, p); return; }
+    if (key === 'logset') { paintLogSettingsPanel(s, body, p); return; }
     if (key === 'logservers') { paintLogServersPanel(s, body, p); return; }
     if (key === 'restarts') { paintRestartsPanel(s, body, p); return; }
     if (key === 'signins') { paintSigninsPanel(s, body, p); return; }
@@ -806,8 +810,8 @@
       // tables, reconciled in place).
       case 'aaa': {
         buildDot1xGlobal(s, body, h, p);
-        buildAaaServers(s, body, h, p);
         buildAaaAccounting(s, body, h, p);
+        buildAaaServers(s, body, h, p);
         if (!s._ktReconcile && !body.children.length) {
           body.appendChild(el('div', 'empty-state', 'The switch reported no 802.1X or AAA server settings.'));
         }
@@ -850,6 +854,29 @@
                 reflowTallPanels(s);
               }
             }).catch(() => { s._macFetching = false; s._macFetchedAt = Date.now(); });
+        }
+        // LLDP and CDP Neighbor Information: the protocol's own table, as the
+        // switch's page has it.
+        const proto = (pageSpecOf(s, 'connected') || {}).proto;
+        if (proto) {
+          const rows = proto === 'lldp' ? h.lldp : h.cdp;
+          const mono = (x) => ({ v: dv(x) || '—', mono: true });
+          if (rows.length) {
+            mountInto(body, s, p, 'nbr:' + proto, proto === 'lldp'
+              ? ['Local port', 'Chassis ID subtype', 'Chassis ID', 'Port ID subtype', 'Port ID', 'System name', 'Details']
+              : ['Device ID', 'System name', 'Local interface', 'Advertisement version', 'Time to live (sec)', 'Capabilities', 'Platform', 'Neighbor interface'],
+            rows.map((r) => ({ key: 'nb:' + dv(r.index), cells: proto === 'lldp'
+              ? [{ v: dv(r.localPort, r.index) }, { v: LLDP_CHASSIS[enumNo(dv(r.lldpRemChassisIdSubtype))] || '—' },
+                { v: chassisWords(dv(r.lldpRemChassisId)), mono: true },
+                { v: LLDP_PORT[enumNo(dv(r.lldpRemPortIdSubtype))] || '—' }, mono(r.lldpRemPortId), { v: dv(r.lldpRemSysName) || '—' },
+                { v: lldpMedWords(r) || String(dv(r.lldpRemPortDesc) || '').replace('(empty)', '') || '—' }]
+              : [mono(r.cdpCacheDeviceId), { v: dv(r.cdpCacheSysName) || '—' }, { v: dv(r.localPort, r.index) },
+                { v: dv(r.rlCdpCacheCdpVersion) ? 'v' + dv(r.rlCdpCacheCdpVersion) : '—' }, mono(r.rlCdpCacheTimeToLive),
+                { v: cdpCapWords(dv(r.cdpCacheCapabilities)) }, { v: dv(r.cdpCachePlatform) || '—' }, { v: dv(r.cdpCacheDevicePort) || '—' }] })));
+          } else if (!s._ktReconcile) {
+            body.appendChild(el('div', 'card-sub', 'No port hears a neighbor over ' + proto.toUpperCase() + '.'));
+          }
+          return;
         }
         const neighbours = new Map();
         const keyFor = (port, id) => String(port) + '\u0000' + String(id || '').toLowerCase();
@@ -909,21 +936,22 @@
               { v: n.port }, { v: n.id }, { v: n.via.join(' + ') }, { v: n.remotePort }, { v: n.descr || n.address }, { v: n.ttl }] })));
         }
 
+        const macView = (pageSpecOf(s, 'connected') || {}).view;
+        const isStaticMac = (r) => { const n = parseInt((r.dot1qTpFdbStatus && (r.dot1qTpFdbStatus.value !== undefined ? r.dot1qTpFdbStatus.value : r.dot1qTpFdbStatus.display)), 10); return n === 5; };
+        const macRows = macView ? h.macTable.filter((r) => isStaticMac(r) === (macView === 'static')) : h.macTable;
         if (h.macTable.length || s.target) {
           if (!s._ktReconcile) {
-            const st = el('div', 'section-title', 'MAC address table');
+            const st = el('div', 'section-title', macView === 'static' ? 'Static Address Table' : 'Dynamic Address Table');
             // Count + note are stable containers refreshed on every pass (incl.
             // the reconcile after the on-demand fetch finishes), so a "loading"
             // hint can turn into the real count/empty-state without a rebuild.
             p._macCount = el('span', 'st-note', '');
             st.appendChild(p._macCount);
             body.appendChild(st);
-            if (s.target) {
-              const macCtlRow = el('div', 'tbl-add');
-              const addBtn = el('button', 'tbl-add-btn', '+ Add static MAC'); addBtn.type = 'button';
-              addBtn.addEventListener('click', () => openStaticMacForm(s, h));
-              macCtlRow.appendChild(addBtn);
-              body.appendChild(macCtlRow);
+            if (s.target && macView !== 'dynamic') {
+              const add = el('span', 'add-slot');
+              add.appendChild(headBtn('+ Add static MAC address', () => openStaticMacForm(s, h)));
+              body.appendChild(add);
             }
             p._macNote = el('div', 'card-sub', '');
             body.appendChild(p._macNote);
@@ -933,22 +961,22 @@
           // doesn't read "loading" as "no devices".
           if (p._macCount) {
             p._macCount.textContent = (s._macFetching && !h.macTable.length)
-              ? 'loading…' : h.macTable.length.toLocaleString() + ' entries';
+              ? 'loading…' : nOf(macRows.length, 'entry', 'entries');
           }
           if (p._macNote) {
-            p._macNote.textContent = h.macTable.length ? ''
-              : (s._macFetching ? 'Loading MAC address table…' : 'No MAC entries learned yet.');
+            p._macNote.textContent = macRows.length ? ''
+              : (s._macFetching ? 'Loading MAC address table…' : (macView === 'static' ? 'No static address is set.' : 'No MAC entries learned yet.'));
           }
-          if (h.macTable.length) {
-            const cols = ['VLAN', 'MAC', 'Port', 'Status'].concat(s.target ? [''] : []);
-            const krows = h.macTable.map((r) => {
+          if (macRows.length) {
+            const cols = ['VLAN ID', 'MAC address', 'Interface', 'Status'].concat(s.target && macView !== 'dynamic' ? [''] : []);
+            const krows = macRows.map((r) => {
               const statusNum = parseInt((r.dot1qTpFdbStatus && (r.dot1qTpFdbStatus.value !== undefined ? r.dot1qTpFdbStatus.value : r.dot1qTpFdbStatus.display)), 10);
               const isStatic = statusNum === 1 || statusNum === 5;
               const macStr = String(dv(r.mac) || '');
               const vlanStr = String(dv(r.vlan) || '');
               const base = [{ v: dv(r.vlan) }, { v: dv(r.mac) }, { v: dv(r.port) }, { v: dv(r.dot1qTpFdbStatus) }];
               let cells = base;
-              if (s.target) {
+              if (s.target && macView !== 'dynamic') {
                 const bpNum = parseInt((r.dot1qTpFdbPort && (r.dot1qTpFdbPort.value !== undefined ? r.dot1qTpFdbPort.value : r.dot1qTpFdbPort.display)), 10) || 0;
                 const delCell = isStatic
                   ? { cellNode: actGroup([actBtnConfirm('Delete', (e) => {
@@ -965,7 +993,7 @@
               return { key: 'mac:' + vlanStr + '|' + macStr, cells: cells };
             });
             // The FDB can be thousands of entries - paginate at 50 via the engine.
-            mountInto(body, s, p, 'macTable', cols, krows, { pageSize: 50 });
+            mountInto(body, s, p, 'macTable' + (macView || ''), cols, krows, { pageSize: 50 });
           }
           // (empty / loading text handled by p._macNote above)
         }
@@ -1290,6 +1318,25 @@
    * as the switch's own web page has them. `section` draws a sub-heading;
    * view 'sessions' lists each session's id and traffic instead of re-auth.
    */
+  // What an LLDP chassis or port ID is, in the words of the switch's page.
+  const enumNo = (x) => Number((/\d+/.exec(String(x)) || [0])[0]);
+  const LLDP_CHASSIS = [null, 'Chassis component', 'Interface alias', 'Port component', 'MAC address', 'Network address', 'Interface name', 'Local'];
+  const LLDP_PORT = [null, 'Interface alias', 'Port component', 'MAC address', 'Network address', 'Interface name', 'Agent circuit ID', 'Local'];
+  // A chassis ID that is an address comes as bytes: 01 and four bytes is an IPv4 address.
+  const chassisWords = (id) => {
+    const raw = String(id || '').replace(/\s*\(hex\)$/, '');
+    if (!/^([0-9a-f]{2}[ :])+[0-9a-f]{2}$/i.test(raw)) return raw || '—';
+    const b = raw.split(/[ :]/);
+    return b.length === 5 && b[0] === '01' ? b.slice(1).map((x) => parseInt(x, 16)).join('.') : b.join(':').toLowerCase();
+  };
+  // cdpCacheCapabilities: a 32-bit mask.
+  const CDP_CAPS = [[1, 'Router'], [2, 'Trans-Bridge'], [4, 'Source-Route-Bridge'], [8, 'Switch'], [16, 'Host'], [32, 'IGMP'], [64, 'Repeater'], [128, 'VoIP phone'], [256, 'Remotely managed'], [1024, 'Two-port MAC relay']];
+  const cdpCapWords = (x) => {
+    const n = parseInt(String(x || '').replace(/\s*\(hex\)$/, '').replace(/[ :]/g, ''), 16);
+    return CDP_CAPS.filter(([b]) => n & b).map(([, w]) => w).join(', ') || '—';
+  };
+  // The switch's words for how a device signed in.
+  const methodName = (m) => ({ eapol: '802.1X', mac: 'MAC', web: 'Web' }[(/[a-z]+/i.exec(String(m || '')) || [''])[0].toLowerCase()] || m);
   function paintDot1xHosts(s, body, p, h, section, view) {
     const dv = cellValue;
     const hosts = h.dot1xHosts.filter((r) => dv(r.rldot1xAuthMultiSessionUserName) ||
@@ -1349,21 +1396,22 @@
       if (view === 'sessions') {
         // Each session the switch holds: its id and how long it has run
         // (rldot1xAuthMultiSessionTable); its traffic opens with the port.
-        mountInto(body, s, p, 'dot1xSessions', ['Port', 'MAC', 'Session ID', 'Method', 'VLAN', 'Session'],
+        mountInto(body, s, p, 'dot1xSessions', ['Port', 'User name', 'MAC address', 'Authentication method', 'VLAN ID', 'Common session ID', 'Session time'],
           keyedRowsFrom(hosts.map((r) => {
             const ss = sess.get(String(r.index)) || {};
             return [
               { click: { open: () => hostDetail(r) }, v: dv(r.port) },
-              { v: dv(r.mac) },
-              { v: dv(ss.rldot1xAuthMultiSessionId) || dv(r.rldot1xAuthMultiSessionId), mono: true },
-              { v: dv(r.rlDot1xAuthMultiSessionMethodType) },
+              { v: dv(r.rldot1xAuthMultiSessionUserName), mono: true },
+              { v: dv(r.mac), mono: true },
+              { v: methodName(dv(r.rlDot1xAuthMultiSessionMethodType)) },
               { v: dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) || dv(ss.rldot1xAuthMultiSessionRadiusAttrVlan) },
+              { v: dv(ss.rldot1xAuthMultiSessionId) || dv(r.rldot1xAuthMultiSessionId), mono: true },
               { v: dv(r.rldot1xAuthMultiSessionTime) }
             ];
           }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
         return hosts.length;
       }
-      mountInto(body, s, p, 'dot1xHosts', ['Port', 'User', 'MAC', 'Method', 'VLAN', 'Session', ''],
+      mountInto(body, s, p, 'dot1xHosts', ['User name', 'Port', 'Session time', 'Authentication method', 'MAC address', 'VLAN ID', ''],
         keyedRowsFrom(hosts.map((r) => {
           const reBtn = actBtn('Re-auth', (e) => {
             const pr = reauthHost(r);
@@ -1377,12 +1425,12 @@
             });
           }, '', 'Ask the devices on this port to sign in again');
           return [
+            { v: dv(r.rldot1xAuthMultiSessionUserName), mono: true },
             { click: { open: () => hostDetail(r) }, v: dv(r.port) },
-            { v: dv(r.rldot1xAuthMultiSessionUserName) },
-            { v: dv(r.mac) },
-            { v: dv(r.rlDot1xAuthMultiSessionMethodType) },
-            { v: dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) },
             { v: dv(r.rldot1xAuthMultiSessionTime) },
+            { v: methodName(dv(r.rlDot1xAuthMultiSessionMethodType)) },
+            { v: dv(r.mac), mono: true },
+            { v: dv(r.rldot1xAuthMultiSessionRadiusAttrVlan) },
             { cellNode: actGroup([reBtn]), sig: 'reauth' }
           ];
         }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));

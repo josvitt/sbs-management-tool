@@ -1,32 +1,168 @@
   // =================================================================
   // 34-settings.js: the pieces every Configuration section is built from
-  // (design v3, MODULE-STANDARD A5): setting rows with an on/off switch,
-  // sub-headings inside a card, and actions in a card's header.
+  // (MODULE-STANDARD A5): setting rows whose controls wait for the page's
+  // Apply, sub-headings inside a card, and actions in a card's header.
   // =================================================================
 
+  // ---------- a page's Apply and Cancel ----------
+  // As on the switch's own web page, a setting's control changes nothing by
+  // itself: the change waits, and Apply at the top of the page sends every
+  // change on it, in the page's order. Cancel puts the switch's values back.
+
   /**
-   * An on/off switch for a setting that takes effect at once. It is a button
-   * (role "switch") whose text is "On" or "Off"; the track is drawn by CSS
-   * from aria-checked, so runButtonAction can spin and flash it like any
-   * other button. `run(btn)` makes the change and returns its promise
-   * (usually panelWrite). opts.danger asks for a second tap before turning
-   * the setting off (B8), opts.confirmText names what that tap does (opts.explain its consequence), and
-   * opts.disabled shows the state without letting it change.
+   * Make `node` a control that waits for Apply. spec:
+   *   dirty()    whether it differs from what the switch has (and may be sent)
+   *   send(btn)  makes the change; `btn` is handed on to runButtonAction
+   *   reset()    puts the switch's value back
+   *   warn()     what Apply must say first ({ explain, danger }), or null
+   * The bar with Apply and Cancel is drawn by paintApplyBars.
+   */
+  function staged(node, spec) {
+    node.classList.add('staged');
+    node._staged = spec;
+    const moved = () => { spec.sent = false; syncApplyBars(); };
+    node.addEventListener('input', moved);
+    node.addEventListener('change', moved);
+    return node;
+  }
+
+  const stagedIn = (root) => (root ? Array.from(root.querySelectorAll('.staged')) : []);
+  const isStagedDirty = (n) => !!(n._staged && !n._staged.sent && n._staged.dirty());
+  /** Whether a card holds a change that Apply has not sent: it is not repainted under the reader's hands. */
+  const holdsChanges = (body) => stagedIn(body).some(isStagedDirty);
+
+  /** The bar for one page or popout: { node, sync } over the controls in scope(). */
+  function applyBar(scope, onCancel) {
+    const node = el('div', 'apply-bar');
+    const apply = el('button', 'btn primary', 'Apply');
+    apply.type = 'button';
+    apply.dataset.restLabel = 'Apply';
+    const cancel = el('button', 'btn', 'Cancel');
+    cancel.type = 'button';
+    const waiting = () => stagedIn(scope()).filter(isStagedDirty);
+    const warnings = () => waiting().map((n) => (n._staged.warn ? n._staged.warn() : null)).filter(Boolean);
+    const sync = () => { if (node._busy) return; const none = !waiting().length; apply.disabled = none; cancel.disabled = none; };
+    withConfirm(apply, () => {
+      const list = waiting();
+      if (!list.length) return;
+      node._busy = true;
+      cancel.disabled = true;
+      sendStaged(list, apply).finally(() => { node._busy = false; syncApplyBars(); });
+    }, {
+      label: 'Apply', danger: true, when: () => warnings().length > 0, confirmText: 'Tap again to apply',
+      explain: () => warnings().map((w) => w.explain).filter(Boolean).join(' ')
+    });
+    cancel.addEventListener('click', () => {
+      for (const n of stagedIn(scope())) if (n._staged.reset) n._staged.reset();
+      syncApplyBars();
+      if (onCancel) onCancel();
+    });
+    node.appendChild(apply);
+    node.appendChild(cancel);
+    sync();
+    return { node, sync };
+  }
+
+  /**
+   * Send the changes one after the other. A write that fails stops the rest,
+   * which stay on the page to be tried again. Cards read again once, after
+   * the last one (applyBatch, panelWriteAll).
+   */
+  async function sendStaged(list, btn) {
+    const jobs = list.map((n) => ({ spec: n._staged, go: n._staged.send }));
+    const cards = [];
+    for (const s of switches.values()) for (const p of s.panels || []) if (p._body && list.some((n) => p._body.contains(n))) cards.push([s, p.key]);
+    buttonSpin(btn);
+    applyBatch = new Map();
+    let ok = true;
+    try {
+      for (const j of jobs) {
+        lastAction = null;
+        const made = j.go(el('button', '', 'Apply'));
+        if (made && typeof made.then === 'function') await made.catch(() => null);
+        ok = lastAction ? await lastAction : false;
+        if (!ok) break;
+        j.spec.sent = true;
+      }
+    } finally {
+      const reads = Array.from(applyBatch.values());
+      applyBatch = null;
+      await Promise.all(reads.map((f) => Promise.resolve(f()).catch(() => null)));
+    }
+    // A value the switch kept as it was: the control shows it again. The
+    // cards are drawn once more, since one that still held a change was left
+    // alone while its write was read back.
+    if (ok) {
+      for (const j of jobs) { j.spec.sent = false; if (j.spec.reset) j.spec.reset(); }
+      for (const [s, key] of cards) repaintPanel(s, key);
+    }
+    if (ok) flashButtonOk(btn);
+    else { btn.disabled = false; clear(btn); btn.appendChild(document.createTextNode('Apply')); }
+  }
+
+  /**
+   * Give the open page, and an open popout, its Apply and Cancel while it
+   * holds a control that waits for them. Runs after every change to the page
+   * (the observer in 05-keyed-table.js).
+   */
+  function paintApplyBars() {
+    const shown = (root) => stagedIn(root).some((n) => !n.closest('[hidden]'));
+    for (const s of switches.values()) {
+      const head = s.grid && s.grid.querySelector(':scope > .page-head');
+      if (!head) continue;
+      const want = shown(s.grid);
+      if (want && !head._applyBar) {
+        const bar = applyBar(() => s.grid, () => { renderSwitch(s); });
+        head._applyBar = bar;
+        head.insertBefore(bar.node, head.children[1] || null);
+      } else if (!want && head._applyBar) { head._applyBar.node.remove(); head._applyBar = null; }
+      if (head._applyBar) { head._applyBar.sync(); head.classList.toggle('has-changes', holdsChanges(s.grid)); }
+    }
+    for (const pane of document.querySelectorAll('.pd-pane')) {
+      const want = shown(pane);
+      if (want && !pane._applyBar) {
+        pane._applyBar = applyBar(() => pane);
+        pane.appendChild(pane._applyBar.node);
+      }
+      if (pane._applyBar) pane._applyBar.sync();
+      closeBeside(pane);
+    }
+  }
+  // A popout's buttons are Apply and Close, side by side at its end.
+  function closeBeside(pane) {
+    const last = Array.from(pane.querySelectorAll('.apply-btn, .apply-bar .btn.primary')).pop();
+    if (!last || pane.querySelector('.pop-close')) return;
+    const shut = el('button', 'btn btn-small pop-close', 'Close');
+    shut.type = 'button';
+    shut.addEventListener('click', () => { const x = pane.closest('.port-detail'); const b = x && x.querySelector('.port-detail-x'); if (b) b.click(); });
+    last.parentNode.appendChild(shut);
+  }
+  function syncApplyBars() { paintApplyBars(); }
+
+  /**
+   * An on/off setting, as the switch's page has it: a tick box named Enable.
+   * `run(btn)` makes the change when Apply sends it, and returns its promise
+   * (usually panelWrite). opts.danger asks for a second tap before Apply
+   * turns the setting off (B8), opts.explain says what that does, and
+   * opts.disabled shows the state without letting it change. opts.bare
+   * leaves the word out, for a cell whose column names the setting.
    */
   function toggleSwitch(on, run, opts) {
     opts = opts || {};
-    const b = el('button', 'sw-toggle', on ? 'On' : 'Off');
-    b.type = 'button';
-    b.setAttribute('role', 'switch');
-    b.setAttribute('aria-checked', on ? 'true' : 'false');
-    b.dataset.restLabel = on ? 'On' : 'Off';
-    if (opts.label) b.setAttribute('aria-label', opts.label);
-    if (opts.title) b.title = opts.title;
-    if (opts.disabled) { b.disabled = true; return b; }
-    const go = (e) => { if (e) e.stopPropagation(); run(b); };
-    if (on && opts.danger) withConfirm(b, go, { label: 'On', danger: true, confirmText: opts.confirmText || 'Tap again to turn off', explain: opts.explain });
-    else b.addEventListener('click', go);
-    return b;
+    const node = el('label', 'enable-box');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = !!on;
+    if (opts.label) box.setAttribute('aria-label', opts.label);
+    if (opts.title) node.title = opts.title;
+    node.appendChild(box);
+    node.appendChild(el('span', opts.bare ? 'sr-only' : null, 'Enable'));
+    node.addEventListener('click', (e) => e.stopPropagation());
+    if (opts.disabled) { box.disabled = true; return node; }
+    return staged(node, {
+      dirty: () => box.checked !== !!on, send: run, reset: () => { box.checked = !!on; },
+      warn: () => (on && opts.danger ? { danger: true, explain: opts.explain || (opts.label ? 'This turns off ' + opts.label + '.' : '') } : null)
+    });
   }
 
   /** A keyed-table cell holding a toggleSwitch, rebuilt only when its state changes. */
@@ -112,10 +248,16 @@
     return /[.!?)]$/.test(first) ? first : first + '.';
   }
 
-  /** A quiet header or sub-heading button: "+ Add server", "Change". */
+  /**
+   * A quiet header or sub-heading button. One that adds a row reads "+ Add"
+   * whatever it adds, as the switch's page has it: "+ New VLAN" becomes the
+   * button's name for a screen reader and its tooltip.
+   */
   function headBtn(label, onClick, title) {
-    const b = el('button', 'btn head-btn', label);
+    const adds = /^\+ (?!Add$|Add a reading$|Change )(.+)$/.exec(label);
+    const b = el('button', 'btn head-btn', adds ? '+ Add' : label);
     b.type = 'button';
+    if (adds) { b.setAttribute('aria-label', adds[1]); title = title || adds[1]; }
     if (title) b.title = title;
     b.addEventListener('click', (e) => { e.stopPropagation(); onClick(e); });
     return b;
@@ -126,6 +268,51 @@
    * and fold buttons. Replaces what this panel put there before, so a full
    * paint can call it every time.
    */
+  /**
+   * A dialog of labelled fields over Apply and Close, as the switch's Add and
+   * Edit dialogs are: fields are [label, control, range or note after it].
+   * run(btn) sends the form with a write that goes through runButtonAction;
+   * once that is done the dialog closes. opts: warn (a node over the fields),
+   * confirm (withConfirm's options for Apply), tab (the form's name), onOpen.
+   */
+  function fieldsDialog(s, title, fields, run, opts) {
+    opts = opts || {};
+    openTabbedPopout(s, title, [{ label: opts.tab || 'Settings', fill: (pane, close) => {
+      if (opts.onOpen) opts.onOpen();
+      if (opts.warn) pane.appendChild(opts.warn);
+      const sec = el('div', 'acl-fsec-body form-col');
+      for (const [name, ctl, after] of fields.filter(Boolean)) {
+        const f = field(name, ctl);
+        if (after) f.appendChild(typeof after === 'string' ? el('span', 'set-hint', after) : after);
+        sec.appendChild(f);
+      }
+      pane.appendChild(sec);
+      const { actions, apply } = applyActions(title);
+      const go = async (e) => {
+        lastAction = null;
+        run(e.currentTarget);
+        if (lastAction && await lastAction) close();
+      };
+      if (opts.confirm) withConfirm(apply, go, opts.confirm); else apply.addEventListener('click', go);
+      pane.appendChild(actions);
+    } }], []);
+  }
+
+  /**
+   * "+ Add" beside the last heading drawn in `body` (or in the card's own
+   * header), as the switch has it over a table: it opens fieldsDialog, its
+   * boxes back at what they first held.
+   */
+  function addDialog(s, body, label, fields, run, opts) {
+    if (s._ktReconcile) return;
+    const boxes = fields.flatMap(([, ctl]) => (ctl.matches('input') ? [ctl] : Array.from(ctl.querySelectorAll('input')))).filter((b) => b.type !== 'checkbox' && b.type !== 'radio');
+    const was = boxes.map((b) => b.value);
+    const slot = el('span', 'add-slot');
+    slot.appendChild(headBtn('+ ' + label, () => fieldsDialog(s, label, fields, run,
+      Object.assign({ tab: 'Add', onOpen: () => boxes.forEach((b, i) => { b.value = was[i]; }) }, opts))));
+    body.appendChild(slot);
+  }
+
   function setHeadActions(p, nodes) {
     const head = p && p._box && p._box.querySelector('.panel-head');
     if (!head) return;
@@ -146,32 +333,192 @@
   }
 
   /**
-   * A select and its Set button, for a setting row whose value is chosen
-   * from a list. Set stays off until the choice differs from `current`;
-   * `apply(value, btn)` makes the change.
+   * A list to choose from, for a setting row. It waits for Apply; `apply(value,
+   * btn)` makes the change.
    */
   function selectSet(options, current, apply, label) {
     const wrap = el('span', 'set-ctl');
     const sel = selectInput(options, String(current));
     if (label) sel.setAttribute('aria-label', label);
-    const btn = el('button', 'btn head-btn', 'Set');
-    btn.type = 'button';
-    btn.dataset.restLabel = 'Set';
-    btn.disabled = true;
-    sel.addEventListener('change', () => { btn.disabled = sel.value === String(current); });
-    btn.addEventListener('click', () => { if (sel.value !== String(current)) apply(sel.value, btn); });
     wrap.appendChild(sel);
-    wrap.appendChild(btn);
-    return wrap;
+    const was = sel.value;
+    return staged(wrap, { dirty: () => sel.value !== was, send: (btn) => apply(sel.value, btn), reset: () => { sel.value = was; } });
+  }
+
+  /**
+   * A line of text for a setting row, as the switch's page has it: the box,
+   * then how much of it is used. It waits for Apply; `apply(text, btn)`
+   * sends it. opts: max (characters), size (the box's width in characters),
+   * secret (a password box, which shows nothing the switch keeps), check
+   * (text) => what is wrong with it, or '', and hint, a line beside the box.
+   */
+  function textSet(current, apply, label, opts) {
+    opts = opts || {};
+    const was = current == null ? '' : String(current);
+    const wrap = el('span', 'set-ctl');
+    const box = opts.lines ? el('textarea') : textInput(was);
+    if (opts.lines) { box.rows = opts.lines; box.value = was; box.spellcheck = false; box.className = 'set-lines'; }
+    if (opts.secret) { box.type = 'password'; box.autocomplete = 'new-password'; }
+    if (opts.max) box.maxLength = opts.max;
+    if (!opts.lines) box.size = opts.size || Math.min(48, Math.max(20, opts.max || 20));
+    if (label) box.setAttribute('aria-label', label);
+    wrap.appendChild(box);
+    const used = opts.max ? wrap.appendChild(el('span', 'set-hint')) : null;
+    if (opts.hint) wrap.appendChild(el('span', 'set-hint', opts.hint));
+    const count = () => { if (used) used.textContent = '(' + box.value.length + '/' + opts.max + ' characters used)'; };
+    count();
+    box.addEventListener('input', count);
+    return staged(wrap, {
+      dirty: () => box.value !== was,
+      send: (btn) => {
+        const wrong = opts.check ? opts.check(box.value) : '';
+        if (wrong) { toast(wrong, 'error'); box.focus(); return null; }
+        return apply(box.value, btn);
+      },
+      reset: () => { box.value = was; count(); }
+    });
+  }
+
+  /**
+   * Controls in several setting rows that are one change on the switch (a
+   * tick box and the numbers it opens). The first holds the change; the rest
+   * only report to it. spec: value() => what Apply would send, send(value,
+   * btn), reset(). Give the rows one `sig`, so they are replaced together.
+   */
+  function stagedTogether(nodes, spec) {
+    const was = JSON.stringify(spec.value());
+    const own = { dirty: () => JSON.stringify(spec.value()) !== was, send: (btn) => spec.send(spec.value(), btn), reset: spec.reset };
+    staged(nodes[0], own);
+    const moved = () => { own.sent = false; syncApplyBars(); };
+    for (const n of nodes.slice(1)) { n.addEventListener('input', moved); n.addEventListener('change', moved); }
+  }
+
+  /** A bare Enable tick box, for stagedTogether: { node, on(), set(on), onChange(fn) }. */
+  /**
+   * A dialog made of several forms keeps one Apply, as the switch's does: it
+   * applies each form that was changed, one after the other. Forms drawn
+   * later (once their settings are read) join when they appear.
+   */
+  function joinForms(pane) {
+    const touched = new Set();
+    const join = () => {
+      const forms = Array.from(pane.querySelectorAll('.apply-btn')).filter((b) => !b._joint);
+      if (forms.length < 2 || pane.querySelector('.joint-apply')) return;
+      const formOf = (n) => { let at = n; while (at && at !== pane) { if (at.querySelectorAll('.apply-btn').length === 1) return at.querySelector('.apply-btn'); at = at.parentElement; } return null; };
+      const note = (e) => { const b = formOf(e.target); if (b) touched.add(b); };
+      pane.addEventListener('input', note); pane.addEventListener('change', note);
+      for (const b of forms) b.closest('.snmp-form-actions').hidden = true;
+      const { actions, apply } = applyActions('Apply');
+      apply._joint = true;
+      actions.classList.add('joint-apply');
+      const changed = () => forms.filter((b) => touched.has(b));
+      // A form that asks for a second tap has it asked on this button.
+      const asks = () => changed().filter((b) => b._confirm && (!b._confirm.when || b._confirm.when()));
+      withConfirm(apply, async () => {
+        const go = changed();
+        if (!go.length) { toast('Nothing changed.', 'ok'); return; }
+        buttonSpin(apply);
+        for (const b of go) {
+          lastAction = null;
+          if (b._confirm) b._armed = true;
+          b.click();
+          if (lastAction && !(await lastAction)) break;
+        }
+        apply.disabled = false; clear(apply); apply.appendChild(document.createTextNode('Apply'));
+      }, { when: () => asks().length > 0, danger: true,
+        confirmText: () => textOf(asks()[0]._confirm.confirmText) || tapAgainText('Apply'), explain: () => asks().map((b) => textOf(b._confirm.explain)).filter(Boolean).join(' ') });
+      pane.appendChild(actions);
+      closeBeside(pane);
+    };
+    join();
+    new MutationObserver(join).observe(pane, { childList: true, subtree: true });
+  }
+  function enableWrap(box, label) {
+    const lab = el('label', 'enable-box');
+    box.setAttribute('aria-label', label);
+    lab.appendChild(box); lab.appendChild(el('span', null, 'Enable'));
+    return lab;
+  }
+  function enableBox(on, label) {
+    const node = el('label', 'enable-box');
+    const box = el('input'); box.type = 'checkbox'; box.checked = !!on;
+    if (label) box.setAttribute('aria-label', label);
+    node.appendChild(box); node.appendChild(el('span', null, 'Enable'));
+    node.addEventListener('click', (e) => e.stopPropagation());
+    return { node, on: () => box.checked, set: (v) => { box.checked = !!v; }, onChange: (fn) => { box.addEventListener('change', fn); fn(); } };
+  }
+
+  /** A number box with its unit, range and default, for stagedTogether: { node, box, value() }. */
+  function numberCtl(value, min, max, label, opts) {
+    opts = opts || {};
+    const node = el('span', 'set-ctl');
+    const box = numberBox(value, min, max, label);
+    box.className = 'set-num';
+    node.appendChild(box);
+    if (opts.unit) node.appendChild(el('span', 'set-unit', opts.unit));
+    node.appendChild(rangeHint(min, max, opts.dflt));
+    return { node, box, value: () => (box.value === '' ? null : Number(box.value)), ok: () => box.value !== '' && box.checkValidity() };
+  }
+
+  /**
+   * The switch's pair for a number that can be off: "Password Aging: Enable",
+   * then "Password Aging Time" with its box, greyed while it is off. On the
+   * switch it is one value with 0 for off. first and second are the rows'
+   * [title, what it does]; send(n, btn) gets 0 for off.
+   */
+  function enableNumberRows(key, first, second, current, range, send) {
+    const [min, max, dflt, unit] = range;
+    const on = enableBox(current > 0, first[0]);
+    const num = numberCtl(current > 0 ? current : dflt, min, max, second[0], { unit, dflt });
+    on.onChange(() => { num.box.disabled = !on.on(); });
+    stagedTogether([on.node, num.node], {
+      value: () => (on.on() ? num.value() : 0),
+      send: (n, btn) => {
+        if (on.on() && !num.ok()) { toast(second[0] + ' must be a whole number from ' + min + ' to ' + max + '.', 'error'); num.box.focus(); return null; }
+        return send(n, btn);
+      },
+      reset: () => { on.set(current > 0); num.box.value = String(current > 0 ? current : dflt); num.box.disabled = !on.on(); }
+    });
+    const sig = key + ':' + current;
+    return [settingRow(key, first[0], first[1], { cellNode: on.node, sig }), settingRow(key + ':n', second[0], second[1], { cellNode: num.node, sig })];
+  }
+
+  /**
+   * A setting row's control made of several fields that change together (a
+   * choice and its box, a name and its password), as the switch's page has
+   * them in place. `tab` is a form as a popout takes it ({ fill(pane) }, its
+   * button from applyActions): here it stands in the row, and the page's
+   * Apply presses that button. opts.note keeps the form's closing note.
+   */
+  function formSet(tab, opts) {
+    opts = opts || {};
+    const wrap = el('div', 'form-set');
+    let go = null;
+    let was = '';
+    const read = () => JSON.stringify(Array.from(wrap.querySelectorAll('input, select, textarea')).filter((c) => !c.closest('[data-aside]')).map((c) =>
+      (c.type === 'checkbox' || c.type === 'radio' ? c.checked : (c.multiple ? Array.from(c.options).map((o) => o.value) : c.value))));
+    const draw = () => {
+      clear(wrap);
+      tab.fill(wrap);
+      go = wrap.querySelector('.apply-btn');
+      if (go) {
+        const acts = go.parentNode;
+        go.hidden = true;
+        if (acts.children.length === 1) acts.hidden = true;
+      }
+      if (!opts.note) for (const n of wrap.querySelectorAll(':scope > .card-sub')) n.remove();
+      was = read();
+    };
+    draw();
+    return staged(wrap, { dirty: () => read() !== was, send: () => { if (go) { go.disabled = false; go.click(); } }, reset: draw });
   }
 
   /**
    * A choice from a short fixed list, drawn as the switch's own radio
-   * buttons are: every choice in view, in the switch's order, one picked
-   * (a segmented control, `.seg-pick`, of real radio buttons, so arrow keys
-   * move between them). Returns { node, value(), onChange(fn) }. Use it in
-   * a form where the switch's page has radio buttons; choiceSet is the
-   * same with Set, for a setting row.
+   * buttons are: every choice in view, in the switch's order, one picked.
+   * Returns { node, value(), onChange(fn), set(value) }. Use it in a form
+   * where the switch's page has radio buttons; choiceSet is the same for a
+   * setting row, where it waits for Apply.
    */
   let choiceSeq = 0;
   function choicePick(options, current, label) {
@@ -190,58 +537,63 @@
       return r;
     });
     const value = () => { const r = radios.find((x) => x.checked); return r ? r.value : String(current); };
-    return { node: group, value, onChange: (fn) => { for (const r of radios) r.addEventListener('change', () => fn(value())); } };
+    return { node: group, value, set: (v) => { for (const r of radios) r.checked = r.value === String(v); }, onChange: (fn) => { for (const r of radios) r.addEventListener('change', () => fn(value())); } };
   }
 
   /**
-   * choicePick with its Set button, for a setting row (same arguments as
-   * selectSet): Set stays off until the choice differs from `current`. Use
-   * it where the switch's page offers the choices as radio buttons; a long
-   * list stays a select (selectSet). `opts.confirm` makes Set ask twice
-   * (withConfirm's options), for a change that disturbs the network.
+   * choicePick for a setting row (same arguments as selectSet): it waits for
+   * Apply. Use it where the switch's page offers the choices as radio
+   * buttons; a long list stays a select (selectSet). `opts.confirm` makes
+   * Apply ask twice ({ explain }), for a change that disturbs the network.
    */
   function choiceSet(options, current, apply, label, opts) {
     opts = opts || {};
     const wrap = el('span', 'set-ctl');
     const pick = choicePick(options, current, label);
-    const btn = el('button', 'btn head-btn', 'Set');
-    btn.type = 'button';
-    btn.dataset.restLabel = 'Set';
-    btn.disabled = true;
-    pick.onChange((v) => { btn.disabled = v === String(current); });
-    const go = (e) => { const v = pick.value(); if (v !== String(current)) apply(v, e && e.currentTarget ? e.currentTarget : btn); };
-    if (opts.confirm) withConfirm(btn, go, Object.assign({ label: 'Set' }, opts.confirm));
-    else btn.addEventListener('click', go);
     wrap.appendChild(pick.node);
-    wrap.appendChild(btn);
-    return wrap;
+    return staged(wrap, {
+      dirty: () => pick.value() !== String(current), send: (btn) => apply(pick.value(), btn), reset: () => pick.set(current),
+      warn: () => (opts.confirm ? { explain: textOf(opts.confirm.explain), danger: opts.confirm.danger } : null)
+    });
   }
 
   /**
+   * Something the switch does once when its page is applied (Clear Table,
+   * Reapply Smartport Macro): its choices as radio buttons with none picked.
+   * Apply sends the one picked, after asking twice, and clears the pick.
+   * opts: { explain } what the second tap says; { none } a first choice that does nothing.
+   */
+  function onceSet(options, apply, label, opts) {
+    opts = opts || {};
+    const wrap = el('span', 'set-ctl');
+    const pick = choicePick(options.concat(opts.none ? [{ value: '', label: opts.none }] : []), '', label);
+    wrap.appendChild(pick.node);
+    return staged(wrap, {
+      dirty: () => pick.value() !== '', send: (btn) => apply(pick.value(), btn), reset: () => pick.set(''),
+      warn: () => ({ explain: opts.explain, danger: true })
+    });
+  }
+  const textOf = (x) => (typeof x === 'function' ? x() : x) || '';
+
+  /**
    * Several on/off choices that share one setting row, drawn as the
-   * switch's own tick boxes (checkPick) with Set, for a row where the
-   * switch's page lists check boxes under one label. Set stays off until
-   * the ticks differ from `current` (the values ticked); apply(values, btn)
-   * sends the values ticked, in the options' order. `opts.confirm` makes
-   * Set ask twice (withConfirm's options), as in choiceSet.
+   * switch's own tick boxes (checkPick), for a row where the switch's page
+   * lists check boxes under one label. They wait for Apply; apply(values,
+   * btn) sends the values ticked, in the options' order. `opts.confirm`
+   * makes Apply ask twice, as in choiceSet.
    */
   function checksSet(options, current, apply, label, opts) {
     opts = opts || {};
     const wrap = el('span', 'set-ctl');
     const pick = checkPick(options, current, label);
-    const btn = el('button', 'btn head-btn', 'Set');
-    btn.type = 'button';
-    btn.dataset.restLabel = 'Set';
-    btn.disabled = true;
-    const now = () => pick.values().join(',');
-    const was = options.map((o) => String(o.value)).filter((v) => (current || []).map(String).indexOf(v) >= 0).join(',');
-    pick.node.addEventListener('change', () => { btn.disabled = now() === was; });
-    const go = (e) => { if (now() !== was) apply(pick.values(), e && e.currentTarget ? e.currentTarget : btn); };
-    if (opts.confirm) withConfirm(btn, go, Object.assign({ label: 'Set' }, opts.confirm));
-    else btn.addEventListener('click', go);
     wrap.appendChild(pick.node);
-    wrap.appendChild(btn);
-    return wrap;
+    const now = () => pick.values().join(',');
+    const was = now();
+    return staged(wrap, {
+      dirty: () => now() !== was, send: (btn) => apply(pick.values(), btn),
+      reset: () => { const on = was.split(','); for (const b of pick.node.querySelectorAll('input')) b.checked = on.includes(b.value); },
+      warn: () => (opts.confirm ? { explain: textOf(opts.confirm.explain), danger: opts.confirm.danger } : null)
+    });
   }
 
   /**
@@ -258,10 +610,9 @@
   }
 
   /**
-   * A whole number with Set, laid out as the switch's web page has it: the
-   * box, its unit, Set, then the range and default (rangeHint). The box
-   * shows the switch's value, and Set turns on once it holds a different
-   * number within min..max. apply(n, btn) sends it.
+   * A whole number, laid out as the switch's web page has it: the box, its
+   * unit, then the range and default (rangeHint). It waits for Apply, which
+   * sends a number within min..max; apply(n, btn) makes the change.
    *
    * opts (all optional):
    *   unit   the unit after the box ("s", "min", "%").
@@ -271,67 +622,55 @@
    *          box. { label: 'Use Default' | 'No Limitation' | 'Immediate',
    *          value }: value null means "none" (sent as null). With
    *          useDefault: true the preset is "Use Default", worth `dflt`.
-   *          The box is greyed while the preset is picked; Set sends the
+   *          The box is greyed while the preset is picked; Apply sends the
    *          preset's value.
+   *   own    the box's choice beside the preset, when it is not "User Defined".
    */
   function numberSet(current, min, max, apply, label, opts) {
     // A bare string is the unit, as callers wrote it before opts.
     opts = typeof opts === 'string' ? { unit: opts } : (opts || {});
     const preset = opts.preset || (opts.useDefault && opts.dflt != null ? { label: 'Use Default', value: opts.dflt } : null);
     const wrap = el('span', 'set-ctl');
-    const box = el('input');
-    box.type = 'number'; box.min = String(min); box.max = String(max); box.step = '1';
+    const box = numberBox(null, min, max, label);
     box.className = 'set-num';
-    if (label) box.setAttribute('aria-label', label);
-    const btn = el('button', 'btn head-btn', 'Set');
-    btn.type = 'button';
-    btn.dataset.restLabel = 'Set';
-    btn.disabled = true;
-    // The pair: which of its two choices the switch's value is.
-    let usePreset = !!preset && (current === preset.value || current == null);
+    const onPreset = !!preset && (current === preset.value || current == null);
     // While the preset is picked the greyed box shows the default, when the
     // switch names one, else nothing ("No Limit" is not a number to show).
-    const presetShows = () => (opts.dflt != null ? String(opts.dflt) : '');
-    box.value = usePreset ? presetShows() : (current == null ? '' : String(current));
+    const presetShows = opts.dflt != null ? String(opts.dflt) : '';
+    let pair = null;
+    const usePreset = () => !!pair && pair.value() === 'preset';
+    if (preset) {
+      pair = choicePick([{ label: preset.label, value: 'preset' }, { label: opts.own || 'User Defined', value: 'user' }], onPreset ? 'preset' : 'user', label);
+      wrap.appendChild(pair.node);
+      pair.onChange(() => {
+        box.disabled = usePreset();
+        if (usePreset()) box.value = presetShows;
+        else { if (box.value === '') box.value = String(opts.dflt != null ? opts.dflt : min); box.focus(); }
+      });
+    }
+    const show = () => { box.value = onPreset ? presetShows : (current == null ? '' : String(current)); box.disabled = onPreset; };
+    show();
     // undefined: not a value.
     const read = () => {
-      if (usePreset) return preset.value;
+      if (usePreset()) return preset.value;
       if (box.value === '') return undefined;
       const n = Number(box.value);
       return Number.isInteger(n) && n >= min && n <= max ? n : undefined;
     };
-    const sync = () => { const n = read(); btn.disabled = n === undefined || n === current; };
-    if (preset) {
-      const seg = el('span', 'seg set-pair');
-      seg.setAttribute('role', 'group');
-      if (label) seg.setAttribute('aria-label', label);
-      const pick = (on) => {
-        usePreset = on;
-        box.disabled = on;
-        presetBtn.setAttribute('aria-pressed', String(on));
-        userBtn.setAttribute('aria-pressed', String(!on));
-        if (on) box.value = presetShows();
-        if (!on && box.value === '') box.value = String(opts.dflt != null ? opts.dflt : min);
-        sync();
-      };
-      const presetBtn = el('button', null, preset.label);
-      const userBtn = el('button', null, 'User Defined');
-      for (const b of [presetBtn, userBtn]) { b.type = 'button'; seg.appendChild(b); }
-      presetBtn.addEventListener('click', () => pick(true));
-      userBtn.addEventListener('click', () => { pick(false); box.focus(); });
-      wrap.appendChild(seg);
-      presetBtn.setAttribute('aria-pressed', String(usePreset));
-      userBtn.setAttribute('aria-pressed', String(!usePreset));
-      box.disabled = usePreset;
-    }
-    box.addEventListener('input', sync);
-    btn.addEventListener('click', () => { const n = read(); if (n !== undefined && n !== current) apply(n, btn); });
     wrap.appendChild(box);
     if (opts.unit) wrap.appendChild(el('span', 'set-unit', opts.unit));
-    wrap.appendChild(btn);
     const hint = rangeHint(min, max, opts.dflt);
     if (hint) wrap.appendChild(hint);
-    return wrap;
+    const was = box.value + '|' + usePreset();
+    return staged(wrap, {
+      dirty: () => box.value + '|' + usePreset() !== was && read() !== current,
+      send: (btn) => {
+        const n = read();
+        if (n === undefined) { toast((label || 'The number') + ' must be a whole number from ' + min + ' to ' + max + '.', 'error'); box.focus(); return null; }
+        return apply(n, btn);
+      },
+      reset: () => { if (pair) pair.set(onPreset ? 'preset' : 'user'); show(); }
+    });
   }
 
   /**

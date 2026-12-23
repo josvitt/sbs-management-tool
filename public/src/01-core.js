@@ -153,7 +153,19 @@
   // screen is itself the confirmation. On failure the button is restored and a
   // toast shown. Returns the flow's promise.
   // ===========================================================================
+  // While a page's Apply sends its changes one by one (sendStaged): the cards
+  // to read again at the end, each once. lastAction is how the newest action
+  // went (true or false once it is over), for a caller that was not handed
+  // its promise.
+  let applyBatch = null;
+  let lastAction = null;
   function runButtonAction(btn, spec) {
+    const okOf = (spec && spec.ok) || ((res) => res && res.ok && !(res.body && res.body.error));
+    const made = runButtonActionNow(btn, spec);
+    lastAction = made.then((res) => !!okOf(res), () => false);
+    return made;
+  }
+  function runButtonActionNow(btn, spec) {
     spec = spec || {};
     const restLabel = (btn && btn.dataset && btn.dataset.restLabel) || (btn && (btn.textContent || '').trim()) || '';
     const okOf = spec.ok || ((res) => res && res.ok && !(res.body && res.body.error));
@@ -167,7 +179,7 @@
     // failure should surface immediately. Overridable (or 0 to disable) via
     // spec.minSpinMs; default 250ms is enough to register without feeling slow.
     const spinStart = Date.now();
-    const minSpinMs = spec.minSpinMs != null ? spec.minSpinMs : 250;
+    const minSpinMs = applyBatch ? 0 : (spec.minSpinMs != null ? spec.minSpinMs : 250);
     const waitMinSpin = () => {
       const remaining = minSpinMs - (Date.now() - spinStart);
       return remaining > 0 ? new Promise((r) => setTimeout(r, remaining)) : Promise.resolve();
@@ -226,10 +238,13 @@
   function applyActions(label, opts) {
     opts = opts || {};
     const actions = el('div', 'snmp-form-actions');
-    const apply = el('button', 'btn btn-small', label || 'Apply'); apply.type = 'button';
+    // Every form's button reads Apply, as the switch's do; what it applies is its tooltip.
+    const apply = el('button', 'btn btn-small apply-btn', opts.plain ? label : 'Apply'); apply.type = 'button';
+    if (label && label !== 'Apply' && !opts.plain) apply.title = label;
     const msg = el('div', opts.msgClass || 'port-detail-msg');
     actions.appendChild(apply);
     for (const b of opts.extra || []) if (b) actions.appendChild(b);
+    // In a popout, Close stands beside it (closeBeside, 06-panels.js).
     return { actions, apply, msg };
   }
 
@@ -253,7 +268,7 @@
   // shared key) when the session would carry it as plain text; null otherwise.
   function cleartextWarning(s, what) {
     if (sessionHasPrivacy(s)) return null;
-    return el('div', 'sw-warn', 'This connection is not SNMPv3 with privacy, so ' + (what || 'the password') + ' crosses the network as plain text.');
+    return el('div', 'sw-warn', 'This connection is not SNMPv3 with privacy, so ' + (what || 'the password') + ' would cross the network as plain text.');
   }
 
   // The label is tied to its control (for/id), so a click on the label goes
@@ -271,9 +286,67 @@
     const lab = el('label', '', labelText);
     tieLabel(lab, control);
     f.appendChild(lab);
-    f.appendChild(control);
+    f.appendChild(control && control._words ? wordsControl(control, labelText) : control);
     return f;
   }
+  // A pair that only says on or off, whatever words the caller has for it.
+  const ON_WORD = /^(on|yes|enabled?)$/i;
+  const OFF_WORD = /^(off|no|disabled?)$/i;
+  /**
+   * A field of fixed words (wordsInput) as the switch's page draws it: one
+   * check box "Enable" for on and off, radio buttons for anything else. The
+   * select stays in the form, hidden, and holds the value, so a form reads,
+   * sets, disables and listens to it as to any other select.
+   */
+  function wordsControl(sel, label) {
+    const node = el('span', 'seg-pick words-pick');
+    const name = 'words-' + (++fieldSeq);
+    const native = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    let marks = [];
+    const paint = () => { for (const m of marks) { m.box.checked = m.on(); m.box.disabled = sel.disabled || m.opt.disabled; if (m.text) m.text.textContent = m.opt.textContent; } };
+    const choose = (v) => { native.set.call(sel, v); paint(); sel.dispatchEvent(new Event('change', { bubbles: true })); };
+    const build = () => {
+      for (const m of marks) m.lab.remove();
+      const opts = Array.from(sel.options);
+      const on = !sel._radios && opts.length === 2 && opts.find((o) => ON_WORD.test(o.textContent.trim()));
+      const off = on && opts.find((o) => OFF_WORD.test(o.textContent.trim()));
+      const mark = (type, opt, isOn, text) => {
+        const lab = el('label', 'seg-opt');
+        const box = el('input'); box.type = type; box.dataset.words = '1';
+        if (type === 'radio') box.name = name;
+        const t = el('span', null, text || opt.textContent);
+        lab.appendChild(box); lab.appendChild(t);
+        node.appendChild(lab);
+        return { box, lab, opt, on: isOn, text: text ? null : t };
+      };
+      if (on && off) {
+        const m = mark('checkbox', on, () => sel.value === on.value, 'Enable');
+        m.box.setAttribute('aria-label', label);
+        m.box.addEventListener('change', (e) => { e.stopPropagation(); choose(m.box.checked ? on.value : off.value); });
+        marks = [m];
+      } else {
+        node.setAttribute('role', 'radiogroup'); node.setAttribute('aria-label', label);
+        marks = opts.map((o) => {
+          const m = mark('radio', o, () => sel.value === o.value);
+          m.box.addEventListener('change', (e) => { e.stopPropagation(); if (m.box.checked) choose(o.value); });
+          return m;
+        });
+      }
+      paint();
+    };
+    Object.defineProperty(sel, 'value', { configurable: true, get() { return native.get.call(sel); }, set(v) { native.set.call(sel, v); paint(); } });
+    sel.addEventListener('change', paint);
+    sel.classList.add('words-sel');
+    sel.tabIndex = -1;
+    sel.setAttribute('aria-hidden', 'true');
+    node.appendChild(sel);
+    build();
+    new MutationObserver((list) => { if (list.some((m) => m.type === 'childList' && m.target === sel)) build(); else paint(); })
+      .observe(sel, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled'] });
+    return node;
+  }
+  /** A select whose options are a few fixed words: field() draws it as the switch's page does, with radio buttons or a check box. */
+  function wordsInput(options, value) { const sel = selectInput(options, value); sel._words = true; return sel; }
   // Pick several of a list: a group of tick boxes, one per option, so a tap
   // adds or removes one without touching the rest (a multi-select list needs
   // Ctrl held, and a slip of the finger drops every other choice).
@@ -627,10 +700,11 @@
   // time to read it.
   function withConfirm(btn, run, opts) {
     opts = opts || {};
-    const label = opts.label || btn.textContent;
+    // A form's own button is always Apply (applyActions).
+    const label = btn.classList.contains('apply-btn') ? btn.textContent : (opts.label || btn.textContent);
     const textOf = () => (typeof opts.confirmText === 'function' ? opts.confirmText() : opts.confirmText) || tapAgainText(label);
     const explainOf = () => (typeof opts.explain === 'function' ? opts.explain() : opts.explain) || '';
-    const danger = opts.danger;
+    btn._confirm = opts;
     btn._armed = false;
     const disarm = () => {
       btn._armed = false;
@@ -644,11 +718,11 @@
       if (!btn._armed && opts.when && !opts.when()) { run(e); return; }
       if (!btn._armed) {
         btn._armed = true;
-        btn.classList.add(danger ? 'is-arming-danger' : 'is-arming');
+        btn.classList.add(opts.danger ? 'is-arming-danger' : 'is-arming');
         btn.textContent = textOf();
         const why = explainOf();
         if (why && btn.parentNode) {
-          btn._explainEl = el('div', 'confirm-explain' + (danger ? ' danger' : ''), why);
+          btn._explainEl = el('div', 'confirm-explain' + (opts.danger ? ' danger' : ''), why);
           btn._explainEl.setAttribute('role', 'alert');
           // After the group of buttons, so the row of actions does not reflow.
           const host = btn.closest('.tbl-acts') || btn;
@@ -678,7 +752,10 @@
     const b = el('button', 'tbl-act-btn' + (variant ? ' ' + variant : ''), label);
     b.type = 'button';
     if (title) b.title = title;
-    withConfirm(b, (e) => onClick(e), Object.assign({ label, danger: variant === 'danger' }, confirm || {}));
+    // The table's own buttons (05-table-tools.js) run it for the rows chosen.
+    b.dataset.act = label;
+    b._sure = Object.assign({ label, danger: variant === 'danger', run: onClick }, confirm || {});
+    withConfirm(b, (e) => onClick(e), b._sure);
     return b;
   }
   // A right-aligned group of row-action buttons, as a DOM node for a table cell.
@@ -686,17 +763,6 @@
     const g = el('span', 'tbl-acts');
     for (const b of buttons) if (b) g.appendChild(b);
     return g;
-  }
-
-  // One consistent "+ Add ..." control, placed bottom-left below the table it
-  // relates to. Returns the wrapping div (so callers can also render the inline
-  // add form into it). onClick receives the host div.
-  function addControl(label, onClick) {
-    const host = el('div', 'tbl-add');
-    const btn = el('button', 'tbl-add-btn', '+ ' + label); btn.type = 'button';
-    btn.addEventListener('click', () => onClick(host, btn));
-    host.appendChild(btn);
-    return host;
   }
 
   function stripAnsi(str) {

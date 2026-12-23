@@ -124,7 +124,7 @@
     if (cur) sec.body.appendChild(el('div', 'card-sub', 'Current: ' + cur.ip + ' / ' + (cur.mask || '?') + ' (' + (SVI_OWNER[cur.owner] || 'static') + ')'));
     else if (dhcpOn) sec.body.appendChild(el('div', 'card-sub', 'Current: DHCP (awaiting lease)'));
     // Mode: Static or DHCP.
-    const modeSel = selectInput([{ label: 'Static', value: 'static' }, { label: 'DHCP', value: 'dhcp' }], dhcpOn ? 'dhcp' : 'static');
+    const modeSel = wordsInput([{ label: 'Static', value: 'static' }, { label: 'DHCP', value: 'dhcp' }], dhcpOn ? 'dhcp' : 'static');
     sec.body.appendChild(field('Addressing', modeSel));
     const ipIn = el('input'); ipIn.type = 'text'; ipIn.placeholder = '192.168.1.1'; if (cur) ipIn.value = cur.ip;
     const ipField = field('IP address', ipIn);
@@ -751,7 +751,7 @@
       body.appendChild(field('Metric', metricIn));
       form.appendChild(sec);
       const msg = el('div', 'port-detail-msg');
-      const apply = el('button', 'btn btn-small', 'Add route'); apply.type = 'button';
+      const { actions, apply } = applyActions('Add route');
       apply.addEventListener('click', (e) => {
         const dest = destIn.value.trim(), mask = maskIn.value.trim(), nh = nhIn.value.trim();
         const metric = parseInt(metricIn.value, 10) || 1;
@@ -766,8 +766,7 @@
           settle: () => routingRefresh(s).then(() => close())
         });
       });
-      const row = el('div', 'tbl-add'); row.appendChild(apply);
-      form.appendChild(row); form.appendChild(msg);
+      form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
     } }];
     openTabbedPopout(s, 'Add static route', tabs, []);
@@ -781,7 +780,7 @@
       body.appendChild(field('Domain name', nameIn));
       form.appendChild(sec);
       const msg = el('div', 'port-detail-msg');
-      const apply = el('button', 'btn btn-small', 'Add domain'); apply.type = 'button';
+      const { actions, apply } = applyActions('Add domain');
       apply.addEventListener('click', (e) => {
         const name = nameIn.value.trim();
         if (!name) { clear(msg); msg.appendChild(errLine('Enter a domain name.')); return; }
@@ -805,8 +804,7 @@
           settle: () => routingRefresh(s).then(() => close())
         });
       });
-      const row = el('div', 'tbl-add'); row.appendChild(apply);
-      form.appendChild(row); form.appendChild(msg);
+      form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
     } }];
     openTabbedPopout(s, 'Add domain', tabs, []);
@@ -820,7 +818,7 @@
       body.appendChild(field('Server IP', addrIn));
       form.appendChild(sec);
       const msg = el('div', 'port-detail-msg');
-      const apply = el('button', 'btn btn-small', 'Add nameserver'); apply.type = 'button';
+      const { actions, apply } = applyActions('Add nameserver');
       apply.addEventListener('click', (e) => {
         const addr = addrIn.value.trim();
         const vbs = nameserverVarbinds(addr);
@@ -833,8 +831,7 @@
           settle: () => routingRefresh(s).then(() => close())
         });
       });
-      const row = el('div', 'tbl-add'); row.appendChild(apply);
-      form.appendChild(row); form.appendChild(msg);
+      form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
     } }];
     openTabbedPopout(s, 'Add nameserver', tabs, []);
@@ -850,7 +847,7 @@
       body.appendChild(field('IP address', addrIn));
       form.appendChild(sec);
       const msg = el('div', 'port-detail-msg');
-      const apply = el('button', 'btn btn-small', 'Add mapping'); apply.type = 'button';
+      const { actions, apply } = applyActions('Add mapping');
       apply.addEventListener('click', (e) => {
         const name = nameIn.value.trim(), addr = addrIn.value.trim();
         if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(addr)) { clear(msg); msg.appendChild(errLine('Enter a host name and a valid IPv4 address.')); return; }
@@ -862,8 +859,7 @@
           settle: () => routingRefresh(s).then(() => close())
         });
       });
-      const row = el('div', 'tbl-add'); row.appendChild(apply);
-      form.appendChild(row); form.appendChild(msg);
+      form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
     } }];
     openTabbedPopout(s, 'Add host mapping', tabs, []);

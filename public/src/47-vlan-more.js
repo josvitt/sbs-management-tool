@@ -69,22 +69,9 @@
   function paintProtocolHandling(s, body, p, d) {
     const m = d.mapping || {};
     mountSettings(body, s, p, 'vproto:cos', [
-      settingRow('cos', 'Default Tunneling CoS', 'The class of service put in the outer VLAN tag of Layer 2 protocol frames sent through a tunnel. 0 to 7; the default is 5.',
+      settingRow('cos', 'Default Tunneling CoS', 'The class of service put in the outer VLAN tag of Layer 2 protocol frames sent through a tunnel.',
         m.cos == null ? { v: 'Not reported' } : {
-          cellNode: actGroup([el('span', 'set-value', String(m.cos)),
-            actBtn('Change', () => openTabbedPopout(s, 'Default Tunneling CoS', [{ label: 'Setting', fill: (pane) => {
-              const sec = formSection('Default Tunneling CoS');
-              const box = numberBox(m.cos, 0, 7, 'Default Tunneling CoS');
-              sec.body.appendChild(field('CoS (0 - 7)', box));
-              pane.appendChild(sec.sec);
-              const { actions, apply } = applyActions('Set');
-              apply.addEventListener('click', (e) => {
-                const n = Number(box.value);
-                if (!Number.isInteger(n) || n < 0 || n > 7) { toast('The CoS is 0 to 7.', 'error'); return; }
-                panelWrite('vlanmore', e.currentTarget, s, '/api/vlan-more/tunnel-cos', { cos: n }, 'Set the default tunneling CoS', closePopoutOf(pane));
-              });
-              pane.appendChild(actions);
-            } }], []), null, 'Change the default tunneling CoS')]),
+          cellNode: numberSet(m.cos, 0, 7, (n, btn) => panelWrite('vlanmore', btn, s, '/api/vlan-more/tunnel-cos', { cos: n }, 'Set the default tunneling CoS'), 'Default Tunneling CoS', { dflt: 5 }),
           sig: 'cos:' + m.cos
         })
     ]);
@@ -181,7 +168,7 @@
     pane.appendChild(sec.sec);
     const vlan = selectInput(vlanChoices(d), String((d.vlans || [1])[0]));
     const start = textInput('', '239.255.0.1'); start.setAttribute('aria-label', 'Multicast group start'); start.size = 16;
-    const how = selectInput([{ label: 'By group size', value: 'size' }, { label: 'By range', value: 'end' }], 'size');
+    const how = wordsInput([{ label: 'By group size', value: 'size' }, { label: 'By range', value: 'end' }], 'size');
     const size = numberBox(1, 1, 268435456, 'Group size');
     const end = textInput('', '239.255.0.4'); end.setAttribute('aria-label', 'Multicast group end'); end.size = 16;
     sec.body.appendChild(field('Multicast TV VLAN', vlan));

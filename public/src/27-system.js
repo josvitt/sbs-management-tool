@@ -56,6 +56,9 @@
       p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()) + ':' + p2(d.getUTCSeconds());
   }
 
+  // A time box leaves the seconds off when they are 0.
+  const clockSeconds = (v) => (/^\d\d:\d\d$/.test(v) ? v + ':00' : v);
+
   // A length of time in words: "90 seconds", "5 minutes", "3 hours", "2 days".
   function durWords(secs) {
     if (secs == null) return '';
@@ -141,9 +144,9 @@
     return { label: 'Transport', fill: (pane) => {
       const tr = (((s._system.data || {}).autoProvision || {}).pnp || {}).transport || {};
       const sec = formSection('Transport');
-      const mode = selectInput([{ label: 'From DHCP option 43 (default)', value: 'default' }, { label: 'Set here', value: 'manual' }], tr.manual ? 'manual' : 'default');
+      const mode = wordsInput([{ label: 'Default Settings (From DHCP option 43)', value: 'default' }, { label: 'Manual Settings', value: 'manual' }], tr.manual ? 'manual' : 'default');
       mode.setAttribute('aria-label', 'Transport settings');
-      const proto = selectInput([{ label: 'HTTP', value: 'http' }, { label: 'HTTPS', value: 'https' }], tr.protocol || 'http');
+      const proto = wordsInput([{ label: 'HTTP', value: 'http' }, { label: 'HTTPS', value: 'https' }], tr.protocol || 'http');
       proto.setAttribute('aria-label', 'Protocol');
       const port = numberBox(tr.port || 80, 1, 65535, 'TCP port');
       const server = textInput(tr.server || '', 'pnp.example.com or 192.0.2.10'); server.size = 28; server.autocomplete = 'off';
@@ -177,7 +180,7 @@
       const warn = cleartextWarning(s);
       if (warn) pane.appendChild(warn);
       const sec = formSection('User');
-      const mode = selectInput([{ label: 'From DHCP option 43 (default)', value: 'default' }, { label: 'Set here', value: 'manual' }], u.manual ? 'manual' : 'default');
+      const mode = wordsInput([{ label: 'Default Settings (From DHCP option 43)', value: 'default' }, { label: 'Manual Settings', value: 'manual' }], u.manual ? 'manual' : 'default');
       mode.setAttribute('aria-label', 'User settings');
       const name = textInput(u.name || '', 'user name'); name.size = 20; name.autocomplete = 'off';
       name.setAttribute('aria-label', 'User name');
@@ -242,56 +245,52 @@
   }
 
   // Add a time server: an IPv4 address or a host name, and the key it signs with.
-  function addServerRow(s, p, keyOptions) {
-    const row = el('div', 'maint-row');
+  function addServerRow(s, p, body, keyOptions) {
     const addr = textInput('', 'time.example.com'); addr.size = 24; addr.autocomplete = 'off';
-    addr.setAttribute('aria-label', 'Time server');
+    addr.setAttribute('aria-label', 'SNTP server IP address or name');
     const key = selectInput(keyOptions, '0');
-    key.setAttribute('aria-label', 'Key number for the new server');
+    key.setAttribute('aria-label', 'Authentication key ID');
     p._sysServerKey = key; p._sysServerKeySeen = keyOptions.map((o) => o.value).join(',');
-    const add = el('button', 'btn', 'Add server'); add.type = 'button';
-    add.addEventListener('click', (e) => {
+    addDialog(s, body, 'Add SNTP server', [['SNTP server IP address or name', addr], ['Authentication key ID', key]], (btn) => {
       if (!addr.value.trim()) { toast('Enter a time server address or host name.', 'error'); return; }
-      panelWrite('system', e.currentTarget, s, '/api/system/sntp/server/add', { address: addr.value.trim(), keyId: Number(key.value) }, 'Add time server',
-        () => { addr.value = ''; });
+      panelWrite('system', btn, s, '/api/system/sntp/server/add', { address: addr.value.trim(), keyId: Number(key.value) }, 'Add time server');
     });
-    row.appendChild(field('Time server', addr));
-    row.appendChild(field('Key number', key));
-    row.appendChild(add);
-    return row;
+  }
+
+  // Edit a time server: whether it is polled and the key it signs with.
+  function openSntpServer(s, x, keyOptions) {
+    const poll = enableBox(!!x.polled, 'Poll interval');
+    const has = keyOptions.some((o) => o.value === String(x.keyId || 0));
+    const key = selectInput(has ? keyOptions : keyOptions.concat([{ label: 'Key ' + x.keyId, value: String(x.keyId) }]), String(x.keyId || 0));
+    key.setAttribute('aria-label', 'Authentication key ID');
+    fieldsDialog(s, 'Edit SNTP server', [['SNTP server IP address or name', el('span', 'mono', x.address)], ['Poll interval', poll.node], ['Authentication key ID', key]], (btn) => {
+      const b = { address: x.address };
+      if (poll.on() !== !!x.polled) b.polled = poll.on();
+      const steps = b.polled == null ? [] : [['/api/system/sntp/server/set', b]];
+      if (Number(key.value) !== Number(x.keyId || 0)) steps.push(['/api/system/sntp/server/set', { address: x.address, keyId: Number(key.value) }]);
+      if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+      panelWriteAll('system', btn, s, steps, 'Edit SNTP server');
+    });
   }
 
   // Add an SNTP authentication key: its number, the key, the algorithm, trusted.
   const KEY_ALGORITHMS = [{ label: 'MD5', value: 'md5' }, { label: 'SHA-1', value: 'sha1' },
     { label: 'SHA-256', value: 'sha2-256' }, { label: 'HMAC-SHA-256', value: 'hmac-sha2-256' }];
-  function addKeyRow(s) {
-    const wrap = el('div');
-    const warn = cleartextWarning(s, 'the key');
-    if (warn) wrap.appendChild(warn);
-    const row = el('div', 'maint-row');
-    const id = numberBox('', 1, 4294967295, 'Key number'); id.placeholder = '1';
-    const key = passwordBox('1 to 32 characters');
+  function addKeyRow(s, body) {
+    const id = numberBox('', 1, 4294967295, 'Authentication key ID'); id.placeholder = '1';
+    const key = passwordBox('');
     key.input.maxLength = 32; key.input.setAttribute('aria-label', 'Authentication key');
     key.row.querySelector('button').setAttribute('aria-label', 'Show the authentication key');
-    const alg = selectInput(KEY_ALGORITHMS, 'md5'); alg.setAttribute('aria-label', 'Algorithm');
-    const trusted = selectInput([{ label: 'Trusted', value: '1' }, { label: 'Not trusted', value: '0' }], '1');
-    trusted.setAttribute('aria-label', 'Trust');
-    const add = el('button', 'btn', 'Add key'); add.type = 'button';
-    // A key typed without SNMPv3 privacy takes a second tap (B8).
-    withConfirm(add, (e) => {
+    const alg = selectInput(KEY_ALGORITHMS, 'md5'); alg.setAttribute('aria-label', 'Authentication method');
+    const trusted = enableBox(true, 'Trusted key');
+    addDialog(s, body, 'Add SNTP key', [['Authentication key ID', id, rangeHint(1, 4294967295)], ['Authentication key', key.row, '(1 to 32 characters)'],
+      ['Authentication method', alg], ['Trusted key', trusted.node]], (btn) => {
       if (!id.value) { toast('Enter a key number.', 'error'); return; }
       if (!key.input.value) { toast('Enter the key.', 'error'); return; }
-      panelWrite('system', e.currentTarget, s, '/api/system/sntp/key/add',
-        { id: Number(id.value), key: key.input.value, algorithm: alg.value, trusted: trusted.value === '1' }, 'Add key',
-        () => { id.value = ''; key.input.value = ''; });
-    }, { label: 'Add key', when: () => !sessionHasPrivacy(s), confirmText: 'Tap again to send it as plain text' });
-    row.appendChild(field('Key number', id));
-    row.appendChild(field('Authentication key', key.row));
-    row.appendChild(field('Algorithm', alg));
-    row.appendChild(field('Trust', trusted));
-    row.appendChild(add);
-    wrap.appendChild(row);
-    return wrap;
+      panelWrite('system', btn, s, '/api/system/sntp/key/add',
+        { id: Number(id.value), key: key.input.value, algorithm: alg.value, trusted: trusted.on() }, 'Add key');
+      // A key typed without SNMPv3 privacy takes a second tap (B8).
+    }, { warn: cleartextWarning(s, 'the key'), confirm: { when: () => !sessionHasPrivacy(s), confirmText: 'Tap again to send it as plain text' } });
   }
 
   // An algorithm's name as the add row shows it.
@@ -300,51 +299,37 @@
   }
 
   // Add a local user: name, password twice, privilege.
-  function addUserRow(s) {
-    const wrap = el('div');
-    const warn = cleartextWarning(s);
-    if (warn) wrap.appendChild(warn);
-    const row = el('div', 'maint-row');
-    const name = textInput('', 'user name'); name.size = 14; name.autocomplete = 'off';
-    const pw = passwordBox('password');
-    const again = passwordBox('again');
-    const priv = selectInput(PRIVILEGES, '1');
-    const add = el('button', 'btn', 'Add user'); add.type = 'button';
-    add.addEventListener('click', (e) => {
+  function addUserRow(s, body) {
+    const name = textInput('', ''); name.size = 20; name.maxLength = 20; name.autocomplete = 'off'; name.setAttribute('aria-label', 'User name');
+    const pw = passwordBox('');
+    const again = passwordBox('');
+    const priv = choicePick(PRIVILEGES, '1', 'User level');
+    addDialog(s, body, 'Add user account', [['User name', name, '(1 to 20 characters)'], ['Password', pw.row], ['Confirm password', again.row], ['User level', priv.node]], (btn) => {
       if (!name.value.trim()) { toast('Enter a user name.', 'error'); return; }
       if (!passwordsMatch(pw.input, again.input)) return;
-      panelWrite('system', e.currentTarget, s, '/api/system/user/add',
-        { name: name.value.trim(), password: pw.input.value, privilege: Number(priv.value) }, 'Add user',
-        () => { name.value = ''; pw.input.value = ''; again.input.value = ''; });
-    });
-    row.appendChild(field('User name', name));
-    row.appendChild(field('Password', pw.row));
-    row.appendChild(field('Password again', again.row));
-    row.appendChild(field('Privilege', priv));
-    row.appendChild(add);
-    wrap.appendChild(row);
-    return wrap;
+      panelWrite('system', btn, s, '/api/system/user/add',
+        { name: name.value.trim(), password: pw.input.value, privilege: Number(priv.value()) }, 'Add user');
+    }, { warn: cleartextWarning(s) });
   }
 
-  // The popout tab that sets a new password for one user.
-  function userPasswordTab(s, name) {
-    return { label: 'Password', fill: (pane) => {
-      const warn = cleartextWarning(s);
-      if (warn) pane.appendChild(warn);
-      const sec = formSection('New password for ' + name);
-      const pw = passwordBox();
-      const again = passwordBox();
-      sec.body.appendChild(field('New password', pw.row));
-      sec.body.appendChild(field('Again', again.row));
-      const { actions, apply } = applyActions('Change password');
-      apply.addEventListener('click', (e) => {
+  // Edit a user: a new password, a level, or both. The only admin keeps its level.
+  function openUserEdit(s, u, only) {
+    const pw = passwordBox(''), again = passwordBox('');
+    pw.input.placeholder = '(unchanged)';
+    const priv = choicePick(PRIVILEGES, String(u.privilege), 'User level');
+    if (only) for (const b of priv.node.querySelectorAll('input')) b.disabled = true;
+    fieldsDialog(s, 'Edit user account', [['User name', el('span', 'mono', u.name)],
+      ['Password', pw.row, passwordRulesWords(((s._system.data || {}).users || {}).rules)], ['Confirm password', again.row],
+      ['User level', priv.node, only ? 'The only admin keeps its level.' : null]], (btn) => {
+      const steps = [];
+      if (pw.input.value || again.input.value) {
         if (!passwordsMatch(pw.input, again.input)) return;
-        panelWrite('system', e.currentTarget, s, '/api/system/user/password', { name, password: pw.input.value }, 'Change password', closePopoutOf(pane));
-      });
-      sec.body.appendChild(actions);
-      pane.appendChild(sec.sec);
-      pane.appendChild(el('div', 'card-sub', passwordRulesWords(((s._system.data || {}).users || {}).rules)));
-    } };
+        steps.push(['/api/system/user/password', { name: u.name, password: pw.input.value }]);
+      }
+      if (!only && Number(priv.value()) !== u.privilege) steps.push(['/api/system/user/privilege', { name: u.name, privilege: Number(priv.value()) }]);
+      if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+      panelWriteAll('system', btn, s, steps, 'Edit user account');
+    }, { warn: cleartextWarning(s) });
   }
 
   // Summer time: off, the EU or US rule, or a rule of its own, every year.
@@ -361,14 +346,17 @@
     return { label: 'Daylight savings', fill: (pane) => {
       const d = ((s._system.data || {}).time || {}).dst || {};
       const rule = d.rule || null;
-      const ruleSec = formSection('Rule');
+      const ruleSec = el('div', 'acl-fsec acl-fsec-body');
+      const on = enableBox(d.mode && d.mode !== 'none', 'Daylight savings');
+      const off = numberCtl(d.offsetMin || 60, 1, 1440, 'Time set offset', { unit: 'min', dflt: 60 });
       // The switch's Daylight Savings Type choices, in its order.
-      const mode = selectInput([{ label: 'Off', value: 'off' }, { label: 'USA: second Sunday of March to first Sunday of November', value: 'usa' },
+      const mode = wordsInput([{ label: 'USA: second Sunday of March to first Sunday of November', value: 'usa' },
         { label: 'European: last Sunday of March to last Sunday of October', value: 'eu' }, { label: 'By dates: from one date to another', value: 'dates' },
         { label: 'Recurring: my own rule', value: 'custom' }],
-      d.mode === 'none' ? 'off' : (d.mode === 'date' ? 'dates' : (rule ? rule.preset : 'off')));
-      ruleSec.body.appendChild(field('Daylight savings type', mode));
-      pane.appendChild(ruleSec.sec);
+      d.mode === 'date' ? 'dates' : (rule ? rule.preset : 'usa'));
+      const typeField = field('Daylight savings type', mode), offField = field('Time set offset', off.node);
+      ruleSec.appendChild(on.node); ruleSec.appendChild(offField); ruleSec.appendChild(typeField);
+      pane.appendChild(ruleSec);
       // One section each for the start and the end, as a grid of fields.
       const point = (title, at, dflt) => {
         const sec = formSection(title);
@@ -397,22 +385,20 @@
       const dEnd = datePoint('To', dates.end);
       const start = point('From', rule && rule.start, { week: 2, day: 1, month: 3, time: '02:00' });
       const end = point('To', rule && rule.end, { week: 1, day: 1, month: 11, time: '02:00' });
-      const extra = formSection('While it is on');
-      const off = textInput(String(d.offsetMin || 60), '60'); off.size = 4;
-      const code = textInput(d.code || '', 'MDT'); code.size = 5;
-      extra.body.appendChild(field('Time set offset (minutes)', off));
-      extra.body.appendChild(field('Time zone acronym', code));
-      pane.appendChild(extra.sec);
+      const code = textInput(d.code || '', 'MDT'); code.size = 5; code.maxLength = 4;
+      const codeField = field('Time zone acronym while it is on', code);
+      ruleSec.appendChild(codeField);
+      // Hidden until on (A5): with daylight savings off its settings are not drawn.
       const sync = () => {
-        start.sec.hidden = end.sec.hidden = mode.value !== 'custom';
-        dStart.sec.hidden = dEnd.sec.hidden = mode.value !== 'dates';
-        extra.sec.hidden = mode.value === 'off';
+        start.sec.hidden = end.sec.hidden = !on.on() || mode.value !== 'custom';
+        dStart.sec.hidden = dEnd.sec.hidden = !on.on() || mode.value !== 'dates';
+        typeField.hidden = offField.hidden = codeField.hidden = !on.on();
       };
-      mode.addEventListener('change', sync); sync();
+      mode.addEventListener('change', sync); on.onChange(sync);
       const { actions, apply } = applyActions('Set daylight savings');
       apply.addEventListener('click', (e) => {
-        const on = mode.value !== 'off';
-        const body = !on ? { on: false } : Object.assign({ on: true, offsetMin: Number(off.value), code: code.value.trim() },
+        if (on.on() && !off.ok()) { toast('Time set offset must be a whole number from 1 to 1440.', 'error'); off.box.focus(); return; }
+        const body = !on.on() ? { on: false } : Object.assign({ on: true, offsetMin: off.value(), code: code.value.trim() },
           mode.value === 'custom' ? { start: start.value(), end: end.value() }
             : (mode.value === 'dates' ? { dates: { start: dStart.value(), end: dEnd.value() } } : { preset: mode.value }));
         panelWrite('system', e.currentTarget, s, '/api/system/summer-time', body, 'Set daylight savings', closePopoutOf(pane));
@@ -445,28 +431,34 @@
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
     // The switch's System Time page: its four sections, in its order.
     if (!s._ktReconcile) {
-      // The acronym box and the clock button are built once and kept, so
-      // typing survives a refresh.
-      p._sysCode = textInput(t.zoneCode || '', 'MST'); p._sysCode.size = 5;
-      p._sysCode.setAttribute('aria-label', 'Time zone acronym');
-      p._sysZoneSeen = t.zoneCode || '';
-      p._sysZone = el('span', 'set-ctl');
-      p._sysZone.appendChild(p._sysCode);
-      p._sysZone.appendChild(headBtn('Set', (e) => panelWrite('system', e.currentTarget, s, '/api/system/timezone',
-        { offset: tzOffsetKey((s._system.data.time || {}).zoneOffset) || '+00:00', code: p._sysCode.value.trim() }, 'Set the time zone acronym')));
-      p._sysClock = el('span', 'set-ctl');
-      p._sysNow = el('span', 'set-value mono', '');
-      p._sysClock.appendChild(p._sysNow);
-      p._sysClock.appendChild(headBtn('Set from this computer', (e) => panelWrite('system', e.currentTarget, s, '/api/system/clock',
+      // The Date and Local Time boxes are built once and kept, so typing
+      // survives a refresh. Together they are one change on the switch.
+      const date = p._sysDate = el('input'); date.type = 'date'; date.min = '2000-01-01'; date.max = '2037-12-31'; date.setAttribute('aria-label', 'Date');
+      const time = p._sysTime = el('input'); time.type = 'time'; time.step = 1; time.setAttribute('aria-label', 'Local time');
+      p._sysWas = ['', ''];
+      const moved = () => date.value !== p._sysWas[0] || clockSeconds(time.value) !== clockSeconds(p._sysWas[1]);
+      p._sysDirty = moved;
+      p._sysDateCtl = el('span', 'set-ctl'); p._sysDateCtl.appendChild(date);
+      p._sysTimeCtl = el('span', 'set-ctl'); p._sysTimeCtl.appendChild(time);
+      staged(p._sysDateCtl, {
+        dirty: moved,
+        reset: () => { [date.value, time.value] = p._sysWas; },
+        send: (btn) => {
+          if (!date.value || !time.value) { toast('Enter both the date and the local time.', 'error'); return null; }
+          return panelWrite('system', btn, s, '/api/system/clock', { local: date.value + ' ' + clockSeconds(time.value) }, 'Set the clock');
+        }
+      });
+      time.addEventListener('input', syncApplyBars); time.addEventListener('change', syncApplyBars);
+      p._sysTimeCtl.appendChild(headBtn('Set from this computer', (e) => panelWrite('system', e.currentTarget, s, '/api/system/clock',
         { local: switchLocalNow((s._system.data.time || {}).totalOffsetSec) }, 'Set the clock'), 'Sets the switch clock to this computer’s time, in the switch’s time zone'));
     }
-    p._sysNow.textContent = t.now || 'Not reported';
-    // Follow the switch's acronym into the box when it changes, unless
-    // someone is typing in it.
-    if ((t.zoneCode || '') !== p._sysZoneSeen && document.activeElement !== p._sysCode) {
-      p._sysZoneSeen = t.zoneCode || '';
-      p._sysCode.value = t.zoneCode || '';
+    if (!p._sysDirty()) {
+      p._sysWas = String(t.now || ' ').split(' ').slice(0, 2);
+      [p._sysDate.value, p._sysTime.value] = p._sysWas;
     }
+    mountSettings(body, s, p, 'system:now', [
+      settingRow('now', 'Actual time', 'In the switch’s time zone. ' + sentenceCase(CLOCK_WORDS[t.clock] || 'source not reported') + '.', { v: t.now || 'Not reported' })
+    ]);
     sub('Clock Source Settings', '');
     mountSettings(body, s, p, 'system:source', [
       settingRow('source', 'Main clock source (SNTP servers)', 'SNTP servers keep the clock right. Off, the switch runs on its own clock.',
@@ -478,8 +470,8 @@
     ]);
     sub('Manual Settings', '');
     mountSettings(body, s, p, 'system:clock', [
-      settingRow('now', 'Date and local time', 'In the switch’s time zone. ' + sentenceCase(CLOCK_WORDS[t.clock] || 'source not reported') + '.',
-        { cellNode: p._sysClock, sig: 'clock' })
+      settingRow('date', 'Date', 'Set the date and time by hand, or take them from this computer.', { cellNode: p._sysDateCtl, sig: 'date' }),
+      settingRow('time', 'Local time', '', { cellNode: p._sysTimeCtl, sig: 'time' })
     ]);
     sub('Time Zone Settings', '');
     const offNow = tzOffsetKey(t.zoneOffset);
@@ -492,13 +484,14 @@
         { cellNode: selectSet(tzOffsetOptions(offNow), offNow, (v, btn) => panelWrite('system', btn, s, '/api/system/timezone',
           { offset: v, code: (s._system.data.time || {}).zoneCode || '' }, 'Set the time zone offset'), 'Time zone offset'), sig: 'off:' + offNow }),
       settingRow('zoneCode', 'Time zone acronym', 'A short name for the zone, up to 4 letters, such as MST.',
-        { cellNode: p._sysZone, sig: 'zone' })
+        { cellNode: textSet(t.zoneCode || '', (v, btn) => panelWrite('system', btn, s, '/api/system/timezone',
+          { offset: tzOffsetKey((s._system.data.time || {}).zoneOffset) || '+00:00', code: v.trim() }, 'Set the time zone acronym'), 'Time zone acronym', { max: 4, size: 6 }), sig: 'zone:' + (t.zoneCode || '') })
     ]);
     sub('Daylight Savings Settings', '');
     mountSettings(body, s, p, 'system:dst', [
       settingRow('dst', 'Daylight savings', sentenceCase(dstWords(t.dst)) + '.' +
         (t.dst && t.dst.rule && t.dst.rule.preset === 'custom' ? ' From ' + dstPointWords(t.dst.rule.start) + ' to ' + dstPointWords(t.dst.rule.end) + '.' : ''),
-        { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, 'Daylight savings', [summerTimeTab(s)], []), null, 'Change daylight savings')]),
+        { cellNode: formSet(summerTimeTab(s)),
           sig: 'dst:' + JSON.stringify(t.dst || {}) })
     ]);
 
@@ -508,7 +501,8 @@
       withConfirm(restore, (e) => panelWrite('system', e.currentTarget, s, '/api/system/sntp/restore-defaults', {}, 'Restore the default time servers'),
         { label: 'Restore default servers', danger: true, confirmText: 'Tap again to restore',
           explain: 'Removes every time server added by hand and puts back the switch’s own.' });
-      sub('SNTP Unicast', 'An IPv4 address or a host name for each server. The switch asks each one it polls.', restore);
+      sub('SNTP Unicast', '');
+      p._sntpRestore = restore;
     }
     // Hidden until on (A5): with the SNTP client off, its polling and its
     // servers are not drawn; the servers it keeps are named instead.
@@ -535,24 +529,22 @@
     const keyOptions = [{ label: 'None', value: '0' }].concat(keys.map((k) => ({ label: 'Key ' + k.id, value: String(k.id) })));
     if (sntpOff) { if (!s._ktReconcile) body.appendChild(offNote('Turn on the SNTP client to see and change its time servers', keptSntp)); } else {
       const servers = t.servers || [];
+      sub('Unicast SNTP Server Table', 'An IPv4 address or a host name for each server. The switch asks each one it polls.', s._ktReconcile ? null : p._sntpRestore);
       if (servers.length) {
         mountInto(body, s, p, 'system:sntp', ['SNTP server', 'Poll interval', 'Authentication key ID', 'Stratum level', 'Status', 'Last response', 'Offset · delay', ''], servers.map((x) => ({
           key: 'sntp:' + x.address,
           cells: [{ v: x.address, mono: true },
-            toggleCell(x.polled, (btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, polled: !x.polled }, x.polled ? 'Stop polling ' + x.address : 'Poll ' + x.address),
-              { label: 'Poll ' + x.address }),
-            { cellNode: selectSet(keyOptions.some((o) => o.value === String(x.keyId || 0)) ? keyOptions : keyOptions.concat([{ label: 'Key ' + x.keyId, value: String(x.keyId) }]),
-              String(x.keyId || 0), (v, btn) => panelWrite('system', btn, s, '/api/system/sntp/server/set', { address: x.address, keyId: Number(v) }, 'Set the key for ' + x.address), 'Key for ' + x.address),
-            sig: 'k:' + (x.keyId || 0) + ':' + keyOptions.map((o) => o.value).join(',') },
+            { v: onOffWord(x.polled) },
+            { v: x.keyId ? String(x.keyId) : 'None', mono: !!x.keyId },
             { v: x.stratum == null ? '—' : String(x.stratum), mono: true },
             { pill: SERVER_PILL[x.status] || 'idle', v: { up: 'Answering', down: 'Not answering', inProcess: 'Asking' }[x.status] || sentenceCase(x.status || 'unknown') },
             { v: lastAnswerWords(x.lastResponse, t) },
             { v: x.offsetMs == null || !x.lastResponse ? '—' : msWords(x.offsetMs) + ' · ' + msWords(x.delayMs), mono: true },
-            { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
-              '/api/system/sntp/server/delete', { address: x.address }, 'Remove time server'), 'danger', 'Stop using this time server')]), sig: 'del' }]
+            { cellNode: actGroup([actBtn('Edit', () => openSntpServer(s, x, keyOptions), null, 'Change how this server is asked'), actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
+              '/api/system/sntp/server/delete', { address: x.address }, 'Remove time server'), 'danger', 'Stop using this time server')]), sig: 'del:' + x.polled + x.keyId + keyOptions.length }]
         })));
       } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No time server is set.'));
-      if (!s._ktReconcile) body.appendChild(addServerRow(s, p, keyOptions));
+      if (!s._ktReconcile) addServerRow(s, p, body, keyOptions);
       else if (p._sysServerKey && p._sysServerKeySeen !== keyOptions.map((o) => o.value).join(',')) {
         // A key added or removed since the full paint: the new server's choices follow.
         const was = p._sysServerKey.value;
@@ -583,27 +575,33 @@
     ]);
 
     // ---- SNTP Authentication ----
-    sub('SNTP Authentication', 'Only trusts time from servers that sign it with one of these keys. Give a server its key in the list above.');
+    sub('SNTP Authentication', 'Only trusts time from servers that sign it with one of these keys. Give a server its key on SNTP Unicast.');
     mountSettings(body, s, p, 'system:auth', [
       settingRow('auth', 'SNTP authentication', keys.some((k) => k.trusted) ? 'Time from a server without a trusted key is ignored.' : 'Add a trusted key before turning this on, or no server is trusted.',
         toggleCell(sntp.auth, (btn) => panelWrite('system', btn, s, '/api/system/time', { setting: 'auth', on: !sntp.auth }, sntp.auth ? 'Turn SNTP authentication off' : 'Turn SNTP authentication on'),
           { label: 'SNTP authentication' }))
     ]);
+    sub('SNTP Authentication Key Table', '');
     if (keys.length) {
       mountInto(body, s, p, 'system:keys', ['Authentication key ID', 'Trusted key', 'Authentication method', ''], keys.map((k) => ({
         key: 'key:' + k.id,
         cells: [{ v: String(k.id), mono: true },
-          toggleCell(k.trusted, (btn) => panelWrite('system', btn, s, '/api/system/sntp/key/trust', { id: k.id, trusted: !k.trusted },
-            k.trusted ? 'Stop trusting key ' + k.id : 'Trust key ' + k.id), { label: 'Trust key ' + k.id }),
+          onOffCell(k.trusted),
           { v: keyAlgorithmWords(k.algorithm) },
-          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
-            '/api/system/sntp/key/delete', { id: k.id }, 'Remove key'), 'danger', 'Remove this key')]), sig: 'del' }]
+          { cellNode: actGroup([actBtn('Edit', () => {
+            const trusted = enableBox(!!k.trusted, 'Trusted key');
+            fieldsDialog(s, 'Edit SNTP key', [['Authentication key ID', el('span', 'mono', String(k.id))], ['Trusted key', trusted.node]], (btn) => {
+              if (trusted.on() === !!k.trusted) { toast('Nothing changed.', 'ok'); return; }
+              panelWrite('system', btn, s, '/api/system/sntp/key/trust', { id: k.id, trusted: trusted.on() }, (trusted.on() ? 'Trust key ' : 'Stop trusting key ') + k.id);
+            });
+          }, null, 'Change whether this key is trusted'), actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
+            '/api/system/sntp/key/delete', { id: k.id }, 'Remove key'), 'danger', 'Delete this key')]), sig: 'del:' + k.trusted }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No authentication key is set.'));
-    if (!s._ktReconcile) body.appendChild(addKeyRow(s));
+    if (!s._ktReconcile) addKeyRow(s, body);
 
     // ---- User Accounts: the switch's page, Password Recovery Service first ----
-    sub('User Accounts', passwordRulesWords(d.users && d.users.rules));
+    sub('User Accounts', '');
     // Password recovery: on the switch's User Accounts page (rlAAAPasswordRecoveryDisable).
     const rec = d.users ? d.users.passwordRecovery : null;
     if (rec != null) {
@@ -614,6 +612,7 @@
           rec ? 'Turn password recovery off' : 'Turn password recovery on'), { label: 'Password recovery service' }))]);
     }
 
+    sub('User Account Table', passwordRulesWords(d.users && d.users.rules));
     if (users.length) {
       const admins = users.filter((u) => u.privilege === 15).length;
       mountInto(body, s, p, 'system:users', ['User name', 'User level', 'Password set', 'Failed sign-ins', 'Status', ''], users.map((u) => {
@@ -621,19 +620,17 @@
         return {
           key: 'user:' + u.name,
           cells: [{ v: u.name, mono: true },
-            last || u.privilege == null ? { v: u.privilege == null ? '—' : (PRIVILEGES.find((x) => x.value === String(u.privilege)) || { label: String(u.privilege) }).label + (last ? ' (the only admin)' : '') }
-              : { cellNode: selectSet(PRIVILEGES, String(u.privilege), (v, btn) => panelWrite('system', btn, s, '/api/system/user/privilege',
-                { name: u.name, privilege: Number(v) }, 'Change the privilege'), 'Privilege of ' + u.name), sig: 'pv:' + u.privilege + ':' + admins },
+            { v: u.privilege == null ? '—' : (PRIVILEGES.find((x) => x.value === String(u.privilege)) || { label: String(u.privilege) }).label + (last ? ' (the only admin)' : '') },
             passwordSetCell(u),
             { v: u.failedLogins == null ? '—' : String(u.failedLogins), mono: true },
             { pill: u.locked ? 'crit' : 'good', v: u.locked ? 'Locked' : 'Can sign in' },
-            { cellNode: actGroup([actBtn('Password', () => openTabbedPopout(s, u.name + ' · password', [userPasswordTab(s, u.name)], []), null, 'Change this account’s password'),
+            { cellNode: actGroup([actBtn('Edit', () => openUserEdit(s, u, last), null, 'Change this account’s password or level'),
               last ? null : actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
               '/api/system/user/delete', { name: u.name }, 'Delete user'), 'danger', 'Delete this account')]), sig: last ? 'last' : 'del' }]
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any local users.'));
-    if (!s._ktReconcile) body.appendChild(addUserRow(s));
+    if (!s._ktReconcile) addUserRow(s, body);
     // ---- Management access (setting rows with switches) ----
     sub('TCP/UDP Services', 'This app uses SNMP, so turning these off does not disconnect it.');
     const svcOn = { ssh: a.ssh, telnet: a.telnet, https: a.https, http: a.http };
@@ -646,18 +643,35 @@
         { label, danger: true });
     };
     const portNote = (on, n) => (on && n ? ' On port ' + n + '.' : '');
-    // The switch's order: HTTP, HTTPS, (SNMP, which this app needs), Telnet, SSH.
+    // The switch's order: HTTP, HTTPS, SNMP, Telnet, SSH.
     mountSettings(body, s, p, 'system:access', [
       settingRow('http', 'HTTP service', 'The web page, unencrypted: passwords cross the network as plain text.' + portNote(a.http, a.httpPort), svcCell('http', 'HTTP service')),
       settingRow('https', 'HTTPS service', 'The switch’s web page, encrypted.' + portNote(a.https, a.httpsPort), svcCell('https', 'HTTPS service')),
+      settingRow('snmp', 'SNMP service', 'This app reads and changes the switch over SNMP, so it is not turned off here.', { v: 'Enabled' }),
       settingRow('telnet', 'Telnet service', 'The command line, unencrypted: passwords cross the network as plain text.', svcCell('telnet', 'Telnet service')),
       settingRow('ssh', 'SSH service', 'The command line, encrypted.' + portNote(a.ssh, a.sshPort), svcCell('ssh', 'SSH service'))
     ]);
     sub('Access Profiles', '');
     mountSettings(body, s, p, 'system:profile', [
-      settingRow('acl', 'Active access profile', 'Limits which addresses may manage the switch. The rules are below; ' +
+      settingRow('acl', 'Active access profile', 'Limits which addresses may manage the switch. The rules are on Profile Rules; ' +
         'a profile that would shut this app out cannot be put in use.', mgmtListCell(s, acl))
     ]);
+    // Access Profile Table: each profile and how many rules it holds.
+    const profiles = Array.from(new Set((acl.rules || []).map((r) => r.list)));
+    sub('Access Profile Table', '');
+    if (!s._ktReconcile) addMgmtRuleRow(s, body, [], 'Add access profile');
+    if (profiles.length) {
+      mountInto(body, s, p, 'system:profiles', ['Access profile name', 'Rules', ''], profiles.map((n) => {
+        const inUse = !!acl.enabled && acl.active === n;
+        // console-only is the switch's own list (deny everything except the console).
+        const why = n === 'console-only' ? 'The switch’s own profile' : (inUse ? 'In use: choose another active access profile first' : '');
+        const del = actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/list/delete',
+          { list: n }, 'Delete access profile'), 'danger', why || 'Delete every rule of this profile');
+        if (why) del.disabled = true;
+        return { key: 'prof:' + n, cells: [{ v: n + (inUse ? ' (in use)' : ''), mono: true },
+          { v: String(acl.rules.filter((r) => r.list === n).length), mono: true }, { cellNode: actGroup([del]), sig: 'del:' + why }] };
+      }));
+    }
 
     // ---- Auto-provisioning ----
     const ap = d.autoProvision;
@@ -669,17 +683,9 @@
       sub('DHCP Auto Update', 'Ways the switch takes a configuration or firmware from the network by itself, as it does out of the box. ' +
         'Handy for a new switch; once it is set up, anyone who can answer it on the network could push it a configuration.');
       const last = (x) => (x.last ? ' Last try: ' + x.last + '.' : '');
-      // A text box with Set for one DHCP Auto Update value.
-      const apText = (key, label, max) => ({ cellNode: (() => {
-        const wrap = el('span', 'set-ctl');
-        const box = el('input');
-        box.type = 'text'; box.maxLength = max; box.value = ap[key] || '';
-        box.setAttribute('aria-label', label);
-        wrap.appendChild(box);
-        wrap.appendChild(headBtn('Set', (e) => panelWrite('system', e.currentTarget, s, '/api/system/auto-update',
-          { [key]: box.value.trim() }, 'Set the ' + label.toLowerCase())));
-        return wrap;
-      })(), sig: key + ':' + (ap[key] || '') });
+      // The text box of one DHCP Auto Update value.
+      const apText = (key, label, max) => ({ cellNode: textSet(ap[key] || '', (v, btn) => panelWrite('system', btn, s, '/api/system/auto-update',
+        { [key]: v.trim() }, 'Set the ' + label.toLowerCase()), label, { max }), sig: key + ':' + (ap[key] || '') });
       mountSettings(body, s, p, 'system:autoprov', [
         settingRow('config', 'Auto configuration via DHCP', 'Loads a configuration file a DHCP server names (option 67), then saves it.' + last(ap.config), apCell('config', ap.config, 'Auto configuration via DHCP')),
         settingRow('firmware', 'Image auto update via DHCP', 'Loads a firmware image a DHCP server names.' + last(ap.firmware), apCell('firmware', ap.firmware, 'Image auto update via DHCP')),
@@ -719,14 +725,12 @@
         'On out of the box. Each setting below comes from DHCP option 43 unless it is set here.');
       const rows = [settingRow('pnp', 'PNP state', pnpStateWords(pnp), apCell('pnp', pnp, 'PNP state'))];
       if (pnp.transport && !pnpOff) {
-        const change = (key, title, tab, sig, words) => settingRow(key, title, PNP_DESC[key], {
-          cellNode: actGroup([el('span', 'set-value', words),
-            actBtn('Change', () => openTabbedPopout(s, title, [tab], []), null, 'Change ' + title.toLowerCase())]), sig });
+        const change = (key, title, tab, sig) => settingRow(key, title, PNP_DESC[key], {
+          cellNode: formSet(tab, { note: true }), sig });
         const tr = pnp.transport;
-        rows.push(change('transport', 'PNP transport', pnpTransportTab(s), 'tr:' + JSON.stringify(tr), pnpTransportWords(tr)));
+        rows.push(change('transport', 'PNP transport', pnpTransportTab(s), 'tr:' + JSON.stringify(tr)));
         const u = pnp.user || {};
-        rows.push(change('user', 'PNP user', pnpUserTab(s), 'user:' + JSON.stringify(u),
-          u.manual ? u.name + (u.password ? ', with a password' : '') : 'From DHCP option 43'));
+        rows.push(change('user', 'PNP user', pnpUserTab(s), 'user:' + JSON.stringify(u)));
         // The timers as the switch's PNP Settings page has them: a box with
         // its range and default, and for the reconnection interval the
         // switch's Use Default / User Defined pair (Use Default sends null).
@@ -746,12 +750,12 @@
     }
 
     // ---- Management access list rules ----
-    sub('Profile Rules', 'Checked in order, top first; the first rule that matches decides, and anything no rule permits is refused. ' +
+    sub('Profile Rule Table', 'Checked in order, top first; the first rule that matches decides, and anything no rule permits is refused. ' +
       'The app will not make a change that would stop it reaching the switch.');
     const rules = acl.rules || [];
     const lists = Array.from(new Set(rules.map((r) => r.list)));
     if (rules.length) {
-      mountInto(body, s, p, 'system:mgmtacl', ['Access profile name', 'Priority', 'Management method', 'Action', 'Interface', 'Source IP address', ''], rules.map((r) => {
+      mountInto(body, s, p, 'system:mgmtacl', ['Access profile name', 'Priority', 'Management method', 'Action', 'Interface', 'Source IP address', 'Prefix length', ''], rules.map((r) => {
         const inUse = !!acl.enabled && acl.active === r.list;
         return {
           key: 'mng:' + r.list + ':' + r.priority,
@@ -759,26 +763,14 @@
             { v: r.service === 'any' ? 'Any' : r.service.toUpperCase() },
             { pill: r.action === 'deny' ? 'crit' : 'good', v: sentenceCase(r.action) },
             { v: r.portIfIndex ? portNameOf(s, r.portIfIndex) : 'Any', mono: !!r.portIfIndex },
-            { v: mgmtFrom(r), mono: !!r.address },
+            { v: r.address || 'Any address', mono: !!r.address }, { v: r.address && r.prefix != null ? String(r.prefix) : '', mono: true },
             r.list === 'console-only' ? { v: 'The switch’s own list' }
-              : { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('system', e.currentTarget, s,
+              : { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
                 '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove profile rule'), 'danger', 'Remove this rule')]), sig: 'del' }]
         };
       }));
-      if (!s._ktReconcile) {
-        // console-only is the switch's own list (deny everything except the console).
-        const spare = lists.filter((n) => n !== 'console-only' && !(acl.enabled && acl.active === n));
-        if (spare.length) {
-          const row = el('div', 'maint-row');
-          const pick = selectInput(spare.map((n) => ({ label: n, value: n })), spare[0]);
-          row.appendChild(field('Access profile name', pick));
-          row.appendChild(actBtnConfirm('Delete profile', (e) => panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/list/delete',
-            { list: pick.value }, 'Delete access profile'), 'danger', 'Delete every rule of this profile'));
-          body.appendChild(row);
-        }
-      }
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No access profile is set up.'));
-    if (!s._ktReconcile) body.appendChild(addMgmtRuleRow(s, lists));
+    if (!s._ktReconcile) addMgmtRuleRow(s, body, lists);
   }
 
   // The list in use, with a picker to change it. "In use" is the switch's
@@ -795,13 +787,6 @@
       v ? 'Put ' + v + ' in use' : 'Turn the access profile off'), 'Active access profile'), sig: 'acl:' + current + ':' + names.join(',') };
   }
 
-  // Where a management access rule applies from, in words.
-  function mgmtFrom(r) {
-    if (!r.address) return 'Any address';
-    const max = r.family === 'ipv6' ? 128 : 32;
-    return r.address + (r.prefix != null && r.prefix !== max ? '/' + r.prefix : '');
-  }
-
   // The physical ports, for a rule tied to one port.
   function mgmtPortOptions(s) {
     const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 1000).sort((x, y) => x - y);
@@ -809,25 +794,22 @@
   }
 
   // Add a management access rule: list, action, service, address, port.
-  function addMgmtRuleRow(s, lists) {
-    const row = el('div', 'maint-row');
-    const list = textInput(lists[0] || '', 'list name'); list.size = 12; list.autocomplete = 'off';
-    const action = selectInput([{ label: 'Permit', value: 'permit' }, { label: 'Deny', value: 'deny' }], 'permit');
-    const service = selectInput(['any', 'ssh', 'https', 'snmp', 'http', 'telnet'].map((v) => ({ label: v === 'any' ? 'Any' : v.toUpperCase(), value: v })), 'any');
-    const addr = textInput('', '192.0.2.0/24 or blank for any'); addr.size = 22; addr.autocomplete = 'off';
-    const port = selectInput(mgmtPortOptions(s), '0');
-    const add = el('button', 'btn', 'Add rule'); add.type = 'button';
-    add.addEventListener('click', (e) => {
-      if (!list.value.trim()) { toast('Enter a list name.', 'error'); return; }
-      panelWrite('system', e.currentTarget, s, '/api/system/mgmt-acl/rule/add',
-        { list: list.value.trim(), rule: { action: action.value, service: service.value, address: addr.value.trim(), portIfIndex: Number(port.value) } },
-        'Add profile rule', () => { addr.value = ''; });
+  function addMgmtRuleRow(s, body, lists, label) {
+    const list = textInput(lists.filter((n) => n !== 'console-only')[0] || '', ''); list.size = 20; list.maxLength = 32; list.autocomplete = 'off'; list.setAttribute('aria-label', 'Access profile name');
+    const action = choicePick([{ label: 'Permit', value: 'permit' }, { label: 'Deny', value: 'deny' }], 'permit', 'Action');
+    const service = choicePick([['any', 'All'], ['telnet', 'Telnet'], ['ssh', 'Secure Telnet (SSH)'], ['http', 'HTTP'], ['https', 'Secure HTTP (HTTPS)'], ['snmp', 'SNMP']].map(([value, label]) => ({ label, value })), 'any', 'Management method');
+    const addr = textInput('', '192.0.2.0/24'); addr.size = 22; addr.autocomplete = 'off'; addr.setAttribute('aria-label', 'Source IP address, user defined');
+    const from = choicePick([{ label: 'All', value: 'all' }, { label: 'User Defined', value: 'user' }], 'all', 'Applies to source IP address');
+    from.node.appendChild(addr);
+    const sync = () => { addr.disabled = from.value() !== 'user'; };
+    from.onChange(sync); sync();
+    const port = selectInput(mgmtPortOptions(s), '0'); port.setAttribute('aria-label', 'Applies to interface');
+    addDialog(s, body, label || 'Add profile rule', [['Access profile name', list], ['Management method', service.node], ['Action', action.node],
+      ['Applies to interface', port], ['Applies to source IP address', from.node]], (btn) => {
+      if (!list.value.trim()) { toast('Enter an access profile name.', 'error'); return; }
+      if (from.value() === 'user' && !addr.value.trim()) { toast('Enter the source IP address, or choose All.', 'error'); return; }
+      panelWrite('system', btn, s, '/api/system/mgmt-acl/rule/add',
+        { list: list.value.trim(), rule: { action: action.value(), service: service.value(), address: from.value() === 'user' ? addr.value.trim() : '', portIfIndex: Number(port.value) } },
+        'Add profile rule');
     });
-    row.appendChild(field('Access profile name', list));
-    row.appendChild(field('Management method', service));
-    row.appendChild(field('Action', action));
-    row.appendChild(field('Interface', port));
-    row.appendChild(field('Source IP address', addr));
-    row.appendChild(add);
-    return row;
   }

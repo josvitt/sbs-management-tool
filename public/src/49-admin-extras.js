@@ -20,11 +20,8 @@
 
   const adminxWrite = (s, btn, url, payload, failLabel, onApplied) => panelWrite('adminextras', btn, s, url, payload, failLabel, onApplied);
 
-  // A setting row whose value changes in a popout (adminChangeRow's shape).
-  function adminxChangeRow(s, key, title, desc, words, tab, sig) {
-    return settingRow(key, title, desc, { cellNode: actGroup([el('span', 'set-value', words),
-      actBtn('Change', () => openTabbedPopout(s, title, [tab], []), null, 'Change the ' + title.toLowerCase())]), sig });
-  }
+  // A setting row whose fields change together (formSet).
+  const adminxFormRow = (key, title, desc, tab, sig) => settingRow(key, title, desc, { cellNode: formSet(tab), sig });
 
   // A part the switch does not answer: say so in place of the card's rows.
   function adminxMissing(s, body, what) {
@@ -74,18 +71,6 @@
     } };
   }
 
-  function btDescTab(s, bt) {
-    return { label: 'BT interface description', fill: (pane) => {
-      const sec = formSection('BT interface description');
-      const box = textInput(bt.description || ''); box.maxLength = 64; box.size = 40;
-      sec.body.appendChild(field('BT interface description (up to 64 characters)', box));
-      pane.appendChild(sec.sec);
-      const { actions, apply } = applyActions('Set');
-      apply.addEventListener('click', (e) => adminxWrite(s, e.currentTarget, '/api/bluetooth', { description: box.value }, 'Set the BT interface description', closePopoutOf(pane)));
-      pane.appendChild(actions);
-    } };
-  }
-
   // The Bluetooth interface's IPv4 address: none, or one set here with a
   // network mask or a prefix length (8 to 30), as the switch's page asks.
   function btAddressTab(s, bt) {
@@ -130,12 +115,12 @@
       settingRow('service', 'Bluetooth service', 'Lets a phone or laptop manage the switch over a Bluetooth dongle plugged into its USB port.',
         toggleCell(bt.service, (btn) => adminxWrite(s, btn, '/api/bluetooth', { service: !bt.service }, (bt.service ? 'Turn off' : 'Turn on') + ' Bluetooth'),
           { label: 'Bluetooth service' })),
-      adminxChangeRow(s, 'pin', 'PIN', 'The 4-digit PIN a device gives to pair with the switch.', 'Not shown', btPinTab(s), 'pin'),
-      adminxChangeRow(s, 'name', 'Bluetooth device name', 'The name devices see. Default: the switch’s host name.',
-        bt.deviceName || 'Switch host name', btNameTab(s, bt), 'name:' + bt.deviceName),
-      adminxChangeRow(s, 'desc', 'BT interface description', 'A note on the Bluetooth interface, up to 64 characters.',
-        bt.description || 'None', btDescTab(s, bt), 'desc:' + bt.description),
-      adminxChangeRow(s, 'addr', 'BT IP interface', 'The switch’s IPv4 address on the Bluetooth link.', addr, btAddressTab(s, bt), 'addr:' + addr),
+      adminxFormRow('pin', 'PIN', 'The 4-digit PIN a device gives to pair with the switch. The switch never shows it.', btPinTab(s), 'pin'),
+      adminxFormRow('name', 'Bluetooth device name', 'The name devices see. Default: the switch’s host name.',
+        btNameTab(s, bt), 'name:' + bt.deviceName),
+      settingRow('desc', 'BT interface description', 'A note on the Bluetooth interface.', { cellNode: textSet(bt.description || '',
+        (v, btn) => adminxWrite(s, btn, '/api/bluetooth', { description: v }, 'Set the BT interface description'), 'BT interface description', { max: 64 }), sig: 'desc:' + bt.description }),
+      adminxFormRow('addr', 'BT IP interface', 'The switch’s IPv4 address on the Bluetooth link.', btAddressTab(s, bt), 'addr:' + addr),
       settingRow('dongle', 'Dongle present', 'Whether a Bluetooth dongle is plugged into the switch.', { v: bt.donglePresent ? 'Yes' : 'No' }),
       settingRow('state', 'State', 'What the Bluetooth link is doing now.', { v: sentenceCase(bt.state || 'Not reported') })
     ]);
@@ -147,21 +132,6 @@
     if (c.connected) return 'Connected';
     const why = [c.errorCode, c.errorMessage].filter((x) => x && x !== 'no-error');
     return 'Disconnected' + (why.length ? ' (' + why.join(' - ') + ')' : '');
-  }
-
-  function cbdPortTab(s, c) {
-    return { label: 'Dashboard port', fill: (pane) => {
-      const sec = formSection('Dashboard port');
-      const box = numberBox(c.port === 443 ? '' : c.port, 1, 65535, 'User defined port');
-      const pick = radioPick([{ value: 'default', label: 'Use Default (443)' }, { value: 'user', label: 'User Defined (1 to 65535)', extra: box }],
-        c.port === 443 ? 'default' : 'user', 'Dashboard port');
-      sec.body.appendChild(pick.node);
-      pane.appendChild(sec.sec);
-      const { actions, apply } = applyActions('Set port');
-      apply.addEventListener('click', (e) => adminxWrite(s, e.currentTarget, '/api/dashboard',
-        { port: pick.value() === 'user' ? Number(box.value) : null }, 'Set the dashboard port', closePopoutOf(pane)));
-      pane.appendChild(actions);
-    } };
   }
 
   // The access key, written only: the switch never shows the secret again.
@@ -246,14 +216,15 @@
           { label: 'Dashboard connection' })),
       settingRow('cstatus', 'Dashboard status', 'Whether the switch is talking to the dashboard now.', { v: cbdStatusWords(c) }),
       (c.addressKind === 'ipv4' || c.addressKind === 'name')
-        ? adminxChangeRow(s, 'addr', 'IP address/name', 'The dashboard the switch connects to. Here it changes to another ' + (c.addressKind === 'ipv4' ? 'IPv4 address' : 'name') +
-          '; to switch between an address and a name, or to remove it, use cbd address on the switch.', c.address, cbdAddrTab(s, c), 'addr:' + c.address)
+        ? adminxFormRow('addr', 'IP address/name', 'The dashboard the switch connects to. Here it changes to another ' + (c.addressKind === 'ipv4' ? 'IPv4 address' : 'name') +
+          '; to switch between an address and a name, or to remove it, use cbd address on the switch.', cbdAddrTab(s, c), 'addr:' + c.address)
         : settingRow('addr', 'IP address/name', c.address
           ? 'The dashboard the switch connects to. The switch takes an IPv6 address only from the cbd address command.'
           : 'The dashboard the switch connects to. Set the first address on the switch with cbd address; after that it can be changed here.', { v: c.address || 'Not set', sig: 'addr:' + c.address }),
-      adminxChangeRow(s, 'port', 'Dashboard port', 'The dashboard’s TCP port. Default: 443.', String(c.port) + (c.port === 443 ? ' (default)' : ''), cbdPortTab(s, c), 'port:' + c.port),
-      adminxChangeRow(s, 'key', 'Access key', 'The key ID and secret the switch signs in to the dashboard with. The secret is never shown.',
-        c.keyIdSet ? 'Set' : 'Not set', cbdKeyTab(s, c), 'key:' + c.keyIdSet)
+      settingRow('port', 'Dashboard port', 'The dashboard’s TCP port.', { cellNode: numberSet(c.port, 1, 65535,
+        (n, btn) => adminxWrite(s, btn, '/api/dashboard', { port: n === 443 ? null : n }, 'Set the dashboard port'), 'Dashboard port', { preset: { label: 'Use Default (443)', value: 443 } }), sig: 'port:' + c.port }),
+      adminxFormRow('key', 'Access key', 'The key ID and secret the switch signs in to the dashboard with, ' + (c.keyIdSet ? 'set now' : 'not set yet') + '. The secret is never shown.',
+        cbdKeyTab(s, c), 'key:' + c.keyIdSet)
     );
     mountSettings(body, s, p, 'cbd:rows', rows);
   }

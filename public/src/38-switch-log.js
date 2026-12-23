@@ -44,6 +44,22 @@
 
   // ---- The switch's own log ----
 
+  // One box per severity, as on the switch's Log Settings page. The switch
+  // keeps one lowest severity, so ticking a box ticks everything more serious
+  // and clearing one clears everything less serious. apply(level, btn) gets
+  // the lowest one ticked, or 'off'.
+  function severitySet(level, apply, label) {
+    const words = ['Emergency', 'Alert', 'Critical', 'Error', 'Warning', 'Notice', 'Informational', 'Debug'];
+    const keys = LOG_LEVELS.map(([k]) => k).slice(0, words.length);
+    const upTo = (k) => keys.slice(0, keys.indexOf(k) + 1);
+    const set = checksSet(words.map((w, i) => ({ label: w, value: keys[i] })), upTo(level), (on, btn) => apply(on.length ? on[on.length - 1] : 'off', btn), label);
+    const boxes = Array.from(set.querySelectorAll('input'));
+    boxes.forEach((b, i) => b.addEventListener('change', () => {
+      boxes.forEach((x, j) => { if (b.checked ? j < i : j > i) x.checked = b.checked; });
+    }));
+    return set;
+  }
+
   function paintSwitchLogPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'logs', 'the switch’s log');
@@ -52,8 +68,6 @@
     const shape = entries.length ? 'e' : '';
     if (s._ktReconcile && p._slShape !== shape) { s._ktStructural = true; return; }
     p._slShape = shape;
-    const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
-
     // How many of each severity among the messages in memory: one line of
     // facts. The switch's own counters (rlSyslogCountersPerSeverity) leave
     // out messages it lists, such as its TFTP alerts (SWITCH-NOTES), so they
@@ -76,12 +90,20 @@
     // and traps, so the page holds one list.
     p._slSwitch.textContent = (entries.length ? 'In memory now; the messages are listed under Events.' : 'The switch has no messages in memory.') +
       (counted.length ? ' The switch\u2019s own counters since it started: ' + counted.join(', ') + '.' : '');
+  }
 
-    sub('Log Settings', 'The lowest severity it writes to each place. Changing it changes the running configuration.');
+  /**
+   * Administration > System Log > Log Settings, in the switch's order: the
+   * settings, then what it keeps in RAM and in flash, a box per severity.
+   */
+  function paintLogSettingsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'logs', 'the log settings');
+    if (!d) return;
+    const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
     const lv = d.levels || {};
-    const opts = LOG_LEVELS.map(([value, label]) => ({ label, value }));
     const levelCell = (key, what) => (lv[key] == null ? { v: 'Not reported' } : {
-      cellNode: selectSet(opts, lv[key], (v, btn) => panelWrite('logs', btn, s, '/api/logs/levels', { [key]: v }, 'Set what the ' + what + ' keeps'), 'Severities kept in the ' + what),
+      cellNode: severitySet(lv[key], (v, btn) => panelWrite('logs', btn, s, '/api/logs/levels', { [key]: v }, 'Set what the ' + what + ' keeps'), 'Severities kept in the ' + what),
       sig: 'lvl:' + key + ':' + lv[key]
     });
     // The rest of the switch's Log Settings: aggregation, the flash
@@ -89,39 +111,30 @@
     const ls = d.settings || {};
     const lsWrite = (payload, what) => (btn) => panelWrite('logs', btn, s, '/api/logs/settings', payload, what);
     const lsSwitch = (key, label) => toggleCell(ls[key], (btn) => lsWrite({ [key]: !ls[key] }, (ls[key] ? 'Turn off ' : 'Turn on ') + label)(btn), { label });
-    const originBox = el('span', 'set-ctl');
-    if (ls.origin != null) {
-      const ORIGINS = [{ label: 'None', value: 'none' }, { label: 'Hostname', value: 'hostname' }, { label: 'IPv4 address', value: 'ipv4' }, { label: 'IPv6 address', value: 'ipv6' }, { label: 'User defined', value: 'text' }];
-      const pick = selectInput(ORIGINS, ls.origin);
-      pick.setAttribute('aria-label', 'Originator identifier');
-      const txt = textInput(ls.originText || '', 'text the messages carry');
-      txt.maxLength = 160;
+    const originBox = () => {
+      const pick = choicePick([{ label: 'None', value: 'none' }, { label: 'Hostname', value: 'hostname' }, { label: 'IPv4 address', value: 'ipv4' },
+        { label: 'IPv6 address', value: 'ipv6' }, { label: 'User defined', value: 'text' }], ls.origin, 'Originator identifier');
+      const txt = textInput(ls.originText || '');
+      txt.maxLength = 160; txt.size = 32;
       txt.setAttribute('aria-label', 'User defined originator, up to 160 characters');
-      const go = el('button', 'btn head-btn', 'Set');
-      go.type = 'button';
-      go.dataset.restLabel = 'Set';
-      const sync = () => {
-        txt.hidden = pick.value !== 'text';
-        go.disabled = pick.value === ls.origin && (pick.value !== 'text' || txt.value.trim() === (ls.originText || ''));
-      };
-      pick.addEventListener('change', sync);
-      txt.addEventListener('input', sync);
-      sync();
-      go.addEventListener('click', (e) => {
-        const body2 = { origin: pick.value };
-        if (pick.value === 'text') {
-          if (!txt.value.trim()) { toast('Enter the text for the originator.', 'error'); return; }
-          body2.originText = txt.value.trim();
-        }
-        lsWrite(body2, 'Set the originator identifier')(e.currentTarget);
+      const sync = () => { txt.disabled = pick.value() !== 'text'; };
+      pick.onChange(sync); sync();
+      const box = el('span', 'set-ctl');
+      box.appendChild(pick.node); box.appendChild(txt);
+      return staged(box, {
+        dirty: () => pick.value() !== ls.origin || (pick.value() === 'text' && txt.value.trim() !== (ls.originText || '')),
+        send: (btn) => {
+          const user = pick.value() === 'text';
+          if (user && !txt.value.trim()) { toast('Enter the text for the originator.', 'error'); return null; }
+          return lsWrite(Object.assign({ origin: pick.value() }, user ? { originText: txt.value.trim() } : {}), 'Set the originator identifier')(btn);
+        },
+        reset: () => { pick.set(ls.origin); txt.value = ls.originText || ''; sync(); }
       });
-      originBox.appendChild(pick);
-      originBox.appendChild(txt);
-      originBox.appendChild(go);
-    }
+    };
     const agOff = ls.aggregator === false;
     if (gateMoved(s, p, 'logagg', [agOff])) return;
     mountSettings(body, s, p, 'logs:settings', [
+      settingRow('ls:on', 'Logging', 'Keeps messages in RAM and flash and sends them to the log servers. While it is off only the serial console shows them. Default: on.', lsSwitch('logging', 'logging')),
       settingRow('ls:agg', 'Syslog aggregator', 'Folds repeats of the same message into one, with a count. Default: off.', lsSwitch('aggregator', 'the syslog aggregator'))
     ].concat(agOff ? [] : [
       settingRow('ls:aggsec', 'Max. aggregation time', 'How long repeats are folded together before the message is written. Default: 300 seconds.',
@@ -130,18 +143,21 @@
       settingRow('ls:thr', 'Flash memory logging threshold', 'Warns when the flash log file is this full. Off when not set.',
         ls.flashThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(ls.flashThreshold, 1, 99, (v, btn) => lsWrite({ flashThreshold: v }, 'Set the flash log threshold')(btn), 'Flash memory logging threshold, percent', { unit: '%', preset: { label: 'Off', value: 0 } }), sig: 'thr:' + ls.flashThreshold }),
       settingRow('ls:origin', 'Originator identifier', 'What each message sent to a log server names as its source.' + (ls.origin === 'text' && ls.originText ? ' Now: ' + ls.originText + '.' : ''),
-        ls.origin == null ? { v: 'Not reported' } : { cellNode: originBox, sig: 'origin:' + ls.origin + ':' + (ls.originText || '') }),
+        ls.origin == null ? { v: 'Not reported' } : { cellNode: originBox(), sig: 'origin:' + ls.origin + ':' + (ls.originText || '') }),
       settingRow('ls:tz', 'Log timestamp timezone', 'The clock the time in each message is written in. Events shows its times the same way.',
         ls.timestamp == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Local time', value: 'local' }, { label: 'UTC', value: 'utc' }], ls.timestamp, (v, btn) => lsWrite({ timestamp: v }, 'Set the log timestamp')(btn), 'Log timestamp timezone'), sig: 'tz:' + ls.timestamp }),
       settingRow('ls:ms', 'Include milliseconds', 'Adds milliseconds to each message\u2019s time. Default: off.', lsSwitch('milliseconds', 'milliseconds in the time')),
       settingRow('ls:zone', 'Show timezone', 'Adds the timezone to each message\u2019s time. Default: off.', lsSwitch('showZone', 'the timezone in the time'))
     ]));
+    sub('RAM Memory Logging', '');
+    mountSettings(body, s, p, 'logs:ram', [
+      settingRow('lvl:buffer', 'Severities', 'The messages listed under Events. Cleared when the switch restarts. Picking one keeps everything more serious too.', levelCell('buffer', 'memory log'))
+    ]);
+    sub('Flash Memory Logging', '');
     mountSettings(body, s, p, 'logs:levels', [
-      settingRow('lvl:buffer', 'RAM memory logging', 'The messages listed under Events. Cleared when the switch restarts.', levelCell('buffer', 'memory log')),
-      settingRow('lvl:flash', 'Flash memory logging', 'A log file that survives a restart' + (d.file && d.file.logged != null ? '; ' + grouped(d.file.logged) + ' messages written so far' : '') + '.', levelCell('flash', 'flash log')),
+      settingRow('lvl:flash', 'Severities', 'A log file that survives a restart' + (d.file && d.file.logged != null ? '; ' + grouped(d.file.logged) + ' messages written so far' : '') + '.', levelCell('flash', 'flash log')),
       settingRow('lvl:console', 'Console logging', 'The serial console. Set from the command line.', { v: LOG_LEVEL_WORDS[lv.console] || 'Not reported' })
     ]);
-
   }
 
   // ---- Failed sign-ins ----
@@ -172,7 +188,7 @@
     if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch has counted no failed sign-ins since it started.')); }
     else {
       if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Sign-ins the switch refused, per user, address and way in, counted since it started. Times are the switch’s clock.'));
-      mountInto(body, s, p, 'logs:failed', ['User', 'From', 'How', 'Attempts', 'Last'], rows.map((r) => ({
+      mountInto(body, s, p, 'logs:failed', ['Username', 'IP address', 'Service', 'Count', 'Most recent attempt time'], rows.map((r) => ({
         key: 'fs:' + r.user + '|' + r.address + '|' + r.service,
         cells: [{ v: r.user || '(none)', mono: true }, { v: r.address, mono: true }, { v: r.service || '' },
           { v: grouped(r.attempts), mono: true }, { v: r.last, mono: true }]
@@ -192,12 +208,33 @@
   const hostPort = (a, port) => (String(a).indexOf(':') >= 0 ? '[' + a + ']' : a) + ':' + port;
   const anyAddr = (a) => a === '0.0.0.0' || a === '::';
 
+  // TCP/UDP Services' two tables: every session and listening port the switch
+  // names, as its page has them.
+  function paintServiceTables(s, body, p, c, tcp) {
+    const svc = (x) => ({ v: x.app || PORT_WORDS[x.localPort] || 'Not named' });
+    const fam = (x) => (String(x.local).indexOf(':') >= 0 ? '6' : '');
+    const addr = (a) => ({ v: a == null || a === '' ? '—' : (anyAddr(a) ? 'All' : a), mono: true });
+    const port = (n) => ({ v: n ? String(n) : '—', mono: true });
+    const udp = (c && c.udp) || [];
+    if (!c) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its services.')); return; }
+    mountInto(body, s, p, 'svc:tcp', ['Service name', 'Type', 'Local IP address', 'Local port', 'Remote IP address', 'Remote port', 'State'], tcp.map((t) => ({
+      key: 'st:' + hostPort(t.local, t.localPort) + '<' + hostPort(t.remote, t.remotePort),
+      cells: [svc(t), { v: 'TCP' + fam(t) }, addr(t.local), port(t.localPort), addr(t.remote), port(t.remotePort),
+        { pill: t.state === 'open' ? 'good' : 'idle', v: sentenceCase(t.state === 'open' ? 'established' : t.state || 'unknown') }]
+    })), { empty: 'The switch listed no TCP service.' });
+    if (!s._ktReconcile) body.appendChild(subHead('UDP Service Table', '').node);
+    mountInto(body, s, p, 'svc:udp', ['Service name', 'Type', 'Local IP address', 'Local port'], udp.map((u, i) => ({
+      key: 'su:' + i + ':' + hostPort(u.local, u.localPort), cells: [svc(u), { v: 'UDP' + fam(u) }, addr(u.local), port(u.localPort)]
+    })), { empty: 'The switch listed no UDP service.' });
+  }
+
   function paintConnectionsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'logs', 'open connections');
     if (!d) return;
     const c = d.connections;
     const tcp = (c && c.tcp) || [];
+    if ((pageSpecOf(s, 'conns') || {}).view === 'tables') { paintServiceTables(s, body, p, c, tcp); return; }
     const open = tcp.filter((t) => t.state !== 'listening');
     // One listening row per protocol and port, with the address families it listens on.
     const listen = new Map();

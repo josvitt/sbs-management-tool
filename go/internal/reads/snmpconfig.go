@@ -741,9 +741,11 @@ func (b *scBundle) listGroups() M {
 	return M{"groups": out}
 }
 
-// listViewNames is the distinct VACM view names.
+// listViewNames is the distinct VACM view names, and the View Table: each
+// view's subtrees, included or excluded (vacmViewTreeFamilyType, column 4).
 func (b *scBundle) listViewNames() M {
 	set := map[string]bool{}
+	table := L{}
 	var names []string
 	for _, v := range tableRows(b.walk(scVacmViews), scVacmViews) {
 		raw := bufOf(v.idx)
@@ -756,13 +758,20 @@ func (b *scBundle) listViewNames() M {
 			set[nm] = true
 			names = append(names, nm)
 		}
+		if nm != "" && len(raw) > 2+nlen {
+			parts := make([]string, 0, len(raw)-2-nlen)
+			for _, n := range v.idx[2+nlen:] {
+				parts = append(parts, strconv.Itoa(n))
+			}
+			table = append(table, M{"view": nm, "subtree": strings.Join(parts, "."), "included": Number(v.cols[4]) != 2})
+		}
 	}
 	sort.SliceStable(names, func(i, j int) bool { return utf16Less(names[i], names[j]) })
 	out := L{}
 	for _, n := range names {
 		out = append(out, n)
 	}
-	return M{"views": out}
+	return M{"views": out, "table": table}
 }
 
 var vsnrRe = regexp.MustCompile(`^V_SNR-`)

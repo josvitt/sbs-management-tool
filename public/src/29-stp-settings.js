@@ -29,12 +29,12 @@
   const portPriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 16), value: String(k * 16) }));
   const stpPerVlan = (mode) => mode === 'pvst' || mode === 'rapid-pvst';
   // A port's BPDU Handling (rldot1dStpPortFilterBpdu), in the switch's words.
-  const STP_BPDU_WORDS = { global: 'Use global settings', filtering: 'Filtering', flooding: 'Flooding' };
+  const STP_BPDU_WORDS = { global: 'Use Global Settings', filtering: 'Filtering', flooding: 'Flooding' };
   const edgeWord = (r) => (r.edge ? 'on' : (r.autoEdge ? 'auto' : 'off'));
 
   // ---- the port popout's Spanning tree tab ----
 
-  function buildStpPort(s, ifx, pane) {
+  function buildStpPort(s, ifx, pane, part) {
     const d = (s._stpSet && s._stpSet.data) || {};
     const r = (d.ports || []).find((x) => x.ifIndex === ifx);
     if (!r) { pane.appendChild(el('div', 'card-sub', 'The switch reports no spanning tree settings for this port.')); return; }
@@ -43,17 +43,19 @@
     const sec = formSection('This port');
     sec.body.appendChild(el('div', 'card-sub', 'Role ' + (STP_ROLE_WORDS[r.role] || r.role || 'not reported') +
       ', cost in use ' + (r.cost == null ? 'not reported' : r.cost) + (r.operEdge ? ', running as an edge port' : '') + '.'));
-    const on = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.enabled === false ? '0' : '1');
+    const on = wordsInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.enabled === false ? '0' : '1');
     const pri = selectInput(portPriorityOptions(), String(r.priority == null ? 128 : r.priority));
     const cost = textInput(r.adminCost == null ? '0' : String(r.adminCost), '0'); cost.size = 10;
-    const edge = selectInput([{ label: 'On', value: 'on' }, { label: 'Automatic', value: 'auto' }, { label: 'Off', value: 'off' }], edgeWord(r));
-    const guard = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.bpduGuard ? '1' : '0');
-    const rootGuard = selectInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.rootGuard ? '1' : '0');
+    const edge = wordsInput([{ label: 'Enable', value: 'on' }, { label: 'Auto', value: 'auto' }, { label: 'Disable', value: 'off' }], edgeWord(r));
+    const guard = wordsInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.bpduGuard ? '1' : '0');
+    const rootGuard = wordsInput([{ label: 'On', value: '1' }, { label: 'Off', value: '0' }], r.rootGuard ? '1' : '0');
     // RSTP Interface Settings' Point to Point Administrative Status
     // (dot1dStpPortAdminPointToPoint).
-    const p2p = r.p2p ? selectInput([{ label: 'Enabled', value: 'on' }, { label: 'Disabled', value: 'off' }, { label: 'Auto', value: 'auto' }], r.p2p) : null;
-    const bpdu = r.bpduHandling ? selectInput(Object.keys(STP_BPDU_WORDS).map((k) => ({ label: STP_BPDU_WORDS[k], value: k })), r.bpduHandling) : null;
-    // In the switch's order (STP Interface Settings).
+    const p2p = r.p2p ? wordsInput([{ label: 'Enabled', value: 'on' }, { label: 'Disabled', value: 'off' }, { label: 'Auto', value: 'auto' }], r.p2p) : null;
+    const bpdu = r.bpduHandling ? wordsInput(Object.keys(STP_BPDU_WORDS).map((k) => ({ label: STP_BPDU_WORDS[k], value: k })), r.bpduHandling) : null;
+    // In the switch's order (STP Interface Settings); point to point is on
+    // RSTP Interface Settings.
+    if (part !== 'rstp') {
     sec.body.appendChild(field('STP', on));
     sec.body.appendChild(field('Edge port', edge));
     sec.body.appendChild(field('Root guard', rootGuard));
@@ -61,11 +63,12 @@
     if (bpdu) sec.body.appendChild(field('BPDU handling', bpdu));
     sec.body.appendChild(field('Path cost (0 = automatic)', cost));
     sec.body.appendChild(field('Priority', pri));
-    if (p2p) sec.body.appendChild(field('Point to point administrative status', p2p));
-    sec.body.appendChild(el('div', 'card-sub', 'An edge port (PortFast) is for a computer, phone or printer. ' +
+    }
+    if (p2p && part !== 'stp') sec.body.appendChild(field('Point to point administrative status', p2p));
+    if (part !== 'rstp') sec.body.appendChild(el('div', 'card-sub', 'An edge port (PortFast) is for a computer, phone or printer. ' +
       'BPDU guard shuts the port down if a switch is plugged into it. Root guard keeps the root of the tree from being reached through this port. ' +
-      'BPDU handling says what the port does with STP frames while STP is off on it. ' +
-      'Point to point tells RSTP the port links straight to one other switch, so it can start forwarding at once; Auto decides from the duplex.'));
+      'BPDU handling says what the port does with STP frames while STP is off on it.'));
+    if (p2p && part !== 'stp') sec.body.appendChild(el('div', 'card-sub', 'Point to point tells RSTP the port links straight to one other switch, so it can start forwarding at once; Auto decides from the duplex.'));
     const { actions, apply } = applyActions('Apply');
     apply.addEventListener('click', (e) => {
       const c = Number(cost.value);
@@ -85,6 +88,7 @@
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
 
+    if (part === 'rstp') return;
     if (d.mode === 'mstp') pane.appendChild(el('div', 'card-sub', 'These settings apply in every instance. ' +
       'A cost or priority for one instance is set on the switch\'s own web page for now.'));
     if (stpPerVlan(d.mode)) pane.appendChild(stpPortVlans(s, d, r, done));
@@ -102,7 +106,7 @@
     if (own.length) {
       sec.body.appendChild(plainTable(s, ['VLAN', 'Cost', 'Priority', ''], own.map((x) => [
         { v: 'VLAN ' + x.vlan, mono: true }, { v: x.cost == null ? '\u2014' : String(x.cost), mono: true }, { v: x.priority == null ? '\u2014' : String(x.priority), mono: true },
-        { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-port',
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-port',
           { vlan: x.vlan, port: r.port, clear: true }, 'Remove', done), 'danger', 'Use the port\'s settings above in this VLAN')]) }
       ])));
     }
@@ -133,8 +137,8 @@
     return sec.sec;
   }
 
-  function stpPortTab(s, ifx) {
-    return { label: 'Spanning tree', fill: (pane) => panelLoaded(s, 'stpsettings', pane, () => buildStpPort(s, ifx, pane)) };
+  function stpPortTab(s, ifx, part) {
+    return { label: 'Spanning tree', fill: (pane) => panelLoaded(s, 'stpsettings', pane, () => buildStpPort(s, ifx, pane, part)) };
   }
 
   // ---- the panel ----
@@ -220,7 +224,7 @@
     // its priority is the switch's, above. Per MSTP instance it is not
     // written: there was no switch-made row to encode from.
     if (stpOff) { /* the priorities are hidden with the mode (A5) */ } else if (per === 'vlan') {
-      sub('PVST VLAN Settings', 'A VLAN set to "Same as the switch" uses the bridge priority above. VLAN 1 always does.');
+      sub('PVST VLAN Settings', 'A VLAN set to “Same as the switch” uses the bridge priority on STP Status & Global Settings. VLAN 1 always does.');
       const own = new Map((d.vlans || []).filter((v) => v.priority != null).map((v) => [Number(v.vlan), v.priority]));
       const ids = Array.from(new Set([...((s.health && s.health.vlans) || []).map((v) => Number(v.index)), ...own.keys()]))
         .filter((n) => Number.isInteger(n) && n >= 1).sort((a, b) => a - b);
@@ -253,7 +257,7 @@
           onOffCell(r.rootGuard), onOffCell(r.bpduGuard), { v: STP_BPDU_WORDS[r.bpduHandling] || '\u2014' },
           { v: r.adminCost ? String(r.adminCost) : (r.cost == null ? 'Automatic' : r.cost + ' (auto)'), mono: true },
           { v: r.priority == null ? '\u2014' : String(r.priority), mono: true },
-          r.ifIndex == null ? { v: '' } : { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, name + ' · spanning tree', [stpPortTab(s, r.ifIndex)], []))]), sig: 'chg' }]
+          r.ifIndex == null ? { v: '' } : { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · spanning tree', [stpPortTab(s, r.ifIndex)], []))]), sig: 'chg' }]
       };
     }));
   }

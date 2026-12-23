@@ -177,7 +177,8 @@
   // overflows becomes a named region in the Tab order (the arrow keys then
   // scroll it), and a box that fits stays out of it. Every table builder
   // makes the same box, so one watcher covers them all: it looks again after
-  // the page changes and when the window is resized.
+  // the page changes and when the window is resized. The same watcher keeps
+  // each page's Apply and Cancel (paintApplyBars, 34-settings.js).
   function markScrollRegions() {
     for (const box of document.querySelectorAll('.table-scroll')) {
       const wide = box.offsetParent !== null && box.scrollWidth > box.clientWidth + 1;
@@ -196,7 +197,7 @@
   function queueScrollRegions() {
     if (scrollRegionsQueued) return;
     scrollRegionsQueued = true;
-    requestAnimationFrame(() => { scrollRegionsQueued = false; markScrollRegions(); });
+    requestAnimationFrame(() => { scrollRegionsQueued = false; markScrollRegions(); for (const s of switches.values()) if (s.grid) placeTableTools(s.grid); paintApplyBars(); });
   }
   if (typeof MutationObserver === 'function' && document.body) {
     new MutationObserver(queueScrollRegions).observe(document.body, { childList: true, subtree: true });
@@ -221,13 +222,29 @@
       if (x instanceof Node) { const th = el('th', 'tbl-check-h'); th.appendChild(x); htr.appendChild(th); }
       else htr.appendChild(el('th', (x === '' ? 'tbl-act-h' : ''), x));
     }
+    // Headings over groups of columns, as on the switch's Storm Control page:
+    // opts.groups is [title, how many columns] in order.
+    const gtr = opts.groups ? el('tr', 'th-groups') : null;
+    if (gtr) {
+      for (const [title, span] of opts.groups) { const th = el('th', title ? '' : 'th-none', title); th.colSpan = span; if (title) th.scope = 'colgroup'; gtr.appendChild(th); }
+      thead.appendChild(gtr);
+    }
     thead.appendChild(htr); t.appendChild(thead);
     const tb = el('tbody'); t.appendChild(tb);
+    // The switch's way with a table (05-table-tools.js): a filter by interface
+    // type above it, and one set of buttons for the row chosen.
+    const store = opts.store || {};
+    const filter = opts.tools ? ifaceFilter(cols, rows, store, () => { page = 0; syncRows(); renderControls(); }) : null;
+    if (filter) wrap.appendChild(filter.node);
+    const tools = opts.tools ? tableTools({ wrap, tb, htr, gtr, rows: () => allRows, editMany: opts.editMany }) : null;
+    wrap._tools = tools;
+    const lead = () => (tools && tools.on ? 1 : 0);
     const controls = el('div', 'kt-controls');   // pager / show-all live here
     wrap.appendChild(t); wrap.appendChild(controls);
     // Legacy snmpTable exposed these for editor-row anchoring; keep them.
     wrap._tbody = tb; wrap._colspan = cols.length;
 
+    let everyRow = rows.slice();  // before the interface type filter
     let allRows = rows.slice();   // the full logical row set (reconcile replaces it)
     // A list repainted whole (Events) keeps its page: it passes the page it
     // was on and hears of each move.
@@ -242,6 +259,7 @@
       tr._ktKey = String(row.key);
       tr._ktSigs = [];
       ktWireRow(s, tr, row.cells, onRowClick);
+      if (lead()) tr.appendChild(tools.pickCell(tr));
       row.cells.forEach((c) => {
         const td = ktRenderCell(s, c);
         tr.appendChild(td);
@@ -258,10 +276,10 @@
         const sig = ktCellSig(c);
         if (tr._ktSigs[i] !== sig) {
           const td = ktRenderCell(s, c);
-          if (tds[i]) tr.replaceChild(td, tds[i]); else tr.appendChild(td);
+          if (tds[i + lead()]) tr.replaceChild(td, tds[i + lead()]); else tr.appendChild(td);
           tr._ktSigs[i] = sig;
           if (c && c._flash) flash(td);
-        } else if (c && c._flash && tds[i]) { flash(tds[i]); }
+        } else if (c && c._flash && tds[i + lead()]) { flash(tds[i + lead()]); }
       });
       // Always refresh the row-open closure (captures current row values) and
       // the row-edit key, so a reconciled row never fires a stale handler.
@@ -308,6 +326,7 @@
     // Reconcile the tbody to exactly the visible slice: patch matched rows, add
     // new, remove gone, reorder. The engine's core.
     const syncRows = () => {
+      allRows = filter ? everyRow.filter(filter.keep) : everyRow;
       const slice = visibleSlice();
       const existing = new Map();
       for (const tr of Array.from(tb.children)) { if (tr._ktKey !== undefined) existing.set(tr._ktKey, tr); }
@@ -328,6 +347,7 @@
         anchor = tr;
       }
       for (const tr of existing.values()) tr.remove();   // drop rows not in the slice
+      if (tools) tools.sync();
     };
 
     syncRows();
@@ -335,7 +355,8 @@
 
     // Public reconcile: swap in a fresh full row set and re-render.
     function reconcile(newRows) {
-      allRows = newRows.slice();
+      everyRow = newRows.slice();
+      allRows = filter ? everyRow.filter(filter.keep) : everyRow;
       if (pageSize > 0) { const pc = Math.max(1, Math.ceil(allRows.length / pageSize)); if (page > pc - 1) page = pc - 1; }
       syncRows();
       renderControls();
@@ -371,7 +392,12 @@
         return p._kt[id].node;
       }
     }
-    const kt = keyedTable(s, cols, rows, opts);
+    // Health's cards and setting rows keep no toolbar; the choice in the
+    // interface filter outlives a repaint.
+    const plain = p.kind !== 'builtin' || /set-table|map-table/.test((opts && opts.cls) || '') || (opts && opts.tools === false);
+    p._ktStore = p._ktStore || {};
+    p._ktStore[id] = p._ktStore[id] || {};
+    const kt = keyedTable(s, cols, rows, Object.assign({}, opts, plain ? null : { tools: true, store: p._ktStore[id] }));
     kt.cols = cols.length;
     p._kt[id] = kt;
     return kt.node;   // caller appends it (full-paint path)

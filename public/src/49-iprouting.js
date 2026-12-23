@@ -76,15 +76,18 @@
       const cur = /^\d+$/.test(v.metric) ? 'own' : v.metric;
       const pick = choicePick([{ value: 'default', label: 'Default Metric' }, { value: 'transparent', label: 'Transparent' }, { value: 'own', label: 'User Defined Metric' }],
         cur, title.replace('Route', 'Metric'));
-      const set = el('button', 'btn head-btn', 'Set'); set.type = 'button'; set.dataset.restLabel = 'Set';
-      const sync = () => {
-        const m = pick.value();
-        num.disabled = m !== 'own';
-        set.disabled = m === 'own' ? num.value === '' || !num.checkValidity() || num.value === v.metric : m === cur;
-      };
-      pick.onChange(sync); num.addEventListener('input', sync); sync();
-      set.addEventListener('click', () => { const m = pick.value(); ripWrite(set, s, '/api/rip/properties', { [key]: { on: true, metric: m === 'own' ? Number(num.value) : m } }, 'Set the metric'); });
-      const wrap = el('span', 'set-ctl'); for (const n of [pick.node, num, set]) wrap.appendChild(n);
+      const sync = () => { num.disabled = pick.value() !== 'own'; };
+      pick.onChange(sync); sync();
+      const wrap = el('span', 'set-ctl'); wrap.appendChild(pick.node); wrap.appendChild(num);
+      const value = () => (pick.value() === 'own' ? num.value : pick.value());
+      staged(wrap, {
+        dirty: () => value() !== v.metric,
+        send: (btn) => {
+          if (pick.value() === 'own' && (num.value === '' || !num.checkValidity())) { toast('The metric must be a whole number from 1 to 15.', 'error'); num.focus(); return null; }
+          return ripWrite(btn, s, '/api/rip/properties', { [key]: { on: true, metric: pick.value() === 'own' ? Number(num.value) : pick.value() } }, 'Set the metric');
+        },
+        reset: () => { pick.set(cur); num.value = cur === 'own' ? v.metric : '1'; sync(); }
+      });
       rows.push(settingRow(key + 'metric', title.replace('Route', 'Metric'), 'Transparent keeps the metric the route has in the routing table. Range: 1 to 15. Default: the default metric above.', { cellNode: wrap, sig: key + ':' + v.metric }));
     };
     if (!off) {
@@ -353,23 +356,18 @@
 
   // ---- ARP: Entry Age Out and Clear ARP Table Entries ----
 
-  const ARP_CLEAR_CHOICES = [{ value: 'dynamic', label: 'Dynamic' }, { value: 'static', label: 'Static' }, { value: 'all', label: 'All' }];
+  const ARP_CLEAR_CHOICES = [{ value: 'all', label: 'All' }, { value: 'dynamic', label: 'Dynamic' }, { value: 'static', label: 'Static' }];
 
   function paintArpSettingsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, IPRT, 'the ARP settings');
     if (!d) return;
-    const pick = selectInput(ARP_CLEAR_CHOICES, 'dynamic');
-    pick.setAttribute('aria-label', 'Which ARP entries to clear');
-    const go = actBtnConfirm('Clear', (e) => ripWrite(e.currentTarget, s, '/api/arp/clear', { what: pick.value }, 'Clear the ' + pick.value + ' ARP entries'), 'danger',
-      'Remove ARP entries from the switch now', { explain: 'The switch asks again with ARP the next time it needs to reach a device, usually within a second. Static entries you clear are gone until you add them again.' });
-    const clearBox = el('span', 'set-ctl');
-    clearBox.appendChild(pick);
-    clearBox.appendChild(go);
+    const clear1 = onceSet(ARP_CLEAR_CHOICES, (v, btn) => ripWrite(btn, s, '/api/arp/clear', { what: v }, 'Clear the ' + v + ' ARP entries'), 'Clear ARP table entries',
+      { none: 'Normal Age Out', explain: 'The switch asks again with ARP the next time it needs to reach a device, usually within a second. Static entries you clear are gone until you add them again.' });
     mountSettings(body, s, p, 'arpset:rows', [
-      settingRow('arpage', 'ARP entry age out', 'How long the switch keeps an ARP entry it has not heard from again. Default: 60000 seconds.',
+      settingRow('arpage', 'ARP entry age out', 'How long the switch keeps an ARP entry it has not heard from again.',
         d.arpAgeSec == null ? { v: 'Not reported' } : { cellNode: numberSet(d.arpAgeSec, 1, 40000000, (v, btn) => ripWrite(btn, s, '/api/arp/age', { ageSec: v }, 'Set the ARP entry age out'), 'ARP entry age out, seconds', { unit: 's', dflt: 60000, useDefault: true }), sig: 'age:' + d.arpAgeSec }),
-      settingRow('arpclear', 'Clear ARP table entries', 'Remove the dynamic, static or all entries from the ARP table now.', { cellNode: clearBox, sig: 'clear' })
+      settingRow('arpclear', 'Clear ARP table entries', 'Removes entries from the ARP table when you press Apply. Normal Age Out leaves them to age out.', { cellNode: clear1, sig: 'clear' })
     ]);
   }
 
@@ -618,15 +616,14 @@
     const a = ip.autoSource;
     const ports = ip.ports || [];
     mountSettings(body, s, p, 'ipdt:globals', [
-      settingRow('count', 'Default Probe Count', 'ARP probes sent before a silent host leaves the table. Range: 1 to 255. Default: 3.',
-        ip.probeCount == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeCount, 1, 255, set('probeCount', 'default probe count'), 'Default probe count'), sig: 'c:' + ip.probeCount }),
-      settingRow('interval', 'Default Probe Interval', 'How long a host may stay silent before it is probed. Range: 30 to 1814400 seconds. Default: 30.',
-        ip.probeInterval == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeInterval, 30, 1814400, set('probeInterval', 'default probe interval'), 'Default probe interval', 'sec'), sig: 'i:' + ip.probeInterval }),
-      settingRow('delay', 'Probe Delay Interval', 'How long the switch waits after a port comes up before it probes. Range: 0 to 120 seconds. Default: 0.',
-        ip.probeDelay == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeDelay, 0, 120, set('probeDelay', 'probe delay interval'), 'Probe delay interval', 'sec'), sig: 'd:' + ip.probeDelay }),
+      settingRow('count', 'Default Probe Count', 'ARP probes sent before a silent host leaves the table.',
+        ip.probeCount == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeCount, 1, 255, set('probeCount', 'default probe count'), 'Default probe count', { dflt: 3 }), sig: 'c:' + ip.probeCount }),
+      settingRow('interval', 'Default Probe Interval', 'How long a host may stay silent before it is probed.',
+        ip.probeInterval == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeInterval, 30, 1814400, set('probeInterval', 'default probe interval'), 'Default probe interval', { unit: 'sec', dflt: 30 }), sig: 'i:' + ip.probeInterval }),
+      settingRow('delay', 'Probe Delay Interval', 'How long the switch waits after a port comes up before it probes.',
+        ip.probeDelay == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeDelay, 0, 120, set('probeDelay', 'probe delay interval'), 'Probe delay interval', { unit: 'sec', dflt: 0 }), sig: 'd:' + ip.probeDelay }),
       settingRow('auto', 'Auto Source IP Address', 'The host part of the ARP probes’ source address, used in each probed host’s subnet, with its network mask; the switch’s own choice when not set.',
-        { cellNode: actGroup([el('span', 'set-value', a ? a.ip + ' / ' + a.mask : 'Not set'),
-          actBtn('Change', () => openTabbedPopout(s, 'Auto Source IP Address', [ipdtAutoTab(s, ip)], []), null, 'Change the auto source')]), sig: 'a:' + JSON.stringify(a) }),
+        { cellNode: formSet(ipdtAutoTab(s, ip)), sig: 'a:' + JSON.stringify(a) }),
       settingRow('total', 'Total number of interfaces enabled', '', { v: String(ports.filter((x) => x.enabled).length) })
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('IP Device Tracking Settings Table').node);

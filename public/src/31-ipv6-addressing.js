@@ -44,8 +44,8 @@
     const mgmt = v6Mgmt(s);
 
     const sec = formSection('IPv6 on ' + v6Name(s, ifx));
-    const on = selectInput([{ label: 'on', value: '1' }, { label: 'off', value: '0' }], row.on ? '1' : '0');
-    const auto = selectInput([{ label: 'on', value: '1' }, { label: 'off', value: '0' }], row.autoconfig ? '1' : '0');
+    const on = wordsInput([{ label: 'on', value: '1' }, { label: 'off', value: '0' }], row.on ? '1' : '0');
+    const auto = wordsInput([{ label: 'on', value: '1' }, { label: 'off', value: '0' }], row.autoconfig ? '1' : '0');
     sec.body.appendChild(field('IPv6', on));
     sec.body.appendChild(field('Autoconfig', auto));
     sec.body.appendChild(el('div', 'card-sub', 'With IPv6 on, the interface has a link-local address. ' +
@@ -70,7 +70,7 @@
     const add = formSection('Add a global address');
     const addr = textInput('', '2001:db8::1'); addr.size = 28;
     const len = textInput('64', '64'); len.size = 4;
-    const eui = selectInput([{ label: 'No', value: '0' }, { label: 'Yes', value: '1' }], '0');
+    const eui = wordsInput([{ label: 'No', value: '0' }, { label: 'Yes', value: '1' }], '0');
     add.body.appendChild(field('Address', addr));
     add.body.appendChild(field('Prefix length', len));
     add.body.appendChild(field('EUI-64', eui));
@@ -88,9 +88,9 @@
     if (rl) {
       const more = formSection('Interface settings');
       const dad = numberBox(rl.dad == null ? 1 : rl.dad, 0, 600, 'DAD attempts');
-      const yn = (v) => selectInput([{ label: 'Enable', value: '1' }, { label: 'Disable', value: '0' }], v ? '1' : '0');
+      const yn = (v) => wordsInput([{ label: 'Enable', value: '1' }, { label: 'Disable', value: '0' }], v ? '1' : '0');
       const unr = yn(rl.unreachables), red = yn(rl.redirects);
-      const mld = selectInput([{ label: 'Version 1', value: '1' }, { label: 'Version 2', value: '2' }], String(rl.mld || 2));
+      const mld = wordsInput([{ label: 'Version 1', value: '1' }, { label: 'Version 2', value: '2' }], String(rl.mld || 2));
       more.body.appendChild(numberField('DAD attempts', dad, 1));
       more.body.appendChild(field('Send ICMPv6 messages', unr));
       more.body.appendChild(field('ICMPv6 redirects', red));
@@ -173,7 +173,7 @@
       cells: [{ v: v6Name(s, r.ifIndex) }, onOffCell(r.on), { v: r.linkLocal ? v6NoZone(r.linkLocal) : '\u2014', mono: !!r.linkLocal },
         { v: r.global.map((g) => g.address + '/' + g.prefixLength).join(', ') || '\u2014', mono: !!r.global.length }, onOffCell(r.autoconfig),
         { v: r.dhcp ? sentenceCase(V6_DHCP_WORDS[r.dhcp] || r.dhcp) : '\u2014' },
-        { cellNode: actGroup([actBtn('Change', () => open(r.ifIndex))]), sig: 'chg' }]
+        { cellNode: actGroup([actBtn('Edit', () => open(r.ifIndex))]), sig: 'chg' }]
     })));
     for (const r of summary) for (const g of r.global) addrRows.push(Object.assign({ ifIndex: r.ifIndex }, g));
     if (addrRows.length) {
@@ -207,25 +207,17 @@
     if (!s._ktReconcile) {
       const ifs = summary.filter((r) => r.on).map((r) => ({ label: v6Name(s, r.ifIndex), value: String(r.ifIndex) }));
       if (ifs.length) {
-        const row = el('div', 'maint-row');
-        const dest = textInput('', '2001:db8:1::/48 or ::/0'); dest.size = 22;
-        const nh = textInput('', '2001:db8::fe'); nh.size = 22;
-        const via = selectInput(ifs, ifs[0].value);
-        const metric = textInput('1', '1'); metric.size = 4;
-        const go = el('button', 'btn', 'Add route'); go.type = 'button';
-        go.addEventListener('click', (e) => {
-          const m = /^(.+)\/(\d+)$/.exec(dest.value.trim());
-          if (!m) { toast('Enter the destination as a prefix, like 2001:db8:1::/48, or ::/0 for the default route.', 'error'); return; }
+        const dest = textInput('', '2001:db8:1::'); dest.size = 24; dest.setAttribute('aria-label', 'IPv6 prefix');
+        const len = numberBox('64', 0, 128, 'Prefix length');
+        const nh = textInput('', '2001:db8::fe'); nh.size = 24; nh.setAttribute('aria-label', 'Next hop router IPv6 address');
+        const via = selectInput(ifs, ifs[0].value); via.setAttribute('aria-label', 'Outgoing interface');
+        const metric = numberBox('1', 1, 65535, 'Metric');
+        addDialog(s, body, 'Add route', [['IPv6 prefix', dest], ['Prefix length', len, rangeHint(0, 128)], ['Next hop router IPv6 address', nh], ['Outgoing interface', via],
+          ['Metric', metric, rangeHint(1, 65535, 1)]], (btn) => {
+          if (!dest.value.trim() || !len.value || !len.checkValidity()) { toast('Enter the prefix and its length, such as 2001:db8:1:: and 48, or :: and 0 for the default route.', 'error'); return; }
           if (!nh.value.trim()) { toast('Enter the next hop address.', 'error'); return; }
-          panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/add', { dest: m[1], prefixLength: Number(m[2]), nextHop: nh.value.trim(), ifIndex: Number(via.value), cost: Number(metric.value) }, 'Add route');
+          panelWrite('ipv6', btn, s, '/api/ipv6/route/add', { dest: dest.value.trim(), prefixLength: Number(len.value), nextHop: nh.value.trim(), ifIndex: Number(via.value), cost: Number(metric.value) }, 'Add route');
         });
-        row.appendChild(field('Destination', dest));
-        row.appendChild(field('Next hop', nh));
-        row.appendChild(field('Interface', via));
-        row.appendChild(field('Metric', metric));
-        row.appendChild(go);
-        body.appendChild(row);
-        body.appendChild(el('div', 'card-sub', 'The interface is the one the next hop is reached through.'));
       } else {
         body.appendChild(el('div', 'card-sub', 'Turn IPv6 on for an interface before adding a route.'));
       }
@@ -244,15 +236,10 @@
       })));
     }
     if (!s._ktReconcile) {
-      const row = el('div', 'maint-row');
-      const addr = textInput('', '2001:db8::53'); addr.size = 24;
-      const go = el('button', 'btn', 'Add DNS server'); go.type = 'button';
-      go.addEventListener('click', (e) => {
+      const addr = textInput('', '2001:db8::53'); addr.size = 24; addr.setAttribute('aria-label', 'DNS server IPv6 address');
+      addDialog(s, body, 'Add DNS server', [['DNS server IPv6 address', addr]], (btn) => {
         if (!addr.value.trim()) { toast('Enter the DNS server’s IPv6 address.', 'error'); return; }
-        panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/add', { address: addr.value.trim() }, 'Add DNS server');
+        panelWrite('ipv6', btn, s, '/api/ipv6/dns/add', { address: addr.value.trim() }, 'Add DNS server');
       });
-      row.appendChild(field('Address', addr));
-      row.appendChild(go);
-      body.appendChild(row);
     }
   }

@@ -186,7 +186,7 @@
   function mcInterfaceTab(s, fam, ifx, cur) {
     const pr = MC_PROTO[fam];
     return { label: pr.name + ' Settings', fill: (pane) => {
-      const sec = formSection(portNameOf(s, ifx));
+      const sec = formSection(mcIfName(s, ifx));
       const ver = choicePick(pr.versions.map((v, i) => ({ value: String(i + 1), label: v })), String(cur.version), 'Router ' + pr.name + ' Version');
       sec.body.appendChild(field('Router ' + pr.name + ' Version', ver.node));
       const ins = {};
@@ -210,7 +210,7 @@
           if (v !== '' && Number(v) !== cur[k]) body[k] = Number(v);
         }
         if (Object.keys(body).length === 2) { closePopoutOf(pane)(); return; }
-        panelWrite('mcastcfg', e.currentTarget, s, '/api/multicast/interface', body, 'Change the ' + pr.name + ' settings of ' + portNameOf(s, ifx), closePopoutOf(pane));
+        panelWrite('mcastcfg', e.currentTarget, s, '/api/multicast/interface', body, 'Change the ' + pr.name + ' settings of ' + mcIfName(s, ifx), closePopoutOf(pane));
       });
       pane.appendChild(actions);
       pane.appendChild(el('div', 'card-sub', 'These settings apply when the switch is the ' + pr.name + ' querier or proxy on the interface. The Multicast TTL Threshold is not offered: the switch does not answer for it over SNMP.'));
@@ -222,11 +222,12 @@
     const d = mcastReady(s, body, p, 'the ' + pr.name + ' interface settings');
     if (!d) return;
     const fd = d[fam] || {};
-    const all = vgInterfaces(s);
-    const kinds = [{ value: 'port', label: 'Port' }, { value: 'lag', label: 'LAG' }].filter((k) => all.some((x) => (Number(x.value) >= 1000) === (k.value === 'lag')));
-    const kind = mcFilter(s, body, p, '_mcKind', 'Interface Type equals to', kinds);
+    // Two pages of the switch's: Interface Settings has the ports and LAGs,
+    // VLAN Settings the VLANs (interface number 99999 + the VLAN ID).
+    const vlans = (pageSpecOf(s, p.key) || {}).view === 'vlan';
+    const kind = vlans ? 'vlan' : 'port';
     if (!s._ktReconcile) body.appendChild(subHead(pr.name + ' Settings Table', '').node);
-    const list = all.filter((x) => (Number(x.value) >= 1000) === (kind === 'lag'));
+    const list = vlans ? (d.vlans || []).map((v) => ({ value: String(99999 + v.vlan), label: 'VLAN ' + v.vlan })) : vgInterfaces(s);
     mountInto(body, s, p, fam + 'if:' + kind, ['Interface Name', 'Router ' + pr.name + ' Version', 'Query Robustness', 'Query Interval (sec)',
       'Query Max Response Interval (sec)', 'Last Member Query Interval (msec)', ''], list.map((x) => {
       const ifx = Number(x.value);

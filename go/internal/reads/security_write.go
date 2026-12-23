@@ -302,7 +302,8 @@ func (r *R) SetArp(p M) (M, error) {
 	}
 	if set(p, "logInterval") {
 		n := Number(p["logInterval"])
-		if !isWhole(n) || n < 0 || n > 86400 {
+		// 4294967295 is the MIB's value for "never log".
+		if !isWhole(n) || n < 0 || (n > 86400 && n != 4294967295) {
 			return nil, Fail("The log interval is 0 to 86400 seconds.")
 		}
 		vbs = append(vbs, G(secScalar["arpLogInterval"], int(n)))

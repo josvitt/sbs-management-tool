@@ -106,9 +106,11 @@ var tableWalks = []spec{
 		"cdpCacheAddress", "cdpCacheDeviceId", "cdpCacheDevicePort", "cdpCachePlatform", "cdpCacheCapabilities",
 		// CDP Neighbor Information's Time to Live and CDP version: the
 		// vendor's rlCdpCacheTable, indexed as cdpCacheTable.
-		"rlCdpCacheTimeToLive", "rlCdpCacheCdpVersion"}},
+		"rlCdpCacheTimeToLive", "rlCdpCacheCdpVersion",
+		// And its Advertisement Version and System Name.
+		"cdpCacheVersion", "cdpCacheSysName"}},
 	{Key: "lldp", OID: "lldpRemTable", MaxRows: 1000, Columns: []string{
-		"lldpRemChassisId", "lldpRemPortId", "lldpRemPortDesc", "lldpRemSysName",
+		"lldpRemChassisIdSubtype", "lldpRemChassisId", "lldpRemPortIdSubtype", "lldpRemPortId", "lldpRemPortDesc", "lldpRemSysName",
 		"lldpRemSysCapSupported", "lldpRemSysCapEnabled"}},
 	{Key: "lldpMed", OID: "lldpXMedRemInventoryTable", MaxRows: 1000, Columns: []string{
 		"lldpXMedRemHardwareRev", "lldpXMedRemFirmwareRev", "lldpXMedRemSoftwareRev",

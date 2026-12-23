@@ -1134,8 +1134,6 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .snmp-lvl-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .acl-fsec-body .snmp-lvl-row .snmp-field select { padding: 6px 6px; }
 
-.snmp-field-check { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
-
 /* ---- Interface detail popout (click a port in the Interfaces table) ---- */
 .port-link {
   background: none; border: none; padding: 0; margin: 0;
@@ -1247,7 +1245,6 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
    ============================================================ */
 .tbl-add { margin: 8px 0 14px; }
 /* A list-level action beside an add control (the ACL panel's Delete ACL). */
-.acl-list-acts { margin-left: 10px; }
 /* Compact inline-control row: a small amber-muted label beside a narrow input or
    select, for scalar config rows (e.g. Voice VLAN mode/VLAN/CoS). Reusable. */
 .sw-mini-label { font-size: 12px; color: var(--muted); margin: 0 4px 0 10px; }
@@ -1256,14 +1253,6 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
   background: var(--panel); color: var(--text); border: 1px solid var(--panel-border); }
 .tbl-add input[type="number"], .tbl-add input[type="text"] { font-family: inherit; font-size: 12px;
   padding: 3px 6px; border-radius: 4px; background: var(--panel); color: var(--text); border: 1px solid var(--panel-border); }
-.tbl-add-btn {
-  font-family: inherit; font-size: 12px;
-  padding: 6px 12px; border-radius: 4px; cursor: pointer;
-  background: transparent; border: 1px solid var(--green); color: var(--green);
-  transition: background 0.12s ease, color 0.12s ease;
-}
-.tbl-add-btn:hover { background: var(--green); color: var(--accent-ink); }
-.tbl-add-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* Greyed (read-only) form inputs — used where a field is shown but not editable. */
 .snmp-form input:disabled, .snmp-form select:disabled {
@@ -1305,39 +1294,14 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .radio-item input:disabled { opacity: 0.5; }
 
 /* 802.1X global settings section. */
-.d1xg { margin: 4px 0 12px; }
 /* Fields sit in a row and wrap, each sized to a sensible fixed width rather
    than stretching across the window. */
-.d1xg { max-width: 920px; }
-.d1xg-grid { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; margin-bottom: 4px; }
-.d1xg-field { display: flex; flex-direction: column; gap: 4px; width: 220px; max-width: 100%; }
-.d1xg-field label { font-size: 13px; color: var(--muted); }
-.d1xg-field select, .d1xg-field input {
-  padding: 6px 9px; background: var(--panel); color: var(--text);
-  border: 1px solid var(--panel-border); border-radius: 5px; font-size: 13px; width: 100%;
-}
-.d1xg-field select:hover, .d1xg-field input:hover { border-color: var(--amber); }
-.d1xg-field select:focus, .d1xg-field input:focus { border-color: var(--cobalt); outline: 2px solid var(--cobalt); outline-offset: 0; }
 /* A narrower field for small numeric values like the guest-VLAN timeout. */
-.d1xg-field.narrow { width: 150px; }
 /* More breathing room before each subsection heading inside this block, and a
    subtle left accent so the groups read as distinct. */
-.d1xg .aaa-sub { margin: 18px 0 8px; }
-.d1xg .aaa-sub:first-of-type { margin-top: 14px; }
-.d1xg-traps { margin: 6px 0; }
 /* Give the Apply button clear separation from the fields above it. */
-.d1xg .snmp-form-actions { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--panel-border); }
-.d1xg-trap-extra { margin-top: 2px; }
 /* Auth-method trap matrix: Success/Failure rows x 802.1X/MAC/Web columns. */
-.d1xg-trap-matrix { border-collapse: collapse; font-size: 13px; margin-bottom: 10px; }
-.d1xg-trap-matrix th { font-weight: 600; color: var(--muted); text-align: center; padding: 3px 14px; font-size: 12px; }
-.d1xg-trap-matrix td { text-align: center; padding: 4px 14px; }
-.d1xg-trap-matrix .d1xg-trap-rowhead { text-align: left; color: var(--text); padding-right: 18px; white-space: nowrap; }
-.d1xg-trap-matrix tr:not(:first-child) td { border-top: 1px solid var(--panel-border); }
-.d1xg-trap-cell input { cursor: pointer; }
 /* The extra single toggles below the matrix. */
-.d1xg-trap-extra { display: flex; flex-direction: column; gap: 5px; }
-.d1xg-trap-extra .check-label { font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
 
 /* ---- Action feedback (clean, non-obtrusive) ----
    A button that completes an action briefly morphs to a check with a success
@@ -2034,42 +1998,21 @@ td.mono, .data-table td.mono { font-family: var(--mono); font-size: 13px; color:
 .data-table.log-table td:nth-child(4) { min-width: 22em; }
 
 /* ---------- v1.21: Every port, port channels, port defaults (35-every-port.js) ---------- */
-.ep-find {
-  background: var(--well); border: 1px solid var(--ctl-border); color: var(--text); border-radius: 8px;
-  min-height: 36px; padding: 0 12px; font: inherit; font-size: 13px; width: 240px; max-width: 100%;
-}
-.ep-find:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ep-face { padding: 0; overflow-x: auto; }
 .ep-face .fp-block { padding: 0; background: transparent; border: 0; }
 .fp-port.ep-pick.sel { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .fp-port.ep-pick:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .ep-hint { margin: 8px 0 16px; }
-.ep-bar { display: none; }
-.ep-bar.open {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 16px;
-  border: 1px solid var(--accent-line); background: var(--accent-wash); border-radius: 10px;
-}
-.ep-bar-what { display: flex; align-items: baseline; gap: 12px; flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
-.ep-bar-what strong { font-size: 14px; color: var(--text); font-weight: 600; }
-.ep-bar-what .mono { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 th.tbl-check-h, .data-table td:first-child:has(> input[type=checkbox]) { width: 40px; }
 th.tbl-check-h input, .data-table td input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
 tr.is-picked > td { background: var(--accent-wash); }
 .cell-tag { margin-left: 8px; font-size: 12px; white-space: nowrap; }
 .pf-facts { margin: 0; }
-@media (max-width: 760px) {
-  .ep-find { width: 100%; }
-  .ep-bar.open { padding: 12px; }
-  .ep-bar.open .btn { flex: 1 1 auto; }
-}
 td.tbl-act:has(> input[type=checkbox]) { text-align: left; width: 40px; }
 .ports-table td:nth-child(2), .ports-table td:nth-child(3), .ports-table td:nth-child(4), .ports-table td:nth-child(5) { white-space: nowrap; }
 .ports-table td:nth-child(6) { overflow-wrap: anywhere; min-width: 160px; }
 @media (max-width: 760px) {
   /* The find box takes a row of its own under the title. */
-  .switch-pane .panel-head:has(.ep-find) { flex-wrap: wrap; }
-  .panel-head .head-acts:has(.ep-find) { order: 3; flex: 1 0 100%; }
-  .panel-head .ep-find { width: 100%; }
 }
 .set-ctl .set-num { min-width: 0; width: 96px; }
 .set-unit { font-size: 13px; color: var(--muted); }
@@ -2077,10 +2020,7 @@ td.tbl-act:has(> input[type=checkbox]) { text-align: left; width: 40px; }
 .set-hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .snmp-field > .set-hint { white-space: normal; }
 /* A timer's pair (numberSet's preset): "Use Default" or "User Defined", which opens the box. */
-.set-ctl .set-pair { flex: none; }
-.set-ctl .set-pair button { min-height: 34px; }
 .set-ctl .set-num:disabled { opacity: 0.45; cursor: not-allowed; }
-.set-pair button:focus-visible { outline-offset: -2px; }
 .set-foot { margin: 10px 0 4px; }
 .set-ctl input[size] { min-width: 0; width: auto; }
 /* Tick boxes beside a setting's label (checksSet): in a row, wrapping, not drawn as text boxes. */
@@ -2296,15 +2236,8 @@ input[type="text"], input[type="number"], input[type="password"], input[type="se
 .seg button + button { border-left: 1px solid var(--rule); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
 /* A choice from a short fixed list, as the switch's radio buttons (choiceSet, 34-settings.js). */
-.seg-pick { display: inline-flex; flex-wrap: wrap; max-width: 100%; border: 1px solid var(--rule-2); border-radius: var(--r-s); background: var(--sheet); }
-.seg-opt { position: relative; display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; cursor: pointer; font: 500 13px var(--font-ui); color: var(--ink-2); }
-.seg-opt + .seg-opt { border-left: 1px solid var(--rule); }
-.seg-opt:first-child { border-radius: var(--r-s) 0 0 var(--r-s); }
-.seg-opt:last-child { border-radius: 0 var(--r-s) var(--r-s) 0; }
-.seg-opt input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
-.seg-opt:hover { background: var(--sheet-2); color: var(--ink); }
-.seg-opt:has(input:checked) { background: var(--ink); color: var(--sheet); }
-.seg-opt:has(input:focus-visible) { outline: 2px solid var(--cobalt); outline-offset: 2px; z-index: 1; }
+.seg-pick { display: inline-flex; flex-wrap: wrap; gap: 6px 18px; max-width: 100%; }
+.seg-opt { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; font: 400 13px var(--font-ui); color: var(--ink); }
 .chip, .cfg-chip { border-color: var(--rule-2); background: var(--sheet); color: var(--ink-2); }
 .chip.on, .cfg-chip.active { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
 
@@ -2356,11 +2289,11 @@ input[type="text"], input[type="number"], input[type="password"], input[type="se
 .panel .panel-body { padding: 12px 20px 18px; overflow: visible; max-height: none; height: auto; }
 .panel .grip, .panel .panel-resize, .panel .panel-resize-x, .panel .panel-resize-y { display: none; }
 .head-meta { font-size: 13px; color: var(--ink-3); }
-.panel p.lead, .pick-form p.lead, .port-detail p.lead { margin: 0 0 10px; color: var(--ink-2); max-width: 72ch; }
+.panel p.lead, .port-detail p.lead { margin: 0 0 10px; color: var(--ink-2); max-width: 72ch; }
 .empty { padding: 18px 10px; color: var(--ink-2); text-align: center; }
 .card-sub { color: var(--ink-2); }
 .sub-head { margin: 20px 0 6px; padding-top: 14px; border-top: 1px solid var(--rule); }
-.panel-body > .sub-head:first-child, .panel-part > .sub-head:first-child, .panel-body > [hidden] + .sub-head { margin-top: 4px; padding-top: 0; border-top: 0; }
+.sub-head:not(:not([hidden]) ~ .sub-head) { margin-top: 4px; padding-top: 0; border-top: 0; }   /* the first one showing */
 .sub-head .sub-title strong { font: 600 15px var(--font-ui); color: var(--ink); }
 .part-title { font: 600 15px var(--font-ui); color: var(--ink); border-bottom: 0; margin: 18px 0 6px; }
 .section-title { color: var(--ink); border-bottom: 1px solid var(--rule); }
@@ -2418,20 +2351,9 @@ button.reading:hover { background: var(--sheet-2); }
    the face scrolls sideways, so anything past its edge would be cut off. */
 .fp-face { background: linear-gradient(var(--sheet-2), var(--sheet)); border: 1px solid var(--rule); border-radius: var(--r-m); padding: 10px 12px; }
 .fp-port { border-radius: 3px; font-family: var(--font-code); }
-.pickgrid { margin-bottom: 4px; }
 /* The port channels, under the face: not on the front panel, so a row of their own. */
-.pick-lags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
-.pick-lags-label { font-size: 12px; color: var(--ink-2); margin-right: 4px; }
-.pick-lags .fp-port { width: auto; min-width: 44px; padding: 0 8px; }
 .fp-port.ep-pick.has { border-color: var(--cobalt); border-width: 2px; }
 .fp-port.ep-pick[aria-pressed="true"] { background: var(--cobalt); color: var(--on-cobalt); border-color: var(--cobalt); }
-.pick-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 4px; }
-.pick-tools .grow { flex: 1; font-size: 13px; color: var(--ink-2); min-width: 160px; }
-.pick-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); margin-bottom: 8px; }
-.pick-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--rule-2); vertical-align: -2px; margin-right: 5px; background: var(--sheet); }
-.pick-legend i.lg-has { border: 2px solid var(--cobalt); }
-.pick-legend i.lg-on { background: var(--cobalt); border-color: var(--cobalt); }
-.pick-legend i.lg-up { background: var(--ok); border: 0; height: 6px; vertical-align: 1px; }
 .step { font-weight: 600; margin: 16px 0 6px; } .step:first-child { margin-top: 0; }
 .warnline { background: var(--warn-soft); border-radius: var(--r-s); padding: 8px 12px; font-size: 13px; margin-top: 10px; }
 
@@ -2601,3 +2523,74 @@ input[type="file"]::file-selector-button:hover { background: var(--sheet-2); bor
 /* Network policy form: the ports to advertise it on (41-phonepower.js). */
 .med-ports { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 4px 12px; max-height: 240px; overflow-y: auto; }
 .med-port { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+
+/* ---------- v2.128: pages laid out as the switch's own (34-settings.js) ---------- */
+/* Apply and Cancel for the whole page, beside its title; while a change
+   waits they stay in view as the page scrolls. */
+.apply-bar { display: inline-flex; align-items: center; gap: 8px; }
+.apply-bar .btn { min-height: 34px; min-width: 84px; }
+.page-head.has-changes { position: sticky; top: 0; z-index: 6; background: var(--chassis); }
+.pd-pane > .apply-bar { display: flex; margin-top: 16px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* Tick boxes and radio buttons, drawn as the browser draws them. */
+.enable-box { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; font-size: 13px; color: var(--ink); }
+.enable-box:has(input:disabled) { cursor: not-allowed; color: var(--ink-3); }
+.enable-box input, .seg-opt input, .radio-item input[type="radio"], .ch-member input, .set-ctl .seg-opt input, .set-ctl .ch-member input {
+  flex: none; width: 16px; height: 16px; min-width: 0; min-height: 0; margin: 0; padding: 0; accent-color: var(--cobalt); cursor: inherit;
+}
+.enable-box input:focus-visible, .seg-opt input:focus-visible, .radio-item input:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
+/* Several fields that change together, in place in their row (formSet). */
+.form-set { display: block; max-width: 640px; white-space: normal; }
+.set-table tr:has(.form-set) td.set-label { vertical-align: top; }
+.form-set .acl-fsec { margin: 0; padding: 0; border: 0; background: none; }
+.form-set .acl-fsec + .acl-fsec { margin-top: 12px; }
+.form-set .acl-fsec:only-of-type > .acl-fsec-title, .form-set .acl-fsec:first-child > .acl-fsec-title { display: none; }
+.form-set .snmp-form-actions { margin-top: 8px; }
+.form-set .card-sub { margin: 8px 0 0; }
+/* A map's rows: a value and the list it goes to, side by side. */
+.data-table.map-table { width: auto; }
+.map-table td { padding: 4px 24px 4px 0; }
+.map-table .set-ctl select { min-width: 72px; }
+.page-head > .apply-bar { margin-top: 12px; }
+.form-set input:not([type="checkbox"]):not([type="radio"]), .form-set select, .form-set textarea {
+  background: var(--sheet); border: 1px solid var(--rule-2); color: var(--ink); border-radius: var(--r-s);
+  min-height: 34px; padding: 0 10px; font: inherit; font-size: 13px;
+}
+.form-set select[multiple], .form-set textarea { padding: 6px 10px; }
+.form-set input:disabled, .form-set select:disabled { opacity: 0.5; }
+.move-pick > .move-col { align-self: flex-start; }
+/* A table's buttons and filter (05-table-tools.js). */
+.tbl-tools { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.table-scroll > .tbl-tools { margin-bottom: 8px; }
+.has-tools .data-table td:last-child:has(> .tbl-acts), .has-tools th.tbl-act-h { display: none; }
+.tbl-pick, .data-table th.tbl-pick-h { width: 36px; }
+.tbl-pick input, .tbl-pick-h input { width: 16px; height: 16px; margin: 0; accent-color: var(--cobalt); vertical-align: middle; cursor: pointer; }
+.tbl-pick input:focus-visible, .tbl-pick-h input:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
+.btn.head-btn.danger:not(:disabled) { color: var(--red-ink); }
+.tbl-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 13px; color: var(--ink-2); }
+.tbl-filter select { min-height: 30px; padding: 0 8px; font: inherit; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule-2); border-radius: var(--r-s); }
+.port-detail-x { min-width: 34px; padding: 0 10px; font-size: 18px; line-height: 1; }
+.snmp-form-actions .pop-close, .apply-bar .pop-close { margin-left: 0; }
+/* A statistics page's Interface picker and buttons (45-statistics.js). */
+.stat-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 14px; }
+.stat-bar .snmp-field { flex-direction: row; align-items: center; gap: 8px; margin-right: 8px; }
+.stat-bar .snmp-field label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.stat-bar select { min-height: 34px; min-width: 140px; }
+.words-sel { display: none; }
+/* A window's fields as the switch's dialogs have them: the name on the
+   left, the control beside it. Under the name on a phone. */
+/* One set of fields in a window needs no heading: its title says it. */
+.port-detail .acl-fsec:not(.says-which, .acl-fsec ~ .acl-fsec):not(:has(~ .acl-fsec)) > .acl-fsec-title { display: none; }
+.port-detail .edit-iface { flex: none; padding: 14px 20px 0; }
+.port-detail .ch-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px 12px; width: 100%; }
+@media (min-width: 721px) {
+  .port-detail .acl-fsec-body, .port-detail .snmp-form-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .port-detail .snmp-field:not(.snmp-lvl-row > *):has(> label:first-child) { display: grid; grid-template-columns: minmax(120px, 34%) minmax(0, 1fr); align-items: center; gap: 2px 14px; }
+  .port-detail .snmp-field:not(.snmp-lvl-row > *) > label:first-child { grid-column: 1; color: var(--ink); }
+  .port-detail .snmp-field:not(.snmp-lvl-row > *):has(> label:first-child) > :not(:first-child) { grid-column: 2; justify-self: start; }
+  .port-detail .snmp-field:not(.snmp-lvl-row > *) > input:not([type="checkbox"]):not([type="radio"]), .port-detail .snmp-field > select, .port-detail .snmp-field > textarea { width: 100%; max-width: 300px; }
+}
+/* A window is the form's own frame: no second box inside it. */
+.port-detail .snmp-form { max-width: none; margin: 0; padding: 0; border: 0; background: none; }
+.btn.danger:disabled, .btn-danger:disabled, .btn.danger:disabled:hover { background: var(--sheet-2); color: var(--ink-3); border-color: var(--rule); }
+.set-ctl .set-lines { width: 560px; max-width: 100%; min-height: 84px; padding: 8px 10px; font: 13px/1.45 var(--font-mono, monospace); color: var(--ink); background: var(--sheet); border: 1px solid var(--rule-2); border-radius: var(--r-s); resize: vertical; }

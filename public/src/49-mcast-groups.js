@@ -29,7 +29,7 @@
     const pick = new Map();
     const rows = mcPortIds(s).map((i) => {
       const cur = (g && g.static || []).includes(i) ? 'static' : ((g && g.forbidden || []).includes(i) ? 'forbidden' : '');
-      const sel = selectInput([{ label: 'None', value: '' }, { label: 'Static', value: 'static' }, { label: 'Forbidden', value: 'forbidden' }], cur);
+      const sel = wordsInput([{ label: 'None', value: '' }, { label: 'Static', value: 'static' }, { label: 'Forbidden', value: 'forbidden' }], cur);
       sel.setAttribute('aria-label', portNameOf(s, i) + ' membership');
       pick.set(i, sel);
       return [{ v: portNameOf(s, i) }, { cellNode: sel }];

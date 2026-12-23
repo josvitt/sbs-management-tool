@@ -74,7 +74,7 @@
     // None or Other, then the address (the switch's DNS servers are Other too).
     const noneOr = (title, list, sample) => {
       const box = textInput((list || [])[0] || '', sample); box.maxLength = 15; box.size = 16; box.setAttribute('aria-label', title + ', address');
-      const sel = selectInput([{ label: 'None', value: 'none' }, { label: 'Other', value: 'other' }], (list || []).length ? 'other' : 'none');
+      const sel = wordsInput([{ label: 'None', value: 'none' }, { label: 'Other', value: 'other' }], (list || []).length ? 'other' : 'none');
       sel.setAttribute('aria-label', title);
       const sync = () => { box.disabled = sel.value !== 'other'; };
       sel.addEventListener('change', sync); sync();
@@ -367,7 +367,7 @@
     return { label: title, fill: (pane) => {
       const sec = formSection(title);
       const box = el('textarea'); box.value = cur; box.maxLength = 160; box.rows = 3; box.cols = 50; box.setAttribute('aria-label', title + ', up to 160 characters');
-      const tok = selectInput(O82_TOKENS.map((t) => ({ label: t, value: t })), O82_TOKENS[0]); tok.setAttribute('aria-label', 'Token to insert');
+      const tok = selectInput(O82_TOKENS.map((t) => ({ label: t, value: t })), O82_TOKENS[0]); tok.setAttribute('aria-label', 'Token to insert'); tok.dataset.aside = '1';
       const add = actBtn('Insert', () => { if (!box.disabled && box.value.length + tok.value.length <= 160) { box.value += tok.value; box.dispatchEvent(new Event('input')); } }, null, 'Insert the token at the end');
       const count = el('div', 'card-sub');
       const sync = () => { count.textContent = '(' + box.value.length + '/160 characters used)'; };
@@ -391,16 +391,15 @@
     if (!d) return;
     const o = d.option82;
     if (!o) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch did not report its option 82 settings.')); return; }
-    const tmplRow = (which, title, desc, value, dflt) => settingRow(which, title, desc, { cellNode: actGroup([el('span', 'set-value mono', value || dflt + ' (default)'),
-      actBtn('Change', () => openTabbedPopout(s, title, [o82TemplateTab(s, which, o)], []), null, 'Change the ' + title.toLowerCase())]), sig: which + ':' + value });
+    const tmplRow = (which, title, desc, value) => settingRow(which, title, desc, { cellNode: formSet(o82TemplateTab(s, which, o)), sig: which + ':' + value });
     mountSettings(body, s, p, 'opt82:rows', [
       settingRow('ins', 'Option 82 Insertion', 'Adds the port and switch a DHCP request came in on (option 82) before passing it on, so a DHCP server can tell where each device is. Default: off.',
         toggleCell(o.insertion, (btn) => panelWrite(DHCPS, btn, s, '/api/dhcp-server/option82', { insertion: !o.insertion }, (o.insertion ? 'Turn off' : 'Turn on') + ' option 82 insertion'))),
       settingRow('fmt', 'Numeric Token Format', 'How numbers in the templates below are written. Default: Hexadecimal.',
         o.tokenFormat == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ value: 'hex', label: 'Hexadecimal' }, { value: 'ascii', label: 'Ascii' }], o.tokenFormat,
           (v, btn) => panelWrite(DHCPS, btn, s, '/api/dhcp-server/option82', { tokenFormat: v }, 'Set the numeric token format'), 'Numeric Token Format'), sig: 'fmt:' + o.tokenFormat }),
-      tmplRow('circuit', 'Circuit-ID Template', 'What option 82 says about the port the request came in on. Default: ' + O82_DEFAULT_CIRCUIT + '.', o.circuitId, O82_DEFAULT_CIRCUIT),
-      tmplRow('remote', 'Remote-ID Template', 'What option 82 says about this switch. Default: ' + O82_DEFAULT_REMOTE + '.', o.remoteId, O82_DEFAULT_REMOTE),
+      tmplRow('circuit', 'Circuit-ID Template', 'What option 82 says about the port the request came in on. Default: ' + O82_DEFAULT_CIRCUIT + '.', o.circuitId),
+      tmplRow('remote', 'Remote-ID Template', 'What option 82 says about this switch. Default: ' + O82_DEFAULT_REMOTE + '.', o.remoteId),
       settingRow('total', 'Total Sub-Option Payload', 'The room the two templates take in a DHCP packet, of the 247 bytes there are.',
         { v: o.circuitIdLength == null || o.remoteIdLength == null ? 'Not reported' : (Number(o.circuitIdLength) + Number(o.remoteIdLength)) + ' of 247 bytes' })
     ]);

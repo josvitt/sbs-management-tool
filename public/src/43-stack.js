@@ -268,7 +268,7 @@
       ? units.map((u) => ({ n: Number(dv(u.unit)), label: 'Unit ' + dv(u.unit) + ' (' + (dv(u.role) || 'Member') + ')' + (dv(u.model) ? ' - ' + dv(u.model) : '') }))
       : [{ n: 1, label: 'This switch' }];
     body.appendChild(el('div', 'card-sub', 'The port lights of the unit blink green for the time chosen.'));
-    const secs = selectInput([10, 30, 60].map((k) => ({ label: k + ' seconds', value: String(k) })), '30');
+    const secs = wordsInput([10, 30, 60].map((k) => ({ label: k + ' seconds', value: String(k) })), '30');
     secs.className = 'sw-mini-select';
     secs.setAttribute('aria-label', 'How long to flash');
     const how = el('div', 'stk-row');

@@ -172,11 +172,8 @@
     const d = sptReady(s, body, p, 'the Smartport interface settings');
     if (!d) return;
     if (!s._ktReconcile) {
-      const pick = choicePick(SPT_REAPPLY, 'all', 'Reapply Smartport Macro');
-      const go = el('button', 'btn head-btn', 'Reapply'); go.type = 'button'; go.dataset.restLabel = 'Reapply';
-      withConfirm(go, (e) => panelWrite('smartport', e && e.currentTarget ? e.currentTarget : go, s, '/api/smartport/reapply', { which: pick.value() }, 'Reapply the Smartport macros'),
-        { label: 'Reapply', danger: true, confirmText: 'Tap again to reapply', explain: 'The macro runs again on those ports, an uplink to another switch included, which can cut this app off from the switch.' });
-      const ctl = el('span', 'set-ctl'); ctl.appendChild(pick.node); ctl.appendChild(go);
+      const ctl = onceSet(SPT_REAPPLY, (v, btn) => panelWrite('smartport', btn, s, '/api/smartport/reapply', { which: v }, 'Reapply the Smartport macros'), 'Reapply Smartport Macro',
+        { explain: 'The macro runs again on those ports, an uplink to another switch included, which can cut this app off from the switch.' });
       mountSettings(body, s, p, 'spt:reapply', [settingRow('reapply', 'Reapply Smartport Macro',
         'Runs the macro again on the ports of these types, so they join VLANs made since it last ran.', { cellNode: ctl, sig: 'reapply' })]);
       if (d.oper != null) body.appendChild(el('div', 'card-sub', 'The operational Auto Smartport status is ' + (d.oper ? 'enabled' : 'disabled') + '.'));

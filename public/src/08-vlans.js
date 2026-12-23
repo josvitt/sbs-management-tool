@@ -240,12 +240,12 @@
       const form = el('div', 'snmp-form acl-form');
       const sec = formSection('VLAN');
       const idIn = el('input'); idIn.type = 'number'; idIn.min = '2'; idIn.max = '4094'; idIn.placeholder = '2-4094';
-      sec.body.appendChild(field('VLAN id', idIn));
+      sec.body.appendChild(field('VLAN ID', idIn));
       const nameIn = el('input'); nameIn.type = 'text'; nameIn.maxLength = 32; nameIn.placeholder = 'optional';
-      sec.body.appendChild(field('Name', nameIn));
+      sec.body.appendChild(field('VLAN name', nameIn));
       sec.body.appendChild(el('div', 'card-sub', 'After the VLAN is created, its editor opens: from there you add its ports, give it an IPv4 address and bind an ACL.'));
       form.appendChild(sec.sec);
-      const { actions, apply } = applyActions('Create VLAN');
+      const { actions, apply } = applyActions('Apply');
       const msg = el('div', 'port-detail-msg');
       apply.addEventListener('click', (ev) => {
         const id = parseInt(idIn.value, 10);
@@ -269,7 +269,7 @@
       form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
     } }];
-    openTabbedPopout(s, 'New VLAN', tabs, []);
+    openTabbedPopout(s, 'Add VLAN', tabs, []);
   }
 
   // Add a Telephony OUI entry. The prefix (3-byte OUI) is the row index; set the
@@ -337,7 +337,7 @@
     if (!h || !h.vlans || !h.vlans.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No VLANs reported.')); return; }
     const dv = (c, fb) => (c == null ? (fb !== undefined ? fb : '') : (c.display !== undefined && c.display !== null ? c.display : (c.value !== undefined ? c.value : c)));
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
-    if (!s._ktReconcile) setHeadActions(p, s.target ? headBtn('+ New VLAN', () => openVlanCreate(s), 'Make a new VLAN') : null);
+    if (!s._ktReconcile) setHeadActions(p, s.target ? headBtn('+ Add VLAN', () => openVlanCreate(s), 'Make a new VLAN') : null);
 
     // Map the VLAN id -> its SVI interface row (named after the VLAN id in the
     // interface table), for oper status and IPv4.
@@ -349,21 +349,12 @@
     }
 
     const anySvi = sviByVlan.size > 0;
-    // SVI ifIndex -> IPv4 "addr/mask", from rsIpAddrTable (owner static/dhcp, real IPs).
-    // Read-only here: addresses are set in IP and routing.
-    const ipByIfIndex = new Map();
-    for (const a of ipv4Addresses(s)) {
-      const ifx = String(a.ifIndex);
-      if (a.owner === 2) ipByIfIndex.set(ifx, a.real ? (a.ip + ' (DHCP)') : 'DHCP, no lease');
-      else ipByIfIndex.set(ifx, a.pref ? a.ip + '/' + a.pref : a.ip);
-    }
-    const vlanIp = (vlanIndex) => { const svi = sviByVlan.get(String(vlanIndex)); return svi ? (ipByIfIndex.get(String(svi.index)) || '') : ''; };
     // "(none)" and "(unnamed)" read as words.
     const ports = (t) => { t = String(t == null ? '' : t).trim(); return !t || /^\(none\)$/i.test(t) ? 'None' : t; };
     const nameOf = (t) => { t = String(t == null ? '' : t).trim(); return !t || /^\(unnamed\)$/i.test(t) ? '—' : t; };
 
-    const cols = ['VLAN ID', 'VLAN name', 'Untagged ports', 'Tagged ports']
-      .concat(anySvi ? ['Interface', 'IPv4'] : [])
+    const cols = ['VLAN ID', 'VLAN name', 'Originators']
+      .concat(anySvi ? ['VLAN interface state'] : [], ['Untagged ports', 'Tagged ports'])
       .concat(s.target ? [''] : []);
     // VLANs that just changed should flash (one-shot).
     const flashVids = new Set();
@@ -377,15 +368,15 @@
       const open = s.target ? () => openVlanEditor(s, { id: vid, name: dv(r.name), svi, untagged: dv(r.untagged), tagged: dv(r.tagged) }) : null;
       let cells = [
         { v: String(r.index), click: open ? { open } : undefined },
-        { v: nameOf(dv(r.name)) }, { v: ports(dv(r.untagged)), mono: true }, { v: ports(dv(r.tagged)), mono: true }
+        { v: nameOf(dv(r.name)) }, { v: vid === 1 ? 'Default' : 'Static' }
       ];
       if (anySvi) {
         const op = svi ? String(dv(svi.rlifPresentOperStatus) || '') : '';
-        cells = cells.concat([svi ? { pill: /^up/i.test(op) ? 'good' : 'idle', v: /^up/i.test(op) ? 'Up' : 'Down' } : { v: '—' },
-          { v: vlanIp(r.index) || '—', mono: !!vlanIp(r.index) }]);
+        cells = cells.concat([svi ? { pill: /^up/i.test(op) ? 'good' : 'idle', v: /^up/i.test(op) ? 'Up' : 'Down' } : { v: '—' }]);
       }
+      cells.push({ v: ports(dv(r.untagged)), mono: true }, { v: ports(dv(r.tagged)), mono: true });
       if (s.target) {
-        const acts = [actBtn('Change', open, '', 'Name, ports and address of VLAN ' + vid)];
+        const acts = [actBtn('Edit', open, '', 'Name, ports and address of VLAN ' + vid)];
         if (vid !== 1) {
           acts.push(actBtnConfirm('Delete', (e) => {
             runButtonAction(e.currentTarget, {
@@ -573,6 +564,7 @@
     if (s.target) {
       const remark = scn('vlanVoiceOUIBasedAdminRemark');
       mountSettings(body, s, p, 'voice:oui', [
+        settingRow('ouistatus', 'Telephony OUI operational status', '', { v: op === 3 ? 'Enabled' : 'Disabled' }),
         settingRow('ouicos', 'CoS/802.1p', 'The priority calls from these phones get.',
           { cellNode: selectSet(span(8), String(scn('vlanVoiceOUIBasedAdminPriority')), (v, btn) => setScalar(VOICE.ouiPriority, 'Set the OUI CoS')(Number(v), btn), 'Telephony OUI CoS/802.1p'), sig: 'oc:' + scn('vlanVoiceOUIBasedAdminPriority') }),
         settingRow('ouiremark', 'Remark CoS/802.1p', 'Replace whatever priority the phone marks with the one above.',

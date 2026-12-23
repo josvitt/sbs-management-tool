@@ -24,7 +24,7 @@
 
   // ---- the port popout ----
 
-  function buildQosPort(s, ifx, pane) {
+  function buildQosPort(s, ifx, pane, only) {
     const d = (s._qosSet && s._qosSet.data) || {};
     const row = (d.ports || []).find((x) => x.ifIndex === ifx);
     if (!row) { pane.appendChild(el('div', 'card-sub', 'The switch reported no QoS settings for this port.')); return; }
@@ -34,11 +34,22 @@
     // storm control, which only a front-panel port has.
     const lagIf = isLagIfx(ifx);
     const sec = formSection('Trust and rates');
-    const trust = selectInput([{ label: 'on', value: '1' }, { label: 'off', value: '0' }], row.trust ? '1' : '0');
+    const trust = wordsInput([{ label: 'Enable', value: '1' }, { label: 'Disable', value: '0' }], row.trust ? '1' : '0');
     const limit = textInput(String(row.rateLimit || 0), '0'); limit.size = 10;
     const shape = textInput(String(row.shaper.on ? row.shaper.cir : 0), '0'); shape.size = 10;
     const burst = textInput(String(row.shaper.cbs || 128000), '128000'); burst.size = 10;
-    sec.body.appendChild(field('QoS state (trust)', trust));
+    sec.body.appendChild(field('QoS state', trust));
+    if (only === 'trust') {
+      sec.body.appendChild(el('div', 'card-sub', 'With it on, the port uses the priority marked in each frame (basic mode).'));
+      const one = applyActions('Apply');
+      one.apply.addEventListener('click', (e) => {
+        if ((trust.value === '1') === !!row.trust) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('qos', e.currentTarget, s, '/api/qos/port-trust', { ifIndex: ifx, on: trust.value === '1' }, 'Apply', done);
+      });
+      sec.body.appendChild(one.actions);
+      pane.appendChild(sec.sec);
+      return;
+    }
     if (!lagIf) sec.body.appendChild(field('Ingress rate limit (kb/s, 0 = off)', limit));
     sec.body.appendChild(field('Egress shaping rate (kb/s, 0 = off)', shape));
     sec.body.appendChild(field('Egress shaping burst (bytes)', burst));
@@ -81,41 +92,42 @@
     pane.appendChild(q.sec);
   }
 
-  function qosPortTab(s, ifx) {
-    return { label: 'QoS', fill: (pane) => panelLoaded(s, 'qos', pane, () => buildQosPort(s, ifx, pane)) };
+  function qosPortTab(s, ifx, only) {
+    return { label: 'QoS', fill: (pane) => panelLoaded(s, 'qos', pane, () => buildQosPort(s, ifx, pane, only)) };
   }
 
-  // A map row: pick the value and what it maps to, then Set; and a button
-  // that puts the whole map back to the switch's defaults. spec: { label,
-  // key (the value's field in the rows and the request), values, rows,
-  // outs: [{ field, label, opts }], route, restore (the map's name for
-  // /api/qos/restore-map) }. Used by the queue maps and the DSCP maps.
-  function qosMapForm(s, body, spec) {
-    const row = el('div', 'maint-row');
-    const val = selectInput(spec.values.map((v) => ({ label: spec.label + ' ' + v, value: String(v) })), String(spec.values[0]));
-    const outs = spec.outs.map((o) => ({ o, sel: selectInput(o.opts, o.opts[0].value) }));
-    const fill = () => {
-      // An out whose choices depend on the value (optsFor) gets them again.
-      for (const x of outs) {
-        if (!x.o.optsFor) continue;
-        clear(x.sel);
-        for (const op of x.o.optsFor(Number(val.value))) { const e = el('option', '', op.label); e.value = op.value; x.sel.appendChild(e); }
-      }
-      const m = spec.rows.find((x) => String(x[spec.key]) === val.value);
-      for (const x of outs) if (m && m[x.o.field] != null) x.sel.value = String(m[x.o.field]);
+  // A map as the switch's page has it: one row per value, with a list for
+  // what it goes to, four columns of them for the 64 DSCP values, and Restore
+  // Defaults in the heading. spec: { id, title, note, label, key (the value's
+  // field in the rows and the request), rows, outs: [{ field, head, opts }],
+  // optsFor(value), cols, route, extra, restore (the map's name for
+  // /api/qos/restore-map) }.
+  function qosMapTable(s, body, p, spec) {
+    if (!s._ktReconcile) {
+      body.appendChild(subHead(spec.title, spec.note, !spec.rows.length || !s.target ? null : actBtnConfirm('Restore Defaults',
+        (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/restore-map', { map: spec.restore }, 'Put back the defaults'), null, 'Put every value of this map back to its default')).node);
+    }
+    if (!spec.rows.length) return;
+    const cols = spec.cols || 1;
+    const deep = Math.ceil(spec.rows.length / cols);
+    const cell = (m) => {
+      const pick = {};
+      return spec.outs.map((o) => {
+        const opts = spec.optsFor ? spec.optsFor(m[spec.key]) : o.opts;
+        const node = selectSet(opts, m[o.field], (v, btn) => {
+          const req = Object.assign({ [spec.key]: m[spec.key] }, spec.extra || {});
+          for (const x of spec.outs) req[x.field] = Number(pick[x.field].value);
+          return panelWrite('qos', btn, s, spec.route, req, 'Set ' + spec.label + ' ' + m[spec.key]);
+        }, spec.label + ' ' + m[spec.key] + ': ' + o.head);
+        pick[o.field] = node.querySelector('select');
+        return { cellNode: node, sig: 'q:' + m[o.field] + ':' + opts.map((x) => x.value).join() };
+      });
     };
-    val.addEventListener('change', fill); fill();
-    const go = el('button', 'btn', 'Set'); go.type = 'button';
-    go.addEventListener('click', (e) => {
-      const req = Object.assign({ [spec.key]: Number(val.value) }, spec.extra || {});
-      for (const x of outs) req[x.o.field] = Number(x.sel.value);
-      panelWrite('qos', e.currentTarget, s, spec.route, req, 'Set');
-    });
-    row.appendChild(field(spec.label, val));
-    for (const x of outs) row.appendChild(field(x.o.label, x.sel));
-    row.appendChild(go);
-    row.appendChild(actGroup([actBtnConfirm('Put back the defaults', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/restore-map', { map: spec.restore }, 'Put back the defaults'), 'danger')]));
-    body.appendChild(row);
+    const head = [spec.head].concat(spec.outs.map((o) => o.head));
+    mountInto(body, s, p, spec.id, Array.from({ length: cols }, () => head).flat(), Array.from({ length: deep }, (_, r) => ({
+      key: 'm:' + r,
+      cells: Array.from({ length: cols }, (__, c) => spec.rows[c * deep + r]).flatMap((m) => (m ? [{ v: String(m[spec.key]) }].concat(cell(m)) : head.map(() => ({ v: '' }))))
+    })), { cls: 'map-table' });
   }
 
   const DSCP_VALUES = Array.from({ length: 64 }, (_, i) => i);
@@ -126,20 +138,9 @@
   // the table lists only the values that are changed.
   function qosDscpRemap(s, body, p, spec) {
     const rows = spec.rows || [];
-    const moved = rows.filter((m) => spec.outs.some((o) => m[o.field] != null && m[o.field] !== m.dscp));
-    if (!s._ktReconcile) body.appendChild(subHead(spec.title, !rows.length ? 'the switch did not report this map'
-      : moved.length ? spec.changedNote : spec.sameNote).node);
-    if (moved.length) {
-      mountInto(body, s, p, spec.id, ['DSCP in'].concat(spec.outs.map((o) => o.head)), moved.map((m) => ({
-        key: 'r:' + m.dscp,
-        cells: [{ v: String(m.dscp) }].concat(spec.outs.map((o) => (m[o.field] !== m.dscp ? { pill: 'idle', v: String(m[o.field]) } : { v: String(m[o.field]) })))
-      })));
-    }
-    if (!s._ktReconcile && rows.length) {
-      qosMapForm(s, body, { label: 'DSCP', key: 'dscp', values: DSCP_VALUES, rows,
-        outs: spec.outs.map((o) => ({ field: o.field, label: o.label, opts: DSCP_OPTS, optsFor: spec.optsFor })),
-        route: '/api/qos/dscp-remap', extra: { map: spec.map }, restore: spec.map });
-    }
+    qosMapTable(s, body, p, { id: spec.id, title: spec.title, note: rows.length ? spec.note : 'the switch did not report this map', label: 'DSCP', head: 'Ingress DSCP',
+      key: 'dscp', rows, cols: spec.outs.length > 1 ? 2 : 4, outs: spec.outs.map((o) => ({ field: o.field, head: o.head, opts: DSCP_OPTS })), optsFor: spec.optsFor,
+      route: '/api/qos/dscp-remap', extra: { map: spec.map }, restore: spec.map });
   }
 
   // ---- iSCSI (QoS > General > iSCSI on the switch) ----
@@ -159,9 +160,9 @@
         toggleCell(!!i.on, (btn) => panelWrite('qos', btn, s, '/api/qos/iscsi', { on: !i.on }, (i.on ? 'Turn off' : 'Turn on') + ' iSCSI'), { label: 'iSCSI status' }))
     ].concat(!i.on ? [] : [
       settingRow('iscsi-vpt', 'VPT assignment', 'The 802.1p priority (VPT) given to tagged iSCSI frames.',
-        { cellNode: numberSet(i.vpt, 0, 7, setProf('vpt'), 'iSCSI CoS'), sig: 'v:' + i.vpt }),
+        { cellNode: numberSet(i.vpt, 0, 7, setProf('vpt'), 'VPT assignment'), sig: 'v:' + i.vpt }),
       settingRow('iscsi-dscp', 'DSCP assignment', 'The DSCP value given to iSCSI frames.',
-        { cellNode: numberSet(i.dscp, 0, 63, setProf('dscp'), 'iSCSI DSCP'), sig: 'd:' + i.dscp }),
+        { cellNode: numberSet(i.dscp, 0, 63, setProf('dscp'), 'DSCP assignment'), sig: 'd:' + i.dscp }),
       settingRow('iscsi-queue', 'Queue assignment', 'The queue iSCSI frames go out on. The switch\u2019s default is 7.',
         { cellNode: selectSet(QUEUE_OPTS, String(i.queue), setProf('queue'), 'iSCSI queue'), sig: 'q:' + i.queue })
     ]));
@@ -169,28 +170,27 @@
       if (!s._ktReconcile) body.appendChild(offNote('Turn on iSCSI to set its priority and the targets it serves', [flows.length && nOf(flows.length, 'target')]));
       return;
     }
+    if (!s._ktReconcile) body.appendChild(subHead('iSCSI Flow Table', '').node);
     if (flows.length) {
-      mountInto(body, s, p, 'qos:iscsi-flows', ['TCP port', 'Target IP address', ''], flows.map((f) => ({
+      mountInto(body, s, p, 'qos:iscsi-flows', ['TCP port', 'Target IP address', 'Flow type', ''], flows.map((f) => ({
         key: 'f:' + f.index,
-        cells: [{ v: String(f.port), mono: true }, { v: f.address === 'any' ? 'Any' : f.address, mono: f.address !== 'any' },
-          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/iscsi/flow/remove',
+        cells: [{ v: String(f.port), mono: true }, { v: f.address === 'any' ? 'Any' : f.address, mono: f.address !== 'any' }, { v: (f.port === 860 || f.port === 3260) && f.address === 'any' ? 'Default' : 'Static' },
+          { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/iscsi/flow/remove',
             { port: f.port, address: f.address }, 'Remove iSCSI target'), 'danger', 'Stop treating this target as iSCSI')]), sig: 'del' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No iSCSI target is listed.'));
     if (!s._ktReconcile) {
-      const row = el('div', 'maint-row');
-      const port = textInput('3260', '3260'); port.size = 6;
-      const addr = textInput('', 'any'); addr.size = 16; addr.autocomplete = 'off';
-      const add = el('button', 'btn', 'Add target'); add.type = 'button';
-      add.addEventListener('click', (e) => {
+      const port = numberBox('3260', 1, 65535, 'TCP port');
+      const addr = textInput('', '192.0.2.10'); addr.size = 16; addr.autocomplete = 'off'; addr.setAttribute('aria-label', 'Target IP address, user defined');
+      const which = choicePick([{ label: 'Any', value: 'any' }, { label: 'User Defined', value: 'user' }], 'any', 'Target IP address');
+      which.node.appendChild(addr);
+      const sync = () => { addr.disabled = which.value() !== 'user'; };
+      which.onChange(sync); sync();
+      addDialog(s, body, 'Add iSCSI flow', [['TCP port', port, rangeHint(1, 65535)], ['Target IP address', which.node]], (btn) => {
         if (!qosNumOk(port, 'The TCP port')) return;
-        panelWrite('qos', e.currentTarget, s, '/api/qos/iscsi/flow/add', { port: Number(port.value), address: addr.value.trim() || 'any' }, 'Add iSCSI target',
-          () => { addr.value = ''; });
+        if (which.value() === 'user' && !addr.value.trim()) { toast('Enter the target’s IP address, or choose Any.', 'error'); return; }
+        panelWrite('qos', btn, s, '/api/qos/iscsi/flow/add', { port: Number(port.value), address: which.value() === 'user' ? addr.value.trim() : 'any' }, 'Add iSCSI flow');
       });
-      row.appendChild(field('TCP port', port));
-      row.appendChild(field('Target address (blank for any)', addr));
-      row.appendChild(add);
-      body.appendChild(row);
     }
   }
 
@@ -205,15 +205,6 @@
   const QOS_POLICER_OVER = { none: 'Send anyway', drop: 'Drop', remark: 'Remark DSCP', 'explicit-remark': 'Remark DSCP', cascade: 'Next policer' };
   const QOS_EXCEED_OPTS = [{ label: 'Drop', value: 'drop' }, { label: 'Remark DSCP (out of profile map)', value: 'remark' }, { label: 'Send anyway', value: 'none' }];
 
-  // One add form under a table: fields, then the button.
-  function qosAddRow(body, fields, label, run) {
-    const row = el('div', 'maint-row');
-    for (const [name, ctl] of fields) row.appendChild(field(name, ctl));
-    const btn = el('button', 'btn', label); btn.type = 'button';
-    btn.addEventListener('click', (e) => run(e.currentTarget));
-    row.appendChild(btn);
-    body.appendChild(row);
-  }
   const qosDelBtn = (s, url, body, what) => ({ cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('qos', e.currentTarget, s, url, body, 'Delete ' + what),
     'danger', 'Delete this ' + what)]), sig: 'del' });
 
@@ -244,9 +235,9 @@
     const aggs = policers.filter((x) => x.type === 'aggregate');
 
     // ---- aggregate policers ----
-    sub('Aggregate Policer', 'A policer caps the traffic of the classes that use it at a rate. An aggregate policer is shared by every class it is given to.');
+    sub('Aggregate Policer Table', 'A policer caps the traffic of the classes that use it at a rate. An aggregate policer is shared by every class it is given to.');
     if (policers.length) {
-      mountInto(body, s, p, 'qos:policers', ['Policer', 'Kind', 'Rate', 'Over the rate', ''], policers.map((x) => ({
+      mountInto(body, s, p, 'qos:policers', ['Aggregate policer name', 'Type', 'Ingress CIR', 'Exceed action', ''], policers.map((x) => ({
         key: 'p:' + x.index,
         cells: [{ v: x.name, mono: true }, { v: x.type === 'aggregate' ? 'Aggregate' : x.type === 'single' ? 'One class' : (x.type || '') },
           { v: polWords(x) }, { v: QOS_POLICER_OVER[x.exceed] || x.exceed || '' },
@@ -258,7 +249,7 @@
       const cir = textInput('', '20000'); cir.size = 9;
       const cbs = textInput('4096', 'bytes'); cbs.size = 9;
       const over = selectInput(QOS_EXCEED_OPTS, 'drop');
-      qosAddRow(body, [['Name', name], ['Rate (kb/s)', cir], ['Burst (bytes)', cbs], ['Over the rate', over]], 'Add policer', (btn) => {
+      addDialog(s, body, 'Add aggregate policer', [['Aggregate policer name', name], ['Ingress committed information rate (CIR), kbits/sec', cir], ['Ingress committed burst size (CBS), bytes', cbs], ['Exceed action', over]], (btn) => {
         if (!name.value.trim()) { toast('Enter a policer name.', 'error'); return; }
         if (!qosNumOk(cir, 'The rate') || !qosNumOk(cbs, 'The burst size')) return;
         panelWrite('qos', btn, s, '/api/qos/policer/add', { name: name.value.trim(), cir: Number(cir.value), cbs: Number(cbs.value), exceed: over.value },
@@ -267,9 +258,9 @@
     }
 
     // ---- class maps ----
-    sub('Class Mapping', 'A class map picks out traffic by the ACLs it matches. ACLs are made under Access Control.');
+    sub('Class Mapping Table', 'A class map picks out traffic by the ACLs it matches. ACLs are made under Access Control.');
     if (classes.length) {
-      mountInto(body, s, p, 'qos:classes', ['Class map', 'Matches', ''], classes.map((c) => ({
+      mountInto(body, s, p, 'qos:classes', ['Class map name', 'ACLs', ''], classes.map((c) => ({
         key: 'c:' + c.index,
         cells: [{ v: c.name, mono: true },
           { v: c.acls.length ? (c.acls.length > 1 ? (c.matchAll ? 'All of ' : 'Any of ') : '') + c.acls.join(', ') : 'Nothing' },
@@ -283,8 +274,8 @@
         const aclOpts = acls.map((x) => ({ label: x.name, value: x.name }));
         const acl1 = selectInput(aclOpts, aclOpts[0].value);
         const acl2 = selectInput([{ label: 'None', value: '' }].concat(aclOpts), '');
-        const how = selectInput([{ label: 'Any of them', value: 'any' }, { label: 'All of them', value: 'all' }], 'any');
-        qosAddRow(body, [['Name', name], ['ACL', acl1], ['Second ACL', acl2], ['Match', how]], 'Add class map', (btn) => {
+        const how = wordsInput([{ label: 'Any of them', value: 'any' }, { label: 'All of them', value: 'all' }], 'any');
+        addDialog(s, body, 'Add class map', [['Class map name', name], ['ACL', acl1], ['Second ACL', acl2], ['Match', how]], (btn) => {
           if (!name.value.trim()) { toast('Enter a class map name.', 'error'); return; }
           panelWrite('qos', btn, s, '/api/qos/class/add', { name: name.value.trim(), acls: [acl1.value].concat(acl2.value ? [acl2.value] : []), matchAll: how.value === 'all' },
             'Add class map', () => { name.value = ''; });
@@ -297,7 +288,7 @@
     const portsOf = {};
     for (const b of a.bindings || []) (portsOf[b.policy] = portsOf[b.policy] || []).push(portNameOf(s, b.ifIndex));
     if (policies.length) {
-      mountInto(body, s, p, 'qos:policies', ['Policy map', 'Bound to', ''], policies.map((x) => ({
+      mountInto(body, s, p, 'qos:policies', ['Policy map name', 'Bound to', ''], policies.map((x) => ({
         key: 'm:' + x.index,
         cells: [{ v: x.name, mono: true }, { v: (portsOf[x.index] || []).join(', ') || 'No port', mono: !!portsOf[x.index] },
           portsOf[x.index] || !edit ? { v: '' } : qosDelBtn(s, '/api/qos/policy/delete', { index: x.index }, 'policy map')]
@@ -305,7 +296,7 @@
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No policy map is set up.'));
     if (!s._ktReconcile && edit) {
       const name = textInput('', 'edge-in'); name.size = 16; name.autocomplete = 'off';
-      qosAddRow(body, [['Name', name]], 'Add policy map', (btn) => {
+      addDialog(s, body, 'Add policy map', [['New policy name', name]], (btn) => {
         if (!name.value.trim()) { toast('Enter a policy map name.', 'error'); return; }
         panelWrite('qos', btn, s, '/api/qos/policy/add', { name: name.value.trim() }, 'Add policy map', () => { name.value = ''; });
       });
@@ -315,16 +306,16 @@
     const members = [];
     for (const x of policies) for (const m of x.classes.slice().sort((i, j) => i.priority - j.priority)) members.push({ policy: x, m });
     if (policies.length) {
-      sub('Policy Class Maps', 'The class maps in each policy map, in order, and what each does. A class map can be in one policy map.');
+      sub('Policy Class Map Table', 'The class maps in each policy map, in order, and what each does. A class map can be in one policy map.');
       if (members.length) {
-        mountInto(body, s, p, 'qos:policy-classes', ['Policy map', 'Class map', 'Action', 'Policer', ''], members.map(({ policy, m }) => {
+        mountInto(body, s, p, 'qos:policy-classes', ['Policy name', 'Class map name', 'Action type', 'Aggregate policer', ''], members.map(({ policy, m }) => {
           const c = classBy[m.class] || {};
           return {
             key: 'pc:' + policy.index + ':' + m.class,
             cells: [{ v: policy.name, mono: true }, { v: c.name || 'Class ' + m.class, mono: true },
               { v: c.action && c.action !== 'none' ? (QOS_CLASS_ACTION[c.action] || c.action) + (c.action === 'trust' || c.value == null ? '' : ' ' + c.value) : 'Nothing' },
               { v: c.policer ? (polBy[c.policer] ? polBy[c.policer].name : 'Policer ' + c.policer) : 'None', mono: !!polBy[c.policer] },
-              edit ? { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/policy/class/remove',
+              edit ? { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/policy/class/remove',
                 { policy: policy.index, class: m.class }, 'Take the class map out'), 'danger', 'Take this class map out of the policy map')]), sig: 'rm' } : { v: '' }]
           };
         }));
@@ -337,7 +328,7 @@
         const lim = selectInput([{ label: 'None', value: '0' }].concat(aggs.map((x) => ({ label: x.name, value: String(x.index) }))), '0');
         const showVal = () => { val.disabled = act.value === 'none' || act.value === 'trust'; };
         act.addEventListener('change', showVal); showVal();
-        qosAddRow(body, [['Policy map', pol], ['Class map', cls], ['Action', act], ['Value', val], ['Policer', lim]], 'Set', (btn) => {
+        addDialog(s, body, 'Add policy class map', [['Policy name', pol], ['Class map name', cls], ['Action type', act], ['New value', val], ['Aggregate policer', lim]], (btn) => {
           const b = { policy: Number(pol.value), class: Number(cls.value), action: act.value, policer: Number(lim.value) };
           if (!val.disabled) { if (!qosNumOk(val, 'The value')) return; b.value = Number(val.value); }
           panelWrite('qos', btn, s, '/api/qos/policy/class', b, 'Set the class map in the policy map');
@@ -345,16 +336,20 @@
       }
 
       // ---- binding ----
-      if (!s._ktReconcile && edit) {
+      if (edit) {
         const ports = d.ports || [];
         if (ports.length) {
-          const port = selectInput(ports.map((r) => ({ label: portNameOf(s, r.ifIndex), value: String(r.ifIndex) })), String(ports[0].ifIndex));
-          const pm = selectInput([{ label: 'None', value: '0' }].concat(policies.map((x) => ({ label: x.name, value: String(x.index) }))), '0');
-          const sync = () => { const r = ports.find((x) => String(x.ifIndex) === port.value); pm.value = String((r && r.policyIn) || 0); };
-          port.addEventListener('change', sync); sync();
-          sub('Policy Binding', 'The policy map a port applies to the traffic coming in.');
-          qosAddRow(body, [['Port', port], ['Policy map', pm]], 'Bind', (btn) =>
-            panelWrite('qos', btn, s, '/api/qos/policy/bind', { port: Number(port.value), policy: Number(pm.value) }, 'Bind the policy map'));
+          sub('Policy Binding Table', 'The policy map a port applies to the traffic coming in.');
+          const pName = (n) => (policyBy[n] ? policyBy[n].name : 'None');
+          const open = (ids) => {
+            const pm = choicePick([{ label: 'None', value: '0' }].concat(policies.map((x) => ({ label: x.name, value: String(x.index) }))), String((ports.find((x) => x.ifIndex === ids[0]) || {}).policyIn || 0), 'Input policy');
+            fieldsDialog(s, 'Policy binding', [ids.length > 1 && ['Interface', el('span', 'mono', ids.map((i) => portNameOf(s, i)).join(', '))], ['Input policy', pm.node]], (btn) =>
+              panelWriteAll('qos', btn, s, ids.map((i) => ['/api/qos/policy/bind', { port: i, policy: Number(pm.value()) }]), 'Bind the policy map'));
+          };
+          mountInto(body, s, p, 'qos:binding', ['Interface', 'Input policy', ''], ports.map((r) => ({
+            key: 'b:' + r.ifIndex, cells: [{ v: portNameOf(s, r.ifIndex), mono: true }, { v: pName(r.policyIn) },
+              { cellNode: actGroup([actBtn('Edit', () => open([r.ifIndex]), null, 'Choose the policy map for this interface')]), sig: 'ed:' + r.policyIn + ':' + policies.length }]
+          })), { editMany: (keys) => open(keys.map((k) => Number(k.slice(2)))) });
         }
       }
     }
@@ -364,24 +359,29 @@
 
   function qosVlanRates(s, body, p, rates) {
     if (!rates) return;
-    if (!s._ktReconcile) body.appendChild(subHead('VLAN Ingress Rate Limit', 'Caps the traffic coming in on a VLAN, across every port in it.').node);
+    if (gateMoved(s, p, 'vlanrates', !!rates.length)) return;
+    if (!s._ktReconcile) body.appendChild(subHead('VLAN Ingress Rate Limit Table', 'Caps the traffic coming in on a VLAN, across every port in it.').node);
+    const form = (r) => {
+      const ids = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => n > 0);
+      const vlan = r ? el('span', null, vlanLabel(s, r.vlan)) : selectInput(ids.map((v) => ({ label: vlanLabel(s, v), value: String(v) })), String(ids[0]));
+      if (!r) vlan.setAttribute('aria-label', 'VLAN ID');
+      const cir = numberBox(r ? r.cir : 1000, 3, 57982058, 'Committed information rate');
+      const cbs = numberBox(r && r.cbs ? r.cbs : 3000, 3000, 19173960, 'Committed burst size');
+      return [[['VLAN ID', vlan], ['Committed information rate (CIR), kbits/sec', cir, rangeHint(3, 57982058, 3)], ['Committed burst size (CBS), bytes', cbs, rangeHint(3000, 19173960, 3000)]], (btn) => {
+        if (!cir.value || !cir.checkValidity() || !cbs.value || !cbs.checkValidity()) { toast('Enter the rate and burst size within the ranges shown.', 'error'); return; }
+        panelWrite('qos', btn, s, '/api/qos/vlan-rate', { vlan: r ? r.vlan : Number(vlan.value), cir: Number(cir.value), cbs: Number(cbs.value) }, 'Set the VLAN rate limit');
+      }];
+    };
+    addDialog(s, body, 'Add VLAN rate limit', ...form(null));
     if (rates.length) {
-      mountInto(body, s, p, 'qos:vlan-rates', ['VLAN', 'Rate', 'Burst', ''], rates.map((r) => ({
+      mountInto(body, s, p, 'qos:vlan-rates', ['VLAN ID', 'CIR', 'CBS', ''], rates.map((r) => ({
         key: 'v:' + r.vlan,
         cells: [{ v: String(r.vlan), mono: true }, { v: r.on ? qosRate(r.cir) : 'Off' }, { v: (r.cbs || 0).toLocaleString() + ' bytes' },
-          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/vlan-rate', { vlan: r.vlan, cir: 0 },
-            'Remove the VLAN rate limit'), 'danger', 'Remove this rate limit')]), sig: 'rm' }]
+          { cellNode: actGroup([actBtn('Edit', () => fieldsDialog(s, 'VLAN ' + r.vlan + ' · rate limit', ...form(r)), null, 'Change this rate limit'),
+            actBtnConfirm('Delete', (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/vlan-rate', { vlan: r.vlan, cir: 0 },
+              'Remove the VLAN rate limit'), 'danger', 'Remove this rate limit')]), sig: 'rm:' + r.cir + ':' + r.cbs }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No VLAN has a rate limit.'));
-    if (!s._ktReconcile) {
-      const vlan = textInput('', '10'); vlan.size = 5;
-      const cir = textInput('', '50000'); cir.size = 9;
-      const cbs = textInput('4096', 'bytes'); cbs.size = 9;
-      qosAddRow(body, [['VLAN', vlan], ['Rate (kb/s)', cir], ['Burst (bytes)', cbs]], 'Set rate limit', (btn) => {
-        if (!qosNumOk(vlan, 'The VLAN') || !qosNumOk(cir, 'The rate') || !qosNumOk(cbs, 'The burst size')) return;
-        panelWrite('qos', btn, s, '/api/qos/vlan-rate', { vlan: Number(vlan.value), cir: Number(cir.value), cbs: Number(cbs.value) }, 'Set the VLAN rate limit');
-      });
-    }
   }
 
   // ---- the panel ----
@@ -403,7 +403,6 @@
     // ---- mode and trust (design v3: setting rows) ----
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
     const sched = (d.scheduling || [])[0];
-    const allEf = sched && sched.queues.every((q) => q.type === 'ef');
     const nowTrust = d.mode === 'advanced' ? d.advancedTrust : d.basicTrust;
     // Hidden until on (A5): what a QoS mode uses shows only in that mode.
     // Off hides the trust and the queue maps; the DSCP override is basic
@@ -449,10 +448,16 @@
               (d.dscpOverride ? 'Turn off' : 'Turn on') + ' Override ingress DSCP'), { label: 'Override ingress DSCP' }))
         ]));
         sub('Queue', '');
-        mountSettings(body, s, p, 'qos:queue', [
-          settingRow('queues', 'Scheduling method', 'Each frame goes to one of 8 queues on the way out. Queue 1 has the lowest priority, queue 8 the highest.',
-            { v: sched ? (allEf ? 'Strict priority: queue 8 first' : 'Some queues share the line by weight (WRR)') : 'Not reported' })
-        ]);
+        const qs = (sched && sched.queues) || [];
+        const share = qs.filter((q) => q.type === 'wrr').reduce((n, q) => n + (Number(q.weight) || 0), 0);
+        if (!qs.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report how its queues are scheduled.')); } else {
+          mountInto(body, s, p, 'qos:queue', ['Queue', 'Scheduling method', 'WRR weight', '% of WRR bandwidth'], qs.map((q) => ({
+            key: 'q:' + q.queue,
+            cells: [{ v: String(q.queue), mono: true }, { v: q.type === 'wrr' ? 'WRR' : 'Strict Priority' }, { v: q.type === 'wrr' ? String(q.weight == null ? '' : q.weight) : '—', mono: true },
+              { v: q.type === 'wrr' && share ? (100 * q.weight / share).toFixed(1) + '%' : '—', mono: true }]
+          })));
+          if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Queue 1 has the lowest priority, queue 8 has the highest priority.'));
+        }
       }
       sub('TCP Congestion Avoidance', '');
       mountSettings(body, s, p, 'qos:tcp', [
@@ -463,49 +468,15 @@
       ]);
     }
 
-    // ---- ports ----
-    sub('Interface Settings', 'To change trust and rate limits on many ports at once, use + Change ports on the Interface Settings card.');
-    const ports = d.ports || [];
-    mountInto(body, s, p, 'qos:ports', ['Interface', 'QoS state (trust)', 'Ingress rate limit', 'Egress shaping rate', 'Egress shaping per queue', ''], ports.map((r) => {
-      const qs = (r.queueShaper && r.queueShaper.queues) || [];
-      return {
-        key: 'p:' + r.ifIndex,
-        cells: [{ v: portNameOf(s, r.ifIndex), mono: true },
-          onOffCell(!!r.trust),
-          { v: r.rateLimit ? qosRate(r.rateLimit) : 'Off' },
-          { v: r.shaper.on ? qosRate(r.shaper.cir) : 'Off' },
-          { v: qs.length ? qs.map((x) => 'Queue ' + x.queue + ': ' + qosRate(x.cir)).join(', ') : 'None' },
-          { cellNode: actGroup([actBtn('Change', () => openTabbedPopout(s, portNameOf(s, r.ifIndex) + ' · QoS', [qosPortTab(s, r.ifIndex)], []))]), sig: 'chg' }]
-      };
-    }));
-
-    // ---- CoS map ----
-    const cos = qosOn ? (d.cosMap || []) : [];
-    if (qosOn) sub('CoS/802.1p to Queue', 'Which queue a frame goes to by its 802.1p priority, 0 to 7. A changed one is marked.');
-    if (qosOn) mountInto(body, s, p, 'qos:cos', ['802.1p', 'Output queue', 'Default'], cos.map((m) => ({
-      key: 'c:' + m.cos,
-      cells: [{ v: String(m.cos) }, (m.queue !== m.default ? { pill: 'idle', v: String(m.queue) } : { v: String(m.queue) }), { v: m.default == null ? '' : String(m.default) }]
-    })));
-    if (!s._ktReconcile && cos.length) {
-      qosMapForm(s, body, { label: 'CoS', key: 'cos', values: cos.map((m) => m.cos), rows: cos,
-        outs: [{ field: 'queue', label: 'Goes to', opts: QUEUE_OPTS }], route: '/api/qos/cos-map', restore: 'cos' });
-    }
-
-    // ---- DSCP map ----
+    // ---- the queue maps ----
     const dscp = d.dscpMap || [];
-    const moved = dscp.filter((m) => m.default != null && m.queue !== m.default);
-    if (qosOn) sub('DSCP to Queue', !dscp.length ? 'the switch did not report its DSCP map'
-      : moved.length ? 'the values sent to a queue other than the default; every other value uses its default'
-        : 'every DSCP value uses its default queue');
-    if (qosOn && moved.length) {
-      mountInto(body, s, p, 'qos:dscp', ['Ingress DSCP', 'Output queue', 'Default'], moved.map((m) => ({
-        key: 'd:' + m.dscp,
-        cells: [{ v: String(m.dscp) }, { pill: 'idle', v: String(m.queue) }, { v: String(m.default) }]
-      })));
-    }
-    if (!s._ktReconcile && qosOn && dscp.length) {
-      qosMapForm(s, body, { label: 'DSCP', key: 'dscp', values: dscp.map((m) => m.dscp), rows: dscp,
-        outs: [{ field: 'queue', label: 'Goes to', opts: QUEUE_OPTS }], route: '/api/qos/dscp-map', restore: 'dscp' });
+    const queueNote = 'Queue 1 has the lowest priority, queue 8 has the highest priority.';
+    if (qosOn) {
+      const outs = [{ field: 'queue', head: 'Output Queue', opts: QUEUE_OPTS }];
+      qosMapTable(s, body, p, { id: 'qos:cos', title: 'CoS/802.1p to Queue', note: queueNote, label: '802.1p', head: '802.1p', key: 'cos', rows: d.cosMap || [], outs,
+        route: '/api/qos/cos-map', restore: 'cos' });
+      qosMapTable(s, body, p, { id: 'qos:dscp', title: 'DSCP to Queue', note: dscp.length ? queueNote : 'the switch did not report its DSCP map', label: 'DSCP', head: 'Ingress DSCP',
+        key: 'dscp', rows: dscp, cols: 4, outs, route: '/api/qos/dscp-map', restore: 'dscp' });
     }
 
     // ---- VLAN ingress rate limit and iSCSI (QoS > General) ----
@@ -514,15 +485,13 @@
 
     // ---- DSCP override (basic mode) ----
     if (basic) qosDscpRemap(s, body, p, { title: 'DSCP Override Table', id: 'qos:override', map: 'override', rows: d.dscpOverrideMap,
-      outs: [{ field: 'to', head: 'DSCP out', label: 'Becomes' }],
-      changedNote: 'With Override ingress DSCP on, a frame coming in with one of these DSCP values leaves with the new one. Every other value is kept.',
-      sameNote: 'every DSCP value is kept as it is' });
+      outs: [{ field: 'to', head: 'Egress DSCP' }],
+      note: 'With Override ingress DSCP on, a frame coming in with a DSCP value leaves with the one set for it here.' });
 
     // ---- Out of profile DSCP (advanced mode) ----
     if (adv) qosDscpRemap(s, body, p, { title: 'Out of Profile DSCP Mapping', id: 'qos:policed', map: 'policed', rows: d.policedDscpMap,
-      outs: [{ field: 'exceed', head: 'When it exceeds', label: 'When it exceeds' }, { field: 'violate', head: 'When it violates', label: 'When it violates' }],
-      changedNote: 'In advanced mode, a policer set to remark gives traffic over its rate the new DSCP value here. Every other value is kept.',
-      sameNote: 'a policer that remarks keeps every DSCP value as it is. The switch remarks only to a value that goes to the same queue',
+      outs: [{ field: 'exceed', head: 'When it exceeds' }, { field: 'violate', head: 'When it violates' }],
+      note: 'A policer set to remark gives traffic over its rate the DSCP value set here. The switch remarks only to a value that goes to the same queue.',
       // .253 refuses a remark into another queue, so offer only the values
       // in the same queue as the one picked (the DSCP to queue map).
       optsFor: (v) => {

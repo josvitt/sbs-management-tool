@@ -70,56 +70,58 @@
     p._rmShape = shape;
     const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
 
-    sub('Alarms', alarms.length ? nOf(alarms.length, 'alarm', 'alarms') : '',
+    sub('Alarm Table', '',
       headBtn('+ Add alarm', () => openTabbedPopout(s, 'Add an alarm', [{ label: 'Alarm', fill: (pane, close) => buildAlarmForm(s, pane, close) }], []),
         'Watch a counter and log or send a trap when it crosses a threshold'));
     if (alarms.length) {
-      mountInto(body, s, p, 'rmon:alarms', ['Watches', 'Port', 'Every', 'Raised above', 'Cleared below', 'Then', 'Last sample', ''], alarms.map((a) => {
+      mountInto(body, s, p, 'rmon:alarms', ['Alarm entry no.', 'Interface', 'Counter name', 'Counter value', 'Sample type', 'Rising threshold', 'Rising event', 'Falling threshold', 'Falling event', 'Startup alarm', 'Interval (sec)', 'Owner', ''], alarms.map((a) => {
         const w = alarmWatchWords(s, a);
-        const ev = evBy.get(a.risingEvent) || evBy.get(a.fallingEvent);
+        const evCell = (n) => { const ev = evBy.get(n); return { v: ev ? n + ' (' + (EVENT_ACTION[ev.type] || ev.type) + ')' : (n ? String(n) : 'None') }; };
         return {
           key: 'al:' + a.index,
-          cells: [{ v: w.what + (a.sampleType === 'delta' ? ', change' : '') }, { v: w.port || '—', mono: !!w.port },
-            { v: a.intervalSec == null ? '' : a.intervalSec + ' s' }, { v: grouped(a.rising), mono: true }, { v: grouped(a.falling), mono: true },
-            { v: ev ? (EVENT_ACTION[ev.type] || ev.type) : 'Nothing' }, { v: grouped(a.value), mono: true },
-            { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/alarm/remove',
+          cells: [{ v: String(a.index), mono: true }, { v: w.port || '—', mono: !!w.port }, { v: w.what }, { v: grouped(a.value), mono: true },
+            { v: a.sampleType === 'delta' ? 'Delta' : 'Absolute' }, { v: grouped(a.rising), mono: true }, evCell(a.risingEvent), { v: grouped(a.falling), mono: true }, evCell(a.fallingEvent),
+            { v: { rising: 'Rising Alarm', falling: 'Falling Alarm', risingOrFalling: 'Rising and Falling' }[a.startup] || '—' },
+            { v: a.intervalSec == null ? '' : String(a.intervalSec), mono: true }, { v: a.owner || '—' },
+            { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/alarm/remove',
               { index: a.index }, 'Remove alarm'), 'danger', 'Remove this alarm')]), sig: 'rm' }]
         };
       }));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No alarm is set. An alarm checks a counter every so often and logs it, or sends a trap, when the counter passes a threshold.'));
 
-    sub('Port history', history.length ? nOf(history.length, 'port', 'ports') : '',
-      headBtn('+ Keep history', () => openTabbedPopout(s, 'Keep a port’s history', [{ label: 'History', fill: (pane, close) => buildHistoryForm(s, pane, close) }], []),
+    sub('History Control Table', '',
+      headBtn('+ Add history', () => openTabbedPopout(s, 'Keep a port’s history', [{ label: 'History', fill: (pane, close) => buildHistoryForm(s, pane, close) }], []),
         'Have the switch keep a port’s traffic and errors for each interval'));
     if (history.length) {
-      mountInto(body, s, p, 'rmon:history', ['Port', 'Every', 'Samples kept', ''], history.map((h) => ({
+      mountInto(body, s, p, 'rmon:history', ['History entry no.', 'Source interface', 'Max no. of samples to keep', 'Sampling interval', 'Owner', 'Current number of samples', ''], history.map((h) => ({
         key: 'hc:' + h.index,
-        cells: [{ v: h.ifIndex != null ? portNameOf(s, h.ifIndex) : (h.source || ''), mono: true }, { v: h.intervalSec == null ? '' : h.intervalSec + ' s' },
-          { v: h.bucketsGranted == null ? '' : String(h.bucketsGranted) + (h.bucketsRequested != null && h.bucketsRequested !== h.bucketsGranted ? ' of ' + h.bucketsRequested + ' asked' : '') },
-          { cellNode: actGroup([actBtn('Show', () => openHistorySamples(s, h), '', 'Show the samples the switch has kept'),
-            actBtnConfirm('Remove', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/history/remove', { index: h.index }, 'Stop keeping history'), 'danger', 'Stop keeping this history')]), sig: 'rm' }]
+        cells: [{ v: String(h.index), mono: true }, { v: h.ifIndex != null ? portNameOf(s, h.ifIndex) : (h.source || ''), mono: true },
+          { v: h.bucketsRequested == null ? '' : String(h.bucketsRequested), mono: true }, { v: h.intervalSec == null ? '' : h.intervalSec + ' s' }, { v: h.owner || '—' },
+          { v: h.bucketsGranted == null ? '' : String(h.bucketsGranted), mono: true },
+          { cellNode: actGroup([actBtn('History Table', () => openHistorySamples(s, h), '', 'Show the samples the switch has kept'),
+            actBtnConfirm('Delete', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/history/remove', { index: h.index }, 'Stop keeping history'), 'danger', 'Stop keeping this history')]), sig: 'rm' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port history is kept. The switch can keep a port’s traffic, errors and load for each interval, for looking back at.'));
 
     // The switch's Event Table: what each alarm does when it fires. The app
     // makes one with each alarm, so it is listed here, not edited.
     const events = r.events.filter((e) => e.status === 'valid');
+    sub('Event Table', 'What each alarm does when it fires. An event is made and removed with its alarm.');
     if (events.length) {
-      sub('Event Table', 'What each alarm does when it fires. An event is made and removed with its alarm.');
-      mountInto(body, s, p, 'rmon:events', ['Event entry no.', 'Community', 'Description', 'Notification type', 'Last sent', 'Owner'], events.map((e) => ({
+      mountInto(body, s, p, 'rmon:events', ['Event entry no.', 'Community', 'Description', 'Notification type', 'Time', 'Owner'], events.map((e) => ({
         key: 'ev:' + e.index,
         cells: [{ v: String(e.index), mono: true }, { v: e.community || '\u2014' }, { v: e.description || '\u2014' }, { v: EVENT_ACTION[e.type] || e.type || '\u2014' },
           { v: e.lastSent ? upWords(e.lastSent) + ' after start' : 'Never' }, { v: e.owner || '\u2014' }]
       })));
-    }
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No event is set up. Add an alarm on the Alarms page to make one.'));
 
     if (r.log.length) {
-      sub('Log', 'What the alarms logged, newest first. Times are from when the switch last started.');
+      sub('Event Log Table', 'What the alarms logged, newest first. Times are from when the switch last started.');
       const up = uptimeTicks(s);
       const rows = r.log.slice().sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 25);
-      mountInto(body, s, p, 'rmon:log', ['When', 'What'], rows.map((x) => ({
+      mountInto(body, s, p, 'rmon:log', ['Event entry no.', 'Log time', 'Description'], rows.map((x) => ({
         key: 'log:' + x.event + '.' + x.index,
-        cells: [{ v: up != null && x.time != null && up >= x.time ? upWords(up - x.time) + ' ago' : (x.time != null ? upWords(x.time) + ' after start' : '') },
+        cells: [{ v: String(x.event), mono: true }, { v: up != null && x.time != null && up >= x.time ? upWords(up - x.time) + ' ago' : (x.time != null ? upWords(x.time) + ' after start' : '') },
           { v: x.description }]
       })));
     }
@@ -132,11 +134,11 @@
     const port = selectInput(monPortOptions(s), (monPortOptions(s)[0] || {}).value);
     const other = textInput('', 'e.g. rlCpuUtilDuringLastMinute.0'); other.size = 30;
     const otherField = field('Object', other);
-    const sample = selectInput([{ label: 'How much it changed since the last check', value: 'delta' }, { label: 'Its value', value: 'absolute' }], 'delta');
+    const sample = wordsInput([{ label: 'How much it changed since the last check', value: 'delta' }, { label: 'Its value', value: 'absolute' }], 'delta');
     const every = textInput('60', '60'); every.size = 6;
     const rising = textInput('', 'e.g. 100'); rising.size = 12;
     const falling = textInput('', 'e.g. 10'); falling.size = 12;
-    const action = selectInput(['log', 'trap', 'logAndTrap'].map((v) => ({ label: EVENT_ACTION[v], value: v })), 'log');
+    const action = wordsInput(['log', 'trap', 'logAndTrap'].map((v) => ({ label: EVENT_ACTION[v], value: v })), 'log');
     const desc = textInput('', 'what to say when it fires'); desc.size = 30;
     const portField = field('Port', port);
     const sync = () => { const custom = !watch.value; otherField.hidden = !custom; portField.hidden = custom; };
@@ -238,37 +240,34 @@
       return;
     }
 
-    sub('Collectors', used.length ? nOf(used.length, 'collector', 'collectors') : '',
-      free.length ? headBtn('+ Add collector', () => openTabbedPopout(s, 'Add an sFlow collector', [{ label: 'Collector', fill: (pane, close) => buildSflowReceiverForm(s, free, pane, close) }], []),
+    sub('sFlow Receiver Table', '',
+      free.length ? headBtn('+ Add receiver', () => openTabbedPopout(s, 'Add receiver', [{ label: 'Receiver', fill: (pane, close) => buildSflowReceiverForm(s, free, pane, close) }], []),
         'Send sFlow to a collector') : null);
     if (used.length) {
-      mountInto(body, s, p, 'sflow:rcvr', ['Number', 'Sends to', 'Largest datagram', ''], used.map((r) => ({
+      mountInto(body, s, p, 'sflow:rcvr', ['Receiver index', 'Receiver address', 'Port', 'Maximum datagram size (bytes)', ''], used.map((r) => ({
         key: 'rc:' + r.index,
-        cells: [{ v: String(r.index), mono: true }, { v: r.address + (r.port ? ' port ' + r.port : ''), mono: true },
-          { v: r.maxDatagram == null ? '' : r.maxDatagram + ' bytes' },
-          { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/sflow/receiver/remove',
+        cells: [{ v: String(r.index), mono: true }, { v: r.address, mono: true }, { v: r.port ? String(r.port) : '', mono: true },
+          { v: r.maxDatagram == null ? '' : String(r.maxDatagram), mono: true },
+          { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/sflow/receiver/remove',
             { index: r.index }, 'Remove collector'), 'danger', 'Stop sending to this collector; its ports stop sampling')]), sig: 'rm' }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No collector is set. sFlow sends samples of each port’s traffic and its counters to a collector program, which shows who talks to whom.'));
 
-    sub('Ports that sample', sampling.length ? nOf(sampling.length, 'port', 'ports') : '',
-      used.length ? headBtn('+ Sample ports', () => openTabbedPopout(s, 'Sample ports', [{ label: 'Sampling', fill: (pane, close) => buildSflowPortForm(s, used, pane, close) }], []),
-        'Choose ports to sample and the collector to send to') : null);
-    if (sampling.length) {
-      const st = new Map((f.stats || []).map((x) => [x.ifIndex, x]));
-      mountInto(body, s, p, 'sflow:ports', ['Port', 'Packets', 'Counters', 'Collector', 'Sampled so far', ''], sampling.map((x) => {
-        const rc = (x.fs && x.fs.receiver) || (x.cp && x.cp.receiver);
-        const n = st.get(x.ifIndex);
+    // Every port, sampled or not, as the switch's table lists them.
+    sub('sFlow Interface Table', used.length ? '' : 'Add a receiver on the sFlow Receivers page first, then turn sampling on for the ports.');
+    const by = new Map(sampling.map((x) => [x.ifIndex, x]));
+    const off = { v: 'Disabled' }, none = { v: '—' };
+    mountInto(body, s, p, 'sflow:ports', ['Port', 'State', 'Sampling rate', 'Maximum header size (bytes)', 'Receiver index', 'State', 'Sampling interval (sec)', 'Receiver index'].concat(used.length ? [''] : []),
+      monPortOptions(s).map((o) => {
+        const x = by.get(Number(o.value)) || {};
         return {
-          key: 'sp:' + x.ifIndex,
-          cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { v: x.fs ? '1 in ' + grouped(x.fs.rate) + (x.fs.headerSize ? ', ' + x.fs.headerSize + '-byte headers' : '') : 'Off' },
-            { v: x.cp ? 'Every ' + x.cp.intervalSec + ' s' : 'Off' }, { v: String(rc || ''), mono: true },
-            { v: n && n.samples != null ? grouped(n.samples) + ' packets' : '' },
-            { cellNode: actGroup([actBtnConfirm('Stop', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/sflow/port/stop',
-              { ifIndex: x.ifIndex }, 'Stop sampling'), 'danger', 'Stop sampling this port')]), sig: 'rm' }]
+          key: 'sp:' + o.value,
+          cells: [{ v: o.label, mono: true }].concat(x.fs ? [{ v: 'Enabled' }, { v: '1 / ' + grouped(x.fs.rate), mono: true }, { v: x.fs.headerSize ? String(x.fs.headerSize) : '—', mono: true }, { v: String(x.fs.receiver), mono: true }] : [off, none, none, none],
+            x.cp ? [{ v: 'Enabled' }, { v: String(x.cp.intervalSec), mono: true }, { v: String(x.cp.receiver), mono: true }] : [off, none, none],
+            used.length ? [{ cellNode: actGroup([actBtn('Edit', () => openSflowPorts(s, used, [Number(o.value)], x), null, 'Change what ' + o.label + ' samples')]), sig: 'ed:' + used.map((r) => r.index).join() + ':' + !!(x.fs || x.cp) }] : [])
         };
-      }));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', used.length ? 'No port is sampled yet.' : 'Add a collector first, then choose the ports to sample.'));
+      }), { groups: [['', 1], ['Flow Sampling', 4], ['Counter Sampling', 3]].concat(used.length ? [['', 1]] : []),
+        editMany: !used.length ? null : (keys) => { const ids = keys.map((k) => Number(k.slice(3))); openSflowPorts(s, used, ids, by.get(ids[0]) || {}); } });
     if (!s._ktReconcile && f.agent) body.appendChild(el('div', 'card-sub set-foot', 'The samples come from ' + f.agent + '.'));
   }
 
@@ -292,28 +291,26 @@
     pane.appendChild(msg);
   }
 
-  function buildSflowPortForm(s, receivers, pane, close) {
-    const sec = formSection('Sampling');
-    pane.appendChild(sec.sec);
-    const pick = el('select'); pick.multiple = true; pick.size = 8;
-    for (const o of monPortOptions(s)) { const a = el('option', '', o.label); a.value = o.value; pick.appendChild(a); }
-    const rc = selectInput(receivers.map((r) => ({ label: r.index + '  ' + r.address, value: String(r.index) })), String(receivers[0].index));
-    const rate = textInput('4096', '4096'); rate.size = 8;
-    const every = textInput('30', '30'); every.size = 6;
-    const header = textInput('128', '128'); header.size = 5; header.inputMode = 'numeric';
-    sec.body.appendChild(field('Ports', pick));
-    sec.body.appendChild(field('Collector', rc));
-    sec.body.appendChild(field('Sample 1 packet in', rate));
-    sec.body.appendChild(field('Send counters every (seconds, 0 = never)', every));
-    sec.body.appendChild(field('Maximum header size (bytes, 20 to 256)', header));
-    sec.body.appendChild(el('div', 'card-sub', 'One in a few thousand suits a busy port; a quiet port can sample more often. Sampling costs the switch little.'));
-    const { actions, apply, msg } = applyActions('Sample ports');
-    apply.addEventListener('click', (e) => {
-      const list = Array.from(pick.selectedOptions).map((o) => Number(o.value));
-      if (!list.length) { toast('Choose at least one port.', 'error'); return; }
-      panelWrite('monitor', e.currentTarget, s, '/api/monitor/sflow/port', { ifIndexes: list, receiver: Number(rc.value),
-        rate: Number(rate.value), intervalSec: Number(every.value), headerSize: Number(header.value) || 128 }, 'Sample ports', () => { if (close) close(); });
+  // The Edit dialog of sFlow Interface Settings, for one port or several.
+  function openSflowPorts(s, receivers, ids, x) {
+    const fs = enableBox(!!x.fs || !x.cp, 'Flow sampling state'), cp = enableBox(!!x.cp, 'Counter sampling state');
+    const rate = numberBox(x.fs ? x.fs.rate : 4096, 1024, 16777215, 'Sampling rate');
+    const head = numberBox((x.fs && x.fs.headerSize) || 128, 20, 256, 'Maximum header size');
+    const every = numberBox(x.cp ? x.cp.intervalSec : 30, 15, 86400, 'Sampling interval');
+    const rc = selectInput(receivers.map((r) => ({ label: r.index + '  ' + r.address, value: String(r.index) })), String((x.fs && x.fs.receiver) || (x.cp && x.cp.receiver) || receivers[0].index));
+    rc.setAttribute('aria-label', 'Receiver index');
+    const sync = () => { rate.disabled = head.disabled = !fs.on(); every.disabled = !cp.on(); };
+    fs.onChange(sync); cp.onChange(sync);
+    const names = ids.map((i) => portNameOf(s, i)).join(', ');
+    fieldsDialog(s, 'sFlow on ' + (ids.length > 3 ? ids.length + ' ports' : names), [
+      ['Interface', el('span', 'mono', names)],
+      ['Flow sampling state', fs.node], ['Sampling rate: 1 packet in', rate, rangeHint(1024, 16777215)], ['Maximum header size (bytes)', head, rangeHint(20, 256, 128)],
+      ['Counter sampling state', cp.node], ['Sampling interval (sec)', every, rangeHint(15, 86400)], ['Receiver index', rc]
+    ], (btn) => {
+      if (!fs.on() && !cp.on()) { panelWriteAll('monitor', btn, s, ids.map((i) => ['/api/monitor/sflow/port/stop', { ifIndex: i }]), 'Stop sampling'); return; }
+      if (!fs.on()) { toast('Counter sampling runs with flow sampling here: turn flow sampling on too, or both off.', 'error'); return; }
+      if (!rate.checkValidity() || !head.checkValidity() || (cp.on() && !every.checkValidity())) { toast('Enter numbers within the ranges shown.', 'error'); return; }
+      panelWrite('monitor', btn, s, '/api/monitor/sflow/port', { ifIndexes: ids, receiver: Number(rc.value), rate: Number(rate.value),
+        intervalSec: cp.on() ? Number(every.value) : 0, headerSize: Number(head.value) || 128 }, 'Sample ports');
     });
-    pane.appendChild(actions);
-    pane.appendChild(msg);
   }

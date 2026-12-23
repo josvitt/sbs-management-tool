@@ -23,19 +23,11 @@
     return d;
   }
 
-  // An add row under a list: labelled boxes and one button. Full paint only.
+  // An Add dialog of text boxes: fields are [title, placeholder, size].
   function addRow(s, body, fields, label, onAdd) {
     if (s._ktReconcile) return;
-    const row = el('div', 'maint-row');
-    const boxes = fields.map(([title, placeholder, size]) => {
-      const b = textInput('', placeholder); b.size = size || 16;
-      row.appendChild(field(title, b));
-      return b;
-    });
-    const btn = el('button', 'btn', label); btn.type = 'button';
-    btn.addEventListener('click', (e) => onAdd(e.currentTarget, boxes.map((b) => b.value.trim())));
-    row.appendChild(btn);
-    body.appendChild(row);
+    const boxes = fields.map(([title, placeholder, size]) => { const b = textInput('', placeholder); b.size = size || 16; b.setAttribute('aria-label', title); return b; });
+    addDialog(s, body, label, fields.map(([title], i) => [title, boxes[i]]), (btn) => onAdd(btn, boxes.map((b) => b.value.trim())));
   }
 
   const isIpv4 = (a) => /^\d{1,3}(\.\d{1,3}){3}$/.test(a) && a.split('.').every((x) => Number(x) <= 255);
@@ -46,16 +38,13 @@
     const d = serverPanelReady(s, body, p, 'dhcp', 'DHCP settings');
     if (!d) return;
     const relay = d.relay || {};
-    const sub = (title, note, acts) => { if (!s._ktReconcile) body.appendChild(subHead(title, note, acts).node); };
-    // The sub-headings carry counts and are drawn on a full paint only, so a
-    // change in what they say repaints the panel.
-    const shape = [relay.supported, relay.enabled, (relay.servers || []).length, (relay.vlans || []).length, relay.nonIpVlans, relay.maxNonIpVlans].join();
+    const shape = [relay.supported, relay.enabled, (relay.servers || []).length].join();
     if (s._ktReconcile && p._dhcpShape !== shape) { s._ktStructural = true; return; }
     p._dhcpShape = shape;
     if (relay.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch says it cannot relay DHCP.')); return; }
 
     mountSettings(body, s, p, 'dhcp:sw', [
-      settingRow('r:on', 'DHCP relay', 'Passes DHCP requests from the VLANs below to your DHCP servers, so devices there get an address from a server on another network.',
+      settingRow('r:on', 'DHCP relay', 'Passes DHCP requests from the VLANs on Interface Settings to your DHCP servers, so devices there get an address from a server on another network.',
         toggleCell(relay.enabled, (btn) => panelWrite('dhcp', btn, s, '/api/dhcp/relay', { enabled: !relay.enabled }, (relay.enabled ? 'Turn off' : 'Turn on') + ' DHCP relay'),
           { danger: true, label: 'DHCP relay', confirmText: 'Tap again to turn off', explain: 'Devices on relayed VLANs stop getting addresses.' }))
     ]);
@@ -65,35 +54,23 @@
         [(relay.servers || []).length && nOf(relay.servers.length, 'server'), (relay.vlans || []).length && nOf(relay.vlans.length, 'VLAN') + ' set to relay']));
       return;
     }
+    // Its servers and its VLANs are drawn by paintSecurityPanel.
+  }
 
-    // ---- servers ----
-    const servers = relay.servers || [];
-    sub('DHCP Relay Server Table', servers.length ? nOf(servers.length, 'server', 'servers')
-      : 'none yet: add the address of the server that should answer');
-    mountInto(body, s, p, 'dhcp:servers', ['DHCP server IP address', ''], servers.map((ip) => ({
+  // DHCP Relay Server Table, at the foot of the page as on the switch: drawn
+  // by the DHCP Snooping card (paintSecurityPanel) while relay is on.
+  function paintDhcpServers(s, body, p, servers) {
+    secSub(s, body, 'DHCP Relay Server Table', servers.length ? '' : 'None yet: add the address of the server that should answer.');
+    if (servers.length) mountInto(body, s, p, 'dhcp:servers', ['DHCP server IP address', ''], servers.map((ip) => ({
       key: 's:' + ip,
       cells: [{ v: ip, mono: true },
-        { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('dhcp', e.currentTarget, s, '/api/dhcp/relay-server/remove', { ip }, 'Remove'), 'danger', null,
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('dhcp', e.currentTarget, s, '/api/dhcp/relay-server/remove', { ip }, 'Remove'), 'danger', null,
           { confirmText: 'Tap again to remove', explain: 'The switch stops passing requests to ' + ip + '.' })]), sig: 'rm' }]
     })));
     addRow(s, body, [['DHCP server IP address', '192.0.2.67', 16]], 'Add server', (btn, [ip]) => {
       if (!isIpv4(ip)) { toast('Enter the server as an IPv4 address like 192.0.2.67.', 'error'); return; }
       panelWrite('dhcp', btn, s, '/api/dhcp/relay-server/add', { ip }, 'Add server');
     });
-
-    // ---- VLANs ----
-    const on = new Set(relay.vlans || []);
-    const ids = Array.from(new Set([...((s.health && s.health.vlans) || []).map((v) => Number(v.index)), ...on]))
-      .filter((n) => Number.isInteger(n) && n >= 1).sort((a, b) => a - b);
-    const limit = relay.maxNonIpVlans != null && relay.nonIpVlans != null
-      ? ' A VLAN without an IP address on the switch can relay too; ' + relay.nonIpVlans + ' of ' + relay.maxNonIpVlans + ' such VLANs are in use.' : '';
-    sub('VLANs that relay', 'Requests are relayed from the VLANs turned on here.' + limit);
-    mountInto(body, s, p, 'dhcp:vlans', ['VLAN', 'Relay'], ids.map((v) => ({
-      key: 'v:' + v,
-      cells: [{ v: vlanLabel(s, v) },
-        toggleCell(on.has(v), (btn) => panelWrite('dhcp', btn, s, '/api/dhcp/relay-vlan', { vlan: v, on: !on.has(v) }, (on.has(v) ? 'Turn off' : 'Turn on') + ' relay'),
-          { danger: true, label: 'Relay on VLAN ' + v, confirmText: 'Tap again to stop relaying' })]
-    })));
   }
 
   // ---- DoS prevention ----
@@ -156,9 +133,9 @@
       settingRow('synmode', 'SYN protection mode', 'What the switch does when a port sends it more TCP SYN packets a second than the threshold below.',
         dos.synMode == null ? { v: 'Not reported' } : { cellNode: choiceSet(SYN_MODE_OPTS, dos.synMode, (v, btn) => set({ synMode: v }, 'Set')(btn), 'SYN protection mode'), sig: 'sm:' + dos.synMode }),
       settingRow('synthr', 'SYN protection threshold', 'SYN packets a second above which a port counts as under attack.',
-        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 1, 65535, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN protection threshold', { unit: 'pps', dflt: 80 }), sig: 't:' + dos.synThreshold }),
+        dos.synThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synThreshold, 20, 200, (n, btn) => set({ synThreshold: n }, 'Set')(btn), 'SYN protection threshold', { unit: 'pps', dflt: 80 }), sig: 't:' + dos.synThreshold }),
       settingRow('synrec', 'SYN protection period', 'Seconds before a port blocked for it opens again.',
-        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 1, 65535, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'SYN protection period', { unit: 's', dflt: 60 }), sig: 'r:' + dos.synRecovery })
+        dos.synRecovery == null ? { v: 'Not reported' } : { cellNode: numberSet(dos.synRecovery, 10, 600, (n, btn) => set({ synRecovery: n }, 'Set')(btn), 'SYN protection period', { unit: 's', dflt: 60 }), sig: 'r:' + dos.synRecovery })
     ]);
 
     sub('Martian Addresses', 'Packets from these source addresses are dropped.');
@@ -169,7 +146,7 @@
     mountInto(body, s, p, 'dos:martians', ['IP address', 'Mask', ''], mars.map((m) => ({
       key: 'm:' + m.ip + '/' + m.mask,
       cells: [{ v: m.ip, mono: true }, { v: m.mask, mono: true },
-        { cellNode: actGroup([actBtnConfirm('Remove', (e) => panelWrite('security', e.currentTarget, s, '/api/security/martian/remove', { ip: m.ip, mask: m.mask }, 'Remove'), 'danger', null,
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/martian/remove', { ip: m.ip, mask: m.mask }, 'Remove'), 'danger', null,
           { confirmText: 'Tap again to remove' })]), sig: 'rm' }]
     })));
     addRow(s, body, [['IP address', '203.0.113.0', 16], ['Mask', '255.255.255.0', 16]], 'Add range', (btn, [ip, mask]) => {

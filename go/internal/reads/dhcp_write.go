@@ -129,7 +129,7 @@ func logOID(name string) string {
 	panic(name)
 }
 
-// SetLogSettings is the rest of Log Settings: aggregator (on/off),
+// SetLogSettings is the rest of Log Settings: logging and aggregator (on/off),
 // aggregationSec (15-3600), flashThreshold (0 off, 1-99 percent), origin
 // (none, hostname, ipv4, ipv6, text) with originText, timestamp (local,
 // utc), milliseconds and showZone. One PDU, then the read-back decides.
@@ -146,6 +146,9 @@ func (r *R) SetLogSettings(p M) (M, error) {
 			return 0, Fail(key + " must be " + itoa(int(lo)) + " to " + itoa(int(hi)) + ".")
 		}
 		return int(n), nil
+	}
+	if is(p, "logging") {
+		add("logging", I(logOID("logging"), tvOf(p["logging"])), tvOf(p["logging"]))
 	}
 	if is(p, "aggregator") {
 		add("aggregator", I(logOID("aggregator"), tvOf(p["aggregator"])), tvOf(p["aggregator"]))
