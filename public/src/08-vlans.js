@@ -167,17 +167,27 @@
       const form = el('div', 'snmp-form acl-form');
       const sec = formSection('VLAN ' + vlan.id);
       const nameIn = el('input'); nameIn.type = 'text'; nameIn.maxLength = 32; nameIn.value = vlan.name || '';
-      sec.body.appendChild(field('Name', nameIn));
+      sec.body.appendChild(field('VLAN name', nameIn));
+      const trap = (((s._ports && s._ports.data) || {}).vlanTraps || []).find((t) => t.vlan === Number(vlan.id));
+      const trapBox = trap ? enableBox(trap.on, 'Link status SNMP traps') : null;
+      if (trapBox) sec.body.appendChild(field('Link status SNMP traps', trapBox.node));
       form.appendChild(sec.sec);
-      const { actions, apply } = applyActions('Save name');
+      const { actions, apply } = applyActions('Apply');
       const msg = el('div', 'port-detail-msg');
       apply.addEventListener('click', (ev) => {
         clear(msg);
         runButtonAction(ev.currentTarget, {
-          failLabel: 'Rename VLAN',
-          run: () => renameVlan(s, vlan.id, nameIn.value),
+          failLabel: 'Change VLAN ' + vlan.id,
+          run: async () => {
+            if (trapBox && trapBox.on() !== trap.on) {
+              const r = bulkOk(await snmpSetResult(s, { oid: LINK_OIDS.linkTrap + '.' + trap.ifIndex, type: 'Integer', value: trapBox.on() ? 1 : 2 }));
+              if (!r.ok) return r;
+              trap.on = trapBox.on();
+            }
+            return nameIn.value === (vlan.name || '') ? { ok: true } : renameVlan(s, vlan.id, nameIn.value);
+          },
           ok: (r) => r && r.ok,
-          error: (r) => { msg.appendChild(errLine('Could not rename \u2014 ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
+          error: (r) => { msg.appendChild(errLine('Could not save \u2014 ' + ((r && r.error) || 'the switch gave no reason'))); return (r && r.error) || 'the switch gave no reason'; },
           onApplied: () => { markConfigDirty(s, nameIn); s._vlanFlash = vlan.id; },
           settle: () => refreshVlanPanels(s, { vlansOnly: true })
         });
@@ -353,8 +363,10 @@
     const ports = (t) => { t = String(t == null ? '' : t).trim(); return !t || /^\(none\)$/i.test(t) ? 'None' : t; };
     const nameOf = (t) => { t = String(t == null ? '' : t).trim(); return !t || /^\(unnamed\)$/i.test(t) ? '—' : t; };
 
+    // Link Status SNMP Traps comes with the port settings read.
+    const traps = new Map((((s._ports && s._ports.data) || {}).vlanTraps || []).map((t) => [t.vlan, t]));
     const cols = ['VLAN ID', 'VLAN name', 'Originators']
-      .concat(anySvi ? ['VLAN interface state'] : [], ['Untagged ports', 'Tagged ports'])
+      .concat(anySvi ? ['VLAN interface state'] : [], ['Link status SNMP traps', 'Untagged ports', 'Tagged ports'])
       .concat(s.target ? [''] : []);
     // VLANs that just changed should flash (one-shot).
     const flashVids = new Set();
@@ -374,7 +386,8 @@
         const op = svi ? String(dv(svi.rlifPresentOperStatus) || '') : '';
         cells = cells.concat([svi ? { pill: /^up/i.test(op) ? 'good' : 'idle', v: /^up/i.test(op) ? 'Up' : 'Down' } : { v: '—' }]);
       }
-      cells.push({ v: ports(dv(r.untagged)), mono: true }, { v: ports(dv(r.tagged)), mono: true });
+      const trap = traps.get(vid);
+      cells.push({ v: trap ? onOffWord(trap.on) : '' }, { v: ports(dv(r.untagged)), mono: true }, { v: ports(dv(r.tagged)), mono: true });
       if (s.target) {
         const acts = [actBtn('Edit', open, '', 'Name, ports and address of VLAN ' + vid)];
         if (vid !== 1) {

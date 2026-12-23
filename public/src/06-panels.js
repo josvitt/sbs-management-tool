@@ -578,7 +578,7 @@
         pane.appendChild(buildInterfaceSettings(s, d, st, x ? { admin: x.st.cls === 'shut' ? 'down' : 'up', words: x.st.up ? 'Up' : 'Down', prot: x.pf && x.pf.prot } : null));
         closeBeside(pane);
       }).catch((e) => { clear(pane); pane.appendChild(errLine('Could not read settings: ' + e.message)); });
-    } }) }, acl: { tab: 'acl' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { make: (s, d, i) => stpPortTab(s, i, 'stp') }, qos: { make: (s, d, i) => qosPortTab(s, i, 'trust') },
+    } }) }, acl: { tab: 'acl' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { make: (s, d, i) => stpPortTab(s, i, 'stp') }, qos: { make: (s, d, i) => qosPortTab(s, i, 'trust') }, defcos: { make: (s, d, i) => qosPortTab(s, i, 'cos') },
     security: { parts: ['portsec'], label: 'Port Security' }, dot1x: { make: (s, d) => ({ label: 'Port Authentication', fill: (pane) => pane.appendChild(buildDot1xEditor(s, d, 'port')) }) },
     dot1xhost: { make: (s, d) => ({ label: 'Host and Session Authentication', fill: (pane) => pane.appendChild(buildDot1xEditor(s, d, 'host')) }) },
     dhcptrust: { make: (s, d, i) => secPortTab(s, i, 'dhcp') }, arptrust: { make: (s, d, i) => secPortTab(s, i, 'arp') }, ipsgport: { make: (s, d, i) => secPortTab(s, i, 'ipsg') },

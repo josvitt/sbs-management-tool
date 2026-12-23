@@ -974,6 +974,31 @@
     const ctlSel = el('select'); ctlSel._words = true;
     for (const o of CONTROL_OPTS) { const op = el('option', '', o.label); op.value = String(o.value); if (o.value === d.controlCode) op.selected = true; ctlSel.appendChild(op); }
     if (shows('port')) grid.appendChild(field('Administrative port control', ctlSel));
+    // The rest of the page's dialog (the portfeatures read), one control a
+    // setting: more.<key> says what to send, or undefined when it is unchanged.
+    const now = (((s._ports && s._ports.data) || {}).dot1x || []).find((x) => x.ifIndex === Number(detail.ifIndex)) || null;
+    const more = {};
+    const addOn = (key, label) => {
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!now[key];
+      more[key] = () => (cb.checked === !!now[key] ? undefined : cb.checked);
+      return field(label, enableWrap(cb, label));
+    };
+    const addWords = (key, label, words) => {
+      const pick = wordsInput(Object.keys(words).map((k) => ({ label: words[k], value: k })), now[key]);
+      more[key] = () => (pick.value === now[key] ? undefined : pick.value);
+      return field(label, pick);
+    };
+    const addNumber = (f) => {
+      const box = textInput(now[f.id] == null ? '' : String(now[f.id])); box.size = 11; box.inputMode = 'numeric'; box.setAttribute('aria-label', f.label);
+      more[f.id] = () => {
+        const v = box.value.trim(), n = Number(v);
+        if (v === '' || n === now[f.id]) return undefined;
+        if (!/^\d+$/.test(v) || !((f.zero && n === 0) || (n >= f.min && n <= f.max))) throw new Error(f.label + ' takes ' + (f.zero ? '0, or ' : '') + f.min + ' to ' + f.max + '.');
+        return n;
+      };
+      return field(f.label, numberHint(box, f.hint));
+    };
+    if (shows('port') && now) grid.appendChild(addWords('direction', 'Control direction', D1X_DIRECTION));
     const hmSel = el('select'); hmSel._words = true;
     for (const o of HOSTMODE_OPTS) { const op = el('option', '', o.label); op.value = String(o.value); if (o.value === d.hostModeCode) op.selected = true; hmSel.appendChild(op); }
     if (shows('host')) grid.appendChild(field('Host authentication', hmSel));
@@ -1003,7 +1028,30 @@
     const portNum = Number(detail.ifIndex);
     const gvWasOn = portBitSet(gvHex, portNum);
     const gvCb = el('input'); gvCb.type = 'checkbox'; gvCb.checked = gvWasOn;
-    if (shows('port')) for (const [label, cb] of [['Guest VLAN', gvCb]].concat(guestAt)) grid.appendChild(field(label, enableWrap(cb, label)));
+    if (shows('port')) for (const [label, cb] of [['Guest VLAN', gvCb], null].concat(guestAt)
+      .map((x) => x || ['', null])) grid.appendChild(cb ? field(label, enableWrap(cb, label)) : (now ? addOn('openAccess', 'Open access') : el('span')));
+    if (shows('port') && now) {
+      grid.appendChild(addOn('reauth', 'Periodic reauthentication'));
+      grid.appendChild(addNumber(D1X_NUMBERS[0]));
+      if (part) {
+        const again = el('input'); again.type = 'checkbox';
+        more.reauthNow = () => (again.checked ? true : undefined);
+        grid.appendChild(field('Reauthenticate now', enableWrap(again, 'Reauthenticate now')));
+      }
+      grid.appendChild(field('Authenticator state', el('span', 'set-value', camelWords(now.state || '') || '\u2014')));
+      if (now.timeRange) grid.appendChild(field('Time range', el('span', 'set-value', now.timeRange + (now.timeRangeActive ? ', active' : ', inactive'))));
+      for (const f of D1X_NUMBERS.slice(1)) grid.appendChild(addNumber(f));
+    }
+    // Only while Host authentication is Single Host: the switch refuses them otherwise.
+    const VIOLATION_KEYS = ['violation', 'violationTrap', 'violationTrapSec'];
+    if (shows('host') && now && now.violation != null) {
+      const nodes = [subHead('Single Host Violation Settings', '').node, addWords('violation', 'Action on violation', D1X_VIOLATION), addOn('violationTrap', 'Traps'),
+        addNumber({ id: 'violationTrapSec', label: 'Trap frequency', min: 1, max: 1000000, hint: 'sec (Range: 1 - 1000000, Default: 10)' })];
+      const show = () => { for (const n of nodes) n.hidden = hmSel.value !== '1'; };
+      nodes.forEach((n) => grid.appendChild(n));
+      hmSel.addEventListener('change', show);
+      show();
+    }
     box.appendChild(grid);
 
     const { actions, apply, msg } = applyActions('Apply');
@@ -1045,7 +1093,11 @@
       const newMethodSet = new Set(['eapol', 'mac', 'web'].filter((m) => methodCbs[m].checked));
       const newMethod = methodToEnum(newMethodSet);
       const methodChanged = newMethod != null && newMethod !== d.methodCode;
-      if (!ctlChanged && !hmChanged && !gvChanged && !methodChanged) { msg.appendChild(el('div', 'card-sub', 'No changes.')); return; }
+      const extra = {};
+      try { for (const k of Object.keys(more)) { const v = more[k](); if (v !== undefined) extra[k] = v; } } catch (e) { toast(e.message, 'error'); return; }
+      if (newHm !== 1) for (const k of VIOLATION_KEYS) delete extra[k];
+      const extraChanged = Object.keys(extra).length > 0;
+      if (!ctlChanged && !hmChanged && !gvChanged && !methodChanged && !extraChanged) { msg.appendChild(el('div', 'card-sub', 'No changes.')); return; }
       runButtonAction(ev.currentTarget, {
         failLabel: '802.1X change',
         run: async () => {
@@ -1057,6 +1109,11 @@
               if (newCtl !== 3) await setOne(ctlOid, newCtl);
             } else if (ctlChanged) {
               await setOne(ctlOid, newCtl);
+            }
+            // After the host mode: the switch takes the violation settings only in Single Host.
+            if (extraChanged) {
+              const r = await sidePost('/api/ports/dot1x', Object.assign({ target: s.target, ifIndex: Number(detail.ifIndex) }, extra));
+              if (!r || !r.ok) throw new Error((r && r.error) || 'the switch gave no reason');
             }
             if (methodChanged) await setOne(PORT_METHOD_OID + '.' + detail.ifIndex, newMethod);
             if (gvChanged) {
@@ -1079,7 +1136,7 @@
         settle: async (r) => {
           await reread();
           if (r.gvChanged) { await refreshScalars(s, { rldot1xGuestVlanPorts: GUEST_VLAN_PORTS_OID }); }
-          return refreshTables(s, ['dot1xPortCfg', 'dot1xHostMode', 'dot1xPortMethod']);
+          return Promise.all([refreshTables(s, ['dot1xPortCfg', 'dot1xHostMode', 'dot1xPortMethod']), extraChanged ? panelLoad(s, 'portfeatures') : null]);
         }
       });
     });

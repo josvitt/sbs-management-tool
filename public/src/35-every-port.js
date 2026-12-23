@@ -14,7 +14,7 @@
   // view's own key unless named. `risky` warns about a port toward another switch.
   const EP_VIEWS = [
     { key: 'status', label: 'Port Settings', readers: ['portfeatures'] },
-    { key: 'lag', label: 'LAG Settings', readers: [], lags: 'only', focus: 'status', form: 'status' },
+    { key: 'lag', label: 'LAG Settings', readers: ['portfeatures'], lags: 'only', focus: 'status', form: 'status' },
     { key: 'vlans', label: 'Port VLAN Membership', readers: [], lags: true },
     { key: 'poe', label: 'PoE Settings', readers: ['portfeatures'], only: (x) => !!(x.pf && x.pf.poe) },
     { key: 'security', label: 'Port Security', readers: ['portfeatures'], lags: true },
@@ -22,18 +22,20 @@
       risky: 'faces another switch. Turning spanning tree off or BPDU guard on there can cut this app off.' },
     { key: 'rstp', label: 'RSTP Interface Settings', readers: ['stpsettings'], lags: true },
     { key: 'qos', label: 'Interface Settings', readers: ['qos'], lags: true },
+    { key: 'defcos', label: 'Interface CoS Configuration', readers: ['qos'], lags: true },
     { key: 'dhcptrust', label: 'DHCP Snooping Trusted Interfaces', readers: ['security'], lags: true },
     { key: 'arptrust', label: 'ARP Inspection Interface Settings', readers: ['security'], lags: true },
     { key: 'ipsgport', label: 'IP Source Guard Interface Settings', readers: ['security'], lags: true },
-    { key: 'dot1x', label: 'Port Authentication', readers: [],
+    { key: 'dot1x', label: 'Port Authentication', readers: ['portfeatures'],
       risky: 'faces another switch. If it cannot sign in, that link stops, and with it this app’s connection.' },
-    { key: 'dot1xhost', label: 'Host and Session Authentication', readers: [] },
+    { key: 'dot1xhost', label: 'Host and Session Authentication', readers: ['portfeatures'] },
     { key: 'storm', label: 'Storm Control Settings', readers: ['portfeatures'] },
     { key: 'lldp', label: 'LLDP Port Settings', readers: ['portfeatures'] },
     { key: 'udld', label: 'UDLD Interface Settings', readers: ['portfeatures'] },
     { key: 'green', label: 'Green Ethernet Port Settings', readers: ['portfeatures'] },
     { key: 'oui', label: 'Telephony OUI Interface', readers: [], lags: true }
   ];
+  const COS_OPTS = Array.from({ length: 8 }, (_, i) => ({ label: String(i), value: String(i) }));
   // The view a card shows: the one its page names (BUILTIN `pages`), or its own.
   const epView = (s, p) => {
     const spec = pageSpecOf(s, p.key);
@@ -50,7 +52,7 @@
   }
 
   // The 802.1X port control as words (dot1xAuthAuthControlledPortControl).
-  const D1X_CONTROL_WORDS = { 'force-unauthorized': 'Force Unauthorized', forceUnauthorized: 'Force Unauthorized', auto: 'Auto', 'force-authorized': 'Force Authorized', forceAuthorized: 'Force Authorized' };
+  const D1X_CONTROL_WORDS = { 'force-unauth': 'Force Unauthorized', 'force-auth': 'Force Authorized', 'force-unauthorized': 'Force Unauthorized', forceUnauthorized: 'Force Unauthorized', auto: 'Auto', 'force-authorized': 'Force Authorized', forceAuthorized: 'Force Authorized' };
   // rldot1xAuthenticationPortMethod's values that include each kind of check.
   const D1X_METHOD_SETS = { eapol: [1, 2, 5, 7], mac: [2, 3, 6, 7], web: [4, 5, 6, 7] };
 
@@ -145,7 +147,9 @@
           udld: ((pf.udld && pf.udld.ports) || []).find((x) => x.ifIndex === ifx) || null,
           green: ((pf.green && pf.green.ports) || []).find((x) => x.ifIndex === ifx) || null,
           eee: ((pf.eee && pf.eee.ports) || []).find((x) => x.ifIndex === ifx) || null,
-          prot: (pf.protected || []).find((x) => x.ifIndex === ifx) || null
+          prot: (pf.protected || []).find((x) => x.ifIndex === ifx) || null,
+          link: (pf.links || []).find((x) => x.ifIndex === ifx) || null,
+          d1: (pf.dot1x || []).find((x) => x.ifIndex === ifx) || null
         },
         voice: (h.voicePorts || []).find((v) => String(v.index) === String(ifx)) || null
       }, settingsOf(ifx));
@@ -162,8 +166,8 @@
         st: frontPortState(r, null),
         detail: buildChannelDetail(s, h, ifx, name),
         uplink: D.uplinks.get(name) || D.uplinks.get(String(ifx)) || null,
-        // Of the port settings a LAG takes, only port security is read for it.
-        pf: pf && { lock: (pf.security || []).find((x) => x.ifIndex === ifx) || null },
+        // Of the port settings a LAG takes, port security and its link settings are read for it.
+        pf: pf && { lock: (pf.security || []).find((x) => x.ifIndex === ifx) || null, link: (pf.links || []).find((x) => x.ifIndex === ifx) || null },
         voice: (h.voicePorts || []).find((v) => String(v.index) === String(ifx)) || null
       }, settingsOf(ifx));
     });
@@ -205,28 +209,37 @@
   // second header row names its groups: [title, how many columns].
   function epColumns(view) {
     return {
-      status: { cols: ['Operational Status', 'Port Speed', 'LAG', 'Protection State', 'Port Description'] },
-      lag: { cols: ['Description', 'Status', 'Speed'] },
-      vlans: { cols: ['Mode', 'Administrative VLANs', 'LAG'] },
-      poe: { cols: ['Administrative Status', 'Operational Status', 'Time Range', 'Priority Level', 'Class', 'Force Power', 'Max Power Allocation (mW)', 'Power (mW)'] },
+      status: { cols: ['Port Type', 'Operational Status', 'Link Status SNMP Traps', 'Port Speed', 'Duplex Mode', 'LAG', 'Protection State', 'Port Description'] },
+      lag: { cols: ['Description', 'Type', 'Status', 'Link Status SNMP Traps', 'Auto Negotiation', 'Speed', 'Flow Control'] },
+      vlans: { cols: ['Mode', 'Administrative VLANs', 'Operational VLANs', 'LAG'] },
+      poe: { cols: ['Administrative Status', 'Operational Status', 'Time Range', 'Priority Level', 'Administrative Power Allocation (mW)', 'Class', 'Force Power', 'Force Four Pair', 'Max Power Allocation (mW)', 'Power (mW)', 'PoE Standard'] },
       security: { cols: ['Interface Status', 'Learning Mode', 'Max No. of Addresses Allowed', 'Action on Violation', 'Trap', 'Trap Frequency (sec)'] },
       stp: { cols: ['STP', 'Edge Port', 'Root Guard', 'BPDU Guard', 'BPDU Handling', 'Port Role', 'Path Cost', 'Priority', 'Port State', 'Designated Bridge ID', 'Designated Port ID', 'Designated Cost', 'Forward Transitions', 'LAG'] },
       rstp: { cols: ['Point-to-Point Administrative Status', 'Point-to-Point Operational Status', 'Port Role', 'Mode', 'Fast Link Operational Status', 'Port Status'] },
       qos: { cols: ['QoS State'] },
+      defcos: { cols: ['Default CoS'] },
       dhcptrust: { cols: ['Trusted Interface'] },
       arptrust: { cols: ['Trusted Interface'] },
       ipsgport: { cols: ['IP Source Guard', 'DHCP Snooping Trusted Interface'] },
-      dot1x: { cols: ['Current Port Control', 'Administrative Port Control', '802.1x Based Authentication', 'MAC Based Authentication', 'Web Based Authentication'] },
-      dot1xhost: { cols: ['Host Authentication'] },
+      dot1x: { cols: ['Current Port Control', 'Administrative Port Control', 'Control Direction', 'RADIUS VLAN Assignment', 'Guest VLAN', 'Open Access', '802.1x Based Authentication', 'MAC Based Authentication', 'Web Based Authentication',
+        'Periodic Reauthentication', 'Reauthentication Period', 'Authenticator State', 'Time Range', 'Maximum WBA Login Attempts', 'WBA Silence Period', 'Max Hosts', 'Quiet Period', 'Resending EAP', 'Max. EAP Requests', 'Supplicant Timeout', 'Server Timeout'] },
+      dot1xhost: { cols: ['Host Authentication', 'Action on Violation', 'Traps', 'Trap Frequency', 'Number of Violations'], groups: [['', 1], ['Single Host', 4]] },
       storm: { cols: ['State', 'Rate Threshold', 'Trap', 'Shutdown', 'State', 'Type', 'Rate Threshold', 'Trap', 'Shutdown', 'State', 'Rate Threshold', 'Trap', 'Shutdown'],
         groups: [['Unknown Unicast', 4], ['Multicast', 5], ['Broadcast', 4]] },
-      lldp: { cols: ['Administrative Status', 'Selected Optional TLVs'] },
+      lldp: { cols: ['Administrative Status', 'SNMP Notification', 'Selected Optional TLVs', 'Management IP Address Mode'] },
       udld: { cols: ['UDLD State', 'Bidirectional State', 'Number of Neighbors'] },
-      green: { cols: ['Administrative', 'Operational', 'Reason', 'Administrative', 'Operational', 'Reason', 'Administrative', 'Operational', 'EEE Support on Remote'],
-        groups: [['Energy Detect', 3], ['Short Reach', 3], ['802.3 Energy Efficient Ethernet (EEE)', 3]] },
+      green: { cols: ['Administrative', 'Operational', 'Reason', 'Administrative', 'Operational', 'Reason', 'Cable Length', 'Administrative', 'Operational', 'LLDP Administrative', 'LLDP Operational', 'EEE Support on Remote'],
+        groups: [['Energy Detect', 3], ['Short Reach', 4], ['802.3 Energy Efficient Ethernet (EEE)', 5]] },
       oui: { cols: ['Administrative', 'Operational', 'Telephony OUI QoS Mode'], groups: [['Telephony OUI VLAN Membership', 2], ['', 1]] }
     }[view];
   }
+  // The switch's names for a port's kind, its RADIUS VLAN Assignment, where
+  // 802.1X blocks traffic, and the state of its authenticator.
+  const portTypeWords = (l, isLag) => (l && l.type ? l.type + (isLag ? '-Eth' : (l.medium ? (/fiber/i.test(l.medium) ? '-Fiber' : '-Copper') : '')) : '—');
+  const D1X_RADIUS_VLAN = { disable: 'Disable', reject: 'Reject', static: 'Static' };
+  const D1X_DIRECTION = { both: 'Both', in: 'Ingress Only' };
+  const D1X_VIOLATION = { discard: 'Protect (Discard)', forward: 'Restrict (Forward)', shutdown: 'Shutdown' };
+  const LLDP_MGMT_WORDS = { auto: 'Auto Advertise', none: 'None', manual: 'Manual Advertise' };
   const enWord = (on) => ({ v: on == null ? '—' : (on ? 'Enabled' : 'Disabled') });
   // The switch's names for a port's place in RSTP and its state.
   const STP_STATE_WORDS = { 1: 'Disabled', 2: 'Discarding', 3: 'Listening', 4: 'Learning', 5: 'Forwarding', 6: 'Broken' };
@@ -239,23 +252,30 @@
     const sw = x.detail.sw || {};
     switch (view) {
       case 'status': return [
+        !x.pf ? wait : { v: portTypeWords(x.pf.link) },
         { pill: x.st.up ? 'good' : (x.st.fault ? 'crit' : 'idle'), v: x.st.cls === 'shut' ? 'Down (shut down)' : (x.st.up ? 'Up' : 'Down') },
+        !x.pf ? wait : enWord(x.pf.link && x.pf.link.trap),
         { v: x.st.up ? speedWords(x.r.rlifPresentHighSpeed) : '—', mono: true },
+        !x.pf ? wait : { v: x.st.up && x.pf.link && x.pf.link.duplex ? sentenceCase(x.pf.link.duplex) : '—' },
         lagCell,
         !x.pf ? wait : (x.pf.prot ? { v: x.pf.prot.on ? 'Protected' : 'Unprotected' } : none),
         { v: String(dv(x.r.rlifPresentAlias) || '').trim() || (x.uplink ? 'Faces ' + x.uplink : '') }];
       case 'lag': {
         const oper = String(dv((x.r || {}).rlifPresentOperStatus) || '').toLowerCase();
         const up = x.st ? x.st.up : /up|^1$/.test(oper);
-        return [{ v: String(dv((x.r || {}).rlifPresentAlias) || '').trim() }, { pill: up ? 'good' : 'idle', v: up ? 'Up' : 'Down' },
-          { v: up ? speedWords((x.r || {}).rlifPresentHighSpeed) : '—', mono: true }];
+        const l = x.pf && x.pf.link;
+        const cell = (c) => (!x.pf ? wait : c);
+        return [{ v: String(dv((x.r || {}).rlifPresentAlias) || '').trim() }, cell({ v: portTypeWords(l, true) }), { pill: up ? 'good' : 'idle', v: up ? 'Up' : (Number(dv((x.r || {}).rlifPresentOperStatus)) === 6 || !(x.r || {}).rlifPresentOperStatus ? 'Not Present' : 'Down') },
+          cell(enWord(l && l.trap)), cell({ v: l && l.autoneg ? (l.autoneg === 'on' ? 'Enabled' : 'Disabled') : '—' }),
+          { v: up ? speedWords((x.r || {}).rlifPresentHighSpeed) : '—', mono: true }, cell({ v: l && l.flow ? (l.flow === 'off' ? 'Disabled' : 'Enabled') : '—' })];
       }
       case 'vlans': {
         if (sw.l2l3 === 'L3') return [{ v: 'Layer 3' }, none, lagCell];
         const pvid = String((sw.untagged || [])[0] || '');
         const tagged = (sw.tagged || []).filter((v) => String(v) !== pvid);
         const words = (sw.untagged || []).map((v) => v + 'U' + (String(v) === pvid ? 'P' : '')).concat(tagged.length > 8 ? [rangeOf(tagged) + ' T'] : tagged.map((v) => v + 'T'));
-        return [{ v: sentenceCase(sw.mode || '') || '—' }, { v: words.join(', ') || '—' }, lagCell];
+        const oper = (words.length ? words.join(', ') : '') || '—';
+        return [{ v: sentenceCase(sw.mode || '') || '—' }, { v: oper }, { v: x.st.up ? oper : '—' }, lagCell];
       }
       case 'poe': {
         if (!x.pf) return all(wait);
@@ -264,8 +284,8 @@
         const fault = poeFaultAt(p.detection, x.st.up);
         return [enWord(!!p.admin),
           { pill: !p.admin ? 'idle' : (fault ? 'crit' : (p.detection === 'deliveringPower' ? 'good' : 'idle')), v: !p.admin ? 'Off' : sentenceCase(poeStatusWords(p.detection, x.st.up)) },
-          { v: p.timeRange || '' }, { v: sentenceCase(p.priority || '') || '—' }, { v: p.powerClass == null ? '' : String(p.powerClass) },
-          enWord(p.forceOn), { v: p.limitMw ? String(p.limitMw) : '—', mono: true }, { v: String(p.powerMw || 0), mono: true }];
+          { v: p.timeRange || '' }, { v: sentenceCase(p.priority || '') || '—' }, { v: p.limitMw ? String(p.limitMw) : '—', mono: true }, { v: p.powerClass == null ? '' : String(p.powerClass) },
+          enWord(p.forceOn), enWord(p.fourPair), { v: p.maxMw || p.operLimitMw ? String(p.maxMw || p.operLimitMw) : '—', mono: true }, { v: String(p.powerMw || 0), mono: true }, { v: POE_TYPE_WORDS[p.poeType] || '—' }];
       }
       case 'security': {
         if (!x.pf) return all(wait);
@@ -314,7 +334,7 @@
         if (!l) return all(none);
         const sends = [];
         for (const set of ['basic', 'dot3']) for (const k of (l.sends && l.sends[set]) || []) { const it = LLDP_ITEMS[set].find(([id]) => id === k); if (it) sends.push(it[1]); }
-        return [{ v: LLDP_WORDS[l.admin] || l.admin || '—' }, { v: sends.join(', ') }];
+        return [{ v: LLDP_WORDS[l.admin] || l.admin || '—' }, enWord(l.notify), { v: sends.join(', ') }, { v: LLDP_MGMT_WORDS[l.mgmtAddress] || '—' }];
       }
       case 'udld': {
         if (!x.pf) return all(wait);
@@ -327,7 +347,8 @@
         if (!x.pf) return all(wait);
         const g = x.pf.green, e = x.pf.eee;
         const kind = (k) => (g && g[k] ? [enWord(g[k].admin), enWord(g[k].oper), { v: g[k].reason && g[k].reason !== 'unknown' ? sentenceCase(GREEN_REASON_WORDS[g[k].reason] || g[k].reason) : '' }] : [none, none, none]);
-        return kind('energyDetect').concat(kind('shortReach'), e ? [enWord(e.admin), enWord(e.oper), { v: e.remote ? 'Yes' : 'No' }] : [none, none, none]);
+        return kind('energyDetect').concat(kind('shortReach'), { v: (g && CABLE_WORDS[g.cable]) || '—' },
+          e ? [enWord(e.admin), enWord(e.oper), enWord(e.lldpAdmin), enWord(e.lldpOper), { v: e.remote ? 'Yes' : 'No' }] : [none, none, none, none, none]);
       }
       case 'oui': {
         const v = x.voice;
@@ -337,18 +358,30 @@
         return [enWord(on), { v: code(v.vlanVoiceOUIBasedPortCurrentMembership) === 1 ? 'Active' : 'Inactive' },
           { v: code(v.vlanVoiceOUIBasedPortQosMode) === 2 ? 'All' : 'Telephony Source MAC Address' }];
       }
+      case 'defcos': return x.qos === null ? [wait] : [x.qos && x.qos.defaultCos != null ? { v: String(x.qos.defaultCos), mono: true } : none];
       case 'qos': return x.qos === null ? [wait] : [x.qos ? enWord(!!x.qos.trust) : none];
       case 'dhcptrust': return [x.trust ? { v: x.trust.dhcp ? 'Yes' : 'No' } : wait];
       case 'arptrust': return [x.trust ? { v: x.trust.arp ? 'Yes' : 'No' } : wait];
       case 'ipsgport': return x.trust ? [enWord(x.ipsg), { v: x.trust.dhcp ? 'Yes' : 'No' }] : [wait, wait];
-      case 'dot1xhost': { const d1 = x.detail.dot1x; const o = d1 && HOSTMODE_OPTS.find((y) => y.value === Number(d1.hostModeCode)); return [o ? { v: o.label } : none]; }
+      case 'dot1xhost': { const d1 = x.detail.dot1x; const o = d1 && HOSTMODE_OPTS.find((y) => y.value === Number(d1.hostModeCode)); 
+        const n = x.pf && x.pf.d1;
+        // The switch counts violations in Single Host mode alone.
+        return [o ? { v: o.label } : none].concat(!x.pf ? [wait, wait, wait, wait] : (n ? [{ v: D1X_VIOLATION[n.violation] || '—' }, enWord(n.violationTrap), { v: n.violationTrapSec == null ? '—' : String(n.violationTrapSec), mono: true }, { v: n.violations == null ? '—' : String(n.violations), mono: true }] : [none, none, none, none])); }
       case 'dot1x': {
         const d1 = x.detail.dot1x;
         if (!d1) return all(none);
         const m = Number(d1.methodCode);
         const has = (bit) => (d1.methodCode == null ? none : enWord(D1X_METHOD_SETS[bit].includes(m)));
+        const n = (x.pf && x.pf.d1) || null;
+        const cell = (f) => (!x.pf ? wait : (n ? f(n) : none));
+        const num = (v, zero) => ({ v: v == null ? '—' : (zero && !v ? zero : String(v)), mono: true });
+        const guest = (s.health && s.health.scalars && s.health.scalars.rldot1xGuestVlanPorts) || null;
+        const guestHex = guest ? String(guest.value !== undefined ? guest.value : guest.display || '').replace(/0x|\s|\(hex\)|"/gi, '') : '';
         return [{ v: sentenceCase(String(d1.status || '')) || '—' }, { v: D1X_CONTROL_WORDS[d1.control] || sentenceCase(d1.control || '') || '—' },
-          has('eapol'), has('mac'), has('web')];
+          cell((y) => ({ v: D1X_DIRECTION[y.direction] || '—' })), cell((y) => ({ v: D1X_RADIUS_VLAN[y.radiusVlan] || '—' })), enWord(portBitSet(guestHex, x.ifx)), cell((y) => enWord(y.openAccess)),
+          has('eapol'), has('mac'), has('web'),
+          cell((y) => enWord(y.reauth)), cell((y) => num(y.reauthSec)), cell((y) => ({ v: camelWords(y.state || '') || '—' })), cell((y) => ({ v: y.timeRange ? y.timeRange + (y.timeRangeActive ? ', active' : ', inactive') : '' })),
+          cell((y) => num(y.maxLogins, 'Infinite')), cell((y) => num(y.silenceSec, 'Infinite')), cell((y) => num(y.maxHosts, 'Infinite')), cell((y) => num(y.quietSec)), cell((y) => num(y.txSec)), cell((y) => num(y.maxReq)), cell((y) => num(y.suppSec)), cell((y) => num(y.serverSec))];
       }
     }
     return [];
@@ -627,6 +660,26 @@
   // The three kinds of traffic on Storm Control Settings, in its order.
   const STORM_KINDS = [['uu', 'Unknown Unicast', ['unknownUnicast']], ['mc', 'Multicast', ['multicastAll', 'multicastRegistered', 'multicastUnregistered']], ['bc', 'Broadcast', ['broadcast']]];
 
+  // Port Authentication's numbers, in the dialog's order: 0 is the page's Infinite.
+  const D1X_NUMBERS = [
+    { id: 'reauthSec', label: 'Reauthentication period', min: 300, max: 2147483647, unit: 'sec', hint: 'sec (Range: 300 - 2147483647, Default: 3600)' },
+    { id: 'maxLogins', label: 'Maximum WBA login attempts', min: 3, max: 10, zero: true, hint: '(Range: 3 - 10, 0 for Infinite)' },
+    { id: 'silenceSec', label: 'Maximum WBA silence period', min: 60, max: 65535, zero: true, hint: 'sec (Range: 60 - 65535, 0 for Infinite)' },
+    { id: 'maxHosts', label: 'Max hosts', min: 1, max: 2147483647, zero: true, hint: '(Range: 1 - 2147483647, 0 for Infinite; needs Multiple Sessions host authentication)' },
+    { id: 'quietSec', label: 'Quiet period', min: 10, max: 65535, hint: 'sec (Range: 10 - 65535, Default: 60)' },
+    { id: 'txSec', label: 'Resending EAP', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' },
+    { id: 'maxReq', label: 'Max EAP requests', min: 1, max: 10, hint: '(Range: 1 - 10, Default: 2)' },
+    { id: 'suppSec', label: 'Supplicant timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' },
+    { id: 'serverSec', label: 'Server timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' }
+  ];
+  const LLDP_MGMT_OPTS = [{ label: LLDP_MGMT_WORDS.auto, value: 'auto' }, { label: LLDP_MGMT_WORDS.none, value: 'none' }];
+  // The picked 802.1X port settings as /api/ports/dot1x takes them.
+  const d1xBody = (v, keys) => {
+    const b = {};
+    for (const k of keys) if (v[k] != null && v[k] !== '') b[k] = ['openAccess', 'reauth', 'violationTrap'].includes(k) ? v[k] === '1' : (/^\d+$/.test(v[k]) ? Number(v[k]) : v[k]);
+    return b;
+  };
+
   /**
    * One form for several ports, for each table: `fields` are the Edit
    * dialog's own, in its order and words; write(s, port, picked) sends what
@@ -680,14 +733,18 @@
     ipsgport: { what: 'IP Source Guard', settle: readSec, fields: [{ id: 'on', label: 'IP Source Guard', opts: leaveOn }],
       risky: (v) => v.on === '1', risk: 'Devices on these ports without a binding lose access.',
       write: (s, x, v) => sendTo(s, '/api/security/ipsg-port', x, { on: v.on === '1' }) },
-    dot1x: { what: 'port authentication', settle: (s) => refreshTables(s, ['dot1xPortCfg', 'dot1xPortMethod']),
+    dot1x: { what: 'port authentication', settle: (s) => Promise.all([refreshTables(s, ['dot1xPortCfg', 'dot1xPortMethod']), readPorts(s)]),
       risky: (v) => !!v.ctl, risk: 'Devices on these ports may lose access.',
       fields: [{ id: 'ctl', label: 'Administrative port control', opts: () => CONTROL_OPTS.map((o) => ({ label: o.label, value: String(o.value) })) },
-        { id: 'eapol', label: '802.1x based authentication', opts: leaveOn }, { id: 'mac', label: 'MAC based authentication', opts: leaveOn }, { id: 'web', label: 'Web based authentication', opts: leaveOn }],
+        { id: 'direction', label: 'Control direction', opts: wordOpts(D1X_DIRECTION) }, { id: 'openAccess', label: 'Open access', opts: leaveOn },
+        { id: 'eapol', label: '802.1x based authentication', opts: leaveOn }, { id: 'mac', label: 'MAC based authentication', opts: leaveOn }, { id: 'web', label: 'Web based authentication', opts: leaveOn },
+        { id: 'reauth', label: 'Periodic reauthentication', opts: leaveOn }].concat(D1X_NUMBERS.map((f) => ({ id: f.id, label: f.label, num: [f.zero ? 0 : f.min, f.max], hint: f.hint }))),
       note: 'Don\u2019t ask 802.1X on the port this PC reaches the switch through.',
       write: async (s, x, v) => {
         const d1 = x.detail.dot1x;
         if (!d1) return { skip: true };
+        const more = d1xBody(v, ['direction', 'openAccess', 'reauth'].concat(D1X_NUMBERS.map((f) => f.id)));
+        if (Object.keys(more).length) { const r = await sendTo(s, '/api/ports/dot1x', x, more); if (!r.ok) return r; }
         if (v.ctl) {
           const r = bulkOk(await snmpSetResult(s, { oid: DOT1X_CONTROL_OID + '.' + x.ifx, type: 'Integer', value: Number(v.ctl) }));
           if (!r.ok) return r;
@@ -701,19 +758,27 @@
         }
         return { ok: true };
       } },
-    dot1xhost: { what: 'host authentication', settle: (s) => refreshTables(s, ['dot1xPortCfg', 'dot1xHostMode']),
-      fields: [{ id: 'mode', label: 'Host authentication', opts: () => HOSTMODE_OPTS.map((o) => ({ label: o.label, value: String(o.value) })) }],
+    dot1xhost: { what: 'host authentication', settle: (s) => Promise.all([refreshTables(s, ['dot1xPortCfg', 'dot1xHostMode']), readPorts(s)]),
+      fields: [{ id: 'mode', label: 'Host authentication', opts: () => HOSTMODE_OPTS.map((o) => ({ label: o.label, value: String(o.value) })) },
+        { head: 'Single Host Violation Settings' }, { id: 'violation', label: 'Action on violation', opts: wordOpts(D1X_VIOLATION) }, { id: 'violationTrap', label: 'Traps', opts: leaveOn },
+        { id: 'violationTrapSec', label: 'Trap frequency', num: [1, 1000000], hint: 'sec (Range: 1 - 1000000, Default: 10)' }],
       // The switch takes a new host mode only while the port is force-authorized,
       // so its control is set to that and put back.
       write: async (s, x, v) => {
         const d1 = x.detail.dot1x;
         if (!d1) return { skip: true };
+        const more = d1xBody(v, ['violation', 'violationTrap', 'violationTrapSec']);
+        // The violation settings are the Single Host mode's: the switch refuses
+        // them in another, so they go after a change to it.
+        const violation = async () => (Object.keys(more).length ? sendTo(s, '/api/ports/dot1x', x, more) : { ok: true });
+        if (Object.keys(more).length && String(v.mode || d1.hostModeCode) !== '1') return { ok: false, error: 'the violation settings need Single Host authentication' };
+        if (!v.mode) return violation();
         const ctl = (n) => snmpSetResult(s, { oid: DOT1X_CONTROL_OID + '.' + x.ifx, type: 'Integer', value: n }).then(bulkOk);
         const was = Number(d1.controlCode);
         if (was !== 3) { const r = await ctl(3); if (!r.ok) return r; }
         const res = bulkOk(await snmpSetResult(s, { oid: SWIF_HOSTMODE_OID + '.' + x.ifx, type: 'Integer', value: Number(v.mode) }));
         if (was !== 3) { const r = await ctl(was); if (!r.ok) return { ok: false, error: 'port control not put back: ' + r.error }; }
-        return res;
+        return res.ok ? violation() : res;
       } },
     storm: { what: 'storm control', settle: readPorts, note: 'Traffic of that kind above the rate is dropped.',
       fields: STORM_KINDS.flatMap(([k, title]) => [{ head: title + ' Storm Control' }, { id: k + 'On', label: 'Storm control state', opts: leaveOn },
@@ -739,21 +804,22 @@
         }
         return { ok: true };
       } },
-    lldp: { what: 'LLDP', settle: readPorts, fields: [{ id: 'mode', label: 'Administrative status', opts: wordOpts(LLDP_WORDS) }],
-      note: 'What LLDP sends is chosen port by port.',
-      write: (s, x, v) => (x.pf && x.pf.lldp ? sendTo(s, '/api/ports/discovery', x, { lldp: v.mode }) : { skip: true }) },
+    lldp: { what: 'LLDP', settle: readPorts, fields: [{ id: 'mode', label: 'Administrative status', opts: wordOpts(LLDP_WORDS) }, { id: 'notify', label: 'SNMP notification', opts: leaveOn },
+        { id: 'mgmt', label: 'Advertisement mode', opts: () => LLDP_MGMT_OPTS }],
+      note: 'What LLDP sends is chosen port by port. The advertisement mode says whether it includes the switch\u2019s management address.',
+      write: (s, x, v) => (x.pf && x.pf.lldp ? sendTo(s, '/api/ports/discovery', x, Object.assign({}, v.mode ? { lldp: v.mode } : {}, v.notify ? { lldpNotify: v.notify === '1' } : {}, v.mgmt ? { lldpMgmt: v.mgmt } : {})) : { skip: true }) },
     udld: { what: 'UDLD', settle: readPorts, fields: [{ id: 'mode', label: 'UDLD state', opts: wordOpts(UDLD_WORDS) }],
       note: 'Aggressive shuts the port down when the other end stops answering; normal only reports it. The other end must run UDLD too.',
       write: (s, x, v) => (x.pf && x.pf.udld ? sendTo(s, '/api/ports/udld/port', x, { mode: v.mode }) : { skip: true }) },
     green: { what: 'Green Ethernet', settle: readPorts,
-      fields: [{ id: 'energyDetect', label: 'Energy detect', opts: leaveOn }, { id: 'shortReach', label: 'Short reach', opts: leaveOn }, { id: 'eee', label: '802.3 Energy Efficient Ethernet (EEE)', opts: leaveOn }],
+      fields: [{ id: 'energyDetect', label: 'Energy detect', opts: leaveOn }, { id: 'shortReach', label: 'Short reach', opts: leaveOn }, { id: 'eee', label: '802.3 Energy Efficient Ethernet (EEE)', opts: leaveOn }, { id: 'eeeLldp', label: '802.3 Energy Efficient Ethernet (EEE) LLDP', opts: leaveOn }],
       note: 'A port takes short reach or EEE, not both. Each also needs turning on for the whole switch, under Properties.',
       write: async (s, x, v) => {
         const g = (x.pf && x.pf.green) || {};
         const jobs = ['energyDetect', 'shortReach'].filter((k) => v[k] && g[k]).map((k) => ['/api/ports/green/port', { kind: k, on: v[k] === '1' }]);
         // EEE goes off before short reach comes on, and on after it is off.
         const eee = v.eee && x.pf && x.pf.eee ? [['/api/ports/discovery', { eee: v.eee === '1' }]] : [];
-        const all = v.eee === '0' ? eee.concat(jobs) : jobs.concat(eee);
+        const all = (v.eee === '0' ? eee.concat(jobs) : jobs.concat(eee)).concat(v.eeeLldp && x.pf && x.pf.eee ? [['/api/ports/discovery', { eeeLldp: v.eeeLldp === '1' }]] : []);
         for (const [path, b] of all) { const r = await sendTo(s, path, x, b); if (!r.ok) return r; }
         return all.length ? { ok: true } : { skip: true };
       } },
@@ -794,6 +860,9 @@
     rstp: { what: 'RSTP', settle: (s) => panelLoad(s, 'stpsettings'),
       fields: [{ id: 'p2p', label: 'Point-to-point administrative status', opts: () => [{ label: 'Enable', value: 'on' }, { label: 'Disable', value: 'off' }, { label: 'Auto', value: 'auto' }] }],
       write: async (s, x, v) => (x.stp ? sidePost('/api/stp/port', { target: s.target, port: x.stp.port, p2p: v.p2p }).then(bulkOk) : { skip: true }) },
+    defcos: { what: 'default CoS', settle: (s) => panelLoad(s, 'qos'), fields: [{ id: 'cos', label: 'Default CoS', opts: () => COS_OPTS }],
+      note: 'The priority given to frames that arrive without a VLAN tag. 7 is the highest.',
+      write: (s, x, v) => sendTo(s, '/api/qos/port-cos', x, { cos: Number(v.cos) }) },
     qos: { what: 'QoS', settle: (s) => panelLoad(s, 'qos'), fields: [{ id: 'on', label: 'QoS state', opts: leaveOn }],
       note: 'With QoS state on, the port trusts the priority marks of the traffic it gets; off sends all of it as best effort.',
       write: (s, x, v) => sendTo(s, '/api/qos/port-trust', x, { on: v.on === '1' }) }

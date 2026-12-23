@@ -385,11 +385,19 @@
     12: 'bbnSpfIgp', 13: 'ospf', 14: 'bgp' };
   const ROUTE_TYPE = { 1: 'other', 2: 'reject', 3: 'local', 4: 'remote' };
   // Where a route came from, in words.
-  const ROUTE_PROTO_WORDS = { 2: 'Connected', 3: 'Set by hand', 8: 'RIP', 13: 'OSPF', 14: 'BGP' };
+  const ROUTE_PROTO_WORDS = { 2: 'Connected', 3: 'Static', 8: 'RIP', 13: 'OSPF', 14: 'BGP' };
   // The administrative distance a route gets from its source: the switch's
   // rlInetRoutingDistanceTable row for IPv4 (index 1), by ipCidrRouteProto.
   const ROUTE_DISTANCE_COL = { 2: 'rlInetRoutingDistanceConnected', 3: 'rlInetRoutingDistanceStatic',
     8: 'rlInetRoutingDistanceRip', 13: 'rlInetRoutingDistanceOspfInternal' };
+  const CIDR_TYPE_WORDS = { 1: 'Other', 2: 'Reject', 3: 'Local', 4: 'Remote' };   // ipCidrRouteType
+  // The interface a static route goes out of: the forwarding table's, once
+  // the route is in use.
+  function staticRouteOut(s, dest, mask, nh) {
+    const r = ((s.health && s.health.routeTable) || []).find((x) => ['Dest', 'Mask', 'NextHop'].every((k, i) => String(cellValue(x['ipCidrRoute' + k])) === [dest, mask, nh][i]));
+    const ifx = r ? parseInt(String(cellValue(r.ipCidrRouteIfIndex)).replace(/,/g, ''), 10) : 0;
+    return ifx ? l3Iface(s, ifx).name : '\u2014';
+  }
   function routeDistanceOf(h, proto) {
     const row = (h.routeDistance || []).find((d) => String(d.index) === '1');
     const col = ROUTE_DISTANCE_COL[proto];
@@ -409,6 +417,8 @@
     // rlDnsClDomainNameTable (93.3.1.C), indexed by the domain name as OID
     domOwner: '1.3.6.1.4.1.9.6.1.101.93.3.1.2', domRowStatus: '1.3.6.1.4.1.9.6.1.101.93.3.1.3',
     // rlDnsClNamesTable (93.6.1.C) static host mapping, indexed by name + index
+    // and rlDnsClNamesInetTable (93.8.1.C), the same for an IPv6 address
+    hostInet: '1.3.6.1.4.1.9.6.1.101.93.8.1', clearHosts: '1.3.6.1.4.1.9.6.1.101.93.17',
     hostAddr: '1.3.6.1.4.1.9.6.1.101.93.6.1.4', hostRowStatus: '1.3.6.1.4.1.9.6.1.101.93.6.1.5',
     // rlDnsResConfigSbeltInetTable (93.9.1.C) - the Cisco WRITABLE nameserver
     // table (the standard MIB-II sbelt at 32.2.1.1.4 is read-only on this model).
@@ -444,10 +454,28 @@
     const fwd = num(h.scalars && h.scalars.ipForwarding);
     const dnsOn = num(h.scalars && h.scalars.rlDnsClEnable);
 
+    // DNS Settings' polling comes from the ipv6 reader (ALSO_READS).
+    const v6 = s._v6Set = s._v6Set || {};
+    if (!s._ktReconcile && s.target && pageKey(s) === 'dns') panelEnsure(s, 'ipv6');
+    const poll = (v6.data && !v6.data.error && v6.data.dns) || {};
+    const pollRow = (field, title, desc, min, max, dflt, unit, useDefault) => settingRow('dns' + field, title, desc,
+      { cellNode: numberSet(poll[field], min, max, (n, btn) => panelWrite('ipv6', btn, s, '/api/dns/settings', { [field]: n }, 'Set the ' + title.toLowerCase()), title, { unit, dflt, useDefault }), sig: field + ':' + poll[field] });
+    const ownDomain = (h.dnsDomains || []).find((r) => num(r.rlDnsClDomainNameOwner) === 1);
+    const domainWas = ownDomain ? dnsNameIndexToStr(dv(ownDomain.index)) : '';
+    const domainRow = () => settingRow('dnsdomain', 'Default domain name', 'Added to a name without a dot when the switch looks it up.',
+      !s.target ? { v: domainWas || 'None' } : { cellNode: textSet(domainWas, (v, btn) => setDefaultDomain(s, ownDomain, v.trim(), btn), 'Default domain name', { max: 158, size: 32 }), sig: 'dom:' + domainWas });
+
+    if (gateMoved(s, p, 'dns', [dnsOn, domainWas])) return;
+
     // ---- switch-wide: routing and the DNS client, as setting rows ----
     mountSettings(body, s, p, 'ip:global', [
       settingRow('routing', 'IPv4 routing', 'Whether the switch passes traffic between its VLANs and routed ports.',
-        { pill: fwd === 1 ? 'good' : 'idle', v: fwd === 1 ? 'On' : (fwd === 2 ? 'Off' : 'Not reported') }),
+        fwd == null ? { v: 'Not reported' } : (s.target ? toggleCell(fwd === 1, (btn) => runButtonAction(btn, {
+          failLabel: (fwd === 1 ? 'Turn off' : 'Turn on') + ' IPv4 routing',
+          run: () => sidePost('/api/ipv4/routing', { target: s.target, on: fwd !== 1 }),
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
+          onApplied: () => markConfigDirty(s), settle: () => refresh()
+        }), { label: 'IPv4 routing', danger: true, explain: 'Devices on different VLANs stop reaching each other through this switch. If this app is on another VLAN than the switch\u2019s address, it is cut off too.' }) : onOffCell(fwd === 1))),
       settingRow('dns', 'DNS', 'Lets the switch look up names, for example in ping or for an NTP server given by name.',
         dnsOn == null ? { v: 'Not reported' } : (s.target ? toggleCell(dnsOn === 1, (btn) => runButtonAction(btn, {
           failLabel: (dnsOn === 1 ? 'Turn off' : 'Turn on') + ' the DNS client',
@@ -455,7 +483,13 @@
           ok: (res) => res && res.ok && !(res.body && res.body.error),
           onApplied: () => markConfigDirty(s), settle: () => refresh()
         }), { label: 'DNS' }) : onOffCell(dnsOn === 1)))
-    ]);
+    ].concat(dnsOn !== 1 || poll.retries == null ? [] : [
+      pollRow('retries', 'Polling retries', 'How many times the switch asks again before it gives up.', 0, 16, 1),
+      pollRow('timeoutSec', 'Polling timeout', 'How long it waits for an answer before it asks again.', 1, 60, 2, 's'),
+      pollRow('pollIntervalSec', 'Polling interval', 'How long it waits after giving up before it asks for the same name anew. At least 2 \u00d7 (retries + 1) \u00d7 timeout; the switch raises it by itself when those go up.', 2, 3600, 8, 's', true)
+    ], dnsOn === 1 ? [domainRow()] : []));
+    // Hidden until on (A5): polling and the domain name with DNS off.
+    if (dnsOn === 2 && !s._ktReconcile && pageKey(s) === 'dns') body.appendChild(offNote('Turn on DNS to see its polling and default domain name', [domainWas && 'domain ' + domainWas]));
     const emptyNote = (msg) => { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', msg)); };
     const refresh = () => routingRefresh(s);   // single shared refresh (standard §5)
 
@@ -470,14 +504,15 @@
         const iface = l3Iface(s, a.ifIndex);
         const cells = [
           { v: iface.name, click: s.target ? { open: () => openIpv4Editor(s, iface, a.ifIndex) } : undefined },
-          { v: a.real ? a.ip + (a.pref != null ? '/' + a.pref : '') : '\u2014', mono: a.real },
-          { v: a.owner === 2 ? (a.real ? 'DHCP' : 'DHCP, no lease yet') : 'Set by hand' } ];
+          { v: a.owner === 2 ? 'DHCP' : 'Static' },
+          { v: a.real ? a.ip : '\u2014', mono: a.real }, { v: a.real ? a.mask : '\u2014', mono: a.real },
+          a.real ? { pill: 'good', v: 'Valid' } : { pill: 'idle', v: 'Not received' } ];
         if (s.target) {
           if (isManagementIf(s, a.ifIndex)) {
             cells.push(lockedCell('This address carries this app\u2019s connection to the switch. Changing or removing it could cut this PC off, so it is locked.'));
           } else {
             const dhcp = a.owner === 2;
-            const del = actGroup([actBtnConfirm('Delete', (e) => {
+            const del = actGroup([actBtn('Edit', () => openIpv4Editor(s, iface, a.ifIndex), '', 'Change the address of ' + iface.name), actBtnConfirm('Delete', (e) => {
               runButtonAction(e.currentTarget, {
                 failLabel: 'Delete address',
                 run: () => removeIfAddress(s, a.ifIndex, dhcp ? null : { ip: a.ip }, dhcp),
@@ -492,7 +527,7 @@
         }
         return { key: 'ip:' + a.ip + '@' + a.ifIndex, cells: cells };
       });
-      mountInto(body, s, p, 'ipv4Addrs', ['Interface', 'Address', 'From'].concat(s.target ? [''] : []), arows);
+      mountInto(body, s, p, 'ipv4Addrs', ['Interface', 'IP address type', 'IP address', 'Mask', 'Status'].concat(s.target ? [''] : []), arows);
     } else { emptyNote('The switch has no IPv4 address.'); }
 
     // ---- Routing table (read-only, paginated) ----
@@ -502,14 +537,16 @@
       const rrows = routes.map((r) => {
         const dest = dv(r.ipCidrRouteDest), mask = dv(r.ipCidrRouteMask), nh = dv(r.ipCidrRouteNextHop);
         return { key: 'rt:' + dest + '/' + mask + '>' + nh, cells: [
-          { v: dest + '/' + (maskToPref(mask) == null ? mask : maskToPref(mask)), mono: true }, { v: nh && nh !== '0.0.0.0' ? nh : 'Direct', mono: !!(nh && nh !== '0.0.0.0') },
-          { v: num(r.ipCidrRouteIfIndex) ? l3Iface(s, num(r.ipCidrRouteIfIndex)).name : '\u2014' },
+          { v: dest, mono: true }, { v: String(maskToPref(mask) == null ? mask : maskToPref(mask)), mono: true },
+          { v: CIDR_TYPE_WORDS[num(r.ipCidrRouteType)] || dv(r.ipCidrRouteType) },
+          { v: nh && nh !== '0.0.0.0' ? nh : 'Direct', mono: !!(nh && nh !== '0.0.0.0') },
           { v: ROUTE_PROTO_WORDS[num(r.ipCidrRouteProto)] || sentenceCase(ROUTE_PROTO[num(r.ipCidrRouteProto)] || dv(r.ipCidrRouteProto)) },
           { v: r.ipCidrRouteMetric1 == null || num(r.ipCidrRouteMetric1) < 0 ? '\u2014' : dv(r.ipCidrRouteMetric1), mono: true },
-          { v: routeDistanceOf(h, num(r.ipCidrRouteProto)), mono: true } ] };
+          { v: routeDistanceOf(h, num(r.ipCidrRouteProto)), mono: true },
+          { v: num(r.ipCidrRouteIfIndex) ? l3Iface(s, num(r.ipCidrRouteIfIndex)).name : '\u2014' } ] };
       });
       mountInto(body, s, p, 'routeTable',
-        ['Destination', 'Next hop', 'Interface', 'From', 'Metric', 'Administrative distance'], rrows, { pageSize: 50 });
+        ['Destination IP prefix', 'Prefix length', 'Route type', 'Next hop router IP address', 'Route owner', 'Metric', 'Administrative distance', 'Outgoing interface'], rrows, { pageSize: 50 });
     } else { emptyNote('No routes reported.'); }
 
     // ---- Static routes (editable) ----
@@ -519,9 +556,11 @@
       const srows = statics.map((r) => {
         const dest = dv(r.rlIpStaticRouteDest), mask = dv(r.rlIpStaticRouteMask), nh = dv(r.rlIpStaticRouteNextHop);
         const cells = [
-          { v: dest + '/' + (maskToPref(mask) == null ? mask : maskToPref(mask)), mono: true }, { v: nh || '\u2014', mono: !!nh },
+          { v: dest, mono: true }, { v: String(maskToPref(mask) == null ? mask : maskToPref(mask)), mono: true },
           { v: sentenceCase(STATIC_ROUTE_TYPE[num(r.rlIpStaticRouteType)] || dv(r.rlIpStaticRouteType)) },
+          { v: nh || '\u2014', mono: !!nh },
           { v: dv(r.rlIpStaticRouteMetric), mono: true },
+          { v: staticRouteOut(s, dest, mask, nh) },
           num(r.rlIpStaticRouteForwardingStatus) === 1 ? { pill: 'good', v: 'In use' } : { pill: 'idle', v: 'Not in use' } ];
         if (s.target) {
           const risk = routeDeleteRisk(s, dest, mask, nh);
@@ -530,7 +569,7 @@
             // disabled control with the reason, same protection as the mgmt SVI.
             cells.push(lockedCell(risk));
           } else {
-            const del = actGroup([actBtnConfirm('Delete', (e) => {
+            const del = actGroup([actBtn('Edit', () => openStaticRouteForm(s, { dest, mask, nh, metric: num(r.rlIpStaticRouteMetric) }), '', 'Change the metric of the route to ' + dest), actBtnConfirm('Delete', (e) => {
               runButtonAction(e.currentTarget, {
                 failLabel: 'Delete route',
                 run: () => rowStatusDelete(s, DNS_ROUTE.srRowStatus + '.' + ipToOidIndex(dest) + '.' + ipToOidIndex(mask) + '.0.' + ipToOidIndex(nh)),
@@ -538,12 +577,12 @@
                 onApplied: () => markConfigDirty(s), settle: () => routingRefresh(s)
               });
             }, 'danger', 'Delete static route ' + dest)]);
-            cells.push({ cellNode: del, sig: 'del' });
+            cells.push({ cellNode: del, sig: 'del' + num(r.rlIpStaticRouteMetric) });
           }
         }
         return { key: 'sr:' + dest + '/' + mask + '>' + nh, cells: cells };
       });
-      const cols = ['Destination', 'Next hop', 'Type', 'Metric', 'Status'].concat(s.target ? [''] : []);
+      const cols = ['Destination IP prefix', 'Prefix length', 'Route type', 'Next hop router IP address', 'Metric', 'Outgoing interface', 'Status'].concat(s.target ? [''] : []);
       mountInto(body, s, p, 'staticRoutes', cols, srows);
     } else { emptyNote('No static routes configured.'); }
 
@@ -552,9 +591,8 @@
     // the CLI "ip name-server" uses and the only one whose RowStatus delete the
     // switch accepts. Everything is in the row index (address, source 1=static /
     // 3=dhcpv6 / 4=dhcpv4, preference); only RowStatus is a readable value.
-    // The table holds IPv6 servers too; those are listed (and removed) once,
-    // under IPv6 DNS servers, which writes them the way IPv6 needs.
-    const serversV2 = (h.dnsServersV2 || []).filter((r) => { const i = dnsV2ServerIndex(r.index); return !(i && i.v6); });
+    // IPv4 and IPv6 servers share the one table, as on the switch.
+    const serversV2 = (h.dnsServersV2 || []);
     section('DNS Server Table', 'The servers the switch asks to look up names.', 'Add server', () => openNameserverForm(s));
     if (serversV2.length) {
       const nrows = [];
@@ -562,8 +600,10 @@
         const info = dnsV2ServerIndex(r.index);
         const addr = info ? info.addr : dv(r.index);
         const isStatic = info ? info.source === 1 : true;    // 1=static, 3/4=dhcp
-        const source = (info && info.source !== 1) ? 'DHCP' : 'Set by hand';
-        const cells = [{ v: addr, mono: true }, { v: source }, { v: info ? String(info.pref) : '\u2014' }];
+        const source = !info || info.source === 1 ? 'Static' : info.source === 3 ? 'DHCPv6' : 'DHCPv4';
+        // The switch's page counts preferences from 1; the table from 0.
+        const cells = [{ v: addr, mono: true }, { v: info ? String(info.pref + 1) : '\u2014', mono: true }, { v: source },
+          { v: info && info.source !== 1 && info.ifIndex ? l3Iface(s, info.ifIndex).name : '\u2014' }];
         if (s.target && r.index && isStatic) {
           // Delete via the v2 RowStatus with the row's own index (rule 6: the
           // authoritative index the switch stores). This is the path the switch
@@ -583,17 +623,26 @@
         }
         nrows.push({ key: 'ns:' + (r.index || addr) + ':' + i, cells: cells });
       });
-      const cols = ['Address', 'From', 'Preference'].concat(s.target ? [''] : []);
+      const cols = ['DNS server', 'Preference', 'Source', 'Interface'].concat(s.target ? [''] : []);
       mountInto(body, s, p, 'nameservers', cols, nrows);
     } else { emptyNote('No DNS server is set or learned.'); }
 
     // ---- DNS domains / search suffixes (editable) ----
     const domains = (h.dnsDomains || []);
     section('Domain Name Search List Table', domains.length ? 'added to a short name when the switch looks it up' : 'none', 'Add domain', () => openDnsDomainForm(s));
+    // Where each came from (rlDnsClv2DomainNameTable, 93.14): the index is
+    // source, interface, preference and the name.
+    const domainFrom = new Map();
+    for (const r of (h.dnsDomainsV2 || [])) {
+      const at = String(dv(r.index)).split('.');
+      domainFrom.set(dnsNameIndexToStr(at.slice(3).join('.')), { source: Number(at[0]), ifIndex: Number(at[1]), pref: Number(at[2]) });
+    }
     if (domains.length) {
       const drows = domains.map((r) => {
         const name = dnsNameIndexToStr(dv(r.index));   // domain name is the DnsNameAsIndex
-        const cells = [{ v: name }];
+        const from = domainFrom.get(name) || { source: 1 };
+        const cells = [{ v: name }, { v: from.source === 1 ? 'Static' : from.source === 3 ? 'DHCPv6' : 'DHCPv4' },
+          { v: from.source !== 1 && from.ifIndex ? l3Iface(s, from.ifIndex).name : '\u2014' }, { v: from.pref == null ? '\u2014' : String(from.pref), mono: true }];
         if (s.target && r.index) {
           // Delete by the row's authoritative index (what the switch stores),
           // consistent with the host and nameserver deletes.
@@ -609,36 +658,78 @@
         }
         return { key: 'dom:' + (r.index || name), cells: cells };
       });
-      mountInto(body, s, p, 'dnsDomains', ['Domain'].concat(s.target ? [''] : []), drows);
+      mountInto(body, s, p, 'dnsDomains', ['Domain name', 'Source', 'Interface', 'Preference'].concat(s.target ? [''] : []), drows);
     }
 
     // ---- Nameservers (static sbelt + DHCP-learned) ----
     // ---- Static host mappings (editable) ----
-    const hosts = (h.dnsHosts || []);
-    section('Host Mapping Table', hosts.length ? 'names the switch knows without asking a server' : 'none', 'Add host name', () => openDnsHostForm(s));
+    // Every name the switch knows (rlDnsClv2UnifiedCacheTable, 93.18): the
+    // index holds the name, then source, state, address kind and a number. A
+    // name set by hand that the cache does not list yet is shown from its own
+    // table. Only a name set by hand has a row that Delete can remove.
+    const SOURCES = { 1: 'Static', 2: 'Dynamic', 3: 'Static' };
+    const STATES = { 1: 'OK', 2: 'Not found', 3: 'Not answered' };
+    const mine = new Map();
+    for (const r of (h.dnsHosts || [])) mine.set(dnsNameIndexToStr(dv(r.index)) + ' ' + dv(r.rlDnsClNamesAddr), DNS_ROUTE.hostRowStatus + '.' + r.index);
+    for (const r of (h.dnsHostsInet || [])) {
+      const at = dnsNameIndexToStr(dv(r.index)) + ' ' + inetText(r.rlDnsClNamesInetAddr);
+      if (!mine.has(at)) mine.set(at, DNS_ROUTE.hostInet + '.7.' + r.index);
+    }
+    const seen = new Set();
+    const hosts = [];
+    for (const r of (h.dnsCache || [])) {
+      const at = dnsNameIndexParse(dv(r.index));
+      if (!at) continue;
+      const [source, state, kind] = at.rest;
+      const addr = state === 1 ? inetText(r.rlDnsClv2UnifiedCacheInetAddr) : '';
+      seen.add(at.name + ' ' + addr);
+      hosts.push({ key: String(r.index), name: at.name, addr, version: kind === 1 ? 'IPv6' : 'IPv4', type: SOURCES[source] || String(source), status: STATES[state] || String(state),
+        ttl: source === 2 ? dv(r.rlDnsClv2UnifiedCacheTTL) : '', left: source === 2 ? dv(r.rlDnsClv2UnifiedCacheRemainingTTL) : '', del: source === 2 ? '' : mine.get(at.name + ' ' + addr) });
+    }
+    for (const [k, oid] of mine) {
+      if (seen.has(k)) continue;
+      const [name, addr] = k.split(' ');
+      hosts.push({ key: k, name, addr, version: addr.indexOf(':') >= 0 ? 'IPv6' : 'IPv4', type: 'Static', status: 'OK', ttl: '', left: '', del: oid });
+    }
+    if (s.target) {
+      section('Clear Table', '');
+      mountSettings(body, s, p, 'dnsclear', [settingRow('clear', 'Clear table', 'Forget names: the ones set by hand, the ones the switch looked up, or both.', {
+        cellNode: actGroup([['Static Only', 1], ['Dynamic Only', 2], ['All Dynamic & Static', 3]].map(([label, value]) => actBtnConfirm(label, (e) => {
+          runButtonAction(e.currentTarget, {
+            failLabel: 'Clear the host mapping table',
+            run: () => snmpSetResult(s, { oid: DNS_ROUTE.clearHosts + '.0', type: 'Integer', value }),
+            ok: (res) => res && res.ok && !(res.body && res.body.error),
+            onApplied: () => { if (value !== 2) markConfigDirty(s); }, settle: () => routingRefresh(s)
+          });
+        }, value === 2 ? '' : 'danger', 'Clear the table: ' + label))), sig: 'clear' })]);
+    }
+    section('Host Mapping Table', hosts.length ? 'The names the switch knows and their addresses.' : 'none', 'Add host name', () => openDnsHostForm(s));
     if (hosts.length) {
-      const hrows = hosts.map((r) => {
-        // The row's full index (DnsNameAsIndex . Owner . Index) is authoritative -
-        // use it for delete rather than reconstructing it. The readable name is the
-        // DnsNameAsIndex component at the front.
-        const name = dnsNameIndexToStr(dv(r.index));
-        const addr = dv(r.rlDnsClNamesAddr);
-        const cells = [{ v: name }, { v: addr, mono: true }];
-        if (s.target && r.index) {
-          const del = actGroup([actBtnConfirm('Delete', (e) => {
+      mountInto(body, s, p, 'dnsHosts', ['Host name', 'IP address', 'IP version', 'Type', 'Status', 'TTL', 'Remaining TTL'].concat(s.target ? [''] : []), hosts.map((x) => ({
+        key: 'host:' + x.key,
+        cells: [{ v: x.name }, { v: x.addr || '\u2014', mono: true }, { v: x.version }, { v: x.type }, x.status === 'OK' ? { v: 'OK' } : { pill: 'warn', v: x.status },
+          { v: x.ttl === '' ? '\u2014' : x.ttl + ' s', mono: true }, { v: x.left === '' ? '\u2014' : x.left + ' s', mono: true }]
+          .concat(!s.target ? [] : [!x.del ? { v: '' } : { cellNode: actGroup([actBtnConfirm('Delete', (e) => {
             runButtonAction(e.currentTarget, {
               failLabel: 'Delete host',
-              run: () => rowStatusDelete(s, DNS_ROUTE.hostRowStatus + '.' + r.index),
+              run: () => rowStatusDelete(s, x.del),
               ok: (res) => res && res.ok && !(res.body && res.body.error),
               onApplied: () => markConfigDirty(s), settle: () => routingRefresh(s)
             });
-          }, 'danger', 'Delete host mapping ' + name)]);
-          cells.push({ cellNode: del, sig: 'del' });
-        }
-        return { key: 'host:' + (r.index || name), cells: cells };
-      });
-      mountInto(body, s, p, 'dnsHosts', ['Host name', 'IP address'].concat(s.target ? [''] : []), hrows);
+          }, 'danger', 'Delete host mapping ' + x.name)]), sig: 'del:' + x.del }])
+      })));
     }
+  }
+
+  // An InetAddress cell as text: the server sends the bytes as hex or as an address.
+  function inetText(c) {
+    const v = String(cellValue(c) == null ? '' : cellValue(c)).trim();
+    const hex = v.replace(/^0x/i, '').replace(/\s*\(hex\)$/i, '').replace(/[: -]/g, '');
+    if (/^[0-9a-f]{8}$/i.test(hex) && v.indexOf('.') < 0) return hex.match(/../g).map((x) => parseInt(x, 16)).join('.');
+    if (/^[0-9a-f]{32}$/i.test(hex)) return hexToIpv6(hex);
+    // Bytes that all happen to be letters come as text.
+    if (v.length === 4) return Array.from(v).map((x) => x.charCodeAt(0)).join('.');
+    return v;
   }
 
   // --- Add-forms for the routing/DNS writes ---
@@ -655,7 +746,7 @@
   // Includes 'scalars' so the global L3 status and DNS-client status (both read
   // from scalars, not tables) update after a toggle - refreshTables merges the
   // scalar batch and the reconcile below repaints the scalar sections.
-  const ROUTING_TABLES = ['routeTable', 'staticRoutes', 'dnsDomains', 'dnsServersV2', 'dnsHosts', 'scalars'];
+  const ROUTING_TABLES = ['routeTable', 'staticRoutes', 'dnsDomains', 'dnsDomainsV2', 'dnsServersV2', 'dnsHosts', 'dnsHostsInet', 'dnsCache', 'scalars'];
   function routingRefresh(s) {
     if (!s.target) return Promise.resolve();
     s._routingFetchedAt = Date.now();
@@ -696,12 +787,12 @@
   // The SET that adds a nameserver (rlDnsResConfigSbeltInetTable, 93.9). Its
   // rc columns go in the same PDU as createAndGo, because a bare RowStatus set
   // returns InconsistentValue. Preference 0, name = root ".". Null for a bad IP.
-  function nameserverVarbinds(addr) {
+  function nameserverVarbinds(addr, pref) {
     const nsIdx = nameserverIndex(addr);
     if (!nsIdx) return null;
     return [
       { oid: DNS_ROUTE.nsInetName + '.' + nsIdx, type: 'OctetString', value: '.' },
-      { oid: DNS_ROUTE.nsInetPref + '.' + nsIdx, type: 'Integer', value: 0 },
+      { oid: DNS_ROUTE.nsInetPref + '.' + nsIdx, type: 'Integer', value: pref || 0 },
       { oid: DNS_ROUTE.nsInetStatus + '.' + nsIdx, type: 'Integer', value: 4 }   // createAndGo
     ];
   }
@@ -716,60 +807,89 @@
   }
   // The SET that adds a static host mapping (rlDnsClNamesTable, 93.6). Index is
   // DnsNameAsIndex . Owner . Index, as decoded from a switch-made row (<name>.1.0).
-  function dnsHostVarbinds(name, addr) {
-    const suffix = dnsHostIndex(name);
-    return [
-      { oid: DNS_ROUTE.hostAddr + '.' + suffix, type: 'IpAddress', value: addr },
-      { oid: DNS_ROUTE.hostRowStatus + '.' + suffix, type: 'Integer', value: 4 }
-    ];
-  }
+  // Another address of the same name takes the next number.
   function dnsHostIndex(name) { return dnsNameIndex(name) + '.1.0'; }
+  function dnsHostVarbinds(name, addrs) {
+    const vbs = [];
+    [].concat(addrs).forEach((addr, i) => {
+      const suffix = dnsNameIndex(name) + '.1.' + i;
+      vbs.push({ oid: DNS_ROUTE.hostAddr + '.' + suffix, type: 'IpAddress', value: addr },
+        { oid: DNS_ROUTE.hostRowStatus + '.' + suffix, type: 'Integer', value: 4 });
+    });
+    return vbs;
+  }
+  // The same for IPv6 (rlDnsClNamesInetTable, 93.8): a fourth index, the
+  // record type AAAA (28).
+  function dnsHostVarbinds6(name, addrs) {
+    const vbs = [];
+    addrs.forEach((addr, i) => {
+      const suffix = dnsNameIndex(name) + '.1.' + i + '.28';
+      vbs.push({ oid: DNS_ROUTE.hostInet + '.5.' + suffix, type: 'Integer', value: 2 },
+        { oid: DNS_ROUTE.hostInet + '.6.' + suffix, type: 'OctetString', valueHex: ipv6ToHex(addr) },
+        { oid: DNS_ROUTE.hostInet + '.7.' + suffix, type: 'Integer', value: 4 });
+    });
+    return vbs;
+  }
 
   // The SET that adds a static route (rlIpStaticRouteTable, base 26.17).
-  // Index = dest.mask.tos(0).nextHop; type remote(3), the metric, and
+  // Index = dest.mask.tos(0).nextHop; type remote(3) or reject(1), the metric, and
   // RowStatus createAndGo(4), in one PDU.
-  function staticRouteVarbinds(dest, mask, nh, metric) {
+  function staticRouteVarbinds(dest, mask, nh, metric, type) {
     const suffix = ipToOidIndex(dest) + '.' + ipToOidIndex(mask) + '.0.' + ipToOidIndex(nh);
     return [
-      { oid: '1.3.6.1.4.1.9.6.1.101.26.17.1.1.6.' + suffix, type: 'Integer', value: 3 },
+      { oid: '1.3.6.1.4.1.9.6.1.101.26.17.1.1.6.' + suffix, type: 'Integer', value: type || 3 },
       { oid: '1.3.6.1.4.1.9.6.1.101.26.17.1.1.5.' + suffix, type: 'Integer', value: metric },
       { oid: '1.3.6.1.4.1.9.6.1.101.26.17.1.1.9.' + suffix, type: 'Integer', value: 4 }
     ];
   }
 
-  function openStaticRouteForm(s) {
-    const tabs = [{ label: 'Add static route', fill: (pane, close) => {
-      const form = el('div', 'snmp-form acl-form');
-      const { sec, body } = formSection('Static route');
-      const destIn = el('input'); destIn.type = 'text'; destIn.placeholder = '0.0.0.0 (destination network)';
-      const maskIn = el('input'); maskIn.type = 'text'; maskIn.placeholder = '0.0.0.0 (mask)';
-      const nhIn = el('input'); nhIn.type = 'text'; nhIn.placeholder = 'next-hop IP';
-      const metricIn = el('input'); metricIn.type = 'number'; metricIn.min = '1'; metricIn.value = '1';
-      body.appendChild(field('Destination', destIn));
-      body.appendChild(field('Mask', maskIn));
-      body.appendChild(field('Next hop', nhIn));
-      body.appendChild(field('Metric', metricIn));
-      form.appendChild(sec);
-      const msg = el('div', 'port-detail-msg');
-      const { actions, apply } = applyActions('Add route');
-      apply.addEventListener('click', (e) => {
-        const dest = destIn.value.trim(), mask = maskIn.value.trim(), nh = nhIn.value.trim();
-        const metric = parseInt(metricIn.value, 10) || 1;
-        if (!/^\d+\.\d+\.\d+\.\d+$/.test(dest) || !/^\d+\.\d+\.\d+\.\d+$/.test(mask) || !/^\d+\.\d+\.\d+\.\d+$/.test(nh)) {
-          clear(msg); msg.appendChild(errLine('Destination, mask and next hop must all be valid IPv4 addresses.')); return;
-        }
-        runButtonAction(e.currentTarget, {
-          failLabel: 'Add route',
-          run: () => snmpSetResult(s, staticRouteVarbinds(dest, mask, nh, metric)),
-          ok: (res) => res && res.ok && !(res.body && res.body.error),
-          onApplied: () => markConfigDirty(s),
-          settle: () => routingRefresh(s).then(() => close())
-        });
-      });
-      form.appendChild(actions); form.appendChild(msg);
-      pane.appendChild(form);
-    } }];
-    openTabbedPopout(s, 'Add static route', tabs, []);
+  // DNS Settings' Default Domain Name: the one domain set by hand. The old
+  // one goes first; if the new one is refused, the old one comes back.
+  function setDefaultDomain(s, old, name, btn) {
+    if (name && !/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(name)) { toast('Enter a domain name such as example.com.', 'error'); return null; }
+    const good = (res) => res && res.ok && !(res.body && res.body.error);
+    return runButtonAction(btn, {
+      failLabel: 'Set the default domain name',
+      run: async () => {
+        if (old) { const gone = await rowStatusDelete(s, DNS_ROUTE.domRowStatus + '.' + old.index); if (!good(gone) || !name) return gone; }
+        const made = await snmpSetResult(s, dnsDomainVarbinds(name));
+        if (!good(made) && old) await snmpSetResult(s, dnsDomainVarbinds(dnsNameIndexToStr(String(cellValue(old.index)))));
+        return made;
+      },
+      ok: good, onApplied: () => markConfigDirty(s), settle: () => routingRefresh(s)
+    });
+  }
+
+  // Add, and Edit of a route there is (its metric; the rest is its key).
+  function openStaticRouteForm(s, r) {
+    const dest = textInput('', '10.1.0.0'), nh = textInput('', '192.0.2.1');
+    const how = choicePick([{ label: 'Network Mask', value: 'mask' }, { label: 'Prefix Length', value: 'len' }], 'mask', 'Mask');
+    const mask = textInput('', '255.255.0.0'), len = numberBox('', 0, 32, 'Prefix length');
+    const type = choicePick([{ label: 'Reject', value: '1' }, { label: 'Remote', value: '3' }], '3', 'Route type');
+    const own = choicePick([{ label: 'Use Default', value: '' }, { label: 'User Defined', value: 'own' }], r ? 'own' : '', 'Metric');
+    const metric = numberBox(r ? String(r.metric) : '4', 1, 255, 'Metric');
+    const text = (v) => el('span', 'mono', v);
+    // As on the switch's page: a box opens with the choice beside it.
+    const sync = () => { mask.disabled = how.value() !== 'mask'; len.disabled = how.value() !== 'len'; nh.disabled = type.value() === '1'; metric.disabled = !own.value(); };
+    for (const x of [how, type, own]) x.onChange(sync);
+    sync();
+    fieldsDialog(s, r ? 'Edit static route' : 'Add static route', r
+      ? [['Destination IP prefix', text(r.dest)], ['Mask', text(r.mask)], ['Next hop router IP address', text(r.nh)], ['Metric', own.node], ['User defined metric', metric, rangeHint(1, 255, 4)]]
+      : [['Destination IP prefix', dest], ['Mask', how.node], ['Network mask', mask], ['Prefix length', len, rangeHint(0, 32)], ['Route type', type.node],
+        ['Next hop router IP address', nh], ['Metric', own.node], ['User defined metric', metric, rangeHint(1, 255, 4)]], (btn) => {
+      const m = own.value() ? Number(metric.value) : 4;
+      if (own.value() && (!metric.value || !metric.checkValidity())) { toast('The metric is 1 to 255.', 'error'); return; }
+      if (r) {
+        if (m === r.metric) { toast('Nothing changed.', 'ok'); return; }
+        dnsWrite(s, btn, 'Edit static route', () => snmpSetResult(s, { oid: DNS_ROUTE.srMetric + '.' + ipToOidIndex(r.dest) + '.' + ipToOidIndex(r.mask) + '.0.' + ipToOidIndex(r.nh), type: 'Integer', value: m }));
+        return;
+      }
+      const reject = type.value() === '1';
+      const to = dest.value.trim(), at = reject ? '0.0.0.0' : nh.value.trim();
+      const net = how.value() === 'len' ? (len.value !== '' && len.checkValidity() ? prefToMask(Number(len.value)) : '') : mask.value.trim();
+      if (!V4_TEXT.test(to) || !V4_TEXT.test(net) || !V4_TEXT.test(at)) { toast('Enter the destination, its mask and the next hop as IPv4 addresses.', 'error'); return; }
+      dnsWrite(s, btn, 'Add static route', () => snmpSetResult(s, staticRouteVarbinds(to, net, at, m, reject ? 1 : 3)));
+    });
   }
 
   function openDnsDomainForm(s) {
@@ -810,57 +930,35 @@
     openTabbedPopout(s, 'Add domain', tabs, []);
   }
 
+  // Both forms: the write, then the tables read again.
+  function dnsWrite(s, btn, label, run) {
+    return runButtonAction(btn, { failLabel: label, run, ok: (res) => res && res.ok && !(res.body && res.body.error) && !res.error,
+      onApplied: () => markConfigDirty(s), settle: () => routingRefresh(s) });
+  }
+  const V4_TEXT = /^\d+\.\d+\.\d+\.\d+$/;
+
   function openNameserverForm(s) {
-    const tabs = [{ label: 'Add nameserver', fill: (pane, close) => {
-      const form = el('div', 'snmp-form acl-form');
-      const { sec, body } = formSection('Nameserver');
-      const addrIn = el('input'); addrIn.type = 'text'; addrIn.placeholder = '8.8.8.8';
-      body.appendChild(field('Server IP', addrIn));
-      form.appendChild(sec);
-      const msg = el('div', 'port-detail-msg');
-      const { actions, apply } = applyActions('Add nameserver');
-      apply.addEventListener('click', (e) => {
-        const addr = addrIn.value.trim();
-        const vbs = nameserverVarbinds(addr);
-        if (!vbs) { clear(msg); msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
-        runButtonAction(e.currentTarget, {
-          failLabel: 'Add nameserver',
-          run: () => snmpSetResult(s, vbs),
-          ok: (res) => res && res.ok && !(res.body && res.body.error),
-          onApplied: () => markConfigDirty(s),
-          settle: () => routingRefresh(s).then(() => close())
-        });
-      });
-      form.appendChild(actions); form.appendChild(msg);
-      pane.appendChild(form);
-    } }];
-    openTabbedPopout(s, 'Add nameserver', tabs, []);
+    const addr = textInput('', '192.0.2.53 or 2001:db8::53'); addr.size = 28;
+    const pref = selectInput([1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: String(n), value: String(n) })), '1');
+    fieldsDialog(s, 'Add DNS server', [['DNS server IP address', addr], ['Preference', pref, 'The switch asks the lowest first.']], (btn) => {
+      const a = addr.value.trim(), n = Number(pref.value) - 1;
+      const v4 = V4_TEXT.test(a) && nameserverVarbinds(a, n);
+      if (!v4 && !ipv6ToHex(a)) { toast('Enter the DNS server\u2019s IPv4 or IPv6 address.', 'error'); return; }
+      dnsWrite(s, btn, 'Add DNS server', () => (v4 ? snmpSetResult(s, v4) : sidePost('/api/ipv6/dns/add', { target: s.target, address: a, preference: n })));
+    });
   }
 
   function openDnsHostForm(s) {
-    const tabs = [{ label: 'Add host mapping', fill: (pane, close) => {
-      const form = el('div', 'snmp-form acl-form');
-      const { sec, body } = formSection('Static host mapping');
-      const nameIn = el('input'); nameIn.type = 'text'; nameIn.placeholder = 'hostname';
-      const addrIn = el('input'); addrIn.type = 'text'; addrIn.placeholder = '10.0.0.5';
-      body.appendChild(field('Host name', nameIn));
-      body.appendChild(field('IP address', addrIn));
-      form.appendChild(sec);
-      const msg = el('div', 'port-detail-msg');
-      const { actions, apply } = applyActions('Add mapping');
-      apply.addEventListener('click', (e) => {
-        const name = nameIn.value.trim(), addr = addrIn.value.trim();
-        if (!name || !/^\d+\.\d+\.\d+\.\d+$/.test(addr)) { clear(msg); msg.appendChild(errLine('Enter a host name and a valid IPv4 address.')); return; }
-        runButtonAction(e.currentTarget, {
-          failLabel: 'Add mapping',
-          run: () => snmpSetResult(s, dnsHostVarbinds(name, addr)),
-          ok: (res) => res && res.ok && !(res.body && res.body.error),
-          onApplied: () => markConfigDirty(s),
-          settle: () => routingRefresh(s).then(() => close())
-        });
-      });
-      form.appendChild(actions); form.appendChild(msg);
-      pane.appendChild(form);
-    } }];
-    openTabbedPopout(s, 'Add host mapping', tabs, []);
+    const name = textInput('', 'printer.example.com'); name.size = 28; name.maxLength = 158;
+    const version = choicePick([{ label: 'Version 6', value: '6' }, { label: 'Version 4', value: '4' }], '4', 'IP version');
+    const addrs = textInput('', '192.0.2.5'); addrs.size = 34;
+    fieldsDialog(s, 'Add host mapping', [['IP version', version.node], ['Host name', name], ['IP addresses', addrs, 'Up to 8, separated by commas.']], (btn) => {
+      const n = name.value.trim(), v6 = version.value() === '6';
+      const list = addrs.value.split(/[\s,]+/).filter(Boolean);
+      if (!/^[A-Za-z0-9_]([A-Za-z0-9._-]*[A-Za-z0-9])?$/.test(n)) { toast('Enter a host name such as printer.example.com.', 'error'); return; }
+      if (!list.length || list.length > 8 || !list.every((a) => (v6 ? ipv6ToHex(a) : V4_TEXT.test(a)))) {
+        toast('Enter one to eight ' + (v6 ? 'IPv6' : 'IPv4') + ' addresses.', 'error'); return;
+      }
+      dnsWrite(s, btn, 'Add host mapping', () => snmpSetResult(s, v6 ? dnsHostVarbinds6(n, list) : dnsHostVarbinds(n, list)));
+    });
   }

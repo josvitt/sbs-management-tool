@@ -170,7 +170,8 @@ func walkSafe(r *R, table string, cols []int) []Row {
 // ReadIpv6 is readIpv6: everything the IPv6 Addressing panel shows.
 func (r *R) ReadIpv6() (any, error) {
 	s, err := r.GetScalars([]KV{{"forwarding", mib2IP + ".25.0"}, {"hopLimit", mib2IP + ".26.0"},
-		{"duid", v6DuidEn}, {"llZone", v6LLZone}}, 0)
+		{"duid", v6DuidEn}, {"llZone", v6LLZone}, {"icmpInterval", icmp6Interval}, {"icmpBucket", icmp6Bucket},
+		{"dnsRetries", dnsRetries}, {"dnsTimeout", dnsTimeout}, {"dnsPoll", dnsPoll}}, 0)
 	if err != nil {
 		s = M{}
 	}
@@ -245,13 +246,14 @@ func (r *R) ReadIpv6() (any, error) {
 			"oper": dnumA(w.Cols[15])})
 	}
 	prefixes := L{}
-	for _, w := range walkSafe(r, v6Prefix, []int{5, 6, 7}) {
+	for _, w := range walkSafe(r, v6Prefix, []int{5, 6, 7, 8, 9}) {
 		if !isV6Type(At(w.Index, 1)) {
 			continue
 		}
 		a, next := v6InetAt(w.Index, 2)
 		prefixes = append(prefixes, M{"ifIndex": w.Index[0], "prefix": a + "/" + arcStr(w.Index, next), "origin": dnumA(w.Cols[5]),
-			"onLink": dnumIs(w.Cols[6], 1), "autonomous": dnumIs(w.Cols[7], 1)})
+			"onLink": dnumIs(w.Cols[6], 1), "autonomous": dnumIs(w.Cols[7], 1),
+			"preferredSec": dnumA(w.Cols[8]), "validSec": dnumA(w.Cols[9])})
 	}
 	routes := L{}
 	for _, w := range walkSafe(r, v6Route, []int{7, 8, 9, 12, 17}) {
@@ -312,11 +314,12 @@ func (r *R) ReadIpv6() (any, error) {
 	}
 	var dhs []dh
 	dhcpClients := L{}
-	for _, w := range walkSafe(r, v6Dhcp6, []int{2, 3, 4, 5, 6}) {
+	for _, w := range walkSafe(r, v6Dhcp6, []int{2, 3, 4, 5, 6, 21}) {
 		st := dnumA(w.Cols[3])
 		dhs = append(dhs, dh{w.Index[0], st})
 		dhcpClients = append(dhcpClients, M{"ifIndex": w.Index[0], "pd": dnumA(w.Cols[2]), "stateless": st, "reconfigure": dnumA(w.Cols[4]),
-			"refreshMinSec": dnumA(w.Cols[5]), "refreshSec": dnumA(w.Cols[6])})
+			"refreshMinSec": dnumA(w.Cols[5]), "refreshSec": dnumA(w.Cols[6]),
+			"rapid": dnumIs(w.Cols[21], 3)})
 	}
 	dnsServers := L{}
 	for _, w := range walkSafe(r, v6DNS, []int{8}) {
@@ -432,6 +435,8 @@ func (r *R) ReadIpv6() (any, error) {
 	}
 	return M{
 		"forwarding": fwd, "hopLimit": hop,
+		"icmpIntervalMs": dnumA(s["icmpInterval"]), "icmpBucket": dnumA(s["icmpBucket"]),
+		"dns":     M{"retries": dnumA(s["dnsRetries"]), "timeoutSec": dnumA(s["dnsTimeout"]), "pollIntervalSec": dnumA(s["dnsPoll"])},
 		"summary": summary, "interfaces": interfaces, "rlInterfaces": rlInterfaces, "addresses": addresses, "rlAddresses": rlAddresses,
 		"prefixes": prefixes, "routes": routes, "staticRoutes": staticRoutes, "defaultRouters": defaultRouters, "raPrefixes": raPrefixes,
 		"dhcpClients": dhcpClients, "dnsServers": dnsServers,

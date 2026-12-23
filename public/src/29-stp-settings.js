@@ -143,6 +143,24 @@
 
   // ---- the panel ----
 
+  // PVST VLAN Settings' Edit.
+  function openPvstVlan(s, vlan, now) {
+    const pri = selectInput(bridgePriorityOptions(), String(now.priority)); pri.setAttribute('aria-label', 'Priority');
+    const hello = numberBox(String(now.helloTime || 2), 1, 10, 'Hello time, in seconds');
+    const age = numberBox(String(now.maxAge || 20), 6, 40, 'Max age, in seconds');
+    const fwd = numberBox(String(now.forwardDelay || 15), 4, 30, 'Forward delay, in seconds');
+    fieldsDialog(s, vlanLabel(s, vlan) + ' · PVST', [['VLAN ID', el('span', null, String(vlan))], ['Priority', pri, 'Default: 32768'], ['Hello time (sec)', hello, rangeHint(1, 10, 2)],
+      ['Max age (sec)', age, rangeHint(6, 40, 20)], ['Forward delay (sec)', fwd, rangeHint(4, 30, 15)]], (btn) => {
+      const want = { priority: pri, helloTime: hello, maxAge: age, forwardDelay: fwd }, b = {};
+      for (const [k, box] of Object.entries(want)) {
+        if (!box.value || !box.checkValidity()) { toast('Enter each time within its range.', 'error'); return; }
+        if (Number(box.value) !== Number(now[k])) b[k] = Number(box.value);
+      }
+      if (!Object.keys(b).length) { toast('Nothing changed.', 'ok'); return; }
+      panelWrite('stpsettings', btn, s, '/api/stp/vlan-settings', Object.assign({ vlan }, b), 'Apply');
+    });
+  }
+
   function paintStpSettingsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the spanning tree settings.')); return; }
@@ -224,21 +242,20 @@
     // its priority is the switch's, above. Per MSTP instance it is not
     // written: there was no switch-made row to encode from.
     if (stpOff) { /* the priorities are hidden with the mode (A5) */ } else if (per === 'vlan') {
-      sub('PVST VLAN Settings', 'A VLAN set to “Same as the switch” uses the bridge priority on STP Status & Global Settings. VLAN 1 always does.');
-      const own = new Map((d.vlans || []).filter((v) => v.priority != null).map((v) => [Number(v.vlan), v.priority]));
+      sub('PVST VLAN Table', 'VLAN 1 uses the general STP parameter values. A VLAN with none of its own does too.');
+      const own = new Map((d.vlans || []).map((v) => [Number(v.vlan), v]));
       const ids = Array.from(new Set([...((s.health && s.health.vlans) || []).map((v) => Number(v.index)), ...own.keys()]))
         .filter((n) => Number.isInteger(n) && n >= 1).sort((a, b) => a - b);
-      const sw = d.priority == null ? '' : ' (' + d.priority + ')';
-      mountInto(body, s, p, 'stp:vlans', ['VLAN ID', 'Priority'], ids.map((id) => {
-        if (id === 1) return { key: 'v:1', cells: [{ v: 'VLAN 1', mono: true }, { v: 'Same as the switch' + sw }] };
-        const cur = own.has(id) ? String(own.get(id)) : '';
-        return {
-          key: 'v:' + id,
-          cells: [{ v: 'VLAN ' + id, mono: true },
-            { cellNode: selectSet([{ label: 'Same as the switch' + sw, value: '' }].concat(bridgePriorityOptions()), cur,
-              (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/vlan-priority', { vlan: id, priority: v === '' ? null : Number(v) }, 'Set the priority'),
-              'VLAN ' + id + ' bridge priority'), sig: 'vp:' + cur + ':' + d.priority }]
-        };
+      const mac = scalarText(s, 'dot1dBaseBridgeAddress');
+      const t = d.timers || {};
+      mountInto(body, s, p, 'stp:vlans', ['VLAN ID', 'Priority', 'Address', 'Hello time (sec)', 'Max age (sec)', 'Forward delay (sec)', ''], ids.map((id) => {
+        const v = (id !== 1 && own.get(id)) || {};
+        const now = { priority: v.priority == null ? d.priority : v.priority, helloTime: v.helloTime || t.helloTime, maxAge: v.maxAge || t.maxAge, forwardDelay: v.forwardDelay || t.forwardDelay };
+        const cell = (n) => ({ v: n == null ? '' : String(n), mono: true });
+        const acts = id === 1 ? [] : [actBtn('Edit', () => openPvstVlan(s, id, now), '', 'Priority and timers of VLAN ' + id)]
+          .concat(v.priority == null && v.helloTime == null ? [] : [actBtnConfirm('Restore defaults', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-priority', { vlan: id, priority: null }, 'Restore defaults'), 'danger', 'VLAN ' + id + ' goes back to the general STP values')]);
+        return { key: 'v:' + id, cells: [{ v: vlanLabel(s, id), mono: true }, cell(now.priority), { v: mac || '', mono: true }, cell(now.helloTime), cell(now.maxAge), cell(now.forwardDelay),
+          { cellNode: actGroup(acts), sig: 'pv' + acts.length }] };
       }));
     } else if (per === 'instance' && !s._ktReconcile) {
       body.appendChild(el('div', 'card-sub set-foot', 'Under MSTP each instance can have its own bridge priority. The app does not set it yet; ' +

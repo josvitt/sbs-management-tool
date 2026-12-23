@@ -196,9 +196,6 @@
       { oid: OIDS.portActorKey + '.' + pIdx, type: 'Integer', value: 0 }
     ];
 
-    // The channel table (design v3): only channels with members, as
-    // Channel, Members, Mode, Status and Open / Shut down / Clear. An empty
-    // channel is reached through "+ New port channel" in the card header.
     const ifRowOf = (idx) => (h.interfaces || []).find((x) => String(x.index) === String(idx)) || null;
     const chans = lagCreate.map((c) => {
       const aggIdx = String(c.index);
@@ -233,48 +230,43 @@
       };
       return { c, aggIdx, agg, members, bitMembers, anyLacp, mode, memNames, chName, chIfxNum, openIt };
     });
-    const used = chans.filter((x) => x.members.length);
-    const free = chans.find((x) => !x.members.length);
-    if (p) setHeadActions(p, s.target && free ? headBtn('+ New port channel', () => free.openIt(),
-      'Make ' + free.chName + ' a port channel' + (maxPorts ? ', of up to ' + maxPorts + ' ports' : '')) : null);
-    const shape = used.length ? 'list' : 'none';
-    if (s._ktReconcile && p && p._pcShape !== shape) { s._ktStructural = true; return; }
-    if (p) p._pcShape = shape;
-    if (!used.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port channel is set up. A port channel joins two or more links to the same switch into one, for more speed and a spare if one link fails.'));
-      return;
-    }
-    const rows = used.map((x) => {
+    if (p) setHeadActions(p, null);
+    // LAG Management Table: every LAG the switch has, as its own page lists
+    // them, so an empty one is set up with Edit too.
+    const rows = chans.map((x) => {
       const chRow = ifRowOf(x.chIfxNum);
       const adminUp = chRow ? !/down|disabled/i.test(String(dv(chRow.rlifPresentAdminStatus) || '')) : true;
       const operUp = chRow ? /^up|^1$/i.test(String(dv(chRow.rlifPresentOperStatus) || '')) : false;
-      const active = x.bitMembers.filter((m) => x.members.includes(m)).length;
-      const swMode = Number.isFinite(x.chIfxNum) ? buildChannelDetail(s, h, x.chIfxNum, x.chName).sw.mode : '';
-      const status = !adminUp ? { pill: 'idle', v: 'Shut down' }
-        : (operUp ? { pill: active < x.members.length ? 'warn' : 'good', v: 'Up, ' + active + ' of ' + x.members.length + ' active' }
-          : { pill: 'crit', v: 'Down, 0 of ' + x.members.length + ' active' });
-      const acts = [actBtn('Open', () => x.openIt(), '', 'Members, mode and the channel\u2019s port settings')];
-      if (Number.isFinite(x.chIfxNum)) {
-        acts.push(actBtnConfirm(adminUp ? 'Shut down' : 'Turn on', (e) => {
-          runButtonAction(e.currentTarget, {
-            failLabel: adminUp ? 'Shut down' : 'Turn on',
-            run: () => apiPost('/api/port/admin', { target: s.target, ifIndex: x.chIfxNum, action: adminUp ? 'down' : 'up' }),
-            onApplied: () => markConfigDirty(s),
-            settle: () => refreshTables(s, ['interfaces', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey'])
-          });
-        }, adminUp ? 'danger' : '', (adminUp ? 'Shut down ' : 'Turn on ') + x.chName));
+      const active = x.members.filter((m) => x.bitMembers.includes(m));
+      const standby = x.members.filter((m) => !x.bitMembers.includes(m));
+      const names = (l) => l.map((m) => nameByIdx.get(String(m)) || ('if' + m)).join(', ');
+      const descr = chRow ? String(dv(chRow.rlifPresentAlias) || '').trim() : '';
+      const link = !x.members.length ? { pill: 'idle', v: 'Link Not Present' }
+        : (!adminUp ? { pill: 'idle', v: 'Shut down' }
+          : (operUp ? { pill: standby.length ? 'warn' : 'good', v: 'Link Up' } : { pill: 'crit', v: 'Link Down' }));
+      const acts = [actBtn('Edit', () => x.openIt(), '', 'Members, LACP and the port settings of ' + x.chName)];
+      if (x.members.length) {
+        if (Number.isFinite(x.chIfxNum)) {
+          acts.push(actBtnConfirm(adminUp ? 'Shut down' : 'Turn on', (e) => {
+            runButtonAction(e.currentTarget, {
+              failLabel: adminUp ? 'Shut down' : 'Turn on',
+              run: () => apiPost('/api/port/admin', { target: s.target, ifIndex: x.chIfxNum, action: adminUp ? 'down' : 'up' }),
+              onApplied: () => markConfigDirty(s),
+              settle: () => refreshTables(s, ['interfaces', 'lagAgg', 'lagMembers', 'lagCreation', 'lagPortKey'])
+            });
+          }, adminUp ? 'danger' : '', (adminUp ? 'Shut down ' : 'Turn on ') + x.chName));
+        }
+        acts.push(actBtnConfirm('Clear', (e) => clearChannel(e.currentTarget, x.members), 'danger', 'Take every port out of ' + x.chName));
       }
-      acts.push(actBtnConfirm('Clear', (e) => clearChannel(e.currentTarget, x.members), 'danger', 'Take every port out of ' + x.chName));
       return {
         key: 'ch:' + x.aggIdx,
-        cells: [{ click: { open: x.openIt }, v: x.chName },
-          { v: x.memNames, mono: true },
-          { v: (x.anyLacp ? 'LACP' : 'Static') + (swMode ? ', ' + swMode : '') },
-          status,
-          { cellNode: actGroup(acts), sig: (adminUp ? 'up' : 'down') + '|' + x.members.length }]
+        cells: [{ click: { open: x.openIt }, v: x.chName }, { v: descr },
+          x.members.length ? onOffCell(x.anyLacp) : { v: '' }, link,
+          { v: names(active), mono: true }, { v: names(standby), mono: true }]
+          .concat(s.target ? [{ cellNode: actGroup(acts), sig: (adminUp ? 'up' : 'down') + '|' + x.members.length }] : [])
       };
     });
-    mountInto(body, s, p, 'channels', ['Channel', 'Members', 'Mode', 'Status', ''], rows);
+    mountInto(body, s, p, 'channels', ['LAG', 'Name', 'LACP', 'Link state', 'Active member', 'Standby member'].concat(s.target ? [''] : []), rows);
     // The Membership editor: a tab in the channel's pop-out (A5).
     function editChannel(c, agg, currentMembers, host, popClose) {
       const aggIdx = String(c.index);

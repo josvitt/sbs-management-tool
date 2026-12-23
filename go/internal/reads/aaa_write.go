@@ -74,6 +74,63 @@ func (r *R) SetAccounting(setting, value any) (M, error) {
 	return out, nil
 }
 
+// aaaDefaultOIDs are Use Default Parameters: rlRadiusGlobalDefault* and
+// rlTacacsGlobalDefault*.
+var aaaDefaultOIDs = map[string]map[string]string{
+	"radius": {"timeoutSec": V + ".80.2.0", "retries": V + ".80.3.0", "deadtimeMin": V + ".80.4.0", "key": V + ".80.5.0", "source": V + ".80.6.0"},
+	"tacacs": {"timeoutSec": V + ".79.40.2.0", "key": V + ".79.40.3.0", "source": V + ".79.40.6.0"},
+}
+
+// SetAaaDefaults is RADIUS Client's and TACACS+ Client's Use Default
+// Parameters; only the keys given. source is one of the switch's own IPv4
+// addresses, or 0.0.0.0 for Auto. The key is not read back: it is never
+// shown.
+func (r *R) SetAaaDefaults(kind any, p M) (M, error) {
+	name, _ := kind.(string)
+	o, ok := aaaDefaultOIDs[name]
+	if !ok {
+		return nil, Fail("kind must be radius or tacacs.")
+	}
+	var fields []scalarField
+	fields = append(fields, scalarField{"timeoutSec", o["timeoutSec"], 1, 30, "The timeout for reply (seconds)"})
+	if name == "radius" {
+		fields = append(fields, scalarField{"retries", o["retries"], 1, 15, "The retries"}, scalarField{"deadtimeMin", o["deadtimeMin"], 0, 2000, "The dead time (minutes)"})
+	}
+	did := M{"kind": name}
+	if set(p, "key") {
+		k := String(p["key"])
+		if len(k) > 128 {
+			return nil, Fail("The key string is at most 128 characters.")
+		}
+		if err := r.SetVarbinds(OCT(o["key"], k)); err != nil {
+			return nil, err
+		}
+		did["key"] = true
+	}
+	if set(p, "source") {
+		a, err := secCheckIP(p["source"])
+		if err != nil {
+			return nil, err
+		}
+		if err := r.SetVarbinds(ipVB(o["source"], a)); err != nil {
+			return nil, err
+		}
+		did["source"] = a
+	}
+	if is(p, "timeoutSec") || is(p, "retries") || is(p, "deadtimeMin") {
+		out, err := r.setNumbers(p, fields)
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range out {
+			did[k] = v
+		}
+	} else if len(did) == 1 {
+		return nil, Fail("Nothing to change.")
+	}
+	return did, nil
+}
+
 func joinWords(list []string) string {
 	s := ""
 	for i, w := range list {

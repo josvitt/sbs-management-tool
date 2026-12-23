@@ -12,10 +12,20 @@
 
   const v6Name = (s, ifx) => (ifx ? l3Iface(s, ifx).name : '');
   const v6NoZone = (a) => String(a || '').replace(/%\d+$/, '');
-  const V6_DHCP_WORDS = { dhcp: 'DHCPv6', off: 'off', autoconfig: 'off', both: 'DHCPv6' };
   // The address this app reaches the switch at, when that is IPv6: removing
   // it, or turning IPv6 off where it lives, would cut the app off.
   const v6Mgmt = (s) => { const h = String((s.target && s.target.host) || '').replace(/^\[|\]$/g, '').toLowerCase(); return h.includes(':') ? h : ''; };
+
+  const V6_DAD = { 1: 'Active', 2: 'Deprecated', 3: 'Invalid', 4: 'Inaccessible', 5: 'Unknown', 6: 'Tentative', 7: 'Duplicate', 8: 'Optimistic' };
+  // Whether an address is in a prefix whose length is a multiple of 16, as
+  // the /64 of a router's announcement is.
+  function v6SamePrefix(prefix, address) {
+    const words = (t) => { const [a, b] = String(t).split('::'); const l = a ? a.split(':') : [], r = b ? b.split(':') : [];
+      return b === undefined ? l : l.concat(Array(Math.max(0, 8 - l.length - r.length)).fill('0'), r); };
+    const [net, len] = String(prefix).split('/');
+    const n = Math.floor(Number(len) / 16), x = words(net), y = words(v6NoZone(address));
+    return n > 0 && x.slice(0, n).every((w, i) => parseInt(w, 16) === parseInt(y[i], 16));
+  }
 
   // The switch's VLAN interfaces and routed ports, for the IPv6 forms.
   function v6Interfaces(s) {
@@ -155,50 +165,90 @@
       }
     }
     // IPv6 Global Configuration: the DUID and the link-local default zone.
-    if (d.duid != null || d.llZone != null) {
+    if (d.duid != null || d.llZone != null || d.icmpBucket != null) {
       sub('IPv6 Global Configuration', '');
       const zoneOpts = [{ label: 'None', value: '0' }].concat(summary.filter((r) => r.on).map((r) => ({ label: v6Name(s, r.ifIndex), value: String(r.ifIndex) })));
       if (d.llZone && !zoneOpts.some((o) => o.value === String(d.llZone))) zoneOpts.push({ label: v6Name(s, d.llZone) || String(d.llZone), value: String(d.llZone) });
+      const v6Set = (field, what) => (n, btn) => panelWrite('ipv6', btn, s, '/api/ipv6/global', { [field]: n }, what);
+      const v6Num = (field, title, desc, min, max, dflt, unit) => settingRow(field, title, desc,
+        { cellNode: numberSet(d[field], min, max, v6Set(field, 'Set the ' + title), title, { unit, dflt }), sig: field + ':' + d[field] });
       mountSettings(body, s, p, 'v6:global', [
+        settingRow('forwarding', 'IPv6 routing', 'Passes IPv6 traffic between the VLANs and routed ports that have IPv6 on.',
+          toggleCell(d.forwarding, (btn) => panelWrite('ipv6', btn, s, '/api/ipv6/global', { forwarding: !d.forwarding }, (d.forwarding ? 'Turn off' : 'Turn on') + ' IPv6 routing'),
+            { label: 'IPv6 routing', danger: true, explain: 'Devices on different VLANs stop reaching each other over IPv6 through this switch.' }))
+      ].concat(d.icmpIntervalMs == null ? [] : [v6Num('icmpIntervalMs', 'ICMPv6 rate limit interval', 'How often the switch may send one more ICMPv6 error message. 0 sets no limit.', 0, 2147483647, 100, 'ms')],
+      d.icmpBucket == null ? [] : [v6Num('icmpBucket', 'ICMPv6 rate limit bucket size', 'How many ICMPv6 error messages may go out in one burst.', 1, 200, 10, 'messages')],
+      d.hopLimit == null ? [] : [v6Num('hopLimit', 'IPv6 hop limit', 'How many routers a packet from the switch may pass.', 1, 255, 64)],
+      [
         settingRow('duid', 'DHCPv6 unique identifier (DUID)', 'How this switch names itself to DHCPv6 servers. Read only here.', { v: d.duid || 'Not reported', mono: !!d.duid }),
         settingRow('zone', 'Link local default zone', 'The interface a link-local address with no zone is sent out of.',
           d.llZone == null ? { v: 'Not reported' } : { cellNode: selectSet(zoneOpts, String(d.llZone), (v, btn) => panelWrite('ipv6', btn, s, '/api/ipv6/ll-zone', { ifIndex: Number(v) }, 'Set the link local default zone'), 'Link local default zone'),
             sig: 'z:' + d.llZone + ':' + zoneOpts.map((o) => o.value).join(',') })
-      ]);
+      ]));
     }
     sub('IPv6 Interface Table', 'The switch answers on IPv6 only where it is turned on. ' + (d.forwarding ? 'It routes IPv6 between them.' : 'It does not route IPv6 between them.'), turnOn);
-    const addrRows = [];
-    mountInto(body, s, p, 'v6:ifs', ['Interface', 'IPv6', 'Link-local address', 'Global addresses', 'Autoconfig', 'DHCPv6', ''], summary.map((r) => ({
-      key: 'i:' + r.ifIndex,
-      cells: [{ v: v6Name(s, r.ifIndex) }, onOffCell(r.on), { v: r.linkLocal ? v6NoZone(r.linkLocal) : '\u2014', mono: !!r.linkLocal },
-        { v: r.global.map((g) => g.address + '/' + g.prefixLength).join(', ') || '\u2014', mono: !!r.global.length }, onOffCell(r.autoconfig),
-        { v: r.dhcp ? sentenceCase(V6_DHCP_WORDS[r.dhcp] || r.dhcp) : '\u2014' },
-        { cellNode: actGroup([actBtn('Edit', () => open(r.ifIndex))]), sig: 'chg' }]
-    })));
-    for (const r of summary) for (const g of r.global) addrRows.push(Object.assign({ ifIndex: r.ifIndex }, g));
+    const rlBy = new Map((d.rlInterfaces || []).map((x) => [x.ifIndex, x]));
+    const dcBy = new Map((d.dhcpClients || []).map((x) => [x.ifIndex, x]));
+    const secs = (n) => (n == null ? '' : (n >= 4294967295 ? 'Infinite' : n.toLocaleString('en-US')));
+    const yes = (v) => ({ v: v == null ? '' : onOffWord(v) });
+    mountInto(body, s, p, 'v6:ifs', ['Interface', 'IPv6', 'Tunnel type', 'State', 'Rapid commit', 'Reconfiguration', 'Minimum information refresh time (sec)', 'Information refresh time (sec)',
+      'Auto configuration', 'DAD attempts', 'Send ICMPv6 messages', 'MLD version', 'IPv6 redirects', ''], summary.map((r) => {
+      const rl = rlBy.get(r.ifIndex) || {}, dc = dcBy.get(r.ifIndex);
+      const runs = !!dc && r.dhcp !== 'off' && r.dhcp !== 'autoconfig';
+      return { key: 'i:' + r.ifIndex,
+        cells: [{ v: v6cName(s, r.ifIndex) }, onOffCell(r.on), { v: r.ifIndex === V6C_TUNNEL ? 'ISATAP' : 'N/A' },
+          yes(runs), yes(dc && dc.rapid), yes(dc && dc.reconfigure === 1), { v: secs(dc && dc.refreshMinSec) }, { v: secs(dc && dc.refreshSec) },
+          onOffCell(r.autoconfig), { v: rl.dad == null ? '' : String(rl.dad) }, yes(rl.unreachables), { v: rl.mld == null ? '' : String(rl.mld) }, yes(rl.redirects),
+          { cellNode: actGroup([actBtn('Edit', () => open(r.ifIndex))]), sig: 'chg' }] };
+    }), { groups: [['', 3], ['DHCPv6 Client', 5], ['', 6]] });
+    // IPv6 Address Table, as the switch lists it: its own link-local and
+    // multicast addresses with those set by hand.
+    const addrRows = d.rlAddresses || [];
     if (addrRows.length) {
-      sub('IPv6 Address Table', 'The switch\u2019s own global addresses.');
-      mountInto(body, s, p, 'v6:addrs', ['Interface', 'Address', 'From', ''], addrRows.map((a) => {
-        const locked = mgmt && a.address === mgmt;
+      sub('IPv6 Address Table', 'The addresses the switch answers on. To add one, use Edit on IPv6 Interfaces or Add address here.');
+      const preOf = (a) => (d.prefixes || []).find((x) => x.ifIndex === a.ifIndex && x.origin === 5 && v6SamePrefix(x.prefix, a.address));
+      mountInto(body, s, p, 'v6:addrs', ['Interface', 'Address source', 'IPv6 address type', 'IPv6 address', 'Prefix length', 'DAD status', 'Preferred lifetime', 'Valid lifetime', ''], addrRows.map((a) => {
+        const addr = v6NoZone(a.address);
+        const from = { 2: 'manual', 8: 'eui64' }[String(a.rest).split('.')[0]] || '';
+        const ll = /^fe[89ab]/i.test(addr), mc = /^ff/i.test(addr);
+        const pre = !from && !ll && !mc ? preOf(a) : null;
+        const life = (n) => ({ v: n == null ? 'N/A' : secs(n) });
+        const locked = mgmt && addr === mgmt;
+        const eui = from === 'eui64' && ((summary.find((r) => r.ifIndex === a.ifIndex) || {}).global || []).find((g) => g.address === a.address);
         return {
-          key: 'a:' + a.address,
-          cells: [{ v: v6Name(s, a.ifIndex) }, { v: (a.complete || a.address) + (a.prefixLength == null ? '' : '/' + a.prefixLength), mono: true },
-            { v: a.origin === 'manual' ? 'Set by hand' : (a.origin === 'eui64' ? 'Set by hand, EUI-64' : 'Autoconfig') },
-            a.origin !== 'manual' && a.origin !== 'eui64' ? { v: '' } : locked ? { pill: 'idle', v: 'In use by this app' } : {
+          key: 'a:' + a.index,
+          cells: [{ v: v6Name(s, a.ifIndex) }, { v: from ? (from === 'eui64' ? 'Static, EUI-64' : 'Static') : (pre ? 'Autoconfig' : 'System') },
+            { v: ll ? 'Link local' : (mc ? 'Multicast' : (a.extdType === 2 ? 'Anycast' : 'Global')) }, { v: (eui && eui.complete) || addr, mono: true },
+            { v: a.prefixLength == null ? '' : String(a.prefixLength), mono: true }, { v: V6_DAD[a.status] || '' },
+            life(pre && pre.preferredSec), life(pre && pre.validSec),
+            !from || ll || mc ? { v: '' } : locked ? { pill: 'idle', v: 'In use by this app' } : {
               cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/address/remove',
-                { address: a.address, eui64: a.origin === 'eui64' }, 'Delete'), 'danger')]), sig: 'rm'
+                { address: a.address, eui64: from === 'eui64' }, 'Delete'), 'danger')]), sig: 'rm'
             }]
         };
       }));
+      if (!s._ktReconcile) {
+        const ifs = summary.filter((r) => r.on).map((r) => ({ label: v6Name(s, r.ifIndex), value: String(r.ifIndex) }));
+        if (ifs.length) {
+          const via = selectInput(ifs, ifs[0].value); via.setAttribute('aria-label', 'IPv6 interface');
+          const addr = textInput('', '2001:db8::1'); addr.size = 24; addr.setAttribute('aria-label', 'IPv6 address');
+          const len = numberBox('64', 3, 128, 'Prefix length');
+          const eui = wordsInput([{ label: 'Enable', value: '1' }, { label: 'Disable', value: '0' }], '0');
+          addDialog(s, body, 'Add address', [['IPv6 interface', via], ['IPv6 address', addr], ['Prefix length', len, rangeHint(3, 128)], ['EUI-64', eui]], (btn) => {
+            if (!addr.value.trim() || !len.value || !len.checkValidity()) { toast('Enter the IPv6 address and a prefix length from 3 to 128.', 'error'); return; }
+            panelWrite('ipv6', btn, s, '/api/ipv6/address/add', { ifIndex: Number(via.value), address: addr.value.trim(), prefixLength: Number(len.value), eui64: eui.value === '1' }, 'Add address');
+          });
+        }
+      }
     }
     // ---- static routes ----
     const routes = d.staticRoutes || [];
     sub('IPv6 Forwarding Table', routes.length ? 'set by hand; a route is used once its next hop answers' : 'none yet');
     if (routes.length) {
-      mountInto(body, s, p, 'v6:routes', ['Destination', 'Next hop', 'Interface', 'Metric', 'Status', ''], routes.map((r) => ({
+      mountInto(body, s, p, 'v6:routes', ['IPv6 prefix', 'Prefix length', 'Outgoing interface', 'Next hop', 'Metric', 'Lifetime', 'Route type', 'Status', ''], routes.map((r) => ({
         key: 'r:' + r.index,
-        cells: [{ v: r.dest === '::/0' ? '::/0 (default route)' : r.dest, mono: true }, { v: v6NoZone(r.nextHop), mono: true }, { v: v6Name(s, r.ifIndex) },
-          { v: r.cost == null ? '\u2014' : String(r.cost), mono: true }, r.active ? { pill: 'good', v: 'In use' } : { pill: 'idle', v: 'Not in use' },
+        cells: [{ v: r.dest.split('/')[0], mono: true }, { v: r.dest.split('/')[1] || '', mono: true }, { v: v6Name(s, r.ifIndex) || 'Auto' }, { v: v6NoZone(r.nextHop), mono: true },
+          { v: r.cost == null ? '\u2014' : String(r.cost), mono: true }, { v: 'Infinite' }, { v: 'Static' + (r.type ? ', ' + r.type : '') }, r.active ? { pill: 'good', v: 'In use' } : { pill: 'idle', v: 'Not in use' },
           mgmt && r.dest === '::/0' ? { pill: 'idle', v: 'In use by this app' } : {
             cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/route/remove', { index: r.index }, 'Delete'), 'danger')]), sig: 'rm'
           }]
@@ -221,25 +271,5 @@
       } else {
         body.appendChild(el('div', 'card-sub', 'Turn IPv6 on for an interface before adding a route.'));
       }
-    }
-
-    // ---- DNS servers ----
-    const dns = d.dnsServers || [];
-    sub('DNS Server Table (IPv6)', dns.length ? 'the switch asks these to look up names' : 'none yet');
-    if (dns.length) {
-      mountInto(body, s, p, 'v6:dns', ['Address', 'From', ''], dns.map((r) => ({
-        key: 'd:' + r.index,
-        cells: [{ v: r.address, mono: true }, { v: r.source === 'static' ? 'Set by hand' : (r.source === 'dhcpv6' ? 'DHCPv6' : String(r.source || '')) },
-          r.source !== 'static' ? { v: '' } : {
-            cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('ipv6', e.currentTarget, s, '/api/ipv6/dns/remove', { index: r.index }, 'Delete'), 'danger')]), sig: 'rm'
-          }]
-      })));
-    }
-    if (!s._ktReconcile) {
-      const addr = textInput('', '2001:db8::53'); addr.size = 24; addr.setAttribute('aria-label', 'DNS server IPv6 address');
-      addDialog(s, body, 'Add DNS server', [['DNS server IPv6 address', addr]], (btn) => {
-        if (!addr.value.trim()) { toast('Enter the DNS server’s IPv6 address.', 'error'); return; }
-        panelWrite('ipv6', btn, s, '/api/ipv6/dns/add', { address: addr.value.trim() }, 'Add DNS server');
-      });
     }
   }

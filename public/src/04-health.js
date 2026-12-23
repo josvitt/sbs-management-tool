@@ -168,7 +168,8 @@
         vlanif: { title: 'Interface Settings', sections: ['Interface Settings Table'], empty: 'This switch did not report its ports’ frame types and ingress filtering.' },
         udld: { title: 'UDLD Global Settings', sections: ['UDLD Global Settings', 'Fiber Port Settings'] },
         green: { title: 'Properties', sections: ['Green Ethernet Properties'] },
-        ports: { title: 'Jumbo frames', sections: ['Jumbo frames'] } } },
+        ports: { title: 'Port Settings', sections: ['Port Settings'] },
+        lag: { title: 'LAG Management', sections: ['LAG Management'] } } },
     // LLDP-MED network policies (41-phonepower.js).
     { key: 'medpolicy', title: 'LLDP MED Network Policy', page: 'lldpmed', needs: () => true },
     // Who the switch sees on its ports: LLDP and CDP neighbours on both
@@ -202,13 +203,13 @@
         ouiport: { title: 'Telephony OUI Interface', view: 'oui' } } },
     { key: 'lagset', title: 'LAG Settings', page: 'lagset', view: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
-    { key: 'portchannels', title: 'LAG Management', page: 'lag',
+    { key: 'portchannels', title: 'LAG Management Table', page: 'lag',
       needs: (s) => s.health && s.health.interfaces.length },
 
     // ---- Spanning Tree ----
     { key: 'stpsettings', title: 'Global Settings', page: 'stp', needs: () => true,
       pages: { stp: { sections: ['', 'Bridge Settings'] },
-        pvstvlan: { title: 'PVST VLAN Settings', sections: ['PVST VLAN Settings'], empty: 'Bridge priority per VLAN is set here while the STP operation mode is Per VLAN STP or Rapid Per VLAN STP.' } } },
+        pvstvlan: { title: 'PVST VLAN Settings', sections: ['PVST VLAN Table'], empty: 'Bridge priority per VLAN is set here while the STP operation mode is Per VLAN STP or Rapid Per VLAN STP.' } } },
     { key: 'stpports', title: 'STP Interface Settings', page: 'stpif',
       needs: (s) => s.health && s.health.interfaces.length,
       pages: { stpif: { title: 'STP Interface Settings', view: 'stp' }, rstpif: { title: 'RSTP Interface Settings', view: 'rstp' } } },
@@ -287,9 +288,9 @@
         ipv6: { title: 'IPv6 Interfaces', parts: { IPv6: ['IPv6 Interface Table'] } },
         ipv6addr: { title: 'IPv6 Addresses', parts: { IPv6: ['IPv6 Address Table'] } },
         ipv6routes: { title: 'IPv6 Routes', parts: { IPv6: ['IPv6 Forwarding Table'] } },
-        dns: { title: 'DNS Settings', parts: { IPv4: ['', 'DNS Server Table'], IPv6: ['DNS Server Table (IPv6)'] }, hideRows: ['routing'] },
+        dns: { title: 'DNS Settings', parts: { IPv4: ['', 'DNS Server Table'] }, hideRows: ['routing'] },
         dnssearch: { title: 'Search List', parts: { IPv4: ['Domain Name Search List Table'] } },
-        dnshosts: { title: 'Host Mapping', parts: { IPv4: ['Host Mapping Table'] } } } },
+        dnshosts: { title: 'Host Mapping', parts: { IPv4: ['Clear Table', 'Host Mapping Table'] } } } },
     // The IPv6 Configuration pages beyond interfaces, addresses and routes
     // (49-ipv6-config.js), read by the server-side `ipv6cfg` reader.
     { key: 'v6tunnel', title: 'IPv6 Tunnel', page: 'v6tunnel', needs: () => true },
@@ -468,8 +469,9 @@
     // Bandwidth and Egress Shaping Per Queue, from the same reader (49-bandwidth.js).
     { key: 'qosbw', title: 'Bandwidth', page: 'qosbw', untitled: true, needs: () => true },
     { key: 'qosqshape', title: 'Egress Shaping Per Queue', page: 'qosqshape', untitled: true, needs: () => true },
-    { key: 'qosports', title: 'Interface Settings', page: 'qosports', view: 'qos',
-      needs: (s) => s.health && s.health.interfaces.length },
+    { key: 'qosports', title: 'Interface Settings', page: 'qosports',
+      needs: (s) => s.health && s.health.interfaces.length,
+      pages: { qosports: { title: 'QoS Interface Setting Table', view: 'qos' }, qos: { title: 'Interface CoS Configuration Table', view: 'defcos' } } },
 
     // ---- Maintain ----
     // The configuration files: compare, versions and backup (13-config.js).
@@ -1662,7 +1664,7 @@
     stp: ['stpPorts', 'stpExtPorts', 'interfaces', 'bridgePorts', 'mstpPorts', 'mstpInstances',
           'pvstPorts', 'pvstVlans', 'pvstInconsistencies', 'stpxInconsistencies'],
     // IPv4 tables, and the interfaces the IPv6 part names.
-    routing: ['sviAddrs', 'interfaces', 'vlans', 'portL2L3', 'routeTable', 'staticRoutes', 'dnsDomains', 'dnsServersV2', 'dnsHosts', 'scalars'],
+    routing: ['sviAddrs', 'interfaces', 'vlans', 'portL2L3', 'routeTable', 'staticRoutes', 'dnsDomains', 'dnsDomainsV2', 'dnsServersV2', 'dnsHosts', 'dnsHostsInet', 'dnsCache', 'scalars'],
     acl: ['aclNames', 'aclAces', 'aclTuples'],
     // SNMP configuration, Flash files and Packet capture have their own
     // loaders (17-snmp-config.js, 16-flash-capture.js); no health table feeds
@@ -1678,7 +1680,7 @@
     system: [],
     // Port features has its own loader (28-port-features.js); its port names
     // come from the interfaces table.
-    portfeatures: ['interfaces'],
+    portfeatures: ['interfaces', 'portL2L3', 'portModes'],
     stpsettings: ['interfaces'],
     security: ['interfaces'],
     qos: ['interfaces'],

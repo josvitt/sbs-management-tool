@@ -242,9 +242,9 @@
       note('usr', count(users.length, 'user', 'users'));
       sub('usr', 'Add SNMPv3 users on the switch\u2019s web page; here they can be deleted.');
       if (!users.length) emptyNote('No SNMPv3 users found.');
-      else mountInto(body, s, p, 'snmp:usr', ['User name', 'Group name', 'Authentication method', 'Privacy method', 'Status'].concat(act),
+      else mountInto(body, s, p, 'snmp:usr', ['User name', 'Group name', 'Engine ID', 'Authentication method', 'Privacy method', 'Status'].concat(act),
         users.map((u) => ({ key: 'usr:' + (u.key ? u.key.index : u.name), cells: [
-          { v: u.name, mono: true }, { v: u.group || '\u2014' }, { v: sentenceCase(u.auth) }, { v: sentenceCase(u.priv) }, { v: sentenceCase(u.status) }]
+          { v: u.name, mono: true }, { v: u.group || '\u2014' }, { v: String(u.engineId || '').replace(/:/g, '') || '\u2014', mono: true }, { v: sentenceCase(u.auth) }, { v: sentenceCase(u.priv) }, { v: sentenceCase(u.status) }]
           .concat(editable ? [rowActs(u, null, u.key ? snmpDeleteCell(s, 'Delete user', 'user-delete-apply', { key: u.key }, ['users'], 'Delete this user') : null)] : []) })));
     }
 
@@ -259,11 +259,11 @@
       const comms = cd.communities || [];
       note('comm', count(comms.length, 'community', 'communities'));
       if (!comms.length) emptyNote('No communities found.');
-      else mountInto(body, s, p, 'snmp:comm', ['SNMP management station', 'Community string', 'Access mode', 'View name'].concat(act),
+      else mountInto(body, s, p, 'snmp:comm', ['SNMP management station', 'Community type', 'Community string', 'Access mode', 'View name', 'Group name'].concat(act),
         comms.map((c) => {
           const key = 'comm:' + (c.key ? c.key.source + ':' + c.key.index : c.community);
           const edit = editable && c.key ? editBtn(() => openSnmpCommunityForm(s, key), 'Change this community’s access') : null;
-          return { key, cells: [{ v: sentenceCase(c.station || 'all') }, { v: c.community, mono: true }, { v: c.access || '\u2014' }, { v: c.view || '\u2014' }]
+          return { key, cells: [{ v: sentenceCase(c.station || 'all') }, { v: c.group ? 'Advanced' : 'Basic' }, { v: c.community, mono: true }, { v: c.access || '\u2014' }, { v: c.view || '\u2014' }, { v: c.group || '' }]
             .concat(editable ? [rowActs(c, edit, c.key ? snmpDeleteCell(s, 'Delete community', 'community-delete-apply', { key: c.key }, ['communities'], 'Delete this community') : null)] : []) };
         }));
     }
@@ -290,10 +290,12 @@
       if (!recips.length) { emptyNote('No one is sent SNMPv' + (v3 ? '3' : '1 or SNMPv2') + ' notifications.'); continue; }
       // Status only when a recipient is not working: "Active" on every row says nothing.
       const odd = recips.some((r) => r.status && !/^active$/i.test(r.status));
-      mountInto(body, s, p, 'snmp:' + id, ['Recipients IP', 'UDP port', 'Notification type'].concat(v3 ? ['User name'] : ['Community string', 'Notification version'], odd ? ['Status'] : [], act),
+      mountInto(body, s, p, 'snmp:' + id, ['Recipients IP', 'UDP port', 'Notification type', 'Timeout', 'Retries'].concat(v3 ? ['User name', 'Security level'] : ['Community string', 'Notification version'], ['Filter name'], odd ? ['Status'] : [], act),
         recips.map((r) => ({ key: 'rcp:' + (r.key ? r.key.source + ':' + r.key.index : r.name), cells: [
-          { v: r.address, mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) }, { v: r.security_name, mono: true }]
-          .concat(v3 ? [] : [{ v: r.version }], odd ? [{ v: sentenceCase(r.status) }] : [])
+          { v: r.address, mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) },
+          ...(/inform/.test(r.type) ? [{ v: r.timeout_s == null ? '' : String(r.timeout_s), mono: true }, { v: r.retries == null ? '' : String(r.retries), mono: true }] : [{ v: 'N/A' }, { v: 'N/A' }]),
+          { v: r.security_name, mono: true }]
+          .concat(v3 ? [{ v: r.security_level }] : [{ v: r.version }], [{ v: r.filter || '' }], odd ? [{ v: sentenceCase(r.status) }] : [])
           .concat(editable ? [r.key ? snmpDeleteCell(s, 'Delete recipient', 'recipient-delete-apply', { key: r.key }, ['recipients'], 'Delete this recipient') : { v: '' }] : []) })));
     }
   }

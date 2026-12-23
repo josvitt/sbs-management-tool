@@ -96,6 +96,7 @@ var portScalars = []KV{
 	{"lbd", lbd + ".1.0"},
 	{"lbdInterval", lbd + ".2.0"},
 	{"lbdMode", lbd + ".3.0"},
+	{"linkFlap", linkFlap},
 	{"jumboNow", jumbo + ".1.0"},
 	{"jumboAfterRestart", jumbo + ".2.0"},
 	{"udldMode", udld + ".3.0"},
@@ -228,7 +229,7 @@ func (r *R) readPoe() (L, error) {
 	if err != nil {
 		return nil, err
 	}
-	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 10, 13, 17, 18, 29})
+	rlRows, err := r.WalkColumns(rlPeth, []int{5, 6, 9, 10, 12, 13, 15, 17, 18, 29})
 	if err != nil {
 		return nil, err
 	}
@@ -274,9 +275,19 @@ func (r *R) readPoe() (L, error) {
 			// PoE Settings' Time Range (rlPethPsePortTimeRangeName): the
 			// time range that powers the port; "" for always.
 			"timeRange": textOrNil(x[10]),
+			// Force Four Pair (rlPethPsePortFourPairForced: 0 forced on) and
+			// the most the port may be given (rlPethPsePortMaxPowerAllocAllowed).
+			"fourPair": fourPairOf(x[15]), "maxMw": Num(x[12]),
 		})
 	}
 	return out, nil
+}
+
+func fourPairOf(v any) any {
+	if v == nil {
+		return nil
+	}
+	return Number(v) == 0
 }
 
 // idx is index[i] for an answer: undefined (left out, so nil here) when short.
@@ -614,7 +625,7 @@ func (r *R) ReadPorts() (any, error) {
 	if err != nil {
 		errd = M{"intervalSec": Num(s["errdisInterval"]), "causes": L{}, "ports": L{}}
 	}
-	lldpRows := orEmpty(r.GetRows(lldpPorts, []int{2, 4}, Keys(ifs)))
+	lldpRows := orEmpty(r.GetRows(lldpPorts, []int{2, 3, 4}, Keys(ifs)))
 	var front []int
 	for _, i := range ifs {
 		if i < 1000 {
@@ -652,6 +663,14 @@ func (r *R) ReadPorts() (any, error) {
 		}
 	}
 	cdpRows := orEmpty(r.GetRows(cdpIf, []int{2}, Keys(ifs)))
+	mgmtRows := map[int]any{}
+	for _, w := range orEmpty(r.GetRows(lldpMgmtMode, []int{2}, Keys(front))) {
+		mgmtRows[w.Index[0]] = w.Cols[2]
+	}
+	eeeLldpRows := map[int]map[int]any{}
+	for _, w := range orEmpty(r.GetRows(eeeLldp, []int{1, 2}, Keys(front))) {
+		eeeLldpRows[w.Index[0]] = w.Cols
+	}
 	eeeRows := orEmpty(r.GetRows(eeePorts, []int{1, 3, 4}, Keys(ifs)))
 	mirror, err := r.readMirror()
 	if err != nil {
@@ -667,7 +686,7 @@ func (r *R) ReadPorts() (any, error) {
 	udldRows := orEmpty(r.GetRows(udldPorts, []int{2, 3, 5, 6}, Keys(front)))
 	greenRows := orEmpty(r.WalkColumns(greenPorts, []int{2, 3, 4, 5}))
 	lacpRows := orEmpty(r.GetRows(lacpPorts, []int{15, 20}, Keys(front)))
-	vlanIfRows := orEmpty(r.GetRows(vlanPortTable, []int{2, 3}, Keys(withLags)))
+	vlanIfRows := orEmpty(r.GetRows(vlanPortTable, []int{1, 2, 3}, Keys(withLags)))
 	ethRows := map[int]any{}
 	for _, w := range orEmpty(r.GetRows(portEthertype, []int{1}, Keys(withLags))) {
 		ethRows[w.Index[0]] = w.Cols[1]
@@ -686,6 +705,7 @@ func (r *R) ReadPorts() (any, error) {
 		}
 		lldpL = append(lldpL, M{
 			"port": p, "admin": Named(lldpAdmin, w.Cols[2]),
+			"notify": Truth(w.Cols[3]), "mgmtAddress": Named(mgmtAdvert, mgmtRows[p]),
 			"sends": M{
 				"basic":        BitNames(w.Cols[4], lldpTlvBasic),
 				"dot3":         BitNames(dot3Tlvs[p], lldpTlvDot3),
@@ -703,7 +723,8 @@ func (r *R) ReadPorts() (any, error) {
 	}
 	eeeL := L{}
 	for _, w := range eeeRows {
-		eeeL = append(eeeL, M{"ifIndex": w.Index[0], "admin": Truth(w.Cols[1]), "remote": Truth(w.Cols[3]), "oper": Truth(w.Cols[4])})
+		eeeL = append(eeeL, M{"ifIndex": w.Index[0], "admin": Truth(w.Cols[1]), "remote": Truth(w.Cols[3]), "oper": Truth(w.Cols[4]),
+			"lldpAdmin": Truth(eeeLldpRows[w.Index[0]][1]), "lldpOper": Truth(eeeLldpRows[w.Index[0]][2])})
 	}
 	lbdL := L{}
 	for _, w := range lbdRows {
@@ -719,7 +740,7 @@ func (r *R) ReadPorts() (any, error) {
 	}
 	vlanIfL := L{}
 	for _, w := range vlanIfRows {
-		vlanIfL = append(vlanIfL, M{"ifIndex": w.Index[0], "frames": Named(frameTypes, w.Cols[2]), "ingressFilter": Truth(w.Cols[3]),
+		vlanIfL = append(vlanIfL, M{"ifIndex": w.Index[0], "pvid": Num(w.Cols[1]), "frames": Named(frameTypes, w.Cols[2]), "ingressFilter": Truth(w.Cols[3]),
 			"ethertype": ethertypeOf(ethRows[w.Index[0]])})
 	}
 	udldL := L{}
@@ -747,7 +768,8 @@ func (r *R) ReadPorts() (any, error) {
 		"cableTests": cable,
 		"loopback": M{"enabled": Truth(s["lbd"]), "intervalSec": Num(s["lbdInterval"]), "mode": Named(lbdMode, s["lbdMode"]),
 			"ports": lbdL},
-		"jumbo":     M{"now": Is12(s["jumboNow"]), "afterRestart": Is12(s["jumboAfterRestart"])},
+		"jumbo":              M{"now": Is12(s["jumboNow"]), "afterRestart": Is12(s["jumboAfterRestart"])},
+		"linkFlapPrevention": Is12(s["linkFlap"]), "lagBalance": r.lagBalanceWord(),
 		"protected": protL,
 		"udld": M{"mode": Named(udldGlobal, s["udldMode"]), "messageTimeSec": Num(s["udldMessageTime"]),
 			"ports": udldL},
@@ -755,6 +777,10 @@ func (r *R) ReadPorts() (any, error) {
 		"lacp":  M{"systemPriority": Num(s["lacpSystemPriority"]), "ports": lacpL},
 		// VLAN Interface Settings: each port's frame type and ingress filtering.
 		"vlanIf": vlanIfL,
+		"links":  r.readLinks(withLags),
+		// VLAN Settings: each VLAN interface's Link Status SNMP Traps.
+		"vlanTraps": r.readVlanTraps(),
+		"dot1x":     r.readDot1xPorts(front),
 	}, nil
 }
 

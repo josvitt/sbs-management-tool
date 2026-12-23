@@ -22,8 +22,8 @@ var healthScalars = []string{
 	"vlanVoiceOUIBasedAdminPriority.0", "vlanVoiceOUIBasedAdminRemark.0",
 	"vlanVoiceOUIBasedAgingTimeout.0",
 	"rlAAARadiusEnabled.0", "rlAAATacacsEnabled.0",
-	"rlRadiusGlobalDefaultTimeout.0", "rlRadiusGlobalDefaultRetries.0", "rlRadiusGlobalDefaultDeadtime.0",
-	"rlTacacsGlobalDefaultTimeout.0",
+	"rlRadiusGlobalDefaultTimeout.0", "rlRadiusGlobalDefaultRetries.0", "rlRadiusGlobalDefaultDeadtime.0", "rlRadiusGlobalDefaultSource.0",
+	"rlTacacsGlobalDefaultTimeout.0", "rlTacacsGlobalDefaultSourceIpInterface.0",
 	"rlAAAAccountingMngMethod.0", "rlAAAAccountingDot1xMethod.0", "rlAAAAccountingDot1xInterimUpdateInterval.0",
 	"rlDot3adAggNumOfTrunks.0", "rlDot3adAggMaxPortsInTrunks.0",
 	"dot1xPaeSystemAuthControl.0",
@@ -136,8 +136,14 @@ var tableWalks = []spec{
 		"rlIpStaticRouteType", "rlIpStaticRouteMetric", "rlIpStaticRouteOwner",
 		"rlIpStaticRouteForwardingStatus"}},
 	{Key: "dnsDomains", Settings: true, OID: "rlDnsClDomainNameTable", MaxRows: 64, Columns: []string{"rlDnsClDomainNameOwner"}},
+	{Key: "dnsDomainsV2", Settings: true, OID: "rlDnsClv2DomainNameTable", MaxRows: 64, Columns: []string{"rlDnsClv2DomainNameRowStatus"}},
 	{Key: "dnsServersV2", Settings: true, OID: "rlDnsClv2ServersTable", MaxRows: 64, Columns: []string{"rlDnsClv2ServersRowStatus"}},
 	{Key: "dnsHosts", Settings: true, OID: "rlDnsClNamesTable", MaxRows: 256, Columns: []string{"rlDnsClNamesIndex", "rlDnsClNamesAddr"}},
+	// Host Mapping Table: every name the switch knows, set by hand or looked
+	// up. Name, source, state, address kind and number are the row's index.
+	{Key: "dnsHostsInet", Settings: true, OID: "rlDnsClNamesInetTable", MaxRows: 256, Columns: []string{"rlDnsClNamesInetAddrType", "rlDnsClNamesInetAddr"}},
+	{Key: "dnsCache", OID: "rlDnsClv2UnifiedCacheTable", MaxRows: 500, Columns: []string{
+		"rlDnsClv2UnifiedCacheInetAddrType", "rlDnsClv2UnifiedCacheInetAddr", "rlDnsClv2UnifiedCacheTTL", "rlDnsClv2UnifiedCacheRemainingTTL"}},
 	{Key: "aclNames", Raw: true, MaxRows: 2000, OID: "1.3.6.1.4.1.9.6.1.101.88.7.1"},
 	{Key: "aclAces", Raw: true, MaxRows: 4000, OID: "1.3.6.1.4.1.9.6.1.101.88.31"},
 	{Key: "aclTuples", Raw: true, MaxRows: 4000, OID: "1.3.6.1.4.1.9.6.1.101.88.5"},

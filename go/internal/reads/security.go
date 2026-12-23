@@ -18,6 +18,7 @@ const (
 	querier    = igmp + ".12.1"
 	snoopVlan  = mld + ".5.1"
 	mcGroups   = mld + ".4.1"
+	mldQuerier = mld + ".7.1"
 	dhcpVlan   = dhcpSnoop + ".12.1"
 	dhcpTrust  = dhcpSnoop + ".13.1"
 	binding    = dhcpSnoop + ".11.1"
@@ -37,7 +38,7 @@ const (
 
 var securityScalars = []KV{
 	{"igmpEnable", igmp + ".2.0"}, {"igmpHostAging", igmp + ".3.0"}, {"igmpRouterAging", igmp + ".4.0"},
-	{"igmpQuerierEnable", igmp + ".13.0"}, {"mldEnable", mld + ".1.0"}, {"dhcpEnable", dhcpSnoop + ".2.0"},
+	{"igmpQuerierEnable", igmp + ".13.0"}, {"mldEnable", mld + ".1.0"}, {"mldQuerierEnable", mld + ".8.0"}, {"bridgeFiltering", mcBridgeOID}, {"dhcpEnable", dhcpSnoop + ".2.0"},
 	{"dhcpFile", dhcpSnoop + ".3.0"}, {"dhcpVerifyMac", dhcpSnoop + ".6.0"}, {"dhcpPassThrough", dhcpSnoop + ".9.0"}, {"dhcpEntries", dhcpSnoop + ".7.0"},
 	{"arpEnable", arpInsp + ".2.0"}, {"arpLogInterval", arpInsp + ".3.0"}, {"arpValidation", arpInsp + ".4.0"},
 	{"ipsgEnable", ipsg + ".2.0"}, {"dosMode", dos + ".1.0"}, {"dosReservedMartian", dos + ".4.0"},
@@ -235,11 +236,13 @@ func (r *R) ReadSecurity() (any, error) {
 	for _, v := range vlanIds {
 		keys = append(keys, "1."+strconv.Itoa(v), "2."+strconv.Itoa(v))
 	}
-	snoop := noErr(r.GetRows(snoopVlan, []int{3, 4, 9, 10, 34}, keys))
+	snoop := noErr(r.GetRows(snoopVlan, []int{3, 4, 9, 10, 18, 28, 34}, keys))
 	igmpVlans, mldVlans := L{}, L{}
 	for _, w := range snoop {
 		row := M{"vlan": idx(w.Index, 1), "enabled": Truth(w.Cols[3]), "routerLearn": Truth(w.Cols[4]), "version": Num(w.Cols[9]),
-			"routerPorts": PortList(w.Cols[10]), "immediateLeave": Truth(w.Cols[34])}
+			"routerPorts": PortList(w.Cols[10]), "immediateLeave": Truth(w.Cols[34]),
+			// Last Member Query Counter: 0 follows the robustness.
+			"lastMember": Num(w.Cols[28]), "lastMemberInUse": Num(w.Cols[18])}
 		if w.Index[0] == 1 {
 			igmpVlans = append(igmpVlans, row)
 		} else if w.Index[0] == 2 {
@@ -250,6 +253,11 @@ func (r *R) ReadSecurity() (any, error) {
 	for _, w := range noErr(r.GetRows(querier, []int{2, 3, 4, 5, 6, 7, 8}, Keys(vlanIds))) {
 		queriers = append(queriers, M{"vlan": w.Index[0], "enabled": Truth(w.Cols[2]), "active": Truth(w.Cols[3]), "address": ipOf(w.Cols[4]),
 			"activeAddress": ipOf(w.Cols[5]), "version": Num(w.Cols[6]), "activeVersion": Num(w.Cols[7]), "election": Truth(w.Cols[8])})
+	}
+	mldQueriers := L{}
+	for _, w := range noErr(r.GetRows(mldQuerier, []int{2, 3, 8, 9, 10}, Keys(vlanIds))) {
+		mldQueriers = append(mldQueriers, M{"vlan": w.Index[0], "enabled": Truth(w.Cols[2]), "active": Truth(w.Cols[3]),
+			"version": Num(w.Cols[8]), "activeVersion": Num(w.Cols[9]), "election": Truth(w.Cols[10])})
 	}
 	groups4, groups6 := L{}, L{}
 	for _, w := range noErr(r.WalkColumns(mcGroups, []int{6, 7, 8, 9})) {
@@ -354,7 +362,8 @@ func (r *R) ReadSecurity() (any, error) {
 		},
 		"igmp": M{"enabled": Truth(s["igmpEnable"]), "querier": Truth(s["igmpQuerierEnable"]), "hostAging": Num(s["igmpHostAging"]),
 			"routerAging": Num(s["igmpRouterAging"]), "vlans": igmpVlans, "queriers": queriers, "groups": groups4},
-		"mld": M{"enabled": Truth(s["mldEnable"]), "vlans": mldVlans, "groups": groups6},
+		"bridgeFiltering": Truth(s["bridgeFiltering"]),
+		"mld":             M{"enabled": Truth(s["mldEnable"]), "querier": Truth(s["mldQuerierEnable"]), "vlans": mldVlans, "queriers": mldQueriers, "groups": groups6},
 		"dhcp": M{"enabled": Truth(s["dhcpEnable"]), "file": eqOrNil(s["dhcpFile"], 1), "verifyMac": eqOrNil(s["dhcpVerifyMac"], 1), "passThrough": eqOrNil(s["dhcpPassThrough"], 1),
 			"entries": Num(s["dhcpEntries"]), "vlans": dhcpVlans, "trusted": dhcpTrusted, "bindings": bindings},
 		"arp": M{"enabled": Truth(s["arpEnable"]), "logInterval": Num(s["arpLogInterval"]), "validation": eqOrNil(s["arpValidation"], 1),

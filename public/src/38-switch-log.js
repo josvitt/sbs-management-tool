@@ -291,28 +291,35 @@
   const FACILITIES = ['local0', 'local1', 'local2', 'local3', 'local4', 'local5', 'local6', 'local7'];
   const FACILITY_BY_CODE = { 16: 'local0', 17: 'local1', 18: 'local2', 19: 'local3', 20: 'local4', 21: 'local5', 22: 'local6', 23: 'local7' };
 
-  function openLogServerForm(s) {
-    openTabbedPopout(s, 'Add remote log server', [{ label: 'Add remote log server', fill: (pane, close) => {
+  function openLogServerForm(s, x) {
+    openTabbedPopout(s, x ? 'Log server · ' + x.address : 'Add remote log server', [{ label: x ? 'Edit' : 'Add remote log server', fill: (pane, close) => {
       const form = el('div', 'snmp-form acl-form');
       const sec = formSection('Remote log server');
-      const server = textInput('', '192.0.2.10 or logs.example.com'); server.setAttribute('aria-label', 'Log server IP address or name');
-      const port = textInput('514', '514'); port.inputMode = 'numeric'; port.size = 6; port.setAttribute('aria-label', 'UDP port');
-      const fac = selectInput(FACILITIES.map((f) => ({ label: f.replace('local', 'Local '), value: f })), 'local7'); fac.setAttribute('aria-label', 'Facility');
-      const desc = textInput('', 'optional'); desc.maxLength = 64; desc.setAttribute('aria-label', 'Description, up to 64 characters');
-      const sev = selectInput(LOG_LEVELS.filter(([v]) => v !== 'off').map(([value, label]) => ({ label, value })), 'info'); sev.setAttribute('aria-label', 'Minimum severity');
+      const server = textInput(x ? x.address : '', '192.0.2.10 or logs.example.com'); server.setAttribute('aria-label', 'Log server IP address or name');
+      if (x) server.disabled = true;   // the address is the row's identity
+      const proto = choicePick([{ label: 'UDP', value: 'udp' }, { label: 'TCP', value: 'tcp' }], (x && x.protocol) || 'udp', 'Protocol');
+      const port = numberBox(String((x && x.udpPort) || 514), 1, 65535, 'Port');
+      const fac = selectInput(FACILITIES.map((f) => ({ label: f.replace('local', 'Local '), value: f })), (x && FACILITY_BY_CODE[x.facility]) || 'local7'); fac.setAttribute('aria-label', 'Facility');
+      const desc = textInput((x && x.description) || '', 'optional'); desc.maxLength = 64; desc.setAttribute('aria-label', 'Description, up to 64 characters');
+      const sev = selectInput(LOG_LEVELS.filter(([v]) => v !== 'off').map(([value, label]) => ({ label, value })), (x && x.severityName) || 'info'); sev.setAttribute('aria-label', 'Minimum severity');
       sec.body.appendChild(field('Log server IP address/name', server));
-      sec.body.appendChild(field('UDP port', port));
+      sec.body.appendChild(field('Protocol', proto.node));
+      sec.body.appendChild(numberField('Port', port, 514));
       sec.body.appendChild(field('Facility', fac));
       sec.body.appendChild(field('Description', desc));
       sec.body.appendChild(field('Minimum severity', sev));
       form.appendChild(sec.sec);
-      const { actions, apply } = applyActions('Add server');
+      const { actions, apply } = applyActions(x ? 'Apply' : 'Add server');
       const msg = el('div', 'port-detail-msg');
       apply.addEventListener('click', (e) => {
         clear(msg);
         if (!server.value.trim()) { msg.appendChild(errLine('Enter the server\u2019s IPv4 address or name.')); return; }
-        panelWrite('logs', e.currentTarget, s, '/api/syslog/servers/add', { server: server.value.trim(), port: Number(port.value) || 514,
-          facility: fac.value, description: desc.value.trim(), severity: sev.value }, 'Add remote log server', () => close());
+        const v = { protocol: proto.value(), port: Number(port.value) || 514, facility: fac.value, description: desc.value.trim(), severity: sev.value };
+        if (!x) { panelWrite('logs', e.currentTarget, s, '/api/syslog/servers/add', Object.assign({ server: server.value.trim() }, v), 'Add remote log server', () => close()); return; }
+        const was = { protocol: x.protocol || 'udp', port: x.udpPort, facility: FACILITY_BY_CODE[x.facility], description: x.description || '', severity: x.severityName };
+        for (const k of Object.keys(v)) if (v[k] === was[k]) delete v[k];
+        if (!Object.keys(v).length) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('logs', e.currentTarget, s, '/api/syslog/servers/edit', Object.assign({ index: x.index }, v), 'Change the log server', () => close());
       });
       form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
@@ -328,12 +335,12 @@
     const rows = (d.servers || []).filter((x) => x.table === 'snmpSyslogCollectorTable' || x.address);
     noteOrTable(s, body, p, rows, 'The switch sends its log to no server.',
       'The servers the switch sends its log messages to.',
-      () => mountInto(body, s, p, 'logs:servers', ['Log server', 'UDP port', 'Facility', 'Description', 'Minimum severity', ''], rows.map((x) => ({
+      () => mountInto(body, s, p, 'logs:servers', ['Log server', 'Protocol', 'Port', 'Facility', 'Description', 'Minimum severity', ''], rows.map((x) => ({
         key: 'srv:' + x.table + ':' + x.index,
-        cells: [{ v: x.address, mono: true }, { v: x.udpPort != null ? String(x.udpPort) : '514', mono: true },
+        cells: [{ v: x.address, mono: true }, { v: String(x.protocol || 'udp').toUpperCase() }, { v: x.udpPort != null ? String(x.udpPort) : '514', mono: true },
           { v: FACILITY_BY_CODE[x.facility] ? FACILITY_BY_CODE[x.facility].replace('local', 'Local ') : '\u2014' },
           { v: x.description || '\u2014' }, { v: SEVERITY_WORDS[x.severityName] || '\u2014' },
-          { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('logs', e.currentTarget, s, '/api/syslog/servers/delete', { table: x.table, index: x.index }, 'Delete ' + x.address), 'danger',
+          { cellNode: actGroup([x.table === 'snmpSyslogCollectorTable' ? actBtn('Edit', () => openLogServerForm(s, x), '', 'Change how the log is sent to ' + x.address) : null, actBtnConfirm('Delete', (e) => panelWrite('logs', e.currentTarget, s, '/api/syslog/servers/delete', { table: x.table, index: x.index }, 'Delete ' + x.address), 'danger',
             'Stop sending the log to ' + x.address)]), sig: 'del' }]
       }))));
   }

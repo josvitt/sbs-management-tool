@@ -492,3 +492,64 @@ func (r *R) SetStpGlobal(p M) (M, error) {
 	}
 	return out, nil
 }
+
+// SetVlanStp is PVST VLAN Settings' Edit: one VLAN's bridge priority (0 to
+// 61440 in steps of 4096), hello time, max age and forward delay in seconds;
+// only the keys given. VLAN 1 follows the switch's own settings.
+func (r *R) SetVlanStp(vlan any, p M) (M, error) {
+	v, err := CheckVlan(vlan)
+	if err != nil {
+		return nil, err
+	}
+	if v == 1 {
+		return nil, Fail("VLAN 1 uses the switch's general spanning tree settings.")
+	}
+	col := func(c int) string { return pvstVlan + "." + itoa(c) + "." + itoa(v) }
+	var vbs []SetVBAlias
+	if set(p, "priority") {
+		n, err := checkBridgePriority(p["priority"])
+		if err != nil {
+			return nil, err
+		}
+		vbs = append(vbs, I(col(5), n))
+	}
+	for _, f := range []scalarField{{"helloTime", col(2), 1, 10, "The hello time (seconds)"}, {"maxAge", col(4), 6, 40, "The max age (seconds)"},
+		{"forwardDelay", col(3), 4, 30, "The forward delay (seconds)"}} {
+		n, has, err := numberIn(p, f.key, f.lo, f.hi, f.what)
+		if err != nil {
+			return nil, err
+		}
+		if has {
+			vbs = append(vbs, I(f.oid, n))
+		}
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	st, err := r.scalar(col(6))
+	if err != nil {
+		return nil, err
+	}
+	set := vbs
+	if st == nil {
+		set = append(append([]SetVBAlias{}, vbs...), I(col(6), RowCreateAndGo))
+	}
+	t, err := r.TryForms([]Form{{"one PDU", [][]SetVBAlias{set}}}, func() (bool, error) {
+		for _, vb := range vbs {
+			if n, ok := vb.Value.(int64); !ok || !IntIs(r.Int(vb.OID), float64(n)) {
+				return false, nil
+			}
+		}
+		return true, nil
+	}, func() {
+		if st == nil {
+			_ = r.SetVarbinds(I(col(6), RowDestroy))
+		}
+	}, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["vlan"] = v
+	return out, nil
+}

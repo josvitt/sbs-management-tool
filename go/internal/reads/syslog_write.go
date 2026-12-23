@@ -130,7 +130,82 @@ func (r *R) syslogRows(t SyslogTable) []M {
 			}
 		}
 	}
+	if t.Name == SyslogTables[0].Name && len(rows) > 0 {
+		keys := make([]string, len(rows))
+		for i, row := range rows {
+			keys[i] = String(row["index"])
+		}
+		for _, w := range orEmpty(r.GetRows(syslogTransport, []int{1}, keys)) {
+			byIndex[w.Key]["protocol"] = NamedOrNil(syslogProtocols, orNone(w.Cols[1]))
+		}
+	}
 	return rows
+}
+
+// syslogTransport is rlSyslogCollectorTransportEntry: a row beside each
+// snmpSyslogCollectorTable row, column 1 the protocol.
+const syslogTransport = V + ".82.2.35.1"
+
+var syslogProtocols = map[int]string{1: "udp", 2: "tcp"}
+
+// SetSyslogServer is Remote Log Servers' Edit: the protocol, port, facility,
+// description and minimum severity of a server the switch has; only the keys
+// given.
+func (r *R) SetSyslogServer(index any, p M) (M, error) {
+	ix := String(index)
+	if !syslogIndexRe.MatchString(ix) {
+		return nil, Fail("index must be a row number.")
+	}
+	t := SyslogTables[0]
+	at := func(key string) string { return fmt.Sprintf("%s.%d.%s", t.Entry, t.Cols[key], ix) }
+	vbs := []SetVBAlias{}
+	n, has, err := numberIn(p, "port", 1, 65535, "The port")
+	if err != nil {
+		return nil, err
+	}
+	if has {
+		vbs = append(vbs, G(at("udpPort"), n))
+	}
+	if set(p, "facility") {
+		f := keyOfName(SyslogFacilities, p["facility"])
+		if f == 0 {
+			return nil, Fail("The facility must be local0 to local7.")
+		}
+		vbs = append(vbs, I(at("facility"), f))
+	}
+	if set(p, "severity") {
+		sev := -1
+		for i, name := range SyslogSeverityNames {
+			if name == String(p["severity"]) {
+				sev = i
+			}
+		}
+		if sev < 0 {
+			return nil, Fail("The minimum severity must be one of " + strings.Join(SyslogSeverityNames, ", ") + ".")
+		}
+		vbs = append(vbs, I(at("severity"), sev))
+	}
+	if set(p, "description") {
+		d := jsTrim(String(p["description"]))
+		if len(d) > 64 {
+			return nil, Fail("The description is at most 64 characters.")
+		}
+		vbs = append(vbs, OCT(at("description"), d))
+	}
+	if set(p, "protocol") {
+		v := keyOfName(syslogProtocols, p["protocol"])
+		if v == 0 {
+			return nil, Fail("The protocol must be udp or tcp.")
+		}
+		vbs = append(vbs, I(syslogTransport+".1."+ix, v))
+	}
+	if len(vbs) == 0 {
+		return nil, Fail("Nothing to change.")
+	}
+	if err := r.setEach(vbs); err != nil {
+		return nil, err
+	}
+	return M{"index": ix, "set": p}, nil
 }
 
 func hasAddress(row M) bool {
@@ -459,6 +534,13 @@ func (r *R) AddSyslogServer(p M) (M, error) {
 			out := M{"server": server, "port": c.port, "facility": SyslogFacilities[c.facility], "severity": SyslogSeverityNames[c.severity]}
 			for k, v := range created {
 				out[k] = v
+			}
+			if String(p["protocol"]) == "tcp" {
+				if _, err := r.SetSyslogServer(created["index"], M{"protocol": "tcp"}); err != nil {
+					_, _ = r.DeleteSyslogServer(nil, created["index"])
+					return nil, Fail("The switch refused TCP for this server: " + err.Error())
+				}
+				out["protocol"] = "tcp"
 			}
 			return out, nil
 		}

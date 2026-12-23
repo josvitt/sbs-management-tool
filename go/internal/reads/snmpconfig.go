@@ -18,16 +18,18 @@ import (
 // check), and readAll.
 
 const (
-	scTargetAddr   = "1.3.6.1.6.3.12.1.2.1"
-	scTargetParams = "1.3.6.1.6.3.12.1.3.1"
-	scNotify       = "1.3.6.1.6.3.13.1.1.1"
-	scCommunity    = "1.3.6.1.6.3.18.1.1.1"
-	scRndCommInet  = "1.3.6.1.4.1.9.6.1.101.98.5.1"
-	scAuthTraps    = "1.3.6.1.2.1.11.30.0"
-	scVacmViews    = "1.3.6.1.6.3.16.1.5.2.1"
-	scVacmS2G      = "1.3.6.1.6.3.16.1.2.1"
-	scVacmAccess   = "1.3.6.1.6.3.16.1.4.1"
-	scUsmUser      = "1.3.6.1.6.3.15.1.2.2.1"
+	scTargetAddr = "1.3.6.1.6.3.12.1.2.1"
+	// snmpNotifyFilterProfileEntry: INDEX { IMPLIED snmpTargetParamsName }
+	scFilterProfile = "1.3.6.1.6.3.13.1.2.1"
+	scTargetParams  = "1.3.6.1.6.3.12.1.3.1"
+	scNotify        = "1.3.6.1.6.3.13.1.1.1"
+	scCommunity     = "1.3.6.1.6.3.18.1.1.1"
+	scRndCommInet   = "1.3.6.1.4.1.9.6.1.101.98.5.1"
+	scAuthTraps     = "1.3.6.1.2.1.11.30.0"
+	scVacmViews     = "1.3.6.1.6.3.16.1.5.2.1"
+	scVacmS2G       = "1.3.6.1.6.3.16.1.2.1"
+	scVacmAccess    = "1.3.6.1.6.3.16.1.4.1"
+	scUsmUser       = "1.3.6.1.6.3.15.1.2.2.1"
 )
 
 var (
@@ -351,6 +353,13 @@ func (b *scBundle) listRecipients(all bool) M {
 		tagRows[tag] = append(tagRows[tag], row)
 	}
 	comm := tableRows(commW, scCommunity)
+	// Filter Name: the profile a recipient's parameters row points at.
+	filterOf := map[string]any{}
+	if len(tableRows(addrW, scTargetAddr)) > 0 {
+		for _, row := range tableRows(b.walk(scFilterProfile), scFilterProfile) {
+			filterOf[latin1Str(bufOf(row.idx))] = row.utf8(1)
+		}
+	}
 	recipients := L{}
 	for _, row := range tableRows(addrW, scTargetAddr) {
 		nameB := bufOf(row.idx)
@@ -465,7 +474,7 @@ func (b *scBundle) listRecipients(all bool) M {
 			"source": "SNMP-TARGET-MIB", "name": showName(nameB),
 			"address": ip, "port": port, "type": typ, "version": version,
 			"security_name": secName, "security_level": level,
-			"timeout_s": timeout, "retries": valInt(row.cols[5]).json(), "status": st,
+			"filter": filterOf[pName], "timeout_s": timeout, "retries": valInt(row.cols[5]).json(), "status": st,
 		})
 	}
 	auth := "unknown"
@@ -568,15 +577,16 @@ func (b *scBundle) listCommunities() M {
 	commW := b.walk(scCommunity)
 	s2g := tableRows(b.walk(scVacmS2G), scVacmS2G)
 	acc := tableRows(b.walk(scVacmAccess), scVacmAccess)
-	accessModeFor := func(sec []byte) (string, string) {
-		var group []byte
+	groupOf := func(sec []byte) []byte {
 		for _, g := range s2g {
 			raw := bufOf(g.idx)
 			if len(raw) >= 2 && raw[0] == 2 && bytes.Equal(raw[2:], sec) && g.has(3) {
-				group = valBytes(g.cols[3])
-				break
+				return valBytes(g.cols[3])
 			}
 		}
+		return nil
+	}
+	accessModeFor := func(group []byte) (string, string) {
 		if group == nil {
 			return "unknown", ""
 		}
@@ -615,14 +625,21 @@ func (b *scBundle) listCommunities() M {
 		if seen[name] {
 			continue
 		}
-		access, view := accessModeFor(sec)
+		vGroup := groupOf(sec)
+		access, view := accessModeFor(vGroup)
+		// A Basic community has a group of its own, V_ and its security
+		// name; an Advanced one is in a group from the Groups page.
+		group := ""
+		if len(vGroup) > 0 && !bytes.HasPrefix(vGroup, []byte("V_")) {
+			group = snmpx.JSUTF8(vGroup)
+		}
 		status := valInt(cc.cols[8])
 		var st any = status.orEmpty()
 		if status.is(1) {
 			st = "enable"
 		}
 		rows = append(rows, M{"source": "snmpCommunity", "community": name, "station": "any", "access": access,
-			"view": view, "traps": "", "status": st,
+			"view": view, "traps": "", "status": st, "group": group,
 			"key": M{"source": "snmpComm", "index": joinIdx(cc.idx), "community": name}})
 	}
 	return M{"communities": rows}
@@ -817,7 +834,7 @@ func (b *scBundle) listUsers() M {
 			st = "active"
 		}
 		out = append(out, M{"name": name, "auth": auth, "priv": priv, "group": groupFor[name],
-			"status": st, "key": M{"index": joinIdx(u.idx)}})
+			"status": st, "engineId": hexOrNil(bufOf(sliceTo(u.idx, 1, 1+max(elen, 0)))), "key": M{"index": joinIdx(u.idx)}})
 	}
 	return M{"users": out}
 }

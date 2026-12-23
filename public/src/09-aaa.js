@@ -311,11 +311,11 @@
     const keyCell = (r) => ({ v: r.useGlobalKey ? 'Default' : (r.key === 'set' ? 'Set' : 'None') });
     const kinds = [
       { kind: 'radius', title: 'RADIUS Table', add: '+ RADIUS server', on: 'rlAAARadiusEnabled', word: 'RADIUS',
-        cols: ['Server', 'Priority', 'Key string', 'Timeout for reply', 'Authentication port', 'Accounting port', 'Retries', 'Dead time', 'Usage type', 'Status', ''],
+        cols: ['Server', 'Priority', 'Key string', 'Timeout for reply', 'Authentication port', 'Accounting port', 'Retries', 'Dead time', 'Usage type', 'Force message authenticator', 'Status', ''],
         rows: model.radius.map((r) => ({ order: Number(r.priority) || 0, key: 'radius:' + r.addr, cells: [
           { v: r.addr, click: { open: () => openAaaServer(s, 'radius', r.addr) } },
           { v: bare(r.priority), mono: true }, keyCell(r), dfl(r.timeout), { v: bare(r.authPort), mono: true }, { v: bare(r.acctPort), mono: true }, dfl(r.retries), dfl(r.deadtime),
-          { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, radiusState(r.stats),
+          { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, { v: r.forceMsgAuth == null ? '' : onOffWord(r.forceMsgAuth) }, radiusState(r.stats),
           acts('radius', r.addr, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.addr))] })),
         none: 'No RADIUS server yet. Without one, 802.1X has no one to ask, and admin logins can only use TACACS+ or the switch’s own users.' },
       { kind: 'tacacs', title: 'TACACS+ Server Table', add: '+ TACACS+ server', on: 'rlAAATacacsEnabled', word: 'TACACS+',
@@ -404,12 +404,61 @@
       editable ? { cellNode: numberSet(interim, 0, 65535, (n, btn) => acctWrite(s, btn, [['interim', n]], 'Set the accounting period'), 'Accounting period, in minutes', { unit: 'min' }), sig: 'i:' + interim }
         : { v: interim ? nOf(interim, 'minute') : 'Off' })]));
 
+    aaaDefaults(s, body, h, p, 'radius', editable);
+
     // ---- TACACS+ Client ----
     if (!s._ktReconcile) body.appendChild(subHead('TACACS+ Client', '').node);
     mountSettings(body, s, p, 'aaa:acctt', [settingRow('tac', 'TACACS+ accounting', 'Sends the TACACS+ servers a record of each sign-in to the switch itself.' +
       (mng === 'radius' ? ' It can only be turned on when RADIUS accounting for management access is off.' : ''),
       !mng ? { v: 'Not reported' } : (!editable || mng === 'radius' ? { v: tac ? 'Enabled' : 'Disabled' }
         : toggleCell(tac, (btn) => acctWrite(s, btn, [['management', tac ? 'none' : 'tacacs']], 'Set TACACS+ accounting'), { label: 'TACACS+ accounting' })))]);
+    aaaDefaults(s, body, h, p, 'tacacs', editable);
+  }
+
+  // Use Default Parameters: what a server with none of its own uses
+  // (rlRadiusGlobalDefault*, rlTacacsGlobalDefault*). The key is only ever
+  // sent, never read or shown.
+  const AAA_DEFAULTS = {
+    radius: { word: 'RADIUS', source: 'rlRadiusGlobalDefaultSource', nums: [
+      ['retries', 'rlRadiusGlobalDefaultRetries', 'Retries', 'How many times a server is asked before the next one is.', 1, 15, 3],
+      ['timeoutSec', 'rlRadiusGlobalDefaultTimeout', 'Timeout for reply', 'How long the switch waits for an answer.', 1, 30, 3, 'sec'],
+      ['deadtimeMin', 'rlRadiusGlobalDefaultDeadtime', 'Dead time', 'How long a server that did not answer is passed over. 0 never passes one over.', 0, 2000, 0, 'min']] },
+    tacacs: { word: 'TACACS+', source: 'rlTacacsGlobalDefaultSourceIpInterface', nums: [
+      ['timeoutSec', 'rlTacacsGlobalDefaultTimeout', 'Timeout for reply', 'How long the switch waits for an answer.', 1, 30, 5, 'sec']] }
+  };
+  function aaaDefaults(s, body, h, p, kind, editable) {
+    const spec = AAA_DEFAULTS[kind], sc = (k) => (h.scalars && h.scalars[k]);
+    const write = (btn, b, label) => runButtonAction(btn, {
+      failLabel: label,
+      run: () => aaaWrite(s, '/api/aaa/defaults', Object.assign({ kind }, b)),
+      ok: (r) => r && r.ok,
+      error: (r) => (r && r.error) || 'the switch rejected it',
+      onApplied: () => markConfigDirty(s),
+      settle: () => refreshTables(s, ['scalars'])
+    });
+    const rows = [];
+    for (const [key, name, title, desc, lo, hi, dflt, unit] of spec.nums) {
+      const n = acctNum(sc(name));
+      if (n != null) rows.push(settingRow(key, title, desc, editable ? { cellNode: numberSet(n, lo, hi, (v, btn) => write(btn, { [key]: v }, 'Set the ' + title.toLowerCase()), title, { unit, dflt }), sig: key + n } : { v: String(n) }));
+    }
+    if (!rows.length) return;
+    if (editable) rows.push(settingRow('key', 'Key string', 'The secret shared with servers that use the default one. The switch never shows it; a new one replaces it.' +
+      (aaaIsV3Priv(s) ? '' : ' This session is not encrypted, so a key typed here is sent as plain text.'),
+      { cellNode: actGroup([actBtn('Change key', () => openAaaDefaultKey(s, spec.word, write))]), sig: 'key' }));
+    const src = aaaInetAddr(sc(spec.source));
+    if (src) {
+      const opts = [{ label: 'Auto', value: '0.0.0.0' }].concat(ipv4Addresses(s).filter((a) => a.real).map((a) => ({ label: l3Iface(s, a.ifIndex).name, value: a.ip })));
+      if (!opts.some((o) => o.value === src)) opts.push({ label: src, value: src });
+      rows.push(settingRow('source', 'Source IPv4 interface', 'The interface whose address the switch asks the servers from. Auto uses the one the request leaves by.',
+        editable ? { cellNode: selectSet(opts, src, (v, btn) => write(btn, { source: v }, 'Set the source IPv4 interface'), 'Source IPv4 interface'), sig: 'src:' + src + opts.length } : { v: opts.find((o) => o.value === src).label }));
+    }
+    if (!s._ktReconcile) body.appendChild(el('div', 'set-title set-sub', 'Use Default Parameters'));
+    mountSettings(body, s, p, 'aaa:dflt:' + kind, rows);
+  }
+  function openAaaDefaultKey(s, word, write) {
+    const key = el('input'); key.type = 'password'; key.maxLength = 128; key.autocomplete = 'new-password'; key.setAttribute('aria-label', 'Key string');
+    fieldsDialog(s, 'Default ' + word + ' key string', [['Key string', key, 'Up to 128 characters. Leave it empty for no key.']], (btn) => write(btn, { key: key.value }, 'Set the default key string'),
+      { confirm: { when: () => !!key.value && !aaaIsV3Priv(s), confirmText: 'Tap again to send the key as plain text' } });
   }
 
   // Open a server (addr) or the add form (addr null) in the standard pop-out,

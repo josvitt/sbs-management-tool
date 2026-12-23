@@ -106,14 +106,15 @@ func (r *R) ReadQos() (any, error) {
 	if err != nil {
 		ifs = []int{}
 	}
-	var pk, rk []string
+	var pk, rk, ck []string
 	for _, i := range ifs {
-		pk = append(pk, strconv.Itoa(i)+".2")
+		pk, ck = append(pk, strconv.Itoa(i)+".2"), append(ck, strconv.Itoa(i))
 		if i < 1000 {
 			rk = append(rk, strconv.Itoa(i)+".6")
 		}
 	}
 	policy := noErr(r.GetRows(qosIfPolicy, []int{3, 5, 6, 7, 8, 10, 11}, pk))
+	coses := noErr(r.GetRows(portDefaultCos[:len(portDefaultCos)-2], []int{1}, ck))
 	rates := noErr(r.GetRows(storm, []int{2, 5}, rk))
 	shapes := noErr(r.WalkColumns(qosShapeProfile, seq(2, 17)))
 	profiles := noErr(r.WalkColumns(qosQueueProfile, seq(2, 16)))
@@ -131,6 +132,10 @@ func (r *R) ReadQos() (any, error) {
 	rateBy, burstBy := map[int]any{}, map[int]any{}
 	for _, w := range rates {
 		rateBy[w.Index[0]], burstBy[w.Index[0]] = qnum(w.Cols[2]), qnum(w.Cols[5])
+	}
+	cosBy := map[int]any{}
+	for _, w := range coses {
+		cosBy[w.Index[0]] = qnum(w.Cols[1])
 	}
 	ports := L{}
 	for _, w := range policy {
@@ -155,7 +160,7 @@ func (r *R) ReadQos() (any, error) {
 			qs = M{"profile": ptr, "queues": list}
 		}
 		ports = append(ports, M{
-			"ifIndex": ifIndex, "trust": qnumIs(c[5], 2),
+			"ifIndex": ifIndex, "defaultCos": cosBy[ifIndex], "trust": qnumIs(c[5], 2),
 			"shaper":       M{"on": qnumIs(c[6], 2), "cir": orZero(qnum(c[7])), "cbs": orZero(qnum(c[8]))},
 			"rateLimit":    rate,
 			"rateBurst":    burstBy[ifIndex],

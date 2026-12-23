@@ -38,6 +38,19 @@
     const limit = textInput(String(row.rateLimit || 0), '0'); limit.size = 10;
     const shape = textInput(String(row.shaper.on ? row.shaper.cir : 0), '0'); shape.size = 10;
     const burst = textInput(String(row.shaper.cbs || 128000), '128000'); burst.size = 10;
+    if (only === 'cos') {
+      const cos = selectInput(COS_OPTS, String(row.defaultCos == null ? 0 : row.defaultCos));
+      sec.body.appendChild(field('Default CoS', cos));
+      sec.body.appendChild(el('div', 'card-sub', 'The priority given to frames that arrive without a VLAN tag. 7 is the highest.'));
+      const one = applyActions('Apply');
+      one.apply.addEventListener('click', (e) => {
+        if (Number(cos.value) === row.defaultCos) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('qos', e.currentTarget, s, '/api/qos/port-cos', { ifIndex: ifx, cos: Number(cos.value) }, 'Apply', done);
+      });
+      sec.body.appendChild(one.actions);
+      pane.appendChild(sec.sec);
+      return;
+    }
     sec.body.appendChild(field('QoS state', trust));
     if (only === 'trust') {
       sec.body.appendChild(el('div', 'card-sub', 'With it on, the port uses the priority marked in each frame (basic mode).'));
@@ -386,6 +399,53 @@
 
   // ---- the panel ----
 
+  // The Queue page: each queue Strict Priority or WRR with its weight, all
+  // eight one change. The share of WRR bandwidth follows the boxes.
+  function qosQueueTable(s, body, p, qs) {
+    const rows = qs.map((q) => {
+      const name = 'choice-queue-' + s.id + '-' + q.queue;
+      const radio = (value, label) => {
+        const r = el('input'); r.type = 'radio'; r.name = name; r.value = value; r.checked = q.type === value;
+        r.setAttribute('aria-label', 'Queue ' + q.queue + ': ' + label);
+        const c = el('span', 'set-ctl'); c.appendChild(r);
+        return { r, c };
+      };
+      const ef = radio('ef', 'Strict Priority'), wrr = radio('wrr', 'WRR');
+      const weight = numberBox(q.weight == null ? q.queue : q.weight, 1, 255, 'Queue ' + q.queue + ': WRR weight');
+      weight.className = 'set-num';
+      const wc = el('span', 'set-ctl'); wc.appendChild(weight);
+      return { q, ef, wrr, weight, wc, share: el('span', 'mono') };
+    });
+    const sync = () => {
+      const sum = rows.reduce((n, x) => n + (x.wrr.r.checked ? Number(x.weight.value) || 0 : 0), 0);
+      for (const x of rows) {
+        x.weight.disabled = !x.wrr.r.checked;
+        x.share.textContent = x.wrr.r.checked && sum ? (100 * Number(x.weight.value) / sum).toFixed(1) + '%' : '\u2014';
+      }
+    };
+    const value = () => rows.map((x) => (x.wrr.r.checked ? { queue: x.q.queue, type: 'wrr', weight: Number(x.weight.value) } : { queue: x.q.queue, type: 'ef' }));
+    const nodes = rows.flatMap((x) => [x.ef.c, x.wrr.c, x.wc]);
+    for (const n of nodes) { n.addEventListener('change', sync); n.addEventListener('input', sync); }
+    stagedTogether(nodes, {
+      value,
+      send: (v, btn) => {
+        const bad = rows.find((x) => x.wrr.r.checked && !(x.weight.value !== '' && x.weight.checkValidity()));
+        if (bad) { toast('Queue ' + bad.q.queue + '\u2019s WRR weight must be a whole number from 1 to 255.', 'error'); bad.weight.focus(); return null; }
+        return panelWrite('qos', btn, s, '/api/qos/schedule', { queues: v }, 'Set the queue scheduling');
+      },
+      reset: () => {
+        for (const x of rows) { x.ef.r.checked = x.q.type !== 'wrr'; x.wrr.r.checked = x.q.type === 'wrr'; x.weight.value = String(x.q.weight == null ? x.q.queue : x.q.weight); }
+        sync();
+      }
+    });
+    sync();
+    const sig = JSON.stringify(qs);
+    mountInto(body, s, p, 'qos:queue', ['Queue', 'Strict Priority', 'WRR', 'WRR weight', '% of WRR bandwidth'], rows.map((x) => ({
+      key: 'q:' + x.q.queue,
+      cells: [{ v: String(x.q.queue), mono: true }, { cellNode: x.ef.c, sig }, { cellNode: x.wrr.c, sig }, { cellNode: x.wc, sig }, { cellNode: x.share, sig }]
+    })));
+  }
+
   function paintQosPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the QoS settings.')); return; }
@@ -449,13 +509,8 @@
         ]));
         sub('Queue', '');
         const qs = (sched && sched.queues) || [];
-        const share = qs.filter((q) => q.type === 'wrr').reduce((n, q) => n + (Number(q.weight) || 0), 0);
         if (!qs.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report how its queues are scheduled.')); } else {
-          mountInto(body, s, p, 'qos:queue', ['Queue', 'Scheduling method', 'WRR weight', '% of WRR bandwidth'], qs.map((q) => ({
-            key: 'q:' + q.queue,
-            cells: [{ v: String(q.queue), mono: true }, { v: q.type === 'wrr' ? 'WRR' : 'Strict Priority' }, { v: q.type === 'wrr' ? String(q.weight == null ? '' : q.weight) : '—', mono: true },
-              { v: q.type === 'wrr' && share ? (100 * q.weight / share).toFixed(1) + '%' : '—', mono: true }]
-          })));
+          qosQueueTable(s, body, p, qs);
           if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Queue 1 has the lowest priority, queue 8 has the highest priority.'));
         }
       }

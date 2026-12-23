@@ -400,7 +400,12 @@ func (r *R) RemoveIpv6Route(index any) (M, error) {
 
 // AddIpv6DnsServer is addDnsServer: added through the sbelt table, checked
 // in rlDnsClv2ServersTable.
-func (r *R) AddIpv6DnsServer(address any) (M, error) {
+// preference (0 to 7, the lowest asked first) is 0 when not given.
+func (r *R) AddIpv6DnsServer(address, preference any) (M, error) {
+	pref, _, err := numberIn(M{"p": preference}, "p", 0, 7, "The preference")
+	if err != nil {
+		return nil, err
+	}
 	b, err := checkV6(address, "DNS server")
 	if err != nil {
 		return nil, err
@@ -426,8 +431,8 @@ func (r *R) AddIpv6DnsServer(address any) (M, error) {
 	}
 	s := func(c string) string { return v6Sbelt + "." + c + "." + k }
 	t, err := r.TryForms([]Form{
-		{"name, preference and createAndGo, as the IPv4 panel adds one", [][]SetVBAlias{{OCT(s("3"), "."), I(s("5"), 0), I(s("8"), RowCreateAndGo)}}},
-		{"createAndGo first, then name and preference", [][]SetVBAlias{{I(s("8"), RowCreateAndGo), OCT(s("3"), "."), I(s("5"), 0)}}},
+		{"name, preference and createAndGo, as the IPv4 panel adds one", [][]SetVBAlias{{OCT(s("3"), "."), I(s("5"), pref), I(s("8"), RowCreateAndGo)}}},
+		{"createAndGo first, then name and preference", [][]SetVBAlias{{I(s("8"), RowCreateAndGo), OCT(s("3"), "."), I(s("5"), pref)}}},
 		{"createAndGo alone", [][]SetVBAlias{{I(s("8"), RowCreateAndGo)}}},
 	}, listed, r.UndoPDU(I(s("8"), RowDestroy)), false)
 	if err != nil {

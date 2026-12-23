@@ -141,6 +141,9 @@ func (s *Server) stpWrites() {
 		return r.SetStpGlobal(reads.PickKeys(b, "loopbackGuard", "filterBpdu", "pathCost", "helloTime", "maxAge", "forwardDelay"))
 	})
 	w("/api/stp/priority", "Bridge priority changed", func(r *R, b map[string]any) (M, error) { return r.SetBridgePriority(b["priority"]) })
+	w("/api/stp/vlan-settings", "VLAN bridge settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetVlanStp(b["vlan"], pick(b, "priority", "helloTime", "maxAge", "forwardDelay"))
+	})
 	w("/api/stp/vlan-priority", "VLAN bridge priority changed", func(r *R, b map[string]any) (M, error) {
 		p := b["priority"]
 		if p == "" {
@@ -358,8 +361,11 @@ func (s *Server) logsAndClearWrites() {
 		return r.SetLogSettings(pick(b, "logging", "aggregator", "aggregationSec", "flashThreshold", "origin", "originText", "timestamp", "milliseconds", "showZone"))
 	}, regexp.MustCompile(`must be|is at most|Nothing to change`), nil)
 	s.writeRoute("logs", "/api/syslog/servers/add", "Remote log server added", func(r *R, b map[string]any) (M, error) {
-		return r.AddSyslogServer(pick(b, "server", "port", "facility", "description", "severity"))
+		return r.AddSyslogServer(pick(b, "server", "port", "facility", "description", "severity", "protocol"))
 	}, regexp.MustCompile(`must be|is at most`), nil)
+	s.writeRoute("logs", "/api/syslog/servers/edit", "Remote log server changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetSyslogServer(b["index"], pick(b, "port", "facility", "description", "severity", "protocol"))
+	}, regexp.MustCompile(`must be|is at most|Nothing to change`), nil)
 	s.writeRoute("logs", "/api/syslog/servers/delete", "Remote log server deleted", func(r *R, b map[string]any) (M, error) {
 		return r.DeleteSyslogServer(b["table"], b["index"])
 	}, regexp.MustCompile(`must be`), nil)
@@ -423,6 +429,13 @@ func (s *Server) ipv6Writes() {
 		return r.SetIpv6Interface(reads.PickKeys(b, "ifIndex", "dad", "unreachables", "redirects", "mldVersion"))
 	})
 	w("/api/ipv6/ll-zone", "IPv6 link-local default zone set", func(r *R, b map[string]any) (M, error) { return r.SetIpv6LLZone(b["ifIndex"]) })
+	w("/api/ipv4/routing", "IPv4 routing turned on or off", func(r *R, b map[string]any) (M, error) { return r.SetIpv4Routing(reads.Truthy(b["on"])) })
+	w("/api/ipv6/global", "IPv6 global settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetIpv6Global(reads.PickKeys(b, "forwarding", "icmpIntervalMs", "icmpBucket", "hopLimit"))
+	})
+	w("/api/dns/settings", "DNS polling changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetDnsSettings(reads.PickKeys(b, "retries", "timeoutSec", "pollIntervalSec"))
+	})
 	w("/api/ipv6/dhcp-refresh", "DHCPv6 information refresh time set", func(r *R, b map[string]any) (M, error) {
 		return r.SetDhcpv6Refresh(reads.PickKeys(b, "ifIndex", "refreshMinSec", "refreshSec"))
 	})
@@ -430,7 +443,7 @@ func (s *Server) ipv6Writes() {
 		return r.AddIpv6Route(b["dest"], arg(b, "prefixLength"), b["nextHop"], b["ifIndex"], b["cost"])
 	})
 	w("/api/ipv6/route/remove", "IPv6 static route removed", func(r *R, b map[string]any) (M, error) { return r.RemoveIpv6Route(b["index"]) })
-	w("/api/ipv6/dns/add", "IPv6 DNS server added", func(r *R, b map[string]any) (M, error) { return r.AddIpv6DnsServer(b["address"]) })
+	w("/api/ipv6/dns/add", "IPv6 DNS server added", func(r *R, b map[string]any) (M, error) { return r.AddIpv6DnsServer(b["address"], b["preference"]) })
 	w("/api/ipv6/dns/remove", "IPv6 DNS server removed", func(r *R, b map[string]any) (M, error) { return r.RemoveIpv6DnsServer(b["index"]) })
 }
 
@@ -462,12 +475,15 @@ func (s *Server) securityWrites() {
 	type M = reads.M
 	type R = reads.R
 	w("/api/security/multicast", "Multicast snooping changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetMulticast(pick(b, "enabled", "querier", "mld"))
+		return r.SetMulticast(pick(b, "enabled", "querier", "mld", "mldQuerier"))
 	})
 	w("/api/security/snoop-vlan", "Snooping on a VLAN changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetSnoopVlan(b["family"], b["vlan"], pick(b, "enabled", "routerLearn", "immediateLeave"))
+		return r.SetSnoopVlan(b["family"], b["vlan"], pick(b, "enabled", "routerLearn", "immediateLeave", "lastMember"))
 	})
 	w("/api/security/querier", "IGMP snooping querier changed", func(r *R, b map[string]any) (M, error) {
+		if b["family"] == "ipv6" {
+			return r.SetMldQuerier(b["vlan"], pick(b, "enabled", "version", "election"))
+		}
 		return r.SetQuerier(b["vlan"], pick(b, "enabled", "address", "version", "election"))
 	})
 	w("/api/security/dhcp", "DHCP snooping changed", func(r *R, b map[string]any) (M, error) {
@@ -542,6 +558,8 @@ func (s *Server) qosWrites() {
 	type R = reads.R
 	w("/api/qos/mode", "QoS mode changed", func(r *R, b map[string]any) (M, error) { return r.SetQosMode(b["mode"]) })
 	w("/api/qos/trust", "QoS trust changed", func(r *R, b map[string]any) (M, error) { return r.SetQosTrust(b["trust"]) })
+	w("/api/qos/schedule", "Queue scheduling changed", func(r *R, b map[string]any) (M, error) { return r.SetQosSchedule(b["queues"]) })
+	w("/api/qos/port-cos", "Default CoS on a port changed", func(r *R, b map[string]any) (M, error) { return r.SetQosPortCos(b["ifIndex"], b["cos"]) })
 	w("/api/qos/port-trust", "QoS trust on a port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetQosPortTrust(b["ifIndex"], reads.Truthy(b["on"]))
 	})
@@ -649,10 +667,19 @@ func (s *Server) portWrites() {
 				return nil, err
 			}
 		}
+		if x := reads.PickKeys(b, "lldpNotify", "lldpMgmt", "eeeLldp"); len(x) > 0 {
+			if err := merge(r.SetLldpPortExtras(b["ifIndex"], x)); err != nil {
+				return nil, err
+			}
+		}
 		if len(out) == 0 {
 			return nil, reads.Fail("Nothing to change.")
 		}
 		return out, nil
+	})
+	w("/api/ports/dot1x", "Port authentication changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetDot1xPort(reads.PickKeys(b, "ifIndex", "direction", "openAccess", "reauth", "reauthSec", "maxLogins", "silenceSec", "maxHosts", "quietSec", "txSec", "maxReq", "suppSec", "serverSec",
+			"violation", "violationTrap", "violationTrapSec", "reauthNow"))
 	})
 	w("/api/lldp/med-notify", "LLDP MED SNMP notification on a port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLldpMedNotify(b["ifIndex"], b["on"])
@@ -686,6 +713,8 @@ func (s *Server) portWrites() {
 		return r.SetLoopbackPort(b["ifIndex"], on(b))
 	})
 	w("/api/ports/jumbo", "Jumbo frames set for the next restart", func(r *R, b map[string]any) (M, error) { return r.SetJumbo(on(b)) })
+	w("/api/ports/link-flap", "Link flap prevention changed", func(r *R, b map[string]any) (M, error) { return r.SetLinkFlap(on(b)) })
+	w("/api/ports/lag-balance", "Port channel load balance changed", func(r *R, b map[string]any) (M, error) { return r.SetLagBalance(b["by"]) })
 	w("/api/ports/protected", "Protected port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetProtectedPort(b["ifIndex"], on(b))
 	})
@@ -740,6 +769,10 @@ func (s *Server) accessWrites() {
 	// The accounting settings of the RADIUS and TACACS+ client pages.
 	s.writeRoute("aaa", "/api/aaa/accounting", "Accounting setting set", func(r *R, b map[string]any) (M, error) {
 		return r.SetAccounting(b["setting"], b["value"])
+	}, accessUserError, nil)
+	// Use Default Parameters on the same two pages.
+	s.writeRoute("aaa", "/api/aaa/defaults", "Sign-in server defaults set", func(r *R, b map[string]any) (M, error) {
+		return r.SetAaaDefaults(b["kind"], pick(b, "retries", "timeoutSec", "deadtimeMin", "key", "source"))
 	}, accessUserError, nil)
 	w("/api/access/lockout/end", "Sign-in block ended", func(r *R, b map[string]any) (M, error) { return r.EndBlock() })
 	wl("/api/access/certificate", "HTTPS certificate made", func(r *R, b map[string]any) (M, error) {

@@ -57,6 +57,8 @@
   // switch's own legend; 'unknown' says nothing, so it is not shown).
   const GREEN_REASON_WORDS = { np: 'the port is not present', lt: 'not a copper port', lu: 'the link is up, and energy detect only works on a port with nothing plugged in',
     ld: 'the link is down, and short reach only works on a link that is up', ll: 'the cable is too long', ls: 'the link speed does not allow it', er: 'the switch reports an error' };
+  // The most a port can give, by the switch's own kinds (rlPethPsePortSupportPoeType).
+  const POE_TYPE_WORDS = { poe: '802.3af', poeplus: '802.3at', poe60w: '60W PoE', poeBTtype3: '802.3bt Type 3', poeBTtype4: '802.3bt Type 4', poeBTtype32pair: '802.3bt Type 3, two pair' };
   const CABLE_WORDS = { under50m: 'under 50 m', '50to80m': '50 to 80 m', '80to110m': '80 to 110 m', '110to140m': '110 to 140 m', over140m: 'over 140 m' };
   const watts = (mw) => (mw == null ? '' : (Math.round(mw / 100) / 10) + ' W');
   const rowFor = (list, key, v) => (list || []).find((x) => x[key] === v);
@@ -283,11 +285,22 @@
       const cdpSel = cdp && !lldpOnly ? onOffSelect(cdp.on) : null;
       if (lldpSel) sec.body.appendChild(field('Administrative status', lldpSel));
       if (cdpSel) sec.body.appendChild(field('CDP status', cdpSel));
+      // LLDP Port Settings' own SNMP Notification and management address.
+      const notifySel = lldpOnly && lldp.notify != null ? onOffSelect(lldp.notify) : null;
+      if (notifySel) sec.body.appendChild(field('SNMP notification', notifySel));
+      const mgmtSel = lldpOnly && lldp.mgmtAddress != null ? wordsInput(LLDP_MGMT_OPTS.concat(lldp.mgmtAddress === 'manual' ? [{ label: LLDP_MGMT_WORDS.manual, value: 'manual' }] : []), lldp.mgmtAddress) : null;
+      if (mgmtSel) {
+        sec.body.appendChild(subHead('Management Address Optional TLV', '').node);
+        sec.body.appendChild(field('Advertisement mode', mgmtSel));
+        sec.body.appendChild(el('div', 'card-sub', 'Whether LLDP tells the neighbor the switch\u2019s management address. Auto lets the switch pick the address.'));
+      }
       const { actions, apply } = applyActions('Apply LLDP and CDP');
       apply.addEventListener('click', (e) => {
         const body = { ifIndex: ifx };
         if (lldpSel && lldpSel.value !== lldp.admin) body.lldp = lldpSel.value;
         if (cdpSel && (cdpSel.value === '1') !== !!cdp.on) body.cdp = cdpSel.value === '1';
+        if (notifySel && (notifySel.value === '1') !== !!lldp.notify) body.lldpNotify = notifySel.value === '1';
+        if (mgmtSel && mgmtSel.value !== lldp.mgmtAddress) body.lldpMgmt = mgmtSel.value;
         if (Object.keys(body).length === 1) { toast('Nothing changed.', 'ok'); return; }
         panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', body, 'Apply LLDP and CDP', done);
       });
@@ -508,10 +521,18 @@
       sec.body.appendChild(field('802.3 Energy Efficient Ethernet (EEE)', eeeSel));
       sec.body.appendChild(el('div', 'card-sub', 'EEE is ' + (eee.oper ? 'running' : 'not running') + ' on this link' +
         (eee.remote == null ? '.' : (eee.remote ? '; the other end supports it.' : '; the other end does not use it.'))));
+      const eeeLldpSel = eee.lldpAdmin == null ? null : onOffSelect(eee.lldpAdmin);
+      if (eeeLldpSel) {
+        sec.body.appendChild(field('802.3 Energy Efficient Ethernet (EEE) LLDP', eeeLldpSel));
+        sec.body.appendChild(el('div', 'card-sub', 'Agrees the sleep times with the other end over LLDP. ' + (eee.lldpOper ? 'Running.' : 'Not running.')));
+      }
       const { actions, apply } = applyActions('Apply energy saving');
       apply.addEventListener('click', (e) => {
-        if ((eeeSel.value === '1') === !!eee.admin) { toast('Nothing changed.', 'ok'); return; }
-        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', { ifIndex: ifx, eee: eeeSel.value === '1' }, 'Apply energy saving', done);
+        const b = { ifIndex: ifx };
+        if ((eeeSel.value === '1') !== !!eee.admin) b.eee = eeeSel.value === '1';
+        if (eeeLldpSel && (eeeLldpSel.value === '1') !== !!eee.lldpAdmin) b.eeeLldp = eeeLldpSel.value === '1';
+        if (Object.keys(b).length === 1) { toast('Nothing changed.', 'ok'); return; }
+        panelWrite('portfeatures', e.currentTarget, s, '/api/ports/discovery', b, 'Apply energy saving', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -832,20 +853,35 @@
         'Ethertype tagging is the tag type the port uses toward a provider network; 8100 (802.1Q) is the usual one.');
       const word = (o, v) => ({ v: v == null ? 'Not reported' : ((o.find((x) => x.value === String(v)) || { label: String(v) }).label) });
       const viRows = d.vlanIf.slice().sort((a, b) => a.ifIndex - b.ifIndex);
-      mountInto(body, s, p, 'ports:vlanif', ['Interface', 'Ethertype tagging', 'Frame type', 'Ingress filtering', ''], viRows.map((x) => {
+      const at = (rows, col) => new Map((rows || []).map((r) => [parseInt(String(cellValue(r.index)).replace(/,/g, ''), 10), parseInt(cellValue(r[col]), 10)]));
+      const layer = at(s.health.portL2L3, 'vlanSwitchPortModeCategory');
+      const mode = at(s.health.portModes, 'vlanPortModeState');
+      const MODES = { 11: 'Access', 12: 'Trunk', 15: 'Customer' };
+      mountInto(body, s, p, 'ports:vlanif', ['Interface', 'Switchport mode', 'Interface VLAN mode', 'Ethertype tagging', 'Administrative PVID', 'Frame type', 'Ingress filtering', ''], viRows.map((x) => {
         const up = uplinkOf(s, x.ifIndex);
         const edit = actBtn('Edit', () => openVlanIf(s, [x]), null, up ? 'Locked: it faces ' + up : 'Change this interface');
         if (up) edit.disabled = true;
         return {
           key: 'vi:' + x.ifIndex,
-          cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, word(VI_ETYPES, x.ethertype), word(VI_FRAMES, x.frames), { v: x.ingressFilter == null ? 'Not reported' : (x.ingressFilter ? 'Enabled' : 'Disabled') },
+          cells: [{ v: portNameOf(s, x.ifIndex), mono: true },
+            { v: layer.get(x.ifIndex) === 2 ? 'Layer 3' : 'Layer 2' }, { v: !mode.has(x.ifIndex) ? '\u2014' : MODES[mode.get(x.ifIndex)] || 'Mode ' + mode.get(x.ifIndex) },
+            word(VI_ETYPES, x.ethertype), { v: x.pvid == null ? '\u2014' : String(x.pvid), mono: true }, word(VI_FRAMES, x.frames), { v: x.ingressFilter == null ? 'Not reported' : (x.ingressFilter ? 'Enabled' : 'Disabled') },
             { cellNode: actGroup([edit]), sig: 'e:' + JSON.stringify(x) + (up || '') }]
         };
       }), { editMany: (keys) => openVlanIf(s, viRows.filter((x) => keys.includes('vi:' + x.ifIndex) && !uplinkOf(s, x.ifIndex))) });
     }
     const j = d.jumbo || {};
-    sub('Jumbo frames', 'For every port.');
+    sub('LAG Management', '');
+    mountSettings(body, s, p, 'ports:lagbalance', [
+      settingRow('balance', 'Load balance algorithm', 'What picks the link a frame takes through a LAG. One setting for every LAG.',
+        d.lagBalance == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'MAC Address', value: 'mac' }, { label: 'IP/MAC Address', value: 'ip-mac' }], d.lagBalance,
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/lag-balance', { by: v }, 'Set the load balance algorithm'), 'Load balance algorithm'), sig: 'lb:' + d.lagBalance })
+    ]);
+    sub('Port Settings', '');
     mountSettings(body, s, p, 'ports:jumbo', [
+      settingRow('linkflap', 'Link flap prevention', 'Shuts down a port whose link keeps going up and down, so it does not disturb the network.',
+        d.linkFlapPrevention == null ? { v: 'Not reported' } : toggleCell(d.linkFlapPrevention, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/link-flap', { on: !d.linkFlapPrevention },
+          (d.linkFlapPrevention ? 'Turn off' : 'Turn on') + ' link flap prevention'), { label: 'Link flap prevention' })),
       settingRow('jumbo', 'Jumbo frames', 'Lets every port carry frames of up to about 10,000 bytes. Takes effect when the switch restarts' +
         (j.afterRestart != null && j.now != null && j.afterRestart !== j.now ? '; it will be ' + (j.afterRestart ? 'on' : 'off') + ' after the next restart.' : '.'),
         toggleCell(j.afterRestart, (btn) => panelWrite('portfeatures', btn, s, '/api/ports/jumbo', { on: !j.afterRestart },
@@ -897,8 +933,9 @@
         key: 'mirror:' + dst.session,
         cells: [{ v: String(dst.session), mono: true }, { v: dst.reflector === 'rspan-start' ? 'Remote VLAN' : 'Local interface' }, { v: dstName(dst), mono: true },
           { v: dst.portType === 'network' ? 'Enabled' : 'Disabled' },
-          { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: dst.session }, 'Delete the session'),
-            'danger', 'Stop this mirroring session: its sources go too')]), sig: 'rm' }]
+          { cellNode: actGroup([actBtn('Edit', () => openMirrorDest(s, ports, mirror, dst), '', 'Change where session ' + dst.session + ' sends its copies'),
+            actBtnConfirm('Delete', (e) => panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: dst.session }, 'Delete the session'),
+              'danger', 'Stop this mirroring session: its sources go too')]), sig: 'rm' + dst.ifIndex + dst.portType + mirror.sources.length }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is being mirrored. Mirroring copies a port’s traffic to another port, where a computer running a packet capture can see it.'));
 
@@ -909,12 +946,60 @@
       mountInto(body, s, p, 'ports:mirrorsrc', ['Session ID', 'Destination', 'Source interface', 'Monitor type', ''], mirror.sources.map((x) => ({
         key: 'src:' + x.session + ':' + x.type + ':' + x.index,
         cells: [{ v: String(x.session), mono: true }, { v: dstName(mirror.destinations.find((y) => y.session === x.session)), mono: true }, { v: srcName(x), mono: true }, { v: DIR[x.direction] || x.direction || '—' },
-          { cellNode: actGroup([actBtnConfirm('Delete', (e) => (one(x.session)
+          { cellNode: actGroup([actBtn('Edit', () => openMirrorSource(s, mirror, x), '', 'Change which way ' + srcName(x) + ' is copied'), actBtnConfirm('Delete', (e) => (one(x.session)
             ? panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: x.session }, 'Delete the session')
             : panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/source/remove', Object.assign({ session: x.session }, x.type === 'port' ? { ifIndex: x.index } : (x.type === 'remote-vlan' ? { remoteVlan: true } : { vlan: x.vlan || x.index })), 'Delete the source')),
-          'danger', one(x.session) ? 'The session’s only source: deleting it ends the session' : 'Stop copying this source')]), sig: 'rm' + one(x.session) }]
+          'danger', one(x.session) ? 'The session’s only source: deleting it ends the session' : 'Stop copying this source')]), sig: 'rm' + one(x.session) + x.direction }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No session has a source.'));
+  }
+
+  // Edit, on both pages: the switch takes a session's port and a source's
+  // direction only when they are made, so the session is made again with the
+  // change; if that is refused, it is put back as it was.
+  function remakeMirror(s, btn, mirror, session, change) {
+    const dst = mirror.destinations.find((x) => x.session === session);
+    if (!dst) { toast('That session has no destination.', 'error'); return; }
+    const src = (x) => Object.assign({ direction: x.direction }, x.type === 'port' ? { ifIndex: x.index } : x.type === 'remote-vlan' ? { remoteVlan: true } : { vlan: x.vlan || x.index });
+    const was = { session, dest: dst.ifIndex, remote: dst.reflector === 'rspan-start', network: dst.portType === 'network', sources: mirror.sources.filter((x) => x.session === session).map(src) };
+    runButtonAction(btn, {
+      failLabel: 'Change the session',
+      run: async () => {
+        const gone = await sidePost('/api/ports/mirror/remove', { target: s.target, session });
+        if (!gone || !gone.ok) return gone;
+        const made = await sidePost('/api/ports/mirror/add', Object.assign({ target: s.target }, change(was)));
+        if (!made || !made.ok) await sidePost('/api/ports/mirror/add', Object.assign({ target: s.target }, was));
+        return made;
+      },
+      ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
+      onApplied: () => markConfigDirty(s), settle: () => panelLoad(s, 'portfeatures')
+    });
+  }
+
+  function openMirrorDest(s, ports, mirror, dst) {
+    const remote = dst.reflector === 'rspan-start';
+    const taken = mirror.destinations.filter((x) => x !== dst).map((x) => x.ifIndex)
+      .concat(mirror.sources.filter((x) => x.session === dst.session && x.type === 'port').map((x) => x.index));
+    const port = selectInput(portOptions(s, ports).filter((o) => !taken.includes(Number(o.value))), String(dst.ifIndex));
+    const net = enableBox(dst.portType === 'network', 'Network traffic');
+    fieldsDialog(s, 'Edit session destination', [['Session ID', el('span', null, String(dst.session))],
+      ['Destination type', el('span', null, remote ? 'Remote VLAN' : 'Local interface')], ['Port', port],
+      ['Network traffic', net.node, 'Off: the port carries only the copies.']], (btn) => {
+      const faces = mirrorDestLocked(s, port.value, !remote, net.on());
+      if (faces) { toast('That port faces ' + faces + ': turn Network traffic on to send copies there.', 'error'); return; }
+      if (Number(port.value) === dst.ifIndex && net.on() === (dst.portType === 'network')) { toast('Nothing changed.', 'ok'); return; }
+      remakeMirror(s, btn, mirror, dst.session, (was) => Object.assign({}, was, { dest: Number(port.value), network: net.on() }));
+    });
+  }
+
+  function openMirrorSource(s, mirror, x) {
+    const way = choicePick([{ label: 'Rx and Tx', value: 'both' }, { label: 'Rx', value: 'rx' }, { label: 'Tx', value: 'tx' }], x.direction, 'Monitor type');
+    fieldsDialog(s, 'Edit session source', [['Session ID', el('span', null, String(x.session))],
+      ['Source interface', el('span', 'mono', x.type === 'port' ? portNameOf(s, x.index) : (x.type === 'remote-vlan' ? 'Remote VLAN ' : 'VLAN ') + (x.vlan || x.index))], ['Monitor type', way.node]], (btn) => {
+      if (way.value() === x.direction) { toast('Nothing changed.', 'ok'); return; }
+      const same = (y) => (x.type === 'port' ? y.ifIndex === x.index : x.type === 'remote-vlan' ? y.remoteVlan : y.vlan === (x.vlan || x.index));
+      remakeMirror(s, btn, mirror, x.session, (was) => Object.assign({}, was, { sources: was.sources.map((y) => (same(y) ? Object.assign({}, y, { direction: way.value() }) : y)) }));
+    });
   }
 
   // What a mirroring destination port faces when it is locked as one, or

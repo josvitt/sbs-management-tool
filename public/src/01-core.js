@@ -886,13 +886,12 @@
     if (addrType === 2 && addrLen === 16 && p.length >= 21) {
       const bytes = p.slice(5, 21);
       if (bytes.some((o) => !Number.isFinite(o) || o < 0 || o > 255)) return null;
-      return { addr: hexToIpv6(bytes.map((b) => (b < 16 ? '0' : '') + b.toString(16)).join('')), source, pref, v6: true };
+      return { addr: hexToIpv6(bytes.map((b) => (b < 16 ? '0' : '') + b.toString(16)).join('')), source, pref, ifIndex, v6: true };
     }
     if (addrType !== 1 || addrLen !== 4) return null;
     const octets = p.slice(5, 9);
     if (octets.some((o) => !Number.isFinite(o) || o < 0 || o > 255)) return null;
-    void ifIndex;
-    return { addr: octets.join('.'), source: source, pref: pref };
+    return { addr: octets.join('.'), source: source, pref: pref, ifIndex };
   }
 
   // Encode a dotted IPv4 as the dot-separated OID index fragment it becomes in a

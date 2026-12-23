@@ -154,6 +154,9 @@ func (r *R) SetMulticast(p M) (M, error) {
 	if set(p, "mld") {
 		vbs = append(vbs, I(secScalar["mldEnable"], tvOf(p["mld"])))
 	}
+	if set(p, "mldQuerier") {
+		vbs = append(vbs, I(mld+".8.0", tvOf(p["mldQuerier"])))
+	}
 	if err := r.setEach(vbs); err != nil {
 		return nil, err
 	}
@@ -180,6 +183,14 @@ func (r *R) SetSnoopVlan(family, vlan any, p M) (M, error) {
 	}
 	if set(p, "immediateLeave") {
 		vbs = append(vbs, I(secSnoopV+".34."+k, tvOf(p["immediateLeave"])))
+	}
+	// Last Member Query Counter: 0 follows the robustness.
+	n, has, err := numberIn(p, "lastMember", 0, 7, "The last member query counter")
+	if err != nil {
+		return nil, err
+	}
+	if has {
+		vbs = append(vbs, G(secSnoopV+".28."+k, n))
 	}
 	if err := r.setEach(vbs); err != nil {
 		return nil, err
@@ -221,6 +232,34 @@ func (r *R) SetQuerier(vlan any, p M) (M, error) {
 		return nil, err
 	}
 	return M{"vlan": v, "set": p}, nil
+}
+
+// SetMldQuerier is the MLD snooping querier on one VLAN: enabled, version
+// (1 or 2) and election; only the keys given.
+func (r *R) SetMldQuerier(vlan any, p M) (M, error) {
+	v, err := CheckVlan(vlan)
+	if err != nil {
+		return nil, err
+	}
+	vs := strconv.Itoa(v)
+	vbs := []SetVBAlias{}
+	if set(p, "enabled") {
+		vbs = append(vbs, I(mldQuerier+".2."+vs, tvOf(p["enabled"])))
+	}
+	n, has, err := numberIn(p, "version", 1, 2, "The MLD querier version")
+	if err != nil {
+		return nil, err
+	}
+	if has {
+		vbs = append(vbs, I(mldQuerier+".8."+vs, n))
+	}
+	if set(p, "election") {
+		vbs = append(vbs, I(mldQuerier+".10."+vs, tvOf(p["election"])))
+	}
+	if err := r.setEach(vbs); err != nil {
+		return nil, err
+	}
+	return M{"family": "ipv6", "vlan": v, "set": p}, nil
 }
 
 // SetSecDhcp is setDhcp: DHCP snooping for the whole switch.

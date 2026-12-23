@@ -953,6 +953,29 @@
               add.appendChild(headBtn('+ Add static MAC address', () => openStaticMacForm(s, h)));
               body.appendChild(add);
             }
+            if (s.target && macView === 'dynamic') {
+              const slot = el('span', 'add-slot');
+              slot.appendChild(actBtnConfirm('Clear Table', (e) => {
+                const ports = Array.from(new Set((s.health.macTable || []).filter((r) => !isStaticMac(r))
+                  .map((r) => parseInt(String(cellValue(r.dot1qTpFdbPort)).replace(/,/g, ''), 10)).filter((n) => n > 0)));
+                if (!ports.length) { toast('No dynamic address to clear.', 'ok'); return; }
+                runButtonAction(e.currentTarget, {
+                  failLabel: 'Clear Table',
+                  run: async () => {
+                    for (const ifIndex of ports) {
+                      const r = await sidePost('/api/clear/macs', { target: s.target, ifIndex });
+                      if (!r || !r.ok) return r;
+                    }
+                    s._macFetchedAt = 0;
+                    return { ok: true };
+                  },
+                  ok: (r) => r && r.ok,
+                  error: (r) => (r && r.error) || 'the switch gave no reason',
+                  settle: () => refreshTables(s, ['macTable'])
+                });
+              }, 'danger', 'Forget every learned address; the switch learns them again as devices send'));
+              body.appendChild(slot);
+            }
             p._macNote = el('div', 'card-sub', '');
             body.appendChild(p._macNote);
           }
@@ -968,13 +991,13 @@
               : (s._macFetching ? 'Loading MAC address table…' : (macView === 'static' ? 'No static address is set.' : 'No MAC entries learned yet.'));
           }
           if (macRows.length) {
-            const cols = ['VLAN ID', 'MAC address', 'Interface', 'Status'].concat(s.target && macView !== 'dynamic' ? [''] : []);
+            const cols = ['VLAN ID', 'MAC address', 'Interface'].concat(macView === 'dynamic' ? [] : ['Status'],s.target && macView !== 'dynamic' ? [''] : []);
             const krows = macRows.map((r) => {
               const statusNum = parseInt((r.dot1qTpFdbStatus && (r.dot1qTpFdbStatus.value !== undefined ? r.dot1qTpFdbStatus.value : r.dot1qTpFdbStatus.display)), 10);
               const isStatic = statusNum === 1 || statusNum === 5;
               const macStr = String(dv(r.mac) || '');
               const vlanStr = String(dv(r.vlan) || '');
-              const base = [{ v: dv(r.vlan) }, { v: dv(r.mac) }, { v: dv(r.port) }, { v: dv(r.dot1qTpFdbStatus) }];
+              const base = [{ v: dv(r.vlan) }, { v: dv(r.mac) }, { v: dv(r.port) }].concat(macView === 'dynamic' ? [] : [{ v: dv(r.dot1qTpFdbStatus) }]);
               let cells = base;
               if (s.target && macView !== 'dynamic') {
                 const bpNum = parseInt((r.dot1qTpFdbPort && (r.dot1qTpFdbPort.value !== undefined ? r.dot1qTpFdbPort.value : r.dot1qTpFdbPort.display)), 10) || 0;

@@ -20,7 +20,9 @@
   function openSnoopVlan(s, vlan, fam) {
     const d = (s._secSet && s._secSet.data) || {}, v4 = fam === 'IGMP';
     const v = (((v4 ? d.igmp : d.mld) || {}).vlans || []).find((x) => x.vlan === vlan);
-    const q = v4 ? ((d.igmp || {}).queriers || []).find((x) => x.vlan === vlan) : null;
+    const q = (((v4 ? d.igmp : d.mld) || {}).queriers || []).find((x) => x.vlan === vlan);
+    const last = v && v.lastMember != null ? choicePick([{ label: 'Use Query Robustness (' + (v.lastMemberInUse || 2) + ')', value: '0' }, { label: 'User Defined', value: 'user' }], v.lastMember ? 'user' : '0', 'Last member query counter') : null;
+    const lastBox = numberBox(String((v && v.lastMember) || ''), 1, 7, 'Last member query counter, user defined');
     const fields = [['VLAN ID', el('span', null, vlanLabel(s, vlan))]];
     const box = {};
     const add = (key, title, on) => { box[key] = enableBox(on, title); fields.push([title, box[key].node]); };
@@ -28,12 +30,22 @@
       add('enabled', fam + ' snooping status', v.enabled);
       add('routerLearn', 'MRouter ports auto learn', v.routerLearn);
       add('immediateLeave', 'Immediate leave', v.immediateLeave);
+      if (last) {
+        last.node.appendChild(lastBox);
+        const sync = () => { lastBox.disabled = last.value() !== 'user'; };
+        last.onChange(sync); sync();
+        fields.push(['Last member query counter', last.node, rangeHint(1, 7)]);
+      }
     }
     let ver, from, addr;
     if (q) {
-      add('q', 'IGMP querier status', q.enabled);
-      add('election', 'IGMP querier election', q.election);
-      ver = choicePick([{ label: 'v2', value: '2' }, { label: 'v3', value: '3' }], String(q.version === 3 ? 3 : 2), 'IGMP querier version');
+      add('q', fam + ' querier status', q.enabled);
+      add('election', fam + ' querier election', q.election);
+      const [lo, hi] = v4 ? [2, 3] : [1, 2];
+      ver = choicePick([lo, hi].map((n) => ({ label: 'v' + n, value: String(n) })), String(q.version === hi ? hi : lo), fam + ' querier version');
+    }
+    if (q && !v4) fields.push(['MLD querier version', ver.node]);
+    if (q && v4) {
       const own = q.address && q.address !== '255.255.255.255' ? q.address : '';
       from = choicePick([{ label: 'Auto', value: 'auto' }, { label: 'User Defined', value: 'user' }], own ? 'user' : 'auto', 'Querier source IP address');
       addr = textInput(own, '192.0.2.1'); addr.size = 16; addr.setAttribute('aria-label', 'Querier source IP address, user defined');
@@ -47,16 +59,21 @@
       if (v) {
         const b = {};
         for (const k of ['enabled', 'routerLearn', 'immediateLeave']) if (box[k].on() !== !!v[k]) b[k] = box[k].on();
+        if (last) {
+          const n = last.value() === 'user' ? Number(lastBox.value) : 0;
+          if (last.value() === 'user' && (!lastBox.value || !lastBox.checkValidity())) { toast('The last member query counter must be 1 to 7.', 'error'); return; }
+          if (n !== v.lastMember) b.lastMember = n;
+        }
         if (Object.keys(b).length) steps.push(['/api/security/snoop-vlan', Object.assign({ family: v4 ? 'ipv4' : 'ipv6', vlan }, b)]);
       }
       if (q) {
-        const b = {}, a = from.value() === 'user' ? addr.value.trim() : '';
-        if (from.value() === 'user' && !isIpv4(a)) { toast('The address must be an IPv4 address like 192.0.2.1, or choose Auto.', 'error'); return; }
+        const b = {}, a = from && from.value() === 'user' ? addr.value.trim() : '';
+        if (from && from.value() === 'user' && !isIpv4(a)) { toast('The address must be an IPv4 address like 192.0.2.1, or choose Auto.', 'error'); return; }
         if (box.q.on() !== !!q.enabled) b.enabled = box.q.on();
-        if ((a || '255.255.255.255') !== (q.address || '255.255.255.255')) b.address = a;
+        if (from && (a || '255.255.255.255') !== (q.address || '255.255.255.255')) b.address = a;
         if (Number(ver.value()) !== q.version) b.version = Number(ver.value());
         if (box.election.on() !== !!q.election) b.election = box.election.on();
-        if (Object.keys(b).length) steps.push(['/api/security/querier', Object.assign({ vlan }, b)]);
+        if (Object.keys(b).length) steps.push(['/api/security/querier', Object.assign({ family: v4 ? 'ipv4' : 'ipv6', vlan }, b)]);
       }
       if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
       panelWriteAll('security', btn, s, steps, 'Apply');
@@ -373,26 +390,29 @@
     mountSettings(body, s, p, 'mc:' + view, [v4
       ? row('g:igmp', 'IGMP snooping status', 'Sends IPv4 multicast, such as video streams, only to the ports that asked for it. It works while Bridge Multicast Filtering is on.', x.enabled, 'enabled', 'IGMP snooping')
       : row('g:mld', 'MLD snooping status', 'Sends IPv6 multicast only to the ports that asked for it. It works while Bridge Multicast Filtering is on.', x.enabled, 'mld', 'MLD snooping')
-    ].concat(!v4 || off ? [] : [
-      // The querier is part of IGMP snooping: hidden until on (A5).
-      row('g:querier', 'IGMP querier status', 'Asks who wants multicast when no router on the VLAN does.', x.querier, 'querier', 'the querier')
+    ].concat(off ? [] : [
+      // The querier is part of snooping: hidden until on (A5).
+      row('g:querier', view + ' querier status', 'Asks who wants multicast when no router on the VLAN does.', x.querier, v4 ? 'querier' : 'mldQuerier', 'the querier')
     ]));
-    if (v4 && off && !s._ktReconcile) body.appendChild(offNote('Turn on IGMP snooping to set its querier', [x.querier && 'the querier is on']));
+    if (off && !s._ktReconcile) body.appendChild(offNote('Turn on ' + view + ' snooping to set its querier', [x.querier && 'the querier is on']));
     const by = new Map((x.vlans || []).map((r) => [r.vlan, r]));
-    const qBy = new Map((v4 ? x.queriers || [] : []).map((r) => [r.vlan, r]));
-    secSub(s, body, view + ' Snooping Table', 'Snooping works on a VLAN when it is on for both the switch and that VLAN.');
-    mountInto(body, s, p, 'sec:mvlans:' + view, ['VLAN ID', view + ' snooping status', 'MRouter ports auto learn', 'Immediate leave', 'Router ports']
-      .concat(v4 ? ['IGMP querier status', 'IGMP querier election', 'IGMP querier version', 'Querier IP address'] : [], ['']),
+    const qBy = new Map((x.queriers || []).map((r) => [r.vlan, r]));
+    secSub(s, body, view + ' Snooping Table', 'Snooping works on a VLAN when it is on for both the switch and that VLAN. Operational is what the switch does now.');
+    const pair = ['Administrative', 'Operational'];
+    mountInto(body, s, p, 'sec:mvlans:' + view, ['VLAN ID'].concat(pair, ['MRouter ports auto learn', 'Immediate leave'], pair, pair, [view + ' querier election'], pair, v4 ? pair : [], ['Router ports', '']),
       (d.vlanIds || []).filter((v) => by.has(v) || qBy.has(v)).map((v) => {
-        const a = by.get(v) || {}, q = qBy.get(v);
+        const a = by.get(v) || {}, q = qBy.get(v) || {};
+        const num = (n, zero) => ({ v: n == null ? '' : (n === 0 && zero ? zero : String(n)) });
+        const ver = (n) => ({ v: n ? 'v' + n : '' });
         return {
           key: 'v:' + v,
-          cells: [{ v: vlanLabel(s, v) }, onOffCell(a.enabled), { v: onOffWord(a.routerLearn) }, { v: onOffWord(a.immediateLeave) }, { v: secPorts(s, a.routerPorts || []) || 'None', mono: true }]
-            .concat(!v4 ? [] : (q ? [{ pill: q.enabled ? 'good' : true, v: q.enabled ? (q.active ? 'On, sending' : 'On, not sending') : 'Off' }, { v: onOffWord(q.election) }, { v: q.version ? 'v' + q.version : '' },
-              { v: q.active ? secQuerierAddr(q.activeAddress) : (q.address && q.address !== '255.255.255.255' ? q.address : 'Auto'), mono: true }] : [{ v: '' }, { v: '' }, { v: '' }, { v: '' }]),
-            [{ cellNode: actGroup([actBtn('Edit', () => openSnoopVlan(s, v, view), null, 'Change ' + view + ' snooping on VLAN ' + v)]), sig: 'chg' }])
+          cells: [{ v: vlanLabel(s, v) }, onOffCell(a.enabled), onOffCell(a.enabled && x.enabled && d.bridgeFiltering !== false), { v: onOffWord(a.routerLearn) }, { v: onOffWord(a.immediateLeave) },
+            num(a.lastMember, 'Use Query Robustness'), num(a.lastMemberInUse), onOffCell(q.enabled), onOffCell(q.active), { v: q.election == null ? '' : onOffWord(q.election) }, ver(q.version), ver(q.activeVersion)]
+            .concat(v4 ? [{ v: q.address && q.address !== '255.255.255.255' ? q.address : 'Auto', mono: true }, { v: q.active ? secQuerierAddr(q.activeAddress) : 'None', mono: true }] : [],
+              [{ v: secPorts(s, a.routerPorts || []) || 'None', mono: true },
+                { cellNode: actGroup([actBtn('Edit', () => openSnoopVlan(s, v, view), null, 'Change ' + view + ' snooping on VLAN ' + v)]), sig: 'chg' }])
         };
-      }));
+      }), { groups: [['', 1], [view + ' snooping status', 2], ['', 2], ['Last member query counter', 2], [view + ' querier status', 2], ['', 1], [view + ' querier version', 2]].concat(v4 ? [['Querier IP address', 2]] : [], [['', 2]]) });
   }
 
   // The switch's IGMP/MLD Snooping IP Multicast Group columns: the ports that
