@@ -9,6 +9,13 @@ import (
 // opc.js parseCaptureList).
 const opcCapturePoint = "1.3.6.1.4.1.9.6.1.101.248.1"
 
+// opcPointIf says which way each capture point's interface is captured
+// (rlOpcCapturePointInterfaceTable, by name and ifIndex: 1 in, 2 out, 3
+// both). The switch's page captures at one interface, the control plane.
+const opcPointIf = "1.3.6.1.4.1.9.6.1.101.248.2.1.3"
+
+var opcDirections = map[int]string{1: "in", 2: "out", 3: "both"}
+
 var (
 	opcCol = map[int]string{
 		1: "name", 2: "bufferType", 3: "bufferSize", 4: "bufferUsed",
@@ -60,6 +67,18 @@ func (r *R) ListCaptures() (M, error) {
 			order = append(order, name)
 		}
 		c[colName] = vb.Value
+	}
+	dirs, err := r.boundedWalk([]string{opcPointIf}, 2000, false)
+	if err != nil {
+		return nil, err
+	}
+	for _, vb := range dirs {
+		tail := strings.Split(strings.TrimPrefix(vb.OID, opcPointIf+"."), ".")
+		if n := len(tail) - 2; n >= 0 && int(Number(tail[0])) == n {
+			if c, ok := byName[charCodes(tail[1:n+1])]; ok {
+				c["ifIndex"], c["direction"] = int(Number(tail[n+1])), opcDirections[int(Number(vb.Value))]
+			}
+		}
 	}
 	// FILTER_TYPE_NAME[x] || x: a column the switch left out stays out.
 	named := func(c M, key, text string, m map[float64]string) {

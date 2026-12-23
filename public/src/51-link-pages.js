@@ -98,10 +98,10 @@
       clear(box);
       if (!x) { box.appendChild(el('div', 'card-sub', 'Could not read the UDLD neighbors.')); return; }
       const list = x.neighbours || [];
-      mountInto(box, s, p, 'udld:nbr', ['Interface Name', 'Device ID', 'Device Name', 'Port ID', 'State', 'Neighbor Expiration Time (Sec.)', 'Neighbor Message Time (Sec.)'],
+      mountInto(box, s, p, 'udld:nbr', ['Interface Name', 'Device ID', 'Device MAC', 'Device Name', 'Port ID', 'State', 'Neighbor Expiration Time (Sec.)', 'Neighbor Message Time (Sec.)'],
         list.map((r) => ({
           key: 'un:' + r.ifIndex + ':' + r.deviceId + ':' + r.portId,
-          cells: [{ v: portNameOf(s, r.ifIndex) }, { v: r.deviceId, mono: true }, { v: r.deviceName || '' }, { v: r.portId },
+          cells: [{ v: portNameOf(s, r.ifIndex) }, { v: r.deviceId, mono: true }, { v: r.mac || '', mono: true }, { v: r.deviceName || '' }, { v: r.portId },
             { pill: r.state === 'bidirectional' ? 'ok' : 'idle', v: UDLD_NBR_STATE[r.state] || lldpNA(r.state) },
             { v: lldpNA(r.expiresSec) }, { v: lldpNA(r.messageTimeSec) }]
         })));

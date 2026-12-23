@@ -280,8 +280,23 @@
 
     // ---- Notification recipients: one page for SNMPv1 and 2, one for SNMPv3 ----
     const rd = d.recips;
+    if (editable && !s._ktReconcile) panelEnsure(s, 'ipv6');
     for (const v3 of [false, true]) {
       const id = v3 ? 'rcp3' : 'rcp';
+      const src = rd && rd.sources;
+      if (src) {
+        section(id + 'src', 'Notification Recipients SNMPv' + (v3 ? '3' : '1,2'));
+        const write = (btn, body2, label) => runButtonAction(btn, {
+          failLabel: label,
+          run: () => sidePost('/api/source-interface', Object.assign({ target: s.target }, body2)),
+          ok: (r) => r && r.ok,
+          error: (r) => (r && r.error) || 'the switch gave no reason',
+          onApplied: () => markConfigDirty(s),
+          settle: () => snmpRefresh(s, ['recipients'])
+        });
+        mountSettings(body, s, p, 'snmp:' + id + 'src', [4, 6].flatMap((v) => [['informs', 'Informs'], ['traps', 'Traps']].map(([app, word]) =>
+          sourceIfRow(s, app + v, word + ' IPv' + v + ' source interface', app, v, src[app], editable, write))));
+      }
       section(id, v3 ? 'Notification Recipient Table SNMPv3' : 'Notification Recipient Table', 'Add recipient', () => openSnmpRecipientForm(s, v3));
       if (!rd || !rd.ok) { note(id, ''); emptyNote('Recipients unavailable.'); continue; }
       const recips = (rd.recipients || []).filter((r) => /3/.test(String(r.version)) === v3);

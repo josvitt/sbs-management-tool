@@ -620,7 +620,7 @@ func (r *R) SetJumbo(on bool) (M, error) {
 
 // SetProtectedPort is setProtectedPort.
 func (r *R) SetProtectedPort(ifIndex any, on bool) (M, error) {
-	ifx, err := checkFront(ifIndex)
+	ifx, err := checkPortOrLag(ifIndex)
 	if err != nil {
 		return nil, err
 	}

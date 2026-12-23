@@ -458,6 +458,28 @@ func (r *R) SetIpsg(on bool) (M, error) {
 	return M{"enabled": on}, nil
 }
 
+// SetIpsgRetry is Binding Database's Insert Inactive: how often the switch
+// tries again to put a binding in the hardware that had no room, 10 to 600
+// seconds, or 0 for Never.
+func (r *R) SetIpsgRetry(sec any) (M, error) {
+	n, err := intIn(sec, 0, 600, "The retry frequency (seconds)")
+	if err != nil {
+		return nil, err
+	}
+	if n > 0 && n < 10 {
+		return nil, Fail("The retry frequency (seconds) must be 10 to 600, or 0 for never.")
+	}
+	return r.setNumbers(M{}, nil, I(secIPSG+".4.0", n))
+}
+
+// RetryIpsg is Binding Database's Retry Now (the object always reads 0).
+func (r *R) RetryIpsg() (M, error) {
+	if err := r.SetVarbinds(I(secIPSG+".3.0", 1)); err != nil {
+		return nil, err
+	}
+	return M{"retried": true}, nil
+}
+
 func ipNum(a string) uint32 {
 	var n uint32
 	for _, x := range strings.Split(a, ".") {

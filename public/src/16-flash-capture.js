@@ -27,14 +27,14 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], vlans: ['portfeatures'], stpports: ['stpsettings'], qosports: ['qos'], trustports: ['portfeatures', 'security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], logset: ['logs'], logservers: ['logs'], restarts: ['logs', 'flash'], signins: ['logs'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsattvlan: ['fhs'], fhsattport: ['fhs'], fhsbind: ['fhs'], fhsstatus: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], arpset: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
+  const SHARES_READER = { multicast: ['security'], vlans: ['portfeatures'], stpports: ['stpsettings'], qosports: ['qos'], trustports: ['portfeatures', 'security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], logset: ['logs'], logservers: ['logs'], restarts: ['logs', 'flash'], signins: ['logs', 'access'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsattvlan: ['fhs'], fhsattport: ['fhs'], fhsbind: ['fhs'], fhsstatus: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], arpset: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
   // the reader's keys. Hardware shows the SFP modules from the watch reader;
   // Events lists the switch's own log from the logs reader.
   // The panel repaints when that reader lands, and its Refresh re-reads the
   // reader as well as its own tables (refreshPanel).
-  const ALSO_READS = { hardware: ['watch'], events: ['logs'], security: ['dhcp'], access: ['system'], routing: ['ipv6'] };
+  const ALSO_READS = { hardware: ['watch'], events: ['logs'], security: ['dhcp'], access: ['system'], routing: ['ipv6'], aaa: ['ipv6'], portfeatures: ['vlanmore'], logservers: ['ipv6'], snmpcfg: ['ipv6'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -487,7 +487,7 @@
       error: (r) => (r && r.error) || 'the switch gave no reason',
       settle: () => captureLoad(s)
     });
-    mountInto(body, s, p, 'capture:list', ['Name', 'Buffer mode', 'Buffer size (MB)', 'Filter', 'State', 'Packets', 'Dropped', 'Buffer used', 'Packets/s', ''], caps.map((cap) => {
+    mountInto(body, s, p, 'capture:list', ['Name', 'Interface', 'Capture direction', 'Buffer mode', 'Buffer size (MB)', 'Filter', 'State', 'Packets', 'Dropped', 'Buffer used', 'Packets/s', ''], caps.map((cap) => {
       const nm = cap.name;
       const active = cap.stateText === 'active';
       const empty = (Number(cap.packets) || 0) <= 0;
@@ -506,6 +506,7 @@
       btns.push(exp, clr, actBtnConfirm('Delete', act('Delete', '/api/opc/delete', { name: nm }), 'danger', 'Delete this capture'));
       return { key: 'cap:' + nm, cells: [
         { v: nm, mono: true },
+        { v: opcIfName(s, cap.ifIndex) }, { v: sentenceCase(cap.direction || '') },
         { v: sentenceCase(cap.bufferTypeText || '') }, { v: Number(cap.bufferSize) ? String(cap.bufferSize) : '', mono: true },
         { v: cap.filterText === 'acl' ? 'ACL ' + (cap.aclName || '') : sentenceCase(cap.filterText || '') },
         { pill: active ? 'good' : 'idle', v: sentenceCase(cap.stateText || '') },
@@ -517,6 +518,8 @@
     }));
     crashExport();
   }
+
+  const opcIfName = (s, ifx) => (ifx == null ? '' : (ifx === 2147483646 ? 'Control Plane (CPU)' : portNameOf(s, ifx)));
 
   // New or existing capture settings in the standard pop-out (A5): one tap to
   // apply (B8), the failure as a red line under the button, Esc closes.
@@ -531,13 +534,14 @@
       const nameIn = textInput(cap ? cap.name : (s.captureName || 'capture1')); nameIn.maxLength = 32;
       if (cap) nameIn.disabled = true;
       sec.body.appendChild(field('Capture point name', nameIn));
-      const dirSel = wordsInput(['both', 'in', 'out'].map((v) => ({ label: sentenceCase(v), value: v })), 'both');
-      sec.body.appendChild(field('Capture direction', dirSel));
       const bufSel = wordsInput(['linear', 'circular'].map((v) => ({ label: sentenceCase(v), value: v })), (cap && cap.bufferTypeText) || 'linear');
       sec.body.appendChild(field('Buffer mode', bufSel));
       const num = (v, ph) => { const i = el('input'); i.type = 'number'; i.min = '0'; i.placeholder = ph; if (Number(v) > 0) i.value = String(v); return i; };
-      const sizeIn = num(cap && cap.bufferSize, 'MB (optional)');
-      sec.body.appendChild(field('Buffer size (MB)', sizeIn));
+      const sizeIn = numberBox(cap && Number(cap.bufferSize) ? cap.bufferSize : 5, 1, 20, 'Buffer size (MB)');
+      sec.body.appendChild(field('Buffer size (MB)', numberHint(sizeIn, '(Range: 1 - 20, Default: 5)')));
+      sec.body.appendChild(field('Interface', el('span', '', opcIfName(s, cap && cap.ifIndex != null ? cap.ifIndex : 2147483646))));
+      const dirSel = wordsInput(['both', 'in', 'out'].map((v) => ({ label: sentenceCase(v), value: v })), (cap && cap.direction) || 'both');
+      sec.body.appendChild(field('Capture direction', dirSel));
       const filterSel = wordsInput([{ label: 'Any traffic', value: 'any' }, { label: 'An ACL', value: 'acl' }], cap && cap.filterText === 'acl' ? 'acl' : 'any');
       sec.body.appendChild(field('Filter', filterSel));
       const aclIn = textInput(cap && cap.filterText === 'acl' ? (cap.aclName || '') : '', 'ACL name'); aclIn.maxLength = 32;
@@ -558,6 +562,7 @@
         if (!nm) { msg.appendChild(errLine('Enter a capture name.')); return; }
         if (!cap && caps.some((c) => c.name === nm)) { msg.appendChild(errLine('A capture named \u201c' + nm + '\u201d already exists.')); return; }
         if (filterSel.value === 'acl' && !(aclIn.value || '').trim()) { msg.appendChild(errLine('Enter the ACL name to match.')); return; }
+        if (sizeIn.value === '' || !sizeIn.checkValidity()) { msg.appendChild(errLine('The buffer size must be a whole number from 1 to 20 MB.')); return; }
         s.captureName = nm;
         runButtonAction(ev.currentTarget, {
           failLabel: cap ? 'Save capture' : 'Create capture', spinLabel: cap ? 'Saving\u2026' : 'Creating\u2026',

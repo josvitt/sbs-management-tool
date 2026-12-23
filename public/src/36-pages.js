@@ -734,8 +734,8 @@
       case 'cfgfiles': paintCfgFiles(s, body, p); return true;
       case 'backup': paintBackup(s, body, p); return true;
       case 'ping': paintPing(s, body, p); return true;
-      case 'swping': paintSwitchPing(s, body); return true;
-      case 'traceroute': paintTraceroute(s, body); return true;
+      case 'swping': paintSwitchPing(s, body, p); return true;
+      case 'traceroute': paintTraceroute(s, body, p); return true;
     }
     return false;
   }

@@ -454,6 +454,95 @@ func withPortBit(b []byte, port int, on bool) []byte {
 	return out
 }
 
+// vlanModes is Interface VLAN Mode: vlanPortModeState's numbers.
+var vlanModes = map[string]int{"general": 10, "access": modeAccess, "trunk": 12, "customer": modeCustomer, "privateHost": modePrivateHost, "privatePromiscuous": modePrivatePromiscuous,
+	"mappingTunnel": 16, "mappingOneToOne": 17}
+
+// SetVlanMode is Interface Settings' Interface VLAN Mode: { ifIndex, mode }
+// and, for the two private modes, primary and secondaries (one VLAN for a
+// host port). The port joins its private VLAN before it takes the mode, and
+// leaves the pairs it was in before; a refused step puts all of it back.
+func (r *R) SetVlanMode(p M) (M, error) {
+	ifx, err := CheckIfIndex(p["ifIndex"], false)
+	if err != nil {
+		return nil, err
+	}
+	name := String(p["mode"])
+	mode, ok := vlanModes[name]
+	if !ok {
+		return nil, Fail("The interface VLAN mode must be access, trunk, general, customer, privateHost, privatePromiscuous, mappingTunnel or mappingOneToOne.")
+	}
+	primary, want := 0, map[int]bool{}
+	if mode == modePrivateHost || mode == modePrivatePromiscuous {
+		if primary, err = CheckVlan(p["primary"]); err != nil {
+			return nil, Fail("Pick the primary VLAN.")
+		}
+		list, err := vmVlanList(p["secondaries"], "The secondary VLANs")
+		if err != nil {
+			return nil, err
+		}
+		if len(list) == 0 || mode == modePrivateHost && len(list) != 1 {
+			return nil, Fail(map[bool]string{true: "Pick one secondary VLAN for a host port.", false: "Pick at least one secondary VLAN."}[mode == modePrivateHost])
+		}
+		have := map[int]bool{}
+		for _, v := range r.readPvl().sec[primary] {
+			have[v] = true
+		}
+		for _, v := range list {
+			if !have[v] {
+				return nil, Fail("VLAN " + strconv.Itoa(v) + " is not a secondary VLAN of private VLAN " + strconv.Itoa(primary) + ".")
+			}
+			want[v] = true
+		}
+	}
+	var on, off, back []SetVBAlias
+	rows, err := r.WalkColumns(pvlMap, []int{3, 4, 7})
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range rows {
+		if len(w.Index) != 2 {
+			continue
+		}
+		for _, c := range []int{3, 4} {
+			oid := pvlMap + "." + strconv.Itoa(c) + "." + strconv.Itoa(w.Index[0]) + "." + strconv.Itoa(w.Index[1])
+			in := w.Index[0] == primary && want[w.Index[1]] && (c == 4) == (mode == modePrivateHost)
+			was := BytesOf(w.Cols[c])
+			if portBit(was, ifx) == in {
+				continue
+			}
+			vb := OCT(oid, withPortBit(was, ifx, in))
+			back = append(back, OCT(oid, was))
+			if in {
+				on = append(on, vb)
+			} else {
+				off = append(off, vb)
+			}
+		}
+	}
+	at := portModeOID + "." + strconv.Itoa(ifx)
+	if now := r.Int(at); now != nil {
+		back = append(back, I(at, int(*now)))
+	}
+	undo := func() {
+		for _, vb := range back {
+			_ = r.SetVarbinds(vb)
+		}
+	}
+	// A pair is left before another is joined, and the mode comes last.
+	for _, vb := range append(append(off, on...), I(at, mode)) {
+		if err := r.SetVarbinds(vb); err != nil {
+			undo()
+			return nil, err
+		}
+	}
+	if got := r.Int(at); got == nil || int(*got) != mode {
+		undo()
+		return nil, Fail("The switch did not take the interface VLAN mode.")
+	}
+	return M{"ifIndex": ifx, "mode": name}, nil
+}
+
 // SetCustomerTvVlans sets the multicast TV VLANs a customer port receives:
 // the port's bit in each VLAN's customer port list.
 func (r *R) SetCustomerTvVlans(p M) (M, error) {

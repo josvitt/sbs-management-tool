@@ -483,7 +483,7 @@ func (b *scBundle) listRecipients(all bool) M {
 	} else if authRaw.is(2) {
 		auth = "disabled"
 	}
-	return M{"recipients": recipients, "auth_failure_traps": auth}
+	return M{"recipients": recipients, "auth_failure_traps": auth, "sources": b.r.readSourceIfs("informs", "traps")}
 }
 
 // isBytesNonNil: a Buffer is truthy even when empty.

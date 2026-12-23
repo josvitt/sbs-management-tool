@@ -172,7 +172,17 @@
     ['motd', 'Message of the day', 'Shown as soon as someone connects, before the login banner.'],
     ['exec', 'Welcome banner', 'Shown once someone has signed in.']
   ];
+  // The switch's page holds a banner to 1000 characters.
+  const BANNER_MAX = 1000;
   const BANNER_WAYS = [['ssh', 'SSH'], ['telnet', 'Telnet'], ['console', 'Console']];
+
+  // A banner as someone signing in sees it: plain text, its lines as typed.
+  function openBannerPreview(s, title, text) {
+    openTabbedPopout(s, title + ' \u00b7 Preview', [{ label: 'Preview', fill: (pane) => {
+      if (!text) { pane.appendChild(el('div', 'card-sub', 'There is no text to show.')); return; }
+      pane.appendChild(el('pre', 'diff', text));
+    } }], []);
+  }
 
   // Quiet Period Enforcement and the four settings it opens, one change on
   // the switch, in its order.
@@ -472,7 +482,7 @@
       mountSettings(body, s, p, 'access:bannertext', BANNER_KINDS.map(([kind, title, desc]) => {
         const text = (banners[kind] || {}).text || '';
         return settingRow('text:' + kind, title, desc, { cellNode: textSet(text, (v, btn) => panelWrite('access', btn, s, '/api/access/banner',
-          { banner: kind, text: v }, (v ? 'Set the ' : 'Clear the ') + title.toLowerCase()), title, { max: 2000, lines: 5 }), sig: 'bt:' + text });
+          { banner: kind, text: v }, (v ? 'Set the ' : 'Clear the ') + title.toLowerCase()), title, { max: Math.max(BANNER_MAX, text.length), lines: 5, preview: (t) => openBannerPreview(s, title, t) }), sig: 'bt:' + text });
       }));
       mountInto(body, s, p, 'access:banners', ['Where banners show', 'SSH', 'Telnet', 'Console'], BANNER_KINDS.map(([kind, title]) => {
         const b = banners[kind] || {};

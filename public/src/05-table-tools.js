@@ -15,7 +15,7 @@
   const toolRank = (w) => { const i = TOOL_ORDER.indexOf(w); return i < 0 ? TOOL_ORDER.length : i; };
 
   // The heading of the column that names a port or LAG.
-  const IFACE_COL = /^(Interface|Port)( Name)?$/;
+  const IFACE_COL = /^(Interface|Port|LAG)( Name)?$/;
 
   /** The act buttons in a row spec's last cell, or null when it holds something else as well. */
   function rowActsOf(row) {

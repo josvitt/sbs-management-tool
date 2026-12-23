@@ -36,7 +36,16 @@ var healthScalars = []string{
 	"vlanVoiceOperVid.0",
 	"rldot1xMacAuthEapEnabled.0", "rldot1xMacAuthUserGroupsize.0",
 	"rldot1xMacAuthUserSeparator.0", "rldot1xMacAuthUserLowercase.0",
+	// The MAC authentication password, as its MD5 only.
+	"rldot1xMacAuthPasswordMD5.0",
+	// 802.1X Authentication Method: the two methods of the list "default".
+	"rlAAAEapMethodType1." + eapDefaultList, "rlAAAEapMethodType2." + eapDefaultList,
+	"rlRadiusGlobalIPv6DefaultSource.0", "rlTacacsGlobalDefaultSourceIPv6Interface.0",
 }
+
+// eapDefaultList is the index of the 802.1X method list the switch uses:
+// the name "default", its length first.
+const eapDefaultList = "7.100.101.102.97.117.108.116"
 
 var stpScalars = []string{
 	"dot1dStpProtocolSpecification.0", "dot1dStpVersion.0", "dot1dStpPriority.0",
@@ -48,7 +57,9 @@ var stpScalars = []string{
 
 var clockScalars = []string{"rlClockStatus.0", "rlSntpUnicastAdminState.0", "rlSntpTimeSinceLastSync.0"}
 
-var optionalScalars = map[string]bool{"rlClockStatus": true, "rlSntpUnicastAdminState": true, "rlSntpTimeSinceLastSync": true}
+var optionalScalars = map[string]bool{"rlClockStatus": true, "rlSntpUnicastAdminState": true, "rlSntpTimeSinceLastSync": true,
+	"rldot1xMacAuthPasswordMD5": true, "rlAAAEapMethodType1." + eapDefaultList: true, "rlAAAEapMethodType2." + eapDefaultList: true,
+	"rlRadiusGlobalIPv6DefaultSource": true, "rlTacacsGlobalDefaultSourceIPv6Interface": true}
 
 // sysObjectID (System Summary's System Object ID) is left out by some
 // recordings; its absence is not a failed read either.
@@ -111,7 +122,10 @@ var tableWalks = []spec{
 		"cdpCacheVersion", "cdpCacheSysName"}},
 	{Key: "lldp", OID: "lldpRemTable", MaxRows: 1000, Columns: []string{
 		"lldpRemChassisIdSubtype", "lldpRemChassisId", "lldpRemPortIdSubtype", "lldpRemPortId", "lldpRemPortDesc", "lldpRemSysName",
-		"lldpRemSysCapSupported", "lldpRemSysCapEnabled"}},
+		"lldpRemSysCapSupported", "lldpRemSysCapEnabled",
+		// LLDP Neighbor Information's Time to Live: the vendor's
+		// rlLldpRemTtlTable, indexed as lldpRemTable.
+		"rlLldpRemTtl"}},
 	{Key: "lldpMed", OID: "lldpXMedRemInventoryTable", MaxRows: 1000, Columns: []string{
 		"lldpXMedRemHardwareRev", "lldpXMedRemFirmwareRev", "lldpXMedRemSoftwareRev",
 		"lldpXMedRemSerialNum", "lldpXMedRemMfgName", "lldpXMedRemModelName"}},

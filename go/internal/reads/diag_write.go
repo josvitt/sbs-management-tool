@@ -144,33 +144,46 @@ func newTestName() string {
 	return "sbs-" + strconv.FormatInt(time.Now().UnixMilli(), 36) + tail
 }
 
-// StartTrace is startTrace: at most maxHops hops (1 to 30, default 15),
-// three probes a hop, each waited for 2 s.
-func (r *R) StartTrace(address, maxHops any) (M, error) {
-	ip, err := CheckAddress(address)
+// StartTrace starts a traceroute: { address, by, version, ifIndex, source,
+// maxHops (the page's TTL), timeoutSec }, three probes a hop.
+func (r *R) StartTrace(p M) (M, error) {
+	h, err := diagTarget(p)
 	if err != nil {
 		return nil, err
 	}
-	hops, err := diagRange(maxHops, 1, 30, "The number of hops", 15)
+	// The switch refuses a name here (WrongValue on .253), where its ping
+	// takes one, so the computer this app runs on looks it up.
+	if h.kind == 16 {
+		if h, err = lookUpHost(h.text, Number(p["version"]) == 6); err != nil {
+			return nil, err
+		}
+	}
+	srcKind, src, err := diagSource(p["source"])
+	if err != nil {
+		return nil, err
+	}
+	hops, err := diagRange(p["maxHops"], 1, 255, "The TTL", 30)
+	if err != nil {
+		return nil, err
+	}
+	wait, err := diagRange(p["timeoutSec"], 1, 60, "The timeout (seconds)", 3)
 	if err != nil {
 		return nil, err
 	}
 	test := newTestName()
 	status := traceCtlOid(27, test)
-	var octets []byte
-	for _, p := range strings.Split(ip, ".") {
-		n, _ := strconv.Atoi(p)
-		octets = append(octets, byte(n))
+	vbs := []SetVBAlias{I(traceCtlOid(3, test), h.kind), OCT(traceCtlOid(4, test), h.bytes),
+		G(traceCtlOid(7, test), wait), G(traceCtlOid(8, test), 3), G(traceCtlOid(10, test), hops)}
+	if src != nil {
+		vbs = append(vbs, I(traceCtlOid(14, test), srcKind), OCT(traceCtlOid(15, test), src))
 	}
-	tried, err := r.TryForms([]Form{{Name: "target, timeout, probes, hops, enabled and createAndGo in one PDU", Steps: [][]SetVBAlias{{
-		I(traceCtlOid(3, test), 1), OCT(traceCtlOid(4, test), octets),
-		G(traceCtlOid(7, test), 2), G(traceCtlOid(8, test), 3), G(traceCtlOid(10, test), hops),
-		I(traceCtlOid(21, test), 1), I(status, RowCreateAndGo)}}}},
+	vbs = append(vbs, I(traceCtlOid(21, test), 1), I(status, RowCreateAndGo))
+	tried, err := r.TryForms([]Form{{Name: "every option, enabled and createAndGo in one PDU", Steps: [][]SetVBAlias{vbs}}},
 		func() (bool, error) { return r.Int(status) != nil, nil }, r.UndoPDU(I(status, RowDestroy)), false)
 	if err != nil {
 		return nil, err
 	}
-	return M{"test": test, "address": ip, "maxHops": hops, "via": tried.Via}, nil
+	return M{"test": test, "address": h.text, "maxHops": hops, "timeoutSec": wait, "via": tried.Via}, nil
 }
 
 // StopTrace is stopTrace: the row removed, its results and history with it.

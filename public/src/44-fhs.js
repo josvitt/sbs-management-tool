@@ -475,29 +475,81 @@
     const shape = [binds.length > 0, prefixes.length > 0, nbOn, pfx].join();
     if (s._ktReconcile && p._fhsBindShape !== shape) { s._ktStructural = true; return; }
     p._fhsBindShape = shape;
-    const exp = (sec) => (sec == null ? 'Never' : durWords(sec));
+    const exp = (sec) => (sec == null ? 'Never' : String(sec));
+    fhsClearRow(s, body, p, pfx ? 'prefixes' : 'bindings');
+    if (!s._ktReconcile) {
+      body.appendChild(subHead(pfx ? 'IPv6 Neighbor Prefix Table' : 'IPv6 Neighbor Table', '',
+        s.target ? [headBtn('+ Add', () => (pfx ? openFhsPrefix(s, null) : openFhsBinding(s, null)), pfx ? 'Add a static prefix' : 'Add a static binding')] : undefined).node);
+    }
     if (pfx) {
-      fhsPrefixTable(s, body, p, prefixes, exp);
+      if (prefixes.length) fhsPrefixTable(s, body, p, prefixes, exp);
+      else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No prefixes. The switch learns them from router advertisements on the VLANs neighbor binding is on for.'));
     } else if (binds.length) {
-      mountInto(body, s, p, 'fhs:binds', ['VLAN ID', 'IPv6 Address', 'Interface Name', 'MAC Address', 'Origin', 'State', 'Expiry Time', 'TCAM Overflow'], binds.map((b) => ({
+      mountInto(body, s, p, 'fhs:binds', ['VLAN ID', 'IPv6 Address', 'Interface Name', 'MAC Address', 'Origin', 'State', 'Expiry Time (Sec.)', 'TCAM Overflow', ''], binds.map((b) => ({
         key: b.vlan + ':' + b.address,
-        cells: [{ v: String(b.vlan) }, { v: b.address, mono: true }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: b.mac || '', mono: true },
+        cells: [{ v: String(b.vlan) }, { v: b.address, mono: true }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: (b.mac || '').toUpperCase(), mono: true },
           { v: { static: 'Static', ndp: 'NDP', dhcp: 'DHCPv6' }[b.origin] || String(b.origin || '') },
-          { v: b.state === 'tentative' ? 'Tentative' : 'Valid' }, { v: exp(b.expiresSec) }, { v: b.tcamFull ? 'Yes' : 'No' }]
+          { v: b.state === 'tentative' ? 'Tentative' : 'Valid' }, { v: exp(b.expiresSec) }, { v: b.tcamFull ? 'Yes' : 'No' },
+          { cellNode: actGroup([b.origin === 'static' && actBtn('Edit', () => openFhsBinding(s, b), null, 'Change this binding'),
+            actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/binding/remove', { vlan: b.vlan, address: b.address }, 'Delete'), 'danger', 'Delete this binding')].filter(Boolean)),
+          sig: JSON.stringify([b.ifIndex, b.mac, b.origin]) }]
       })));
     } else if (!s._ktReconcile) {
-      body.appendChild(el('div', 'empty-state', nbOn ? 'No bindings yet: the switch adds one when it sees an IPv6 host on a VLAN with neighbor binding on.'
+      body.appendChild(el('div', 'card-sub', nbOn ? 'No bindings yet: the switch adds one when it sees an IPv6 host on a VLAN with neighbor binding on.'
         : 'Turn on neighbor binding for a VLAN on Neighbor Binding Settings, and the switch lists the IPv6 hosts it sees there.'));
     }
   }
 
+  // Clear Table: the switch's four choices; Apply clears the ones picked.
+  function fhsClearRow(s, body, p, table) {
+    const words = { static: 'static', dynamic: 'dynamic', all: 'dynamic and static' };
+    mountSettings(body, s, p, 'fhs:clear', [settingRow('clear', 'Clear table', 'Dynamic rows come back when the switch next hears from the host.',
+      { cellNode: choiceSet([{ label: 'None', value: 'none' }, { label: 'Static Only', value: 'static' }, { label: 'Dynamic Only', value: 'dynamic' }, { label: 'All Dynamic & Static', value: 'all' }], 'none',
+        (v, btn) => panelWrite('fhs', btn, s, '/api/fhs/clear-table', { table, which: v }, 'Clear the ' + words[v] + ' rows'), 'Clear table'), sig: 'c:' + ((s._fhs || {}).fetchedAt || 0) })]);
+  }
+
+  const fhsVlanSelect = (s, now) => {
+    const ids = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => n > 0).sort((a, b) => a - b);
+    const sel = selectInput(ids.map((v) => ({ label: 'VLAN ' + v, value: String(v) })), String(now || ids[0] || ''));
+    sel.setAttribute('aria-label', 'VLAN ID');
+    return sel;
+  };
+
+  // The tables' Add and Edit windows. A row's own address names it, so Edit
+  // changes only the rest.
+  function openFhsBinding(s, b) {
+    const vlan = fhsVlanSelect(s, b && b.vlan), addr = textInput(b ? b.address : '', '2001:db8::1'), mac = textInput(b ? b.mac : '', '00:00:5E:00:53:01');
+    addr.maxLength = 45; mac.maxLength = 17;
+    const port = selectInput(portLagIfxs(s).map((i) => ({ value: String(i), label: portNameOf(s, i) })), b ? String(b.ifIndex) : undefined);
+    port.setAttribute('aria-label', 'Interface');
+    if (b) { vlan.disabled = true; addr.disabled = true; }
+    fieldsDialog(s, b ? 'Edit IPv6 neighbor' : 'Add IPv6 neighbor', [['VLAN ID', vlan], ['IPv6 Address', addr], ['Interface', port], ['MAC Address', mac]], (btn) => {
+      if (!addr.value.trim()) { toast('Enter the IPv6 address.', 'error'); addr.focus(); return; }
+      if (!isValidMac(mac.value.trim())) { toast('Enter a MAC address like 00:00:5E:00:53:01.', 'error'); mac.focus(); return; }
+      panelWrite('fhs', btn, s, '/api/fhs/binding', { vlan: Number(vlan.value), address: addr.value.trim(), ifIndex: Number(port.value), mac: mac.value.trim() }, b ? 'Change the binding' : 'Add the binding');
+    });
+  }
+  function openFhsPrefix(s, x) {
+    const vlan = fhsVlanSelect(s, x && x.vlan), pre = textInput(x ? x.prefix : '', '2001:db8::'), len = numberBox(x ? x.length : 64, 0, 128, 'Prefix length');
+    pre.maxLength = 45;
+    const auto = enableBox(!!x && x.autoconfig, 'Autoconfig');
+    if (x) { vlan.disabled = true; pre.disabled = true; len.disabled = true; }
+    fieldsDialog(s, x ? 'Edit IPv6 neighbor prefix' : 'Add IPv6 neighbor prefix', [['VLAN ID', vlan], ['IPv6 Prefix', pre], ['Prefix Length', len, rangeHint(0, 128)], ['Autoconfig', auto.node]], (btn) => {
+      if (!pre.value.trim()) { toast('Enter the IPv6 prefix.', 'error'); pre.focus(); return; }
+      if (len.value === '' || !len.checkValidity()) { toast('The prefix length must be a whole number from 0 to 128.', 'error'); len.focus(); return; }
+      panelWrite('fhs', btn, s, '/api/fhs/prefix', { vlan: Number(vlan.value), prefix: pre.value.trim(), length: Number(len.value), autoconfig: auto.on() }, x ? 'Change the prefix' : 'Add the prefix');
+    });
+  }
+
   // The Neighbor Prefix Table page.
   function fhsPrefixTable(s, body, p, prefixes, exp) {
-    if (!prefixes.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No prefixes. The switch learns them from router advertisements on the VLANs neighbor binding is on for.')); return; }
-    mountInto(body, s, p, 'fhs:prefixes', ['VLAN ID', 'IPv6 Prefix', 'Prefix Length', 'Origin', 'Autoconfig', 'Expiry Time'], prefixes.map((x) => ({
+    mountInto(body, s, p, 'fhs:prefixes', ['VLAN ID', 'IPv6 Prefix', 'Prefix Length', 'Origin', 'Autoconfig', 'Expiry Time (Sec.)', ''], prefixes.map((x) => ({
       key: x.vlan + ':' + x.prefix + '/' + x.length,
-      cells: [{ v: String(x.vlan) }, { v: x.prefix, mono: true }, { v: String(x.length) }, { v: x.origin === 'static' ? 'Static' : 'Router advertisements' },
-        { v: x.autoconfig ? 'Enabled' : 'Disabled' }, { v: exp(x.expiresSec) }]
+      cells: [{ v: String(x.vlan) }, { v: x.prefix, mono: true }, { v: String(x.length) }, { v: x.origin === 'static' ? 'Static' : 'Dynamic' },
+        { v: x.autoconfig ? 'Enabled' : 'Disabled' }, { v: exp(x.expiresSec) },
+        { cellNode: actGroup([x.origin === 'static' && actBtn('Edit', () => openFhsPrefix(s, x), null, 'Change this prefix'),
+          actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/prefix/remove', { vlan: x.vlan, prefix: x.prefix, length: x.length }, 'Delete'), 'danger', 'Delete this prefix')].filter(Boolean)),
+        sig: JSON.stringify([x.autoconfig, x.origin]) }]
     })));
   }
 

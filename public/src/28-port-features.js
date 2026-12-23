@@ -112,6 +112,25 @@
     return dl;
   }
 
+  // Time Range and Time Range Name, as the switch's own dialogs have them: a
+  // box, and the name picked from the time ranges there are. add(label, node)
+  // places a field; value() is the name to send, '' for none.
+  function timeRangeFields(s, now, add) {
+    const names = ((s._ports && s._ports.data) || {}).timeRanges || [];
+    const list = names.concat(now && !names.includes(now) ? [now] : []);
+    const on = enableBox(!!now, 'Time range');
+    const pick = selectInput(list.length ? list.map((n) => ({ label: n, value: n })) : [{ label: 'No time range exists', value: '' }], now || (list[0] || ''));
+    pick.setAttribute('aria-label', 'Time range name');
+    const box = on.node.querySelector('input');
+    box.disabled = !list.length;
+    const wrap = el('span', 'set-ctl'); wrap.appendChild(on.node);
+    add('Time range', wrap);
+    add('Time range name', pick);
+    if (!list.length) on.node.title = 'Add one on Administration > Time Settings > Time Range';
+    on.onChange(() => { pick.disabled = !on.on(); });
+    return { value: () => (on.on() ? pick.value : ''), node: pick };
+  }
+
   function buildPortPoe(s, ifx, pane) {
     const d = (s._ports && s._ports.data) || {};
     const done = () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
@@ -129,12 +148,8 @@
       const lim = textInput(poe.limitMw == null ? '' : String(poe.limitMw / 1000), '30'); lim.size = 6;
       sec.body.appendChild(field('Administrative status', adm));
       // PoE Settings' Time Range: the port gives power only inside it.
-      const tr = poe.timeRange === undefined ? null : textInput(poe.timeRange || '', 'Always');
-      if (tr) {
-        tr.maxLength = 32;
-        sec.body.appendChild(field('Time range name', tr));
-        sec.body.appendChild(el('div', 'card-sub', 'The name of a time range (Administration > Time Settings > Time Range). The port gives power only inside it; empty for always.'));
-      }
+      const tr = poe.timeRange === undefined ? null : timeRangeFields(s, poe.timeRange, (l, n) => sec.body.appendChild(field(l, n)));
+      if (tr) sec.body.appendChild(el('div', 'card-sub', 'The port gives power only inside the time range (Administration > Time Settings > Time Range).'));
       sec.body.appendChild(field('Priority level', pri));
       const force = poe.forceOn == null ? null : onOffSelect(poe.forceOn);
       if (force) {
@@ -148,7 +163,7 @@
         if (!Number.isFinite(w) || w < 0) { toast('The power limit is a number of watts.', 'error'); return; }
         panelWrite('portfeatures', e.currentTarget, s, '/api/ports/poe', { group: poe.group, port: poe.port, admin: adm.value === '1',
           priority: pri.value, limitMw: Math.round(w * 1000), ...(force && (force.value === '1') !== !!poe.forceOn ? { forceOn: force.value === '1' } : {}),
-            ...(tr && tr.value.trim() !== (poe.timeRange || '') ? { timeRange: tr.value.trim() } : {}) }, 'Apply PoE', done);
+            ...(tr && tr.value() !== (poe.timeRange || '') ? { timeRange: tr.value() } : {}) }, 'Apply PoE', done);
       });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
@@ -641,6 +656,48 @@
   // Edit on VLAN Management's Interface Settings Table, for one interface or several.
   const VI_ETYPES = [{ label: 'Dot1q - 8100', value: '8100' }, { label: 'Dot1ad - 88a8', value: '88a8' }, { label: '9100', value: '9100' }, { label: '9200', value: '9200' }];
   const VI_FRAMES = [{ label: 'Admit All', value: 'all' }, { label: 'Admit Tagged Only', value: 'tagged' }, { label: 'Admit Untagged Only', value: 'untagged' }];
+  // Interface VLAN Mode, in the switch's words: vlanPortModeState's number and
+  // the word /api/vlan-more/port-mode takes.
+  const VI_MODES = [[11, 'access', 'Access'], [12, 'trunk', 'Trunk'], [10, 'general', 'General'], [15, 'customer', 'Customer'], [14, 'privateHost', 'Private VLAN - Host'], [13, 'privatePromiscuous', 'Private VLAN - Promiscuous'],
+    [16, 'mappingTunnel', 'VLAN Mapping - Tunnel'], [17, 'mappingOneToOne', 'VLAN Mapping - One to One']];
+  const viModeOf = (s, ifIndex) => {
+    const r = ((s.health && s.health.portModes) || []).find((x) => parseInt(String(cellValue(x.index)).replace(/,/g, ''), 10) === ifIndex);
+    const n = r ? parseInt(cellValue(r.vlanPortModeState), 10) : NaN;
+    return Number.isNaN(n) ? null : n;
+  };
+  const pvOf = (s) => ((s._vlm && s._vlm.data && s._vlm.data.private) || {});
+  const pvPortOf = (s, ifIndex) => (pvOf(s).ports || []).find((x) => x.ifIndex === ifIndex) || null;
+  // The dialog's private VLAN fields: the primary, one secondary for a host
+  // port, and the secondaries a promiscuous port talks to.
+  function pvFields(s, now) {
+    const list = pvOf(s).vlans || [];
+    const prim = selectInput(list.length ? list.map((v) => ({ label: String(v.primary), value: String(v.primary) })) : [{ label: 'None', value: '' }], now ? String(now.primary) : undefined);
+    prim.setAttribute('aria-label', 'Primary VLAN');
+    const host = selectInput([], ''); host.setAttribute('aria-label', 'Secondary VLAN - Host');
+    const many = el('span', 'set-ctl');
+    const mark = (v, sec) => sec + (sec === v.isolated ? ' (I)' : ' (C)');
+    const fill = () => {
+      const v = list.find((x) => String(x.primary) === prim.value) || { shared: [] };
+      const secs = (v.isolated ? [v.isolated] : []).concat(v.shared || []), had = now && now.primary === v.primary ? now.secondaries : [];
+      clear(host); clear(many);
+      for (const n of secs) {
+        const o = el('option', '', mark(v, n)); o.value = String(n); host.appendChild(o);
+        const l = el('label', 'tog'), c = el('input'); c.type = 'checkbox'; c.value = String(n); c.checked = !had.length || had.includes(n);
+        l.appendChild(c); l.appendChild(document.createTextNode(' ' + mark(v, n))); many.appendChild(l);
+      }
+      if (had.length) host.value = String(had[0]);
+    };
+    prim.addEventListener('change', () => { fill(); sync(mode); });
+    let mode = '';
+    const sync = (m) => {
+      mode = m;
+      // Hidden until the mode uses them (A5).
+      const show = (n, on) => { const f = n.closest('.snmp-field'); if (f) f.hidden = !on; };
+      show(prim, /^private/.test(m)); show(host, m === 'privateHost'); show(many, m === 'privatePromiscuous');
+    };
+    fill(); sync('');
+    return { prim, host, many, sync, value: () => ({ primary: Number(prim.value) || 0, secondaries: mode === 'privateHost' ? [Number(host.value)].filter(Boolean) : [...many.querySelectorAll('input:checked')].map((c) => Number(c.value)) }) };
+  }
   function openVlanIf(s, xs) {
     if (!xs.length) { toast('These interfaces face another switch, so they are locked.', 'error'); return; }
     const one = xs.length === 1 ? xs[0] : null;
@@ -648,9 +705,29 @@
     const et = choicePick(leave.concat(VI_ETYPES), one ? String(one.ethertype || '') : '', 'Ethertype tagging');
     const fr = choicePick(leave.concat(VI_FRAMES), one ? String(one.frames || '') : '', 'Frame type');
     const ing = choicePick(leave.concat([{ label: 'Enable', value: '1' }, { label: 'Disable', value: '0' }]), one ? (one.ingressFilter ? '1' : '0') : '', 'Ingress filtering');
+    // Interface VLAN Mode; a routed port has none.
+    const now = one ? viModeOf(s, one.ifIndex) : null, pvNow = one ? pvPortOf(s, one.ifIndex) : null;
+    const known = VI_MODES.find((m) => m[0] === now);
+    const vm = selectInput((known ? [] : [{ label: now == null ? 'Leave as it is' : 'Mode ' + now, value: '' }]).concat(VI_MODES.map((m) => ({ label: m[2], value: m[1] }))), known ? known[1] : '');
+    vm.setAttribute('aria-label', 'Interface VLAN mode');
+    const pv = pvFields(s, pvNow);
+    vm.addEventListener('change', () => pv.sync(vm.value));
     fieldsDialog(s, 'Edit interface settings', [xs.length > 1 && ['Interface', el('span', 'mono', xs.map((x) => portNameOf(s, x.ifIndex)).join(', '))],
-      ['Ethertype tagging', et.node], ['Frame type', fr.node], ['Ingress filtering', ing.node]], (btn) => {
+      ['Interface VLAN mode', vm], ['Ethertype tagging', et.node], ['Frame type', fr.node], ['Ingress filtering', ing.node],
+      ['Primary VLAN', pv.prim], ['Secondary VLAN - Host', pv.host], ['Secondary VLANs', pv.many, 'I - Isolated, C - Community']], (btn) => {
       const steps = [];
+      const priv = /^private/.test(vm.value), join = priv ? pv.value() : null;
+      if (priv && !join.primary) { toast('Add a private VLAN on Private VLAN Settings first.', 'error'); return; }
+      if (priv && !join.secondaries.length) { toast('Pick a secondary VLAN.', 'error'); return; }
+      let moved = false;
+      if (vm.value) {
+        for (const x of xs) {
+          const was = pvPortOf(s, x.ifIndex);
+          const same = (VI_MODES.find((m) => m[1] === vm.value) || [])[0] === viModeOf(s, x.ifIndex) &&
+            (!priv || (was && was.primary === join.primary && was.secondaries.join() === join.secondaries.join()));
+          if (!same) { moved = true; steps.push(['/api/vlan-more/port-mode', Object.assign({ ifIndex: x.ifIndex, mode: vm.value }, join)]); }
+        }
+      }
       for (const x of xs) {
         const add = (b) => steps.push(['/api/ports/vlan-if', Object.assign({ ifIndex: x.ifIndex }, b)]);
         if (et.value() && et.value() !== String(x.ethertype)) add({ ethertype: et.value() });
@@ -658,8 +735,8 @@
         if (ing.value() && (ing.value() === '1') !== !!x.ingressFilter) add({ ingressFilter: ing.value() === '1' });
       }
       if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
-      panelWriteAll('portfeatures', btn, s, steps, 'Edit interface settings');
-    });
+      panelWriteAll('portfeatures', btn, s, steps, 'Edit interface settings', () => { if (moved) { panelLoad(s, 'vlanmore'); refreshTables(s, ['portModes', 'portAccessVlan', 'portNativeVlan', 'vlansCurrent']); } });
+    }, { ready: () => pv.sync(vm.value) });
   }
 
   function paintPortFeaturesPanel(s, body, p) {
@@ -856,8 +933,10 @@
       const at = (rows, col) => new Map((rows || []).map((r) => [parseInt(String(cellValue(r.index)).replace(/,/g, ''), 10), parseInt(cellValue(r[col]), 10)]));
       const layer = at(s.health.portL2L3, 'vlanSwitchPortModeCategory');
       const mode = at(s.health.portModes, 'vlanPortModeState');
-      const MODES = { 11: 'Access', 12: 'Trunk', 15: 'Customer' };
-      mountInto(body, s, p, 'ports:vlanif', ['Interface', 'Switchport mode', 'Interface VLAN mode', 'Ethertype tagging', 'Administrative PVID', 'Frame type', 'Ingress filtering', ''], viRows.map((x) => {
+      const MODES = Object.fromEntries(VI_MODES.map((m) => [m[0], m[2]]));
+      if (!s._ktReconcile) { s._vlm = s._vlm || {}; panelEnsure(s, 'vlanmore'); }
+      mountInto(body, s, p, 'ports:vlanif', ['Interface', 'Switchport mode', 'Interface VLAN mode', 'Ethertype tagging', 'Administrative PVID', 'Frame type', 'Ingress filtering', 'Primary VLAN', 'Secondary VLANs', ''], viRows.map((x) => {
+        const pv = pvPortOf(s, x.ifIndex);
         const up = uplinkOf(s, x.ifIndex);
         const edit = actBtn('Edit', () => openVlanIf(s, [x]), null, up ? 'Locked: it faces ' + up : 'Change this interface');
         if (up) edit.disabled = true;
@@ -866,7 +945,8 @@
           cells: [{ v: portNameOf(s, x.ifIndex), mono: true },
             { v: layer.get(x.ifIndex) === 2 ? 'Layer 3' : 'Layer 2' }, { v: !mode.has(x.ifIndex) ? '\u2014' : MODES[mode.get(x.ifIndex)] || 'Mode ' + mode.get(x.ifIndex) },
             word(VI_ETYPES, x.ethertype), { v: x.pvid == null ? '\u2014' : String(x.pvid), mono: true }, word(VI_FRAMES, x.frames), { v: x.ingressFilter == null ? 'Not reported' : (x.ingressFilter ? 'Enabled' : 'Disabled') },
-            { cellNode: actGroup([edit]), sig: 'e:' + JSON.stringify(x) + (up || '') }]
+            { v: pv ? String(pv.primary) : '', mono: true }, { v: pv ? vlanRangeText(pv.secondaries) : '', mono: true },
+            { cellNode: actGroup([edit]), sig: 'e:' + JSON.stringify([x, pv, mode.get(x.ifIndex), (pvOf(s).vlans || []).length]) + (up || '') }]
         };
       }), { editMany: (keys) => openVlanIf(s, viRows.filter((x) => keys.includes('vi:' + x.ifIndex) && !uplinkOf(s, x.ifIndex))) });
     }

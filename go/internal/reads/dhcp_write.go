@@ -280,8 +280,12 @@ const (
 	clearStormPort    = V + ".77.14.1.3.1"
 	clearPoe          = V + ".108.6.0"
 	clearLldp         = V + ".110.1.1.8.0"
-	clearACLDenies    = V + ".88.44.0"
-	clearMacs         = V + ".54.17.0"
+	// LLDP Neighbor Information's Delete (rlLldpClearRx, by port list) and
+	// CDP Neighbor Information's Clear Table (rlCdpCacheClear).
+	clearLldpHeard = V + ".110.1.1.2.0"
+	clearCdpHeard  = V + ".137.6.0"
+	clearACLDenies = V + ".88.44.0"
+	clearMacs      = V + ".54.17.0"
 	// rlsFlowStatisticsReset: clear(2) zeroes every port's sFlow counters.
 	clearSflow = V + ".147.2.0"
 	poeAll     = 0x0FFFFFFF
@@ -333,7 +337,8 @@ func sortFloats(a []float64) {
 }
 
 // ClearCounters is clearCounters: what is queues, storm, poe, lldp, sflow
-// (every port) or aclDenies; ifIndex one port, or 0 / none for every port (storm and LLDP
+// (every port), aclDenies, or the neighbours LLDP or CDP heard (lldpNeighbors,
+// cdpNeighbors); ifIndex one port, or 0 / none for every port (storm and LLDP
 // take a list: ports).
 func (r *R) ClearCounters(what any, o map[string]any) (M, error) {
 	w, _ := what.(string)
@@ -395,7 +400,11 @@ func (r *R) ClearCounters(what any, o map[string]any) (M, error) {
 				return nil, err
 			}
 		}
-	case "lldp":
+	case "cdpNeighbors":
+		if err := r.SetVarbinds(I(clearCdpHeard, 1)); err != nil {
+			return nil, err
+		}
+	case "lldp", "lldpNeighbors":
 		ports, err := portsOf()
 		if err != nil {
 			return nil, err
@@ -408,11 +417,15 @@ func (r *R) ClearCounters(what any, o map[string]any) (M, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := r.SetVarbinds(OCT(clearLldp, buf)); err != nil {
+		oid := clearLldp
+		if w == "lldpNeighbors" {
+			oid = clearLldpHeard
+		}
+		if err := r.SetVarbinds(OCT(oid, buf)); err != nil {
 			return nil, err
 		}
 	default:
-		return nil, Fail("what must be queues, storm, poe, lldp or aclDenies.")
+		return nil, Fail("what must be queues, storm, poe, lldp, lldpNeighbors, cdpNeighbors or aclDenies.")
 	}
 	return M{"cleared": w}, nil
 }

@@ -364,7 +364,15 @@
     const binds = ipsg.bindings || [];
     if (s._ktReconcile && !!p._ipsgBinds !== !!binds.length) s._ktStructural = true;
     p._ipsgBinds = binds.length;
-    secSub(s, body, 'IP Source Guard Binding Database', '');
+    const retryNow = headBtn('Retry Now', (e) => panelWrite('security', e.currentTarget, s, '/api/security/ipsg', { retryNow: true }, 'Retry now'), 'Try again to put the inactive addresses in the hardware');
+    secSub(s, body, 'IP Source Guard Binding Database', '', s.target ? [retryNow] : undefined);
+    mountSettings(body, s, p, 'sec:ipsgdb', [
+      settingRow('i:fmt', 'Supported IP format', '', { v: 'Version 4' }),
+      settingRow('i:tcam', 'TCAM resources consumed', 'The hardware rules IP source guard uses now.', { v: grouped(ipsg.rules || 0), mono: true }),
+      settingRow('i:retry', 'Insert inactive', 'How often the switch tries again to add an address that had no room in the hardware.',
+        ipsg.retrySec == null ? { v: 'Not reported' } : { cellNode: numberSet(ipsg.retrySec, 10, 600, (n, btn) => panelWrite('security', btn, s, '/api/security/ipsg', { retrySec: n }, 'Set the retry frequency'),
+          'Retry frequency', { unit: 'sec', dflt: 60, preset: { label: 'Never', value: 0 }, own: 'Retry Frequency' }), sig: 'ir:' + ipsg.retrySec })
+    ]);
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', binds.length ? 'The addresses each port with IP source guard lets through.' : 'No address is bound to a port yet.'));
     if (binds.length) {
       mountInto(body, s, p, 'sec:ipsg', ['VLAN ID', 'MAC address', 'IP address', 'Interface', 'Status', 'Type', 'Reason'], binds.map((b) => ({

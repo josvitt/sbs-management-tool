@@ -34,6 +34,9 @@
     parts.forEach(([, paint], i) => paint(s, p._parts[i], p));
   }
 
+  /** An LLDP neighbor's Time to Live in seconds, as text. */
+  const lldpTtl = (r) => (r.rlLldpRemTtl ? String(r.rlLldpRemTtl.value) : '');
+
   /** A collected cell's text: `display` when the server sent one, else `value`
    *  (the server leaves `display` out when it would repeat the value). */
   function cellValue(c, fallback) {
@@ -861,15 +864,28 @@
         if (proto) {
           const rows = proto === 'lldp' ? h.lldp : h.cdp;
           const mono = (x) => ({ v: dv(x) || '—', mono: true });
+          // The switch's Delete (LLDP, the chosen ports) and Clear Table (CDP).
+          const forget = (btn, payload, label) => runButtonAction(btn, {
+            failLabel: label,
+            run: () => sidePost('/api/clear/counters', Object.assign({ target: s.target }, payload)),
+            ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
+            settle: () => refreshTables(s, [proto])
+          });
+          if (!s._ktReconcile && proto === 'cdp' && s.target && rows.length) {
+            setHeadActions(p, actBtnConfirm('Clear Table', (e) => forget(e.currentTarget, { what: 'cdpNeighbors' }, 'Clear Table'), 'danger',
+              'Forget every CDP neighbor; the switch lists each again when it next hears from it'));
+          }
           if (rows.length) {
             mountInto(body, s, p, 'nbr:' + proto, proto === 'lldp'
-              ? ['Local port', 'Chassis ID subtype', 'Chassis ID', 'Port ID subtype', 'Port ID', 'System name', 'Details']
+              ? ['Local port', 'Chassis ID subtype', 'Chassis ID', 'Port ID subtype', 'Port ID', 'System name', 'Time to live (sec)', 'Details', '']
               : ['Device ID', 'System name', 'Local interface', 'Advertisement version', 'Time to live (sec)', 'Capabilities', 'Platform', 'Neighbor interface'],
             rows.map((r) => ({ key: 'nb:' + dv(r.index), cells: proto === 'lldp'
               ? [{ v: dv(r.localPort, r.index) }, { v: LLDP_CHASSIS[enumNo(dv(r.lldpRemChassisIdSubtype))] || '—' },
                 { v: chassisWords(dv(r.lldpRemChassisId)), mono: true },
-                { v: LLDP_PORT[enumNo(dv(r.lldpRemPortIdSubtype))] || '—' }, mono(r.lldpRemPortId), { v: dv(r.lldpRemSysName) || '—' },
-                { v: lldpMedWords(r) || String(dv(r.lldpRemPortDesc) || '').replace('(empty)', '') || '—' }]
+                { v: LLDP_PORT[enumNo(dv(r.lldpRemPortIdSubtype))] || '—' }, mono(r.lldpRemPortId), { v: dv(r.lldpRemSysName) || '—' }, { v: lldpTtl(r) || '—', mono: true },
+                { v: lldpMedWords(r) || String(dv(r.lldpRemPortDesc) || '').replace('(empty)', '') || '—' },
+                { cellNode: actGroup([actBtnConfirm('Delete', (e) => forget(e.currentTarget, { what: 'lldpNeighbors', ports: [Number(r.localPort.value)] }, 'Delete'), 'danger',
+                  'Forget this neighbor; the switch lists it again when it next hears from it')]), sig: 'del' }]
               : [mono(r.cdpCacheDeviceId), { v: dv(r.cdpCacheSysName) || '—' }, { v: dv(r.localPort, r.index) },
                 { v: dv(r.rlCdpCacheCdpVersion) ? 'v' + dv(r.rlCdpCacheCdpVersion) : '—' }, mono(r.rlCdpCacheTimeToLive),
                 { v: cdpCapWords(dv(r.cdpCacheCapabilities)) }, { v: dv(r.cdpCachePlatform) || '—' }, { v: dv(r.cdpCacheDevicePort) || '—' }] })));
@@ -917,7 +933,9 @@
           });
         }
         for (const r of h.lldp) {
+          const ttl = lldpTtl(r);
           addNeighbour(dv(r.localPort, r.index), dv(r.lldpRemSysName) || dv(r.lldpRemChassisId), 'LLDP', {
+            ttl: ttl !== '' && ttl != null ? ttl + ' s' : '',
             remotePort: dv(r.lldpRemPortId),
             descr: lldpMedWords(r) || dv(r.lldpRemPortDesc),
             address: dv(r.lldpRemChassisId)

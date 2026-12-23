@@ -7,8 +7,8 @@ import "strconv"
 //   - Port Management > UDLD > UDLD Neighbors: rlUdldNeighborTable
 //     (CISCOSB-udld, vendor .218.2), indexed by the local port's ifIndex and
 //     two SnmpAdminStrings, the neighbour's device ID and port ID, each with
-//     its length first. The neighbour's MAC address column is
-//     not-accessible, so it is not shown.
+//     its length first, then the neighbour's MAC address. The MAC's own
+//     column is not-accessible, so it is read from the index.
 //   - Administration > Discovery - LLDP > LLDP Overloading:
 //     rlLldpTLVsTxOverloadingSizeTable (CISCOSB-lldp, .110.1.3.2), one row a
 //     port, and, for one port's details, rlLldpTLVsTxOverloadingTable
@@ -47,11 +47,15 @@ func (r *R) ReadUdldNeighbours() (M, error) {
 		if !ok {
 			continue
 		}
-		port, _, ok := lenString(w.Index, at)
+		port, at, ok := lenString(w.Index, at)
 		if !ok {
 			continue
 		}
-		out = append(out, M{"ifIndex": w.Index[0], "deviceId": dev, "portId": port, "deviceName": Text(w.Cols[5]),
+		var mac any
+		if rest := w.Index[at:]; len(rest) >= 6 {
+			mac = macOfArcs(rest[len(rest)-6:])
+		}
+		out = append(out, M{"ifIndex": w.Index[0], "deviceId": dev, "mac": mac, "portId": port, "deviceName": Text(w.Cols[5]),
 			"messageTimeSec": Num(w.Cols[6]), "expiresSec": Num(w.Cols[7]), "state": NamedOrNil(udldNeighbourState, w.Cols[8])})
 	}
 	return M{"neighbours": out}, nil

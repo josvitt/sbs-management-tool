@@ -166,8 +166,9 @@
         st: frontPortState(r, null),
         detail: buildChannelDetail(s, h, ifx, name),
         uplink: D.uplinks.get(name) || D.uplinks.get(String(ifx)) || null,
-        // Of the port settings a LAG takes, port security and its link settings are read for it.
-        pf: pf && { lock: (pf.security || []).find((x) => x.ifIndex === ifx) || null, link: (pf.links || []).find((x) => x.ifIndex === ifx) || null },
+        // Of the port settings a LAG takes, port security, protection and its link settings are read for it.
+        pf: pf && { lock: (pf.security || []).find((x) => x.ifIndex === ifx) || null, link: (pf.links || []).find((x) => x.ifIndex === ifx) || null,
+          prot: (pf.protected || []).find((x) => x.ifIndex === ifx) || null },
         voice: (h.voicePorts || []).find((v) => String(v.index) === String(ifx)) || null
       }, settingsOf(ifx));
     });
@@ -209,8 +210,8 @@
   // second header row names its groups: [title, how many columns].
   function epColumns(view) {
     return {
-      status: { cols: ['Port Type', 'Operational Status', 'Link Status SNMP Traps', 'Port Speed', 'Duplex Mode', 'LAG', 'Protection State', 'Port Description'] },
-      lag: { cols: ['Description', 'Type', 'Status', 'Link Status SNMP Traps', 'Auto Negotiation', 'Speed', 'Flow Control'] },
+      status: { cols: ['Port Type', 'Operational Status', 'Link Status SNMP Traps', 'Time Range', 'Port Speed', 'Duplex Mode', 'LAG', 'Protection State', 'Port Description'] },
+      lag: { cols: ['Description', 'Type', 'Status', 'Link Status SNMP Traps', 'Time Range', 'Auto Negotiation', 'Speed', 'Flow Control', 'Protection State'] },
       vlans: { cols: ['Mode', 'Administrative VLANs', 'Operational VLANs', 'LAG'] },
       poe: { cols: ['Administrative Status', 'Operational Status', 'Time Range', 'Priority Level', 'Administrative Power Allocation (mW)', 'Class', 'Force Power', 'Force Four Pair', 'Max Power Allocation (mW)', 'Power (mW)', 'PoE Standard'] },
       security: { cols: ['Interface Status', 'Learning Mode', 'Max No. of Addresses Allowed', 'Action on Violation', 'Trap', 'Trap Frequency (sec)'] },
@@ -240,6 +241,8 @@
   const D1X_DIRECTION = { both: 'Both', in: 'Ingress Only' };
   const D1X_VIOLATION = { discard: 'Protect (Discard)', forward: 'Restrict (Forward)', shutdown: 'Shutdown' };
   const LLDP_MGMT_WORDS = { auto: 'Auto Advertise', none: 'None', manual: 'Manual Advertise' };
+  // Time Range's two columns in one: its name, and its state.
+  const rangeCell = (l) => ({ v: l && l.timeRange ? l.timeRange + (l.timeRangeActive ? ', active' : ', inactive') : '' });
   const enWord = (on) => ({ v: on == null ? '—' : (on ? 'Enabled' : 'Disabled') });
   // The switch's names for a port's place in RSTP and its state.
   const STP_STATE_WORDS = { 1: 'Disabled', 2: 'Discarding', 3: 'Listening', 4: 'Learning', 5: 'Forwarding', 6: 'Broken' };
@@ -255,6 +258,7 @@
         !x.pf ? wait : { v: portTypeWords(x.pf.link) },
         { pill: x.st.up ? 'good' : (x.st.fault ? 'crit' : 'idle'), v: x.st.cls === 'shut' ? 'Down (shut down)' : (x.st.up ? 'Up' : 'Down') },
         !x.pf ? wait : enWord(x.pf.link && x.pf.link.trap),
+        !x.pf ? wait : rangeCell(x.pf.link),
         { v: x.st.up ? speedWords(x.r.rlifPresentHighSpeed) : '—', mono: true },
         !x.pf ? wait : { v: x.st.up && x.pf.link && x.pf.link.duplex ? sentenceCase(x.pf.link.duplex) : '—' },
         lagCell,
@@ -266,8 +270,9 @@
         const l = x.pf && x.pf.link;
         const cell = (c) => (!x.pf ? wait : c);
         return [{ v: String(dv((x.r || {}).rlifPresentAlias) || '').trim() }, cell({ v: portTypeWords(l, true) }), { pill: up ? 'good' : 'idle', v: up ? 'Up' : (Number(dv((x.r || {}).rlifPresentOperStatus)) === 6 || !(x.r || {}).rlifPresentOperStatus ? 'Not Present' : 'Down') },
-          cell(enWord(l && l.trap)), cell({ v: l && l.autoneg ? (l.autoneg === 'on' ? 'Enabled' : 'Disabled') : '—' }),
-          { v: up ? speedWords((x.r || {}).rlifPresentHighSpeed) : '—', mono: true }, cell({ v: l && l.flow ? (l.flow === 'off' ? 'Disabled' : 'Enabled') : '—' })];
+          cell(enWord(l && l.trap)), cell(rangeCell(l)), cell({ v: l && l.autoneg ? (l.autoneg === 'on' ? 'Enabled' : 'Disabled') : '—' }),
+          { v: up ? speedWords((x.r || {}).rlifPresentHighSpeed) : '—', mono: true }, cell({ v: l && l.flow ? (l.flow === 'off' ? 'Disabled' : 'Enabled') : '—' }),
+          cell(x.pf && x.pf.prot ? { v: x.pf.prot.on ? 'Protected' : 'Unprotected' } : none)];
       }
       case 'vlans': {
         if (sw.l2l3 === 'L3') return [{ v: 'Layer 3' }, none, lagCell];
@@ -477,6 +482,7 @@
     { id: 'alias', label: 'Port Description', one: true },
     { id: 'admin', label: 'Administrative Status', opts: [['up', 'Up'], ['down', 'Down']], live: 'Operational Status' },
     { id: 'linkTrap', label: 'Link Status SNMP Traps', opts: [['1', 'Enable'], ['2', 'Disable']] },
+    { id: 'range', label: 'Time Range Name', ranges: true },
     { id: 'autoneg', label: 'Auto Negotiation', opts: [['1', 'Enable'], ['2', 'Disable']] },
     { id: 'speed', label: 'Administrative Port Speed', opts: [['100', '100M'], ['1000', '1000M'], ['2500', '2.5G'], ['5000', '5G'], ['10', '10G']], live: 'Operational Port Speed' },
     { id: 'duplex', label: 'Administrative Duplex Mode', opts: [['2', 'Half'], ['3', 'Full']] },
@@ -503,6 +509,14 @@
         ctl.alias = textInput(String(cellValue(one.r.rlifPresentAlias) || ''), 'what is plugged in here');
         ctl.alias.maxLength = 64;
         sec.body.appendChild(field(f.label, ctl.alias));
+        continue;
+      }
+      if (f.ranges) {
+        // One list for Time Range and its name: None turns it off.
+        const names = ((s._ports && s._ports.data) || {}).timeRanges || [];
+        ctl[f.id] = leaveSelect([{ value: '-', label: 'None' }].concat(names.map((n) => ({ value: '=' + n, label: n }))));
+        sec.body.appendChild(field(f.label, ctl[f.id]));
+        if (one) sec.body.appendChild(field('Operational Time Range State', el('span', 'set-value', rangeStateWords(one.pf && one.pf.link))));
         continue;
       }
       ctl[f.id] = leaveSelect(f.opts.map(([value, label]) => ({ value, label })));
@@ -559,12 +573,16 @@
           const label = PORT_EDIT_FIELDS.find((f) => f.id === k).label.toLowerCase();
           if ((bad = await step(label, snmpSetResult(s, { oid: LINK_OIDS[k] + '.' + x.ifx, type: 'Integer', value: Number(want[k]) })))) return bad;
         }
+        if (want.range) {
+          const name = want.range === '-' ? '' : want.range.slice(1);
+          if (name !== ((x.pf && x.pf.link && x.pf.link.timeRange) || '') && (bad = await step('time range', sidePost('/api/ports/time-range', { target: s.target, ifIndex: x.ifx, name })))) return bad;
+        }
         if (want.protected) {
           if (want.protected === '1' && x.uplink) return { ok: false, error: 'faces ' + x.uplink + ', so it is not made a protected port here' };
           if ((bad = await step('protected port', sidePost('/api/ports/protected', { target: s.target, ifIndex: x.ifx, on: want.protected === '1' })))) return bad;
         }
         return { ok: true };
-      }, () => Promise.all([refreshTables(s, ['interfaces']), want.protected ? panelLoad(s, 'portfeatures') : null]), done);
+      }, () => Promise.all([refreshTables(s, ['interfaces']), want.protected || want.range ? panelLoad(s, 'portfeatures') : null]), done);
     }, { when: () => { const w = picked(); return w.admin === 'down' || !!(w.autoneg || w.speed || w.duplex); }, danger: true,
       confirmText: () => (picked().admin === 'down' ? 'Tap again to set them Down' : 'Tap again to apply'),
       explain: 'The links on these ports drop while the change is made.' });

@@ -1,6 +1,9 @@
 package reads
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // The rest of the switch's own port tables: Port Settings, LAG Settings,
 // Port Authentication, Host and Session Authentication, LLDP Port Settings,
@@ -36,6 +39,7 @@ func (r *R) readLinks(ifs []int) L {
 	for _, w := range orEmpty(r.GetRows(ifTrapCol, []int{14}, Keys(ifs))) {
 		traps[w.Index[0]] = Truth(w.Cols[14])
 	}
+	ranges := r.readPortTimeRanges()
 	out := L{}
 	for _, w := range orEmpty(r.GetRows(swIf, []int{4, 7, 10, 17, 18}, Keys(ifs))) {
 		out = append(out, M{
@@ -44,6 +48,8 @@ func (r *R) readLinks(ifs []int) L {
 			"type":    NamedOrNil(portTypes, orNone(w.Cols[10])),
 			"flow":    NamedOrNil(flowOper, orNone(w.Cols[17])),
 			"autoneg": NamedOrNil(onOffOper, orNone(w.Cols[18])),
+			// Time Range: the port is up only inside it.
+			"timeRange": ranges[w.Index[0]]["name"], "timeRangeActive": ranges[w.Index[0]]["active"],
 		})
 	}
 	return out
@@ -151,6 +157,19 @@ func (r *R) SetDot1xPort(p M) (M, error) {
 			return nil, err
 		}
 		return M{"ifIndex": ifx, "via": "one SET", "refused": L{}}, nil
+	}
+	// Time Range: the port authenticates only inside it; empty for none.
+	if v, ok := p["timeRange"]; ok {
+		name := strings.TrimSpace(jsOrEmpty(v))
+		if name != "" && r.timeRangeNamed(name) == nil {
+			return nil, Fail("There is no time range named " + name + ".")
+		}
+		if err := r.SetVarbinds(OCT(rl(4), name)); err != nil {
+			return nil, err
+		}
+		if len(p) == 2 {
+			return M{"ifIndex": ifx, "via": "one SET", "refused": L{}}, nil
+		}
 	}
 	m, err := r.setNumbers(p, []scalarField{
 		{"reauthSec", std(12), 300, 2147483647, "The reauthentication period (seconds)"},

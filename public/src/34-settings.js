@@ -287,6 +287,7 @@
         sec.appendChild(f);
       }
       pane.appendChild(sec);
+      if (opts.ready) opts.ready();
       const { actions, apply } = applyActions(title);
       const go = async (e) => {
         lastAction = null;
@@ -350,7 +351,8 @@
    * then how much of it is used. It waits for Apply; `apply(text, btn)`
    * sends it. opts: max (characters), size (the box's width in characters),
    * secret (a password box, which shows nothing the switch keeps), check
-   * (text) => what is wrong with it, or '', and hint, a line beside the box.
+   * (text) => what is wrong with it, or '', hint, a line beside the box, and
+   * preview (text), which adds a Preview… button that shows the text typed so far.
    */
   function textSet(current, apply, label, opts) {
     opts = opts || {};
@@ -365,6 +367,11 @@
     wrap.appendChild(box);
     const used = opts.max ? wrap.appendChild(el('span', 'set-hint')) : null;
     if (opts.hint) wrap.appendChild(el('span', 'set-hint', opts.hint));
+    if (opts.preview) {
+      const see = el('button', 'btn btn-small', 'Preview\u2026'); see.type = 'button'; see.setAttribute('aria-label', 'Preview the ' + String(label || 'text').toLowerCase());
+      see.addEventListener('click', () => opts.preview(box.value));
+      wrap.appendChild(see);
+    }
     const count = () => { if (used) used.textContent = '(' + box.value.length + '/' + opts.max + ' characters used)'; };
     count();
     box.addEventListener('input', count);
@@ -625,13 +632,16 @@
    *          The box is greyed while the preset is picked; Apply sends the
    *          preset's value.
    *   own    the box's choice beside the preset, when it is not "User Defined".
+   *   step   the number must be a multiple of this (a bridge priority: 4096).
    */
   function numberSet(current, min, max, apply, label, opts) {
     // A bare string is the unit, as callers wrote it before opts.
     opts = typeof opts === 'string' ? { unit: opts } : (opts || {});
     const preset = opts.preset || (opts.useDefault && opts.dflt != null ? { label: 'Use Default', value: opts.dflt } : null);
     const wrap = el('span', 'set-ctl');
+    const step = opts.step || 1;
     const box = numberBox(null, min, max, label);
+    box.step = String(step);
     box.className = 'set-num';
     const onPreset = !!preset && (current === preset.value || current == null);
     // While the preset is picked the greyed box shows the default, when the
@@ -655,7 +665,7 @@
       if (usePreset()) return preset.value;
       if (box.value === '') return undefined;
       const n = Number(box.value);
-      return Number.isInteger(n) && n >= min && n <= max ? n : undefined;
+      return Number.isInteger(n) && n >= min && n <= max && n % step === 0 ? n : undefined;
     };
     wrap.appendChild(box);
     if (opts.unit) wrap.appendChild(el('span', 'set-unit', opts.unit));
@@ -666,7 +676,7 @@
       dirty: () => box.value + '|' + usePreset() !== was && read() !== current,
       send: (btn) => {
         const n = read();
-        if (n === undefined) { toast((label || 'The number') + ' must be a whole number from ' + min + ' to ' + max + '.', 'error'); box.focus(); return null; }
+        if (n === undefined) { toast((label || 'The number') + ' must be ' + (step > 1 ? 'a multiple of ' + step : 'a whole number') + ' from ' + min + ' to ' + max + '.', 'error'); box.focus(); return null; }
         return apply(n, btn);
       },
       reset: () => { if (pair) pair.set(onPreset ? 'preset' : 'user'); show(); }

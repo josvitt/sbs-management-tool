@@ -77,13 +77,14 @@ func (r *R) SetAccounting(setting, value any) (M, error) {
 // aaaDefaultOIDs are Use Default Parameters: rlRadiusGlobalDefault* and
 // rlTacacsGlobalDefault*.
 var aaaDefaultOIDs = map[string]map[string]string{
-	"radius": {"timeoutSec": V + ".80.2.0", "retries": V + ".80.3.0", "deadtimeMin": V + ".80.4.0", "key": V + ".80.5.0", "source": V + ".80.6.0"},
-	"tacacs": {"timeoutSec": V + ".79.40.2.0", "key": V + ".79.40.3.0", "source": V + ".79.40.6.0"},
+	"radius": {"timeoutSec": V + ".80.2.0", "retries": V + ".80.3.0", "deadtimeMin": V + ".80.4.0", "key": V + ".80.5.0", "source": V + ".80.6.0", "source6": V + ".80.9.0"},
+	"tacacs": {"timeoutSec": V + ".79.40.2.0", "key": V + ".79.40.3.0", "source": V + ".79.40.6.0", "source6": V + ".79.40.8.0"},
 }
 
 // SetAaaDefaults is RADIUS Client's and TACACS+ Client's Use Default
 // Parameters; only the keys given. source is one of the switch's own IPv4
-// addresses, or 0.0.0.0 for Auto. The key is not read back: it is never
+// addresses, or 0.0.0.0 for Auto; source6 one of its IPv6 addresses, or ::
+// for Auto. The key is not read back: it is never
 // shown.
 func (r *R) SetAaaDefaults(kind any, p M) (M, error) {
 	name, _ := kind.(string)
@@ -116,6 +117,20 @@ func (r *R) SetAaaDefaults(kind any, p M) (M, error) {
 			return nil, err
 		}
 		did["source"] = a
+	}
+	if set(p, "source6") {
+		b := v6Bytes(p["source6"])
+		if b == nil {
+			return nil, Fail("The source must be one of the switch's IPv6 addresses, or :: for Auto.")
+		}
+		oct := make([]byte, len(b))
+		for i, n := range b {
+			oct[i] = byte(n)
+		}
+		if err := r.SetVarbinds(OCT(o["source6"], oct)); err != nil {
+			return nil, err
+		}
+		did["source6"] = p["source6"]
 	}
 	if is(p, "timeoutSec") || is(p, "retries") || is(p, "deadtimeMin") {
 		out, err := r.setNumbers(p, fields)

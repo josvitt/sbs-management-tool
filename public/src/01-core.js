@@ -443,6 +443,7 @@
     }
     sync();
     return { node, value: () => { const it = items.find((x) => x.r.checked); return it ? it.r.value : null; },
+      set: (v) => { for (const it of items) it.r.checked = it.r.value === String(v); sync(); },
       onChange: (fn) => { subs.push(fn); fn(); } };
   }
   // A text input, optionally pre-filled, with a placeholder.

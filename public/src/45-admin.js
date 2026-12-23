@@ -119,9 +119,9 @@
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions(tr ? 'Change time range' : 'Add time range');
       apply.addEventListener('click', (e) => panelWrite('admin', e.currentTarget, s, tr ? '/api/admin/time-range/change' : '/api/admin/time-range',
-        { name: tr ? tr.name : name.value.trim(), start: start(), end: end() }, tr ? 'Change time range ' + tr.name : 'Add a time range', closePopoutOf(pane)));
+        { name: tr ? tr.name : name.value.trim(), start: start(), end: end() }, tr ? 'Change time range ' + tr.name : 'Add a time range', () => { closePopoutOf(pane)(); panelLoad(s, 'portfeatures'); }));
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'A time range limits when an ACL rule or a port’s PoE is in force. Its recurring ranges, set on ' +
+      pane.appendChild(el('div', 'card-sub', 'A time range limits when an ACL rule, a port, its PoE or its 802.1X sign-in is in force. Its recurring ranges, set on ' +
         PAGES.recurring.title + ', narrow it to certain days and hours.'));
     } };
   }
@@ -141,7 +141,7 @@
         { v: tr.recurring.length ? nOf(tr.recurring.length, 'range', 'ranges') : 'None' },
         { cellNode: actGroup([
           actBtn('Edit', () => openTabbedPopout(s, 'Time range ' + tr.name, [timeRangeTab(s, tr)], []), null, 'Change this time range'),
-          actBtnConfirm('Delete', (e) => panelWrite('admin', e.currentTarget, s, '/api/admin/time-range/delete', { name: tr.name }, 'Delete time range ' + tr.name), 'danger',
+          actBtnConfirm('Delete', (e) => panelWrite('admin', e.currentTarget, s, '/api/admin/time-range/delete', { name: tr.name }, 'Delete time range ' + tr.name, () => panelLoad(s, 'portfeatures')), 'danger',
             'Delete this time range', { explain: 'Its recurring ranges go with it. The switch refuses while an ACL rule or a port uses it.' })]), sig: 'tr:' + JSON.stringify(tr) }]
     })));
     if (!s._ktReconcile) { p._trNone = el('div', 'card-sub', 'No time range yet.'); body.appendChild(p._trNone); }

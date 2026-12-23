@@ -41,7 +41,7 @@ var securityScalars = []KV{
 	{"igmpQuerierEnable", igmp + ".13.0"}, {"mldEnable", mld + ".1.0"}, {"mldQuerierEnable", mld + ".8.0"}, {"bridgeFiltering", mcBridgeOID}, {"dhcpEnable", dhcpSnoop + ".2.0"},
 	{"dhcpFile", dhcpSnoop + ".3.0"}, {"dhcpVerifyMac", dhcpSnoop + ".6.0"}, {"dhcpPassThrough", dhcpSnoop + ".9.0"}, {"dhcpEntries", dhcpSnoop + ".7.0"},
 	{"arpEnable", arpInsp + ".2.0"}, {"arpLogInterval", arpInsp + ".3.0"}, {"arpValidation", arpInsp + ".4.0"},
-	{"ipsgEnable", ipsg + ".2.0"}, {"dosMode", dos + ".1.0"}, {"dosReservedMartian", dos + ".4.0"},
+	{"ipsgEnable", ipsg + ".2.0"}, {"ipsgRetry", ipsg + ".4.0"}, {"dosMode", dos + ".1.0"}, {"dosReservedMartian", dos + ".4.0"},
 	{"dosSynFin", dos + ".9.0"}, {"dosSynMode", dos + ".10.0"}, {"dosSynThreshold", dos + ".11.0"}, {"dosSynRecovery", dos + ".12.0"},
 }
 
@@ -304,6 +304,15 @@ func (r *R) ReadSecurity() (any, error) {
 			"mac": MacOf(w.Cols[3])})
 	}
 	ipsgPorts := indexes0(noErr(r.WalkColumns(ipsgPort, []int{2})))
+	// The hardware rules IP source guard has made, per port: static, learned.
+	ipsgRules := 0.0
+	for _, w := range noErr(r.WalkColumns(ipsg+".7.1", []int{2, 3})) {
+		for _, c := range []int{2, 3} {
+			if w.Cols[c] != nil {
+				ipsgRules += Number(w.Cols[c])
+			}
+		}
+	}
 	ipsgBindings := L{}
 	for _, w := range noErr(r.WalkColumns(ipsgBind, []int{3, 4, 5, 6})) {
 		if len(w.Index) != 6 {
@@ -353,7 +362,8 @@ func (r *R) ReadSecurity() (any, error) {
 	}
 	return M{
 		"vlanIds": Ifs(vlanIds),
-		"ipsg":    M{"enabled": eqOrNil(s["ipsgEnable"], 1), "ports": ipsgPorts, "bindings": ipsgBindings},
+		"ipsg": M{"enabled": eqOrNil(s["ipsgEnable"], 1), "ports": ipsgPorts, "bindings": ipsgBindings,
+			"retrySec": Num(s["ipsgRetry"]), "rules": jnum(ipsgRules)},
 		"dos": M{
 			"mode": Named(dosModes, s["dosMode"]), "reservedMartian": Truth(s["dosReservedMartian"]),
 			"synFin": eqOrNil(s["dosSynFin"], 1), "synMode": Named(synModes, s["dosSynMode"]),

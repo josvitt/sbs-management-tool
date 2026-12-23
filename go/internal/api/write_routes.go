@@ -234,6 +234,11 @@ func (s *Server) fhsWrites() {
 	w("/api/fhs/port-policy/remove", "IPv6 first hop security policy detached from a port", func(r *R, b map[string]any) (M, error) {
 		return r.RemoveFhsPortPolicy(b["feature"], b["ifIndex"], b["name"])
 	})
+	w("/api/fhs/binding", "IPv6 neighbor binding added or changed", func(r *R, b map[string]any) (M, error) { return r.SetFhsBinding(M(b)) })
+	w("/api/fhs/binding/remove", "IPv6 neighbor binding deleted", func(r *R, b map[string]any) (M, error) { return r.RemoveFhsBinding(M(b)) })
+	w("/api/fhs/prefix", "IPv6 neighbor prefix added or changed", func(r *R, b map[string]any) (M, error) { return r.SetFhsPrefix(M(b)) })
+	w("/api/fhs/prefix/remove", "IPv6 neighbor prefix deleted", func(r *R, b map[string]any) (M, error) { return r.RemoveFhsPrefix(M(b)) })
+	w("/api/fhs/clear-table", "IPv6 neighbor table cleared", func(r *R, b map[string]any) (M, error) { return r.ClearFhsTable(b["table"], b["which"]) })
 }
 
 // GVRP Settings and the VLAN Groups pages (reads/vlanextras_write.go).
@@ -306,6 +311,9 @@ func (s *Server) vlanMoreWrites() {
 	w("/api/vlan-more/private/remove", "Private VLAN removed", func(r *R, b map[string]any) (M, error) {
 		return r.RemovePrivateVlan(pick(b, "primary"))
 	})
+	w("/api/vlan-more/port-mode", "Interface VLAN mode set", func(r *R, b map[string]any) (M, error) {
+		return r.SetVlanMode(pick(b, "ifIndex", "mode", "primary", "secondaries"))
+	})
 	w("/api/vlan-more/tv-group/add", "Multicast groups mapped to a multicast TV VLAN", func(r *R, b map[string]any) (M, error) {
 		return r.AddTvGroup(pick(b, "vlan", "start", "size", "end"))
 	})
@@ -369,6 +377,9 @@ func (s *Server) logsAndClearWrites() {
 	s.writeRoute("logs", "/api/syslog/servers/delete", "Remote log server deleted", func(r *R, b map[string]any) (M, error) {
 		return r.DeleteSyslogServer(b["table"], b["index"])
 	}, regexp.MustCompile(`must be`), nil)
+	s.writeRoute("logs", "/api/source-interface", "Source interface changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetSourceIf(pick(b, "app", "version", "ifIndex"))
+	}, regexp.MustCompile(`must be|ifIndex`), nil)
 	clearErr := regexp.MustCompile(`must be|Name the ports`)
 	s.writeRoute("clear", "/api/clear/counters", "Counters cleared", func(r *R, b map[string]any) (M, error) {
 		return r.ClearCounters(b["what"], pick(b, "ifIndex", "ports"))
@@ -431,7 +442,7 @@ func (s *Server) ipv6Writes() {
 	w("/api/ipv6/ll-zone", "IPv6 link-local default zone set", func(r *R, b map[string]any) (M, error) { return r.SetIpv6LLZone(b["ifIndex"]) })
 	w("/api/ipv4/routing", "IPv4 routing turned on or off", func(r *R, b map[string]any) (M, error) { return r.SetIpv4Routing(reads.Truthy(b["on"])) })
 	w("/api/ipv6/global", "IPv6 global settings changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetIpv6Global(reads.PickKeys(b, "forwarding", "icmpIntervalMs", "icmpBucket", "hopLimit"))
+		return r.SetIpv6Global(reads.PickKeys(b, "forwarding", "icmpIntervalMs", "icmpBucket", "hopLimit", "duid", "enterprise", "identifier"))
 	})
 	w("/api/dns/settings", "DNS polling changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetDnsSettings(reads.PickKeys(b, "retries", "timeoutSec", "pollIntervalSec"))
@@ -526,7 +537,16 @@ func (s *Server) securityWrites() {
 	w("/api/security/arp-list/add", "ARP inspection list entry added", func(r *R, b map[string]any) (M, error) {
 		return r.AddArpListEntry(b["name"], b["ip"], b["mac"])
 	})
-	w("/api/security/ipsg", "IP source guard turned on or off", func(r *R, b map[string]any) (M, error) { return r.SetIpsg(reads.Truthy(b["enabled"])) })
+	// { enabled } or, for the Binding Database page, { retrySec } or { retryNow }
+	w("/api/security/ipsg", "IP source guard changed", func(r *R, b map[string]any) (M, error) {
+		switch {
+		case b["retrySec"] != nil:
+			return r.SetIpsgRetry(b["retrySec"])
+		case reads.Truthy(b["retryNow"]):
+			return r.RetryIpsg()
+		}
+		return r.SetIpsg(reads.Truthy(b["enabled"]))
+	})
 	w("/api/security/ipsg-port", "IP source guard on a port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetIpsgPort(b["ifIndex"], reads.Truthy(b["on"]))
 	})
@@ -679,7 +699,7 @@ func (s *Server) portWrites() {
 	})
 	w("/api/ports/dot1x", "Port authentication changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetDot1xPort(reads.PickKeys(b, "ifIndex", "direction", "openAccess", "reauth", "reauthSec", "maxLogins", "silenceSec", "maxHosts", "quietSec", "txSec", "maxReq", "suppSec", "serverSec",
-			"violation", "violationTrap", "violationTrapSec", "reauthNow"))
+			"violation", "violationTrap", "violationTrapSec", "reauthNow", "timeRange"))
 	})
 	w("/api/lldp/med-notify", "LLDP MED SNMP notification on a port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLldpMedNotify(b["ifIndex"], b["on"])
@@ -715,6 +735,9 @@ func (s *Server) portWrites() {
 	w("/api/ports/jumbo", "Jumbo frames set for the next restart", func(r *R, b map[string]any) (M, error) { return r.SetJumbo(on(b)) })
 	w("/api/ports/link-flap", "Link flap prevention changed", func(r *R, b map[string]any) (M, error) { return r.SetLinkFlap(on(b)) })
 	w("/api/ports/lag-balance", "Port channel load balance changed", func(r *R, b map[string]any) (M, error) { return r.SetLagBalance(b["by"]) })
+	w("/api/ports/time-range", "Port time range changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetPortTimeRange(reads.PickKeys(b, "ifIndex", "name"))
+	})
 	w("/api/ports/protected", "Protected port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetProtectedPort(b["ifIndex"], on(b))
 	})
@@ -772,7 +795,7 @@ func (s *Server) accessWrites() {
 	}, accessUserError, nil)
 	// Use Default Parameters on the same two pages.
 	s.writeRoute("aaa", "/api/aaa/defaults", "Sign-in server defaults set", func(r *R, b map[string]any) (M, error) {
-		return r.SetAaaDefaults(b["kind"], pick(b, "retries", "timeoutSec", "deadtimeMin", "key", "source"))
+		return r.SetAaaDefaults(b["kind"], pick(b, "retries", "timeoutSec", "deadtimeMin", "key", "source", "source6"))
 	}, accessUserError, nil)
 	w("/api/access/lockout/end", "Sign-in block ended", func(r *R, b map[string]any) (M, error) { return r.EndBlock() })
 	wl("/api/access/certificate", "HTTPS certificate made", func(r *R, b map[string]any) (M, error) {

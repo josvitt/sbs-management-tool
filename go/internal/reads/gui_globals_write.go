@@ -1,6 +1,9 @@
 package reads
 
 import (
+	"encoding/binary"
+	"encoding/hex"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -15,7 +18,7 @@ var (
 	portDefaultCos = "1.3.6.1.2.1.17.6.1.2.1.1.1" // dot1dPortDefaultUserPriority, by ifIndex
 	ipForwarding   = mib2IP + ".1.0"
 	ipv6Forwarding = mib2IP + ".25.0"
-	ipv6HopLimit   = mib2IP + ".26.0"
+	ipv6HopLimit   = V + ".129.5.0" // rlipv6MaximumHopsNumber
 	icmp6Interval  = V + ".129.1.0" // rlipv6IcmpErrorRatelimitInterval, ms
 	icmp6Bucket    = V + ".129.2.0" // rlipv6IcmpErrorRatelimitBucketSize
 	dnsRetries     = V + ".93.4.0"  // rlDnsClMaxNumOfRetransmissions
@@ -107,6 +110,9 @@ func (r *R) SetIpv4Routing(on bool) (M, error) {
 // SetIpv6Global is IPv6 Global Configuration: routing, the ICMPv6 rate limit
 // and the hop limit; only the keys given.
 func (r *R) SetIpv6Global(p M) (M, error) {
+	if set(p, "duid") {
+		return r.setDuid(p)
+	}
 	var on []SetVBAlias
 	if is(p, "forwarding") {
 		on = append(on, I(ipv6Forwarding, forwardingValue(Truthy(p["forwarding"]))))
@@ -116,6 +122,40 @@ func (r *R) SetIpv6Global(p M) (M, error) {
 		{"icmpBucket", icmp6Bucket, 1, 200, "The ICMPv6 rate limit bucket size"},
 		{"hopLimit", ipv6HopLimit, 1, 255, "The IPv6 hop limit"},
 	}, on...)
+}
+
+// setDuid is DHCPv6 Client Settings' Unique Identifier Format: { duid:
+// "link-layer" } for the switch's own, or { duid: "enterprise", enterprise:
+// its number, identifier: hexadecimal text }. The switch keeps the whole DUID
+// in one object.
+func (r *R) setDuid(p M) (M, error) {
+	want := []byte{}
+	switch p["duid"] {
+	case "link-layer":
+		// The switch refuses an empty value, and the form without the line is
+		// this one: type 3 (link-layer), Ethernet, its own MAC address.
+		mac := r.GetBytes("1.3.6.1.2.1.17.1.1.0") // dot1dBaseBridgeAddress
+		if len(mac) != 6 {
+			return nil, Fail("The switch did not give its MAC address, which its link-layer DUID is made of.")
+		}
+		want = append([]byte{0, 3, 0, 1}, mac...)
+	case "enterprise":
+		n := Number(p["enterprise"])
+		if n != math.Trunc(n) || n < 0 || n > 4294967295 {
+			return nil, Fail("The enterprise number must be a whole number from 0 to 4294967295.")
+		}
+		id, err := hex.DecodeString(strings.TrimSpace(String(p["identifier"])))
+		if err != nil || len(id) < 1 || len(id) > 32 {
+			return nil, Fail("The identifier must be 2 to 64 hexadecimal characters, in pairs.")
+		}
+		want = append(binary.BigEndian.AppendUint32([]byte{0, 2}, uint32(n)), id...)
+	default:
+		return nil, Fail("duid must be link-layer or enterprise.")
+	}
+	if err := r.SetVarbinds(OCT(v6DuidEn, want)); err != nil {
+		return nil, err
+	}
+	return M{"duid": p["duid"]}, nil
 }
 
 // SetDnsSettings is DNS Settings' polling: retries, timeout and interval;

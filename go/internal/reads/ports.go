@@ -682,7 +682,7 @@ func (r *R) ReadPorts() (any, error) {
 		cable = L{}
 	}
 	lbdRows := orEmpty(r.GetRows(lbdPorts, []int{1, 2}, Keys(withLags)))
-	protRows := orEmpty(r.GetRows(protectedT, []int{1}, Keys(front)))
+	protRows := orEmpty(r.GetRows(protectedT, []int{1}, Keys(withLags)))
 	udldRows := orEmpty(r.GetRows(udldPorts, []int{2, 3, 5, 6}, Keys(front)))
 	greenRows := orEmpty(r.WalkColumns(greenPorts, []int{2, 3, 4, 5}))
 	lacpRows := orEmpty(r.GetRows(lacpPorts, []int{15, 20}, Keys(front)))
@@ -778,6 +778,8 @@ func (r *R) ReadPorts() (any, error) {
 		// VLAN Interface Settings: each port's frame type and ingress filtering.
 		"vlanIf": vlanIfL,
 		"links":  r.readLinks(withLags),
+		// The names to pick a port's Time Range from.
+		"timeRanges": r.timeRangeNames(),
 		// VLAN Settings: each VLAN interface's Link Status SNMP Traps.
 		"vlanTraps": r.readVlanTraps(),
 		"dot1x":     r.readDot1xPorts(front),

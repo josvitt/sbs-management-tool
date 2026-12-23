@@ -19,12 +19,41 @@
   const V6_DAD = { 1: 'Active', 2: 'Deprecated', 3: 'Invalid', 4: 'Inaccessible', 5: 'Unknown', 6: 'Tentative', 7: 'Duplicate', 8: 'Optimistic' };
   // Whether an address is in a prefix whose length is a multiple of 16, as
   // the /64 of a router's announcement is.
+  // An IPv6 address as its eight 16-bit words, and whether two are one address.
+  const v6Words = (t) => { const [a, b] = String(t).split('::'); const l = a ? a.split(':') : [], r = b ? b.split(':') : [];
+    return b === undefined ? l : l.concat(Array(Math.max(0, 8 - l.length - r.length)).fill('0'), r); };
+  const v6Same = (a, b) => { const x = v6Words(a), y = v6Words(b); return x.length === y.length && x.every((w, i) => parseInt(w, 16) === parseInt(y[i], 16)); };
   function v6SamePrefix(prefix, address) {
-    const words = (t) => { const [a, b] = String(t).split('::'); const l = a ? a.split(':') : [], r = b ? b.split(':') : [];
-      return b === undefined ? l : l.concat(Array(Math.max(0, 8 - l.length - r.length)).fill('0'), r); };
     const [net, len] = String(prefix).split('/');
-    const n = Math.floor(Number(len) / 16), x = words(net), y = words(v6NoZone(address));
+    const n = Math.floor(Number(len) / 16), x = v6Words(net), y = v6Words(v6NoZone(address));
     return n > 0 && x.slice(0, n).every((w, i) => parseInt(w, 16) === parseInt(y[i], 16));
+  }
+
+  // Unique Identifier Format: an enterprise DUID is type 2, the number in
+  // four octets, then the identifier (RFC 8415); the link-layer one is type 3.
+  function duidCtl(s, duid) {
+    const hex = String(duid).replace(/[^0-9a-f]/gi, '').toLowerCase(), en = hex.startsWith('0002');
+    const was = { num: en ? String(parseInt(hex.slice(4, 12), 16)) : '', id: en ? hex.slice(12) : '' };
+    const num = numberBox(was.num, 0, 4294967295, 'Enterprise number'); num.placeholder = 'Number';
+    const id = textInput(was.id, 'Identifier, in hex'); id.maxLength = 64; id.size = 24; id.setAttribute('aria-label', 'Identifier, up to 64 hexadecimal characters');
+    const own = el('span', 'set-ctl'); own.appendChild(num); own.appendChild(id); own.appendChild(el('span', 'set-hint', '(Up to 64 hexadecimal characters)'));
+    const start = en ? 'en' : 'll';
+    const pick = radioPick([{ value: 'll', label: 'Link-Layer' }, { value: 'en', label: 'Enterprise Number', extra: own }], start, 'Unique identifier (DUID) format');
+    const node = el('span', 'set-ctl'); node.appendChild(pick.node);
+    return staged(node, {
+      dirty: () => pick.value() !== start || (pick.value() === 'en' && (num.value !== was.num || id.value.trim().toLowerCase() !== was.id)),
+      send: (btn) => {
+        const b = { duid: 'link-layer' };
+        if (pick.value() === 'en') {
+          if (num.value === '' || !num.checkValidity()) { toast('The enterprise number must be a whole number from 0 to 4294967295.', 'error'); num.focus(); return null; }
+          const v = id.value.trim();
+          if (!/^([0-9a-f]{2}){1,32}$/i.test(v)) { toast('The identifier must be 2 to 64 hexadecimal characters, in pairs.', 'error'); id.focus(); return null; }
+          Object.assign(b, { duid: 'enterprise', enterprise: Number(num.value), identifier: v });
+        }
+        return panelWrite('ipv6', btn, s, '/api/ipv6/global', b, 'Set the DUID format');
+      },
+      reset: () => { pick.set(start); num.value = was.num; id.value = was.id; }
+    });
   }
 
   // The switch's VLAN interfaces and routed ports, for the IPv6 forms.
@@ -180,11 +209,17 @@
       d.icmpBucket == null ? [] : [v6Num('icmpBucket', 'ICMPv6 rate limit bucket size', 'How many ICMPv6 error messages may go out in one burst.', 1, 200, 10, 'messages')],
       d.hopLimit == null ? [] : [v6Num('hopLimit', 'IPv6 hop limit', 'How many routers a packet from the switch may pass.', 1, 255, 64)],
       [
-        settingRow('duid', 'DHCPv6 unique identifier (DUID)', 'How this switch names itself to DHCPv6 servers. Read only here.', { v: d.duid || 'Not reported', mono: !!d.duid }),
         settingRow('zone', 'Link local default zone', 'The interface a link-local address with no zone is sent out of.',
           d.llZone == null ? { v: 'Not reported' } : { cellNode: selectSet(zoneOpts, String(d.llZone), (v, btn) => panelWrite('ipv6', btn, s, '/api/ipv6/ll-zone', { ifIndex: Number(v) }, 'Set the link local default zone'), 'Link local default zone'),
             sig: 'z:' + d.llZone + ':' + zoneOpts.map((o) => o.value).join(',') })
       ]));
+      if (d.duid != null) {
+        if (!s._ktReconcile) body.appendChild(el('div', 'set-title set-sub', 'DHCPv6 Client Settings'));
+        mountSettings(body, s, p, 'v6:duid', [
+          settingRow('duidfmt', 'Unique identifier (DUID) format', 'What the switch builds its name for DHCPv6 servers from: its MAC address, or a number and identifier of your own.', { cellNode: duidCtl(s, d.duid), sig: 'du:' + d.duid }),
+          settingRow('duid', 'DHCPv6 unique identifier (DUID)', 'How this switch names itself to DHCPv6 servers.', { v: d.duid || 'Not reported', mono: !!d.duid })
+        ]);
+      }
     }
     sub('IPv6 Interface Table', 'The switch answers on IPv6 only where it is turned on. ' + (d.forwarding ? 'It routes IPv6 between them.' : 'It does not route IPv6 between them.'), turnOn);
     const rlBy = new Map((d.rlInterfaces || []).map((x) => [x.ifIndex, x]));

@@ -15,7 +15,8 @@ import (
 //     col 2 the type (1 primary, 2 isolated, 3 community), col 3 the primary
 //     it belongs to (Gauge32, read-only), col 4 RowStatus. Each secondary's
 //     association is vlanPrivateMapTable (V.48.60.1), indexed by primary and
-//     secondary, col 7 RowStatus.
+//     secondary, col 7 RowStatus; col 3 is the promiscuous ports and col 4
+//     the host ports of that pair, as port lists.
 //   - A multicast TV group range is rlIgmpSnoopMulticastTvTable
 //     (V.55.2.10.1), indexed by the TV VLAN and the first group's four
 //     bytes: col 3 RowStatus, col 4 the number of groups. (The newer
@@ -45,6 +46,9 @@ const (
 	mapTunnel    = V + ".48.77.1"
 	modeAccess   = 11
 	modeCustomer = 15
+
+	modePrivatePromiscuous = 13
+	modePrivateHost        = 14
 )
 
 // ReadVlanMore is everything the Private VLAN, Multicast TV VLAN and VLAN
@@ -94,7 +98,7 @@ func (r *R) ReadVlanMore() (any, error) {
 		}
 	}
 	add(pvlType, 2, 4)
-	add(pvlMap, 7)
+	add(pvlMap, 3, 4, 7)
 	add(tvGroups, 3, 4)
 	add(tvCpe, 2, 3)
 	add(vlanStatic, 5)
@@ -123,9 +127,28 @@ func (r *R) ReadVlanMore() (any, error) {
 		}
 	}
 	assoc := map[int][]int{}
-	for _, w := range in(pvlMap, 7) {
+	joined := map[int]M{}
+	for _, w := range in(pvlMap, 3, 4, 7) {
 		if len(w.Index) == 2 {
+			for _, p := range present {
+				host, prom := portBit(w.Cols[4], p), portBit(w.Cols[3], p)
+				if !host && !prom {
+					continue
+				}
+				j := joined[p]
+				if j == nil {
+					j = M{"ifIndex": p, "primary": w.Index[0], "host": host, "secondaries": []int{}}
+					joined[p] = j
+				}
+				j["secondaries"] = append(j["secondaries"].([]int), w.Index[1])
+			}
 			assoc[w.Index[0]] = append(assoc[w.Index[0]], w.Index[1])
+		}
+	}
+	pvPorts := L{}
+	for _, p := range present {
+		if j := joined[p]; j != nil {
+			pvPorts = append(pvPorts, j)
 		}
 	}
 	private := L{}
@@ -239,7 +262,7 @@ func (r *R) ReadVlanMore() (any, error) {
 	}
 	return M{
 		"vlans":   vl,
-		"private": M{"vlans": private, "unassociated": loose},
+		"private": M{"vlans": private, "unassociated": loose, "ports": pvPorts},
 		"tv":      M{"groups": groups, "cpe": cpe, "ports": ports},
 		"mapping": mapping,
 	}, nil

@@ -131,15 +131,17 @@
   function mstpPriorityTab(s, x) {
     return { label: 'Bridge Priority', fill: (pane) => {
       const sec = formSection('MSTP instance ' + x.id);
-      const pri = selectInput(bridgePriorityOptions(), String(x.priority == null ? 32768 : x.priority));
-      pri.setAttribute('aria-label', 'Bridge priority');
-      sec.body.appendChild(field('Bridge Priority', pri));
+      const pri = bridgePriorityBox(x.priority, 'Bridge priority');
+      sec.body.appendChild(numberField('Bridge Priority', pri, 32768));
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Set');
-      apply.addEventListener('click', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/mstp/instance-priority',
-        { instance: x.id, priority: Number(pri.value) }, 'Set the bridge priority', closePopoutOf(pane)));
+      apply.addEventListener('click', (e) => {
+        if (!bridgePriorityOk(pri)) return;
+        panelWrite('stpsettings', e.currentTarget, s, '/api/stp/mstp/instance-priority',
+          { instance: x.id, priority: Number(pri.value) }, 'Set the bridge priority', closePopoutOf(pane));
+      });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The lowest priority in the region becomes this instance’s root. Range: 0 to 61440, in steps of 4096. Default: 32768.'));
+      pane.appendChild(el('div', 'card-sub', 'The lowest priority in the region becomes this instance’s root. It goes in steps of 4096.'));
     } };
   }
 

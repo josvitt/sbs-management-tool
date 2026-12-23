@@ -319,16 +319,20 @@
     return out;
   }
 
+  const rangeStateWords = (l) => (!l || !l.timeRange ? 'N/A' : (l.timeRangeActive ? 'Active' : 'Inactive'));
+
   function buildInterfaceSettings(s, detail, st, page) {
     const box = el('div', 'port-detail-settings');
     detail.alias = st.alias;   // used by the Apply diff
     const sel = (opts, cur) => { const e = el('select'); e._words = opts.length <= 6; for (const o of opts) { const op = el('option', '', o.label); op.value = String(o.value); if (o.value === cur) op.selected = true; e.appendChild(op); } return e; };
     const grid = el('div', 'snmp-form-grid');
+    // LAG Settings' dialog has no duplex, preference, back pressure or MDI/MDIX.
+    const lag = isLagIfx(detail.ifIndex);
 
     const aliasIn = el('input'); aliasIn.type = 'text'; aliasIn.maxLength = 64;
     aliasIn.value = detail.alias != null ? detail.alias : '';
     aliasIn.placeholder = 'port description';
-    grid.appendChild(field('Port Description', aliasIn));
+    grid.appendChild(field(lag ? 'Description' : 'Port Description', aliasIn));
     const onOffOpts = [{ label: 'Enable', value: 1 }, { label: 'Disable', value: 2 }];
     // Port Settings' own Administrative Status and Protected Port, in the same
     // form there; elsewhere they are buttons and a section of their own.
@@ -341,8 +345,12 @@
     const trapSel = st.linkTrap == null ? null : sel(onOffOpts, st.linkTrap);
     if (trapSel) grid.appendChild(field('Link Status SNMP Traps', trapSel));
 
+    // Time Range: the port is up only inside it.
+    const rng = page && page.range ? timeRangeFields(s, page.range.timeRange, (l, n) => grid.appendChild(field(l === 'Time range' ? 'Time Range' : 'Time Range Name', n))) : null;
+    if (rng) grid.appendChild(field('Operational Time Range State', el('span', 'set-value', rangeStateWords(page.range))));
+
     const autoSel = sel(AUTONEG_OPTS, st.autoneg);
-    grid.appendChild(field('Auto Negotiation', autoSel));
+    grid.appendChild(field(lag ? 'Administrative Auto Negotiation' : 'Auto Negotiation', autoSel));
     // Offer only speeds the port actually supports (from swIfPortCapabilities).
     // Always keep 'auto/unset' (0) and the current value, even if the caps read
     // failed or didn't include it, so the dropdown never hides the real state.
@@ -350,9 +358,9 @@
     const speedOpts = SPEED_OPTS.filter((o) => o.value === 0 || o.value === st.speed ||
       !supported || supported.has(o.value));
     const speedSel = sel(speedOpts, st.speed);
-    const speedField = field('Administrative Port Speed', speedSel); grid.appendChild(speedField);
+    const speedField = field(lag ? 'Administrative Speed' : 'Administrative Port Speed', speedSel); grid.appendChild(speedField);
     const duplexSel = sel(DUPLEX_OPTS, st.duplex);
-    const duplexField = field('Administrative Duplex Mode', duplexSel); grid.appendChild(duplexField);
+    const duplexField = field('Administrative Duplex Mode', duplexSel); if (!lag) grid.appendChild(duplexField);
     // Speed/duplex only apply when auto-neg is disabled.
     const syncAuto = () => {
       const on = parseInt(autoSel.value, 10) === 1;
@@ -380,7 +388,7 @@
       advBoxes.forEach((b, i) => { b.disabled = !neg || (i > 0 && max); });
     };
     if (adv) {
-      const f = field('Auto Advertisement', adv.node);
+      const f = field(lag ? 'Administrative Advertisement' : 'Auto Advertisement', adv.node);
       if (st.advertiseOper != null) f.appendChild(el('div', 'card-sub', 'Operational Advertisement: ' + advertiseWords(st.advertiseOper)));
       grid.appendChild(f);
       advBoxes[0].addEventListener('change', syncAdv);
@@ -393,9 +401,9 @@
       if (v.indexOf('max') >= 0) return advertiseHex(true, null, st.capsHex);
       return advertiseHex(false, new Set(v.map(Number)), st.capsHex);
     };
-    const prefSel = st.msPref == null ? null : sel([{ label: 'Slave', value: 2 }, { label: 'Master', value: 1 }], st.msPref);
+    const prefSel = st.msPref == null || lag ? null : sel([{ label: 'Slave', value: 2 }, { label: 'Master', value: 1 }], st.msPref);
     if (prefSel) grid.appendChild(field('Preference Mode', prefSel));
-    const bpSel = st.backPressure == null ? null : sel(onOffOpts, st.backPressure);
+    const bpSel = st.backPressure == null || lag ? null : sel(onOffOpts, st.backPressure);
     if (bpSel) {
       // The switch refuses back pressure while Energy Efficient Ethernet is
       // on for the port (SWITCH-NOTES, "Port Settings link fields").
@@ -413,13 +421,13 @@
     // on and off both work). Offered only on a port that already holds it.
     const flowSel = sel(FLOW_OPTS.filter((o) => o.value !== 3 || st.flow === 3), st.flow);
     flowSel._radios = true;   // the switch has Enable and Disable buttons here, not a box
-    grid.appendChild(field('Flow Control', flowSel));
+    grid.appendChild(field(lag ? 'Administrative Flow Control' : 'Flow Control', flowSel));
     const mdixSel = sel(MDIX_OPTS, st.mdix);
-    grid.appendChild(field('MDI/MDIX', mdixSel));
+    if (!lag) grid.appendChild(field('MDI/MDIX', mdixSel));
     const prot = page && page.prot;
     const protSel = prot ? sel([{ label: 'Enable', value: 1 }, { label: 'Disable', value: 0 }], prot.on ? 1 : 0) : null;
     if (protSel) {
-      const f = field('Protected Port', protSel);
+      const f = field(lag ? 'Protected LAG' : 'Protected Port', protSel);
       const up = uplinkOf(s, detail.ifIndex);
       // Protecting the port this app reaches the switch through could cut
       // that path, if this computer sits on another protected port (§B6).
@@ -443,6 +451,7 @@
       const steps = [];
       const post = (url, body) => async () => { const r = await apiPost(url, Object.assign({ target: s.target, ifIndex: ix }, body)); const b = (r && r.body) || {}; if (!r || !r.ok || b.error || b.ok === false) throw new Error(b.error || 'the switch gave no reason'); };
       if (protSel && (protSel.value === '1') !== !!prot.on) steps.push(['protected port', post('/api/ports/protected', { on: protSel.value === '1' })]);
+      if (rng && rng.value() !== (page.range.timeRange || '')) steps.push(['time range', post('/api/ports/time-range', { name: rng.value() })]);
       if (adminSel && adminSel.value !== adminNow) steps.push(['status', post('/api/port/admin', { action: adminSel.value })]);
       // Order: set auto-neg first (it gates speed/duplex), then the rest.
       if (newAuto !== st.autoneg) steps.push(['autoneg', IFSET.autoneg.oid + '.' + ix, 'Integer', newAuto, newAuto]);
@@ -544,7 +553,7 @@
           }
 
           syncAuto();
-          if (protSel) panelLoad(s, 'portfeatures');
+          if (protSel || rng) panelLoad(s, 'portfeatures');
           // The description shows in the port tables at once.
           const row = s.health && (s.health.interfaces || []).find((x) => String(x.index) === String(res.ix));
           if (row) { row.rlifPresentAlias = { value: st.alias || '' }; portRowChanged(s, res.ix); }
@@ -1039,7 +1048,8 @@
         grid.appendChild(field('Reauthenticate now', enableWrap(again, 'Reauthenticate now')));
       }
       grid.appendChild(field('Authenticator state', el('span', 'set-value', camelWords(now.state || '') || '\u2014')));
-      if (now.timeRange) grid.appendChild(field('Time range', el('span', 'set-value', now.timeRange + (now.timeRangeActive ? ', active' : ', inactive'))));
+      const tr = timeRangeFields(s, now.timeRange, (l, n) => grid.appendChild(field(l, n)));
+      more.timeRange = () => (tr.value() === (now.timeRange || '') ? undefined : tr.value());
       for (const f of D1X_NUMBERS.slice(1)) grid.appendChild(addNumber(f));
     }
     // Only while Host authentication is Single Host: the switch refuses them otherwise.

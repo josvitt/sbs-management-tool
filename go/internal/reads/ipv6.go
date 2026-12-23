@@ -169,7 +169,7 @@ func walkSafe(r *R, table string, cols []int) []Row {
 
 // ReadIpv6 is readIpv6: everything the IPv6 Addressing panel shows.
 func (r *R) ReadIpv6() (any, error) {
-	s, err := r.GetScalars([]KV{{"forwarding", mib2IP + ".25.0"}, {"hopLimit", mib2IP + ".26.0"},
+	s, err := r.GetScalars([]KV{{"forwarding", mib2IP + ".25.0"}, {"hopLimit", ipv6HopLimit},
 		{"duid", v6DuidEn}, {"llZone", v6LLZone}, {"icmpInterval", icmp6Interval}, {"icmpBucket", icmp6Bucket},
 		{"dnsRetries", dnsRetries}, {"dnsTimeout", dnsTimeout}, {"dnsPoll", dnsPoll}}, 0)
 	if err != nil {

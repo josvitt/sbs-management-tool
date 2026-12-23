@@ -27,14 +27,21 @@ func numOf(vbs []VB, i int) any {
 	return jnum(Number(vbs[i].Value))
 }
 
-func ip4Of(vbs []VB, i int) any {
+// inetOf is an address the switch answered with, IPv4 or IPv6, or a name.
+func inetOf(vbs []VB, i int) any {
 	if i >= len(vbs) {
 		return nil
 	}
-	if b, ok := vbs[i].Value.([]byte); ok && len(b) == 4 {
+	b, ok := vbs[i].Value.([]byte)
+	switch {
+	case !ok || len(b) == 0:
+		return nil
+	case len(b) == 4:
 		return joinInts(bytesToInts(b), ".")
+	case len(b) == 16, len(b) == 20 && b[0] == 0xfe:
+		return inetText(2, bytesToInts(b[:16]))
 	}
-	return nil
+	return Text(b)
 }
 
 func numOr(v any, d float64) float64 {
@@ -66,7 +73,7 @@ func (r *R) ReadTrace(test any) (any, error) {
 	done := numOf(head, 0) == 2.0
 	probes := int(numOr(numOf(head, 4), 3))
 	upTo := int(min(numOr(numOf(head, 1), 0), maxTtl.(float64)))
-	address := ip4Of(head, 5)
+	address := inetOf(head, 5)
 	hops := L{}
 	for hop := 1; hop <= upTo; hop++ {
 		var oids []string
@@ -97,7 +104,7 @@ func (r *R) ReadTrace(test any) (any, error) {
 					answered++
 				}
 				if at == nil {
-					at = ip4Of(vbs, p*3)
+					at = inetOf(vbs, p*3)
 				}
 			} else {
 				times = append(times, nil)

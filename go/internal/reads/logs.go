@@ -218,5 +218,6 @@ func (r *R) ReadLogs() (any, error) {
 		"connections":   r.readConnections(),
 		// Remote Log Servers: every collector row the switch lists.
 		"servers": r.ReadSyslogCollectors("")["collectors"],
+		"sources": r.readSourceIfs("syslog"),
 	}, nil
 }

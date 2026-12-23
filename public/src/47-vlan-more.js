@@ -85,7 +85,7 @@
     if (!s._ktReconcile) {
       setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, 'Add private VLAN',
         [{ label: 'Private VLAN', fill: (pane, close) => buildPrivateVlanForm(s, d, null, pane, close) }], []), 'Add a private VLAN'));
-      body.appendChild(el('div', 'card-sub', 'Ports join a private VLAN on the Port VLAN Membership page: Private VLAN - Host for the isolated and community VLANs, Private VLAN - Promiscuous for the primary.'));
+      body.appendChild(el('div', 'card-sub', 'Ports join a private VLAN on the Interface Settings page: Private VLAN - Host for the isolated and community VLANs, Private VLAN - Promiscuous for the primary.'));
     }
     if (gateMoved(s, p, 'pvlan', [list.length > 0])) return;
     if (!list.length) {

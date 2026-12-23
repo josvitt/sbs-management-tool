@@ -1228,6 +1228,7 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
    ============================================================ */
 .data-table th.tbl-act-h, .data-table td.tbl-act { text-align: right; white-space: nowrap; width: 1%; }
 .tbl-acts { display: inline-flex; gap: 6px; justify-content: flex-end; }
+.diag-acts { margin-bottom: 10px; }   /* Activate and Stop, over a diagnostic page's form */
 .tbl-act-btn {
   font-family: inherit; font-size: 12px; line-height: 1;
   padding: 4px 9px; border-radius: 4px; cursor: pointer;

@@ -177,10 +177,27 @@
       : 'The switch has turned away no SNMP request since it started.';
   }
 
+  function paintLoginProtection(s, body, p) {
+    s._access = s._access || {};
+    if (!s._ktReconcile && s.target) panelEnsure(s, 'access');
+    const lo = (s._access.data || {}).lockout;
+    mountSettings(body, s, p, 'loginprot:now', !lo ? [] : [
+      settingRow('quiet', 'Quiet mode status', 'While it is active the switch refuses every sign-in.',
+        lo.blocking == null ? { v: 'Not reported' } : { pill: lo.blocking ? 'crit' : 'idle', v: lo.blocking ? 'Active' + (lo.blockLeftSec ? ', ' + durWords(lo.blockLeftSec) + ' left' : '') : 'Inactive' }),
+      settingRow('fails', 'Login failures in last ' + (lo.withinSec || 0) + ' seconds',
+        lo.on ? lo.attempts + ' start a quiet period.' : 'Counted while quiet period enforcement is on (Login Settings).', { v: String(lo.failuresNow == null ? 0 : lo.failuresNow), mono: true })
+    ]);
+  }
+
   function paintSigninsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    // The switch's Login Protection Status page has two lines over the table,
+    // from the sign-in settings (40-access.js).
+    const own = pageKey(s) === 'loginprot';
+    if (own) paintLoginProtection(s, body, p);
     const d = readerReady(s, body, p, 'logs', 'failed sign-ins');
     if (!d) return;
+    if (own && !s._ktReconcile) body.appendChild(subHead('Login Failure Table', '').node);
     const rows = d.failedSignins || [];
     const shape = (rows.length ? 'r' : '') + (d.snmpAuth ? 's' : '');
     if (s._ktReconcile && p._fsShape !== shape) { s._ktStructural = true; return; }
@@ -327,11 +344,29 @@
     } }], []);
   }
 
+  // A source interface picker (rlSourceAddressSelectionTable): Auto, or an
+  // interface with an address of that version. now is { v4, v6 }, each an
+  // ifIndex or 0; write(btn, payload, label) sends the choice.
+  function sourceIfRow(s, key, title, app, version, now, editable, write) {
+    const cur = Number((now || {})['v' + version]) || 0;
+    const v6 = (s._v6Set && s._v6Set.data && s._v6Set.data.rlAddresses) || [];
+    const at = version === 6 ? v6.map((a) => a.ifIndex) : ipv4Addresses(s).filter((a) => a.real).map((a) => a.ifIndex);
+    const opts = [{ label: 'Auto', value: '0' }].concat(Array.from(new Set(at.concat(cur ? [cur] : []).map(Number))).sort((a, b) => a - b).map((n) => ({ label: l3Iface(s, n).name, value: String(n) })));
+    return settingRow(key, title, 'The interface whose IPv' + version + ' address these messages come from. Auto uses the one each leaves by.',
+      editable ? { cellNode: selectSet(opts, String(cur), (v, btn) => write(btn, { app, version, ifIndex: Number(v) }, 'Set the ' + title), title), sig: 'src:' + cur + ':' + opts.length } : { v: opts.find((o) => o.value === String(cur)).label });
+  }
+
   function paintLogServersPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'logs', 'the remote log servers');
     if (!d) return;
     setHeadActions(p, s.target ? headBtn('+ Add', () => openLogServerForm(s), 'Add a remote log server') : null);
+    const src = d.sources && d.sources.syslog;
+    if (src) {
+      if (!s._ktReconcile && s.target) panelEnsure(s, 'ipv6');
+      const write = (btn, body2, label) => panelWrite('logs', btn, s, '/api/source-interface', body2, label);
+      mountSettings(body, s, p, 'logs:source', [4, 6].map((v) => sourceIfRow(s, 'src' + v, 'IPv' + v + ' source interface', 'syslog', v, src, !!s.target, write)));
+    }
     const rows = (d.servers || []).filter((x) => x.table === 'snmpSyslogCollectorTable' || x.address);
     noteOrTable(s, body, p, rows, 'The switch sends its log to no server.',
       'The servers the switch sends its log messages to.',

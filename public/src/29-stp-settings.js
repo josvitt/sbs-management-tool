@@ -25,7 +25,20 @@
     return d && !d.error && d.mode ? (STP_MODE_WORDS[d.mode] || d.mode) : fallback;
   }
   const STP_ROLE_WORDS = { root: 'root', designated: 'designated', alternate: 'alternate', backup: 'backup', disabled: 'disabled', master: 'master' };
-  const bridgePriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 4096), value: String(k * 4096) }));
+  // A bridge priority, typed as on the switch's page. The switch takes
+  // multiples of 4096 only (802.1t: the low 12 bits carry the VLAN).
+  const BRIDGE_PRI_MAX = 61440, BRIDGE_PRI_STEP = 4096;
+  const bridgePriorityBox = (value, label) => {
+    const box = numberBox(String(value == null ? 32768 : value), 0, BRIDGE_PRI_MAX, label);
+    box.step = String(BRIDGE_PRI_STEP);
+    return box;
+  };
+  /** Says so and returns false when the box holds no bridge priority. */
+  const bridgePriorityOk = (box) => {
+    if (box.value !== '' && box.checkValidity()) return true;
+    toast('The priority must be a multiple of ' + BRIDGE_PRI_STEP + ' from 0 to ' + BRIDGE_PRI_MAX + '.', 'error'); box.focus();
+    return false;
+  };
   const portPriorityOptions = () => Array.from({ length: 16 }, (_, k) => ({ label: String(k * 16), value: String(k * 16) }));
   const stpPerVlan = (mode) => mode === 'pvst' || mode === 'rapid-pvst';
   // A port's BPDU Handling (rldot1dStpPortFilterBpdu), in the switch's words.
@@ -145,12 +158,13 @@
 
   // PVST VLAN Settings' Edit.
   function openPvstVlan(s, vlan, now) {
-    const pri = selectInput(bridgePriorityOptions(), String(now.priority)); pri.setAttribute('aria-label', 'Priority');
+    const pri = bridgePriorityBox(now.priority, 'Priority');
     const hello = numberBox(String(now.helloTime || 2), 1, 10, 'Hello time, in seconds');
     const age = numberBox(String(now.maxAge || 20), 6, 40, 'Max age, in seconds');
     const fwd = numberBox(String(now.forwardDelay || 15), 4, 30, 'Forward delay, in seconds');
-    fieldsDialog(s, vlanLabel(s, vlan) + ' · PVST', [['VLAN ID', el('span', null, String(vlan))], ['Priority', pri, 'Default: 32768'], ['Hello time (sec)', hello, rangeHint(1, 10, 2)],
+    fieldsDialog(s, vlanLabel(s, vlan) + ' · PVST', [['VLAN ID', el('span', null, String(vlan))], ['Priority', pri, rangeHint(0, BRIDGE_PRI_MAX, 32768)], ['Hello time (sec)', hello, rangeHint(1, 10, 2)],
       ['Max age (sec)', age, rangeHint(6, 40, 20)], ['Forward delay (sec)', fwd, rangeHint(4, 30, 15)]], (btn) => {
+      if (!bridgePriorityOk(pri)) return;
       const want = { priority: pri, helloTime: hello, maxAge: age, forwardDelay: fwd }, b = {};
       for (const [k, box] of Object.entries(want)) {
         if (!box.value || !box.checkValidity()) { toast('Enter each time within its range.', 'error'); return; }
@@ -227,9 +241,9 @@
       sub('Bridge Settings', 'Used by every switch in the tree while this one is the root.');
       mountSettings(body, s, p, 'stp:bridge', [
         settingRow('pri', per === 'none' ? 'Priority' : (per === 'vlan' ? 'Priority (the switch)' : 'Priority (every instance)'),
-          'The switch with the lowest priority becomes the root bridge. 32768 is the default.' + (per === 'vlan' ? ' VLAN 1, and every VLAN without its own priority below, uses it.' : ''),
-          { cellNode: selectSet(bridgePriorityOptions(), String(d.priority == null ? '' : d.priority),
-            (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: Number(v) }, 'Set the priority'), 'Priority'), sig: 'p:' + d.priority }),
+          'The switch with the lowest priority becomes the root bridge. It goes in steps of 4096.' + (per === 'vlan' ? ' VLAN 1, and every VLAN without its own priority below, uses it.' : ''),
+          { cellNode: numberSet(d.priority, 0, BRIDGE_PRI_MAX,
+            (n, btn) => panelWrite('stpsettings', btn, s, '/api/stp/priority', { priority: n }, 'Set the priority'), 'Priority', { dflt: 32768, step: BRIDGE_PRI_STEP }), sig: 'p:' + d.priority }),
         timer('helloTime', 'Hello time', 'How often the root sends its spanning tree frames.', 1, 10, 2),
         timer('maxAge', 'Max age', 'How long a switch keeps the root\u2019s last frame before it looks for a new path. At least 2 \u00d7 (hello time + 1).', 6, 40, 20),
         timer('forwardDelay', 'Forward delay', 'How long a port listens, then learns, before it forwards. Max age is at most 2 \u00d7 (forward delay \u2212 1).', 4, 30, 15)

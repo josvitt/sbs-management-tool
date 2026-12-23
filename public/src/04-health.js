@@ -149,8 +149,8 @@
         snmpusers: { title: 'Users', sections: ['User Table'] },
         snmp: { title: 'Communities', sections: ['Community Table'] },
         snmptraps: { title: 'Trap Settings', sections: ['Trap Settings'] },
-        snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification Recipient Table'] },
-        snmpnotify3: { title: 'Notification Recipients SNMPv3', sections: ['Notification Recipient Table SNMPv3'] } } },
+        snmpnotify: { title: 'Notification Recipients SNMPv1,2', sections: ['Broken notification recipients', 'Notification Recipients SNMPv1,2', 'Notification Recipient Table'] },
+        snmpnotify3: { title: 'Notification Recipients SNMPv3', sections: ['Notification Recipients SNMPv3', 'Notification Recipient Table SNMPv3'] } } },
     // SNMP > Notification Filter, a reader of its own (49-snmp-filter.js).
     { key: 'snmpfilter', title: 'Notification Filter', page: 'snmpfilter', untitled: true, needs: () => true },
     // SNMP > Engine ID, a reader of its own (49-snmp-engine.js).
@@ -339,7 +339,7 @@
     // with accounting (09-aaa.js), each on the switch's page for it.
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true,
       pages: { dot1x: { title: 'Properties', sections: ['', 'Trap Settings'] },
-        dot1xmac: { title: 'MAC-Based Authentication Settings', sections: ['MAC-Based Authentication Settings', 'Username Format'], empty: 'Shown while 802.1X is on. Turn on port-based authentication on 802.1X Authentication, Properties.' },
+        dot1xmac: { title: 'MAC-Based Authentication Settings', sections: ['MAC-Based Authentication Settings', 'Username Format', 'MAC Authentication Password'], empty: 'Shown while 802.1X is on. Turn on port-based authentication on 802.1X Authentication, Properties.' },
         tacacs: { title: 'TACACS+ Client', sections: ['TACACS+ Client', 'TACACS+ Server Table'] },
         radius: { title: 'RADIUS Client', sections: ['RADIUS Client', 'RADIUS Table'] } } },
     // The devices signed in on the ports, as on Who is signed in (11-panel-bodies.js).
@@ -442,7 +442,7 @@
     // The sign-ins the switch refused, from the switch log's reader (38-switch-log.js).
     // Also the switch's own Login Protection Status page.
     { key: 'signins', title: 'Failed sign-ins', page: 'who', needs: () => true,
-      pages: { who: {}, loginprot: { title: 'Login Failure Table' } } },
+      pages: { who: {}, loginprot: { title: 'Login Protection Status' } } },
     // What the switch has open: connections and listening ports (38-switch-log.js).
     { key: 'conns', title: 'Open connections', page: 'who', needs: () => true,
       pages: { tcpudp: { title: 'TCP Service Table', view: 'tables' } } },

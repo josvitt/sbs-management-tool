@@ -37,12 +37,43 @@
   }
   // One 802.1X setting row's write: set, mark unsaved, re-read the scalars
   // and repaint the panel, so the row shows what the switch now holds.
-  function d1xWrite(s, btn, vbs, failLabel) {
+  // whole: re-read every scalar, for one that is not in d1xScalarMap.
+  function d1xWrite(s, btn, vbs, failLabel, whole) {
     return runButtonAction(btn, {
       failLabel,
       run: () => snmpSetResult(s, vbs),
       onApplied: () => markConfigDirty(s),
-      settle: () => refreshScalars(s, d1xScalarMap()).then(() => repaintPanel(s, 'aaa'))
+      settle: () => (whole ? refreshTables(s, ['scalars']) : refreshScalars(s, d1xScalarMap()).then(() => repaintPanel(s, 'aaa')))
+    });
+  }
+
+  // Authentication Method: the two methods of the switch's list "default",
+  // rlAAAEapMethodType1 and 2 (0 none left to try, 1 RADIUS, 2 let in).
+  const EAP_LIST = '7.100.101.102.97.117.108.116';
+  const EAP_WAYS = [['1,2', 'RADIUS, None'], ['1,0', 'RADIUS'], ['2,0', 'None']];
+
+  /**
+   * MAC Authentication Password: the user name's own MAC address, or one
+   * password for every device. The switch never gives it back, only its MD5
+   * (none while it uses the user name).
+   */
+  function macAuthPasswordCtl(s, md5) {
+    const box = el('input'); box.type = 'password'; box.maxLength = 32; box.autocomplete = 'new-password';
+    box.setAttribute('aria-label', 'Password, plaintext');
+    const start = md5 ? 'keep' : 'default';
+    const pick = radioPick((md5 ? [{ value: 'keep', label: 'Keep the current password' }] : [])
+      .concat([{ value: 'default', label: 'Use default (Username)' }, { value: 'plain', label: 'Plaintext', extra: box }]), start, 'Password');
+    const warn = cleartextWarning(s, 'the password');
+    const node = el('span', 'set-ctl'); node.appendChild(pick.node);
+    if (warn) { warn.hidden = true; pick.onChange(() => { warn.hidden = pick.value() !== 'plain'; }); node.appendChild(warn); }
+    return staged(node, {
+      dirty: () => pick.value() !== start,
+      send: (btn) => {
+        const own = pick.value() === 'plain';
+        if (own && !box.value) { toast('Enter the password.', 'error'); box.focus(); return null; }
+        return d1xWrite(s, btn, [{ oid: '1.3.6.1.4.1.9.6.1.101.95.39.0', type: 'OctetString', value: own ? box.value : '' }], 'Set the MAC authentication password', true);
+      },
+      reset: () => { pick.set(start); box.value = ''; }
     });
   }
 
@@ -108,15 +139,23 @@
       reset: () => { gOn.set(curGuest !== '0'); if (curGuest !== '0') gId.value = curGuest; gSync(); }
     });
     const gSig = 'g:' + curGuest + ':' + gOpts.map((o) => o.value + o.label).join(',');
+    const m1 = sc('rlAAAEapMethodType1'), m2 = sc('rlAAAEapMethodType2');
+    const way = m1 ? [m1.value, (m2 && m2.value) || 0].join(',') : null;
+    const ways = EAP_WAYS.map(([value, label]) => ({ value, label }));
     mountSettings(body, s, p, 'd1x:sw', [
       onRow,
+      way && settingRow('method', 'Authentication method', 'Where the switch checks a sign-in. RADIUS, None lets everyone in when no RADIUS server answers. None lets everyone in without asking.',
+        { cellNode: choiceSet(ways, way, (v, btn) => {
+          const [a, b] = v.split(',').map(Number);
+          return d1xWrite(s, btn, [2, 3].map((c, i) => ({ oid: '1.3.6.1.4.1.9.6.1.101.97.1.1.' + c + '.' + EAP_LIST, type: 'Integer', value: i ? b : a })), 'Set the authentication method', true);
+        }, 'Authentication method'), sig: 'eap:' + way }),
       // rldot1xGuestVlanVID is a VlanIndex - this firmware wants it as Gauge,
       // not Integer (Integer gave WrongType), matching the switchport VLAN writes.
       settingRow('guest', 'Guest VLAN', 'Puts devices that can’t sign in on a VLAN of their own.', { cellNode: gOn.node, sig: gSig }),
       settingRow('guestid', 'Guest VLAN ID', '', { cellNode: gCtl, sig: gSig }),
       settingRow('gtime', 'Guest VLAN timeout', 'Seconds a port waits for a sign-in before it puts the device in the guest VLAN.',
         timeCtl ? { cellNode: timeCtl, sig: 't:' + curTime } : { v: 'Not reported' })
-    ]);
+    ].filter(Boolean));
     const sub = (title) => { if (!s._ktReconcile) body.appendChild(subHead(title, '').node); };
     const numOf = (name) => { const v = String(dvS(name) == null ? '' : dvS(name)); const m = v.match(/\((\d+)\)/) || v.match(/^(\d+)$/); return m ? parseInt(m[1], 10) : 0; };
 
@@ -176,6 +215,14 @@
       pick('m:case', 'Case', 'Whether letters in the user name are small or capital.',
         [{ label: 'Lowercase', value: '1' }, { label: 'Uppercase', value: '2' }], low, mab(38, 'Set the case'))
     ]);
+    if (sc('rldot1xMacAuthPasswordMD5')) {
+      const md5 = String(sc('rldot1xMacAuthPasswordMD5').value || '').replace(/[^0-9a-fA-F]/g, '').toLowerCase();
+      sub('MAC Authentication Password');
+      mountSettings(body, s, p, 'd1x:mabpass', [
+        settingRow('m:pass', 'Password', 'What the switch sends the RADIUS server as a device\u2019s password.', { cellNode: macAuthPasswordCtl(s, md5), sig: 'mp:' + md5 }),
+        settingRow('m:md5', 'Password MD5 digest', 'Tells two passwords apart without showing them.', { v: md5 || '\u2014', mono: true })
+      ]);
+    }
     return true;
   }
 
@@ -419,11 +466,11 @@
   // (rlRadiusGlobalDefault*, rlTacacsGlobalDefault*). The key is only ever
   // sent, never read or shown.
   const AAA_DEFAULTS = {
-    radius: { word: 'RADIUS', source: 'rlRadiusGlobalDefaultSource', nums: [
+    radius: { word: 'RADIUS', source: 'rlRadiusGlobalDefaultSource', source6: 'rlRadiusGlobalIPv6DefaultSource', nums: [
       ['retries', 'rlRadiusGlobalDefaultRetries', 'Retries', 'How many times a server is asked before the next one is.', 1, 15, 3],
       ['timeoutSec', 'rlRadiusGlobalDefaultTimeout', 'Timeout for reply', 'How long the switch waits for an answer.', 1, 30, 3, 'sec'],
       ['deadtimeMin', 'rlRadiusGlobalDefaultDeadtime', 'Dead time', 'How long a server that did not answer is passed over. 0 never passes one over.', 0, 2000, 0, 'min']] },
-    tacacs: { word: 'TACACS+', source: 'rlTacacsGlobalDefaultSourceIpInterface', nums: [
+    tacacs: { word: 'TACACS+', source: 'rlTacacsGlobalDefaultSourceIpInterface', source6: 'rlTacacsGlobalDefaultSourceIPv6Interface', nums: [
       ['timeoutSec', 'rlTacacsGlobalDefaultTimeout', 'Timeout for reply', 'How long the switch waits for an answer.', 1, 30, 5, 'sec']] }
   };
   function aaaDefaults(s, body, h, p, kind, editable) {
@@ -451,6 +498,17 @@
       if (!opts.some((o) => o.value === src)) opts.push({ label: src, value: src });
       rows.push(settingRow('source', 'Source IPv4 interface', 'The interface whose address the switch asks the servers from. Auto uses the one the request leaves by.',
         editable ? { cellNode: selectSet(opts, src, (v, btn) => write(btn, { source: v }, 'Set the source IPv4 interface'), 'Source IPv4 interface'), sig: 'src:' + src + opts.length } : { v: opts.find((o) => o.value === src).label }));
+    }
+    // The IPv6 addresses to pick from come from the ipv6 reader (ALSO_READS).
+    const six = sc(spec.source6);
+    if (six) {
+      const v6 = s._v6Set = s._v6Set || {}, now = v6NoZone(aaaInetAddr(six)) || '::';
+      if (editable && !s._ktReconcile) panelEnsure(s, 'ipv6');
+      const opts = [{ label: 'Auto', value: '::' }].concat(((v6.data && v6.data.rlAddresses) || []).filter((a) => !/^f[ef]/i.test(a.address)).map((a) => ({ label: v6Name(s, a.ifIndex) + ' (' + v6NoZone(a.address) + ')', value: v6NoZone(a.address) })));
+      let cur = opts.find((o) => v6Same(o.value, now));
+      if (!cur) { cur = { label: now, value: now }; opts.push(cur); }
+      rows.push(settingRow('source6', 'Source IPv6 interface', 'The same, for servers with an IPv6 address.',
+        editable ? { cellNode: selectSet(opts, cur.value, (v, btn) => write(btn, { source6: v }, 'Set the source IPv6 interface'), 'Source IPv6 interface'), sig: 'src6:' + now + opts.length } : { v: cur.label }));
     }
     if (!s._ktReconcile) body.appendChild(el('div', 'set-title set-sub', 'Use Default Parameters'));
     mountSettings(body, s, p, 'aaa:dflt:' + kind, rows);

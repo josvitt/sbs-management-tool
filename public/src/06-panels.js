@@ -575,7 +575,7 @@
       const E = epPorts(s), x = E.list.concat(E.lags).find((y) => String(y.ifx) === String(d.ifIndex) && y.st);
       fetchIfSettings(s, d.ifIndex).then((st) => {
         clear(pane);
-        pane.appendChild(buildInterfaceSettings(s, d, st, x ? { admin: x.st.cls === 'shut' ? 'down' : 'up', words: x.st.up ? 'Up' : 'Down', prot: x.pf && x.pf.prot } : null));
+        pane.appendChild(buildInterfaceSettings(s, d, st, x ? { admin: x.st.cls === 'shut' ? 'down' : 'up', words: x.st.up ? 'Up' : 'Down', prot: x.pf && x.pf.prot, range: x.pf && x.pf.link } : null));
         closeBeside(pane);
       }).catch((e) => { clear(pane); pane.appendChild(errLine('Could not read settings: ' + e.message)); });
     } }) }, acl: { tab: 'acl' }, poe: { tab: 'poe' }, vlans: { tab: 'vlans' }, stp: { make: (s, d, i) => stpPortTab(s, i, 'stp') }, qos: { make: (s, d, i) => qosPortTab(s, i, 'trust') }, defcos: { make: (s, d, i) => qosPortTab(s, i, 'cos') },
