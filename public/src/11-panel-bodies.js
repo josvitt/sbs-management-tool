@@ -6,12 +6,19 @@
     if (p.collapsed) return;
     const body = p._body;
     if (!body) return;
+    // A box the paint puts back (the Events search) keeps the cursor.
+    const held = document.activeElement;
+    const at = held && held !== body && body.contains(held) ? [held.selectionStart, held.selectionEnd] : null;
     clear(body);
     if (p.kind === 'oid') { paintOidPanel(s, p, body); return; }
     try {
       paintBuiltin(s, p.key, body, p);
       if (p._box) placeTableTools(p._box);
       applyPageFilter(s, p);
+      if (at && body.contains(held)) {
+        held.focus({ preventScroll: true });
+        if (typeof at[0] === 'number') held.setSelectionRange(at[0], at[1]);
+      }
     } catch (e) {
       body.appendChild(el('div', 'panel-err', plainError('Could not render this panel: ' + e.message)));
       appLog('error', 'Panel render failed', { panel: p.title, message: e.message });
@@ -1330,9 +1337,7 @@
 
         if (omitted) {
           live('omitted', body, 'panel-note', (n) => {
-            n.textContent = nOf(omitted.toLocaleString(), 'row') + ' hidden: the switch answers for every slot in its ' +
-              'ifIndex space, including stack members that are not fitted and port-channels that do ' +
-              'not exist. Only interfaces present in rlifPresentTable are shown.';
+            n.textContent = nOf(omitted.toLocaleString(), 'row') + ' hidden.';
           });
         }
         return;

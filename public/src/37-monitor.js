@@ -87,7 +87,7 @@
               { index: a.index }, 'Remove alarm'), 'danger', 'Remove this alarm')]), sig: 'rm' }]
         };
       }));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No alarm is set. An alarm checks a counter every so often and logs it, or sends a trap, when the counter passes a threshold.'));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No alarm is set.'));
 
     sub('History Control Table', '',
       headBtn('+ Add history', () => openTabbedPopout(s, 'Keep a port’s history', [{ label: 'History', fill: (pane, close) => buildHistoryForm(s, pane, close) }], []),
@@ -101,22 +101,22 @@
           { cellNode: actGroup([actBtn('History Table', () => openHistorySamples(s, h), '', 'Show the samples the switch has kept'),
             actBtnConfirm('Delete', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/history/remove', { index: h.index }, 'Stop keeping history'), 'danger', 'Stop keeping this history')]), sig: 'rm' }]
       })));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port history is kept. The switch can keep a port’s traffic, errors and load for each interval, for looking back at.'));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port history is kept.'));
 
     // The switch's Event Table: what each alarm does when it fires. The app
     // makes one with each alarm, so it is listed here, not edited.
     const events = r.events.filter((e) => e.status === 'valid');
-    sub('Event Table', 'What each alarm does when it fires. An event is made and removed with its alarm.');
+    sub('Event Table');
     if (events.length) {
       mountInto(body, s, p, 'rmon:events', ['Event entry no.', 'Community', 'Description', 'Notification type', 'Time', 'Owner'], events.map((e) => ({
         key: 'ev:' + e.index,
         cells: [{ v: String(e.index), mono: true }, { v: e.community || '\u2014' }, { v: e.description || '\u2014' }, { v: EVENT_ACTION[e.type] || e.type || '\u2014' },
           { v: e.lastSent ? upWords(e.lastSent) + ' after start' : 'Never' }, { v: e.owner || '\u2014' }]
       })));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No event is set up. Add an alarm on the Alarms page to make one.'));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No event is set up.'));
 
     if (r.log.length) {
-      sub('Event Log Table', 'What the alarms logged, newest first. Times are from when the switch last started.');
+      sub('Event Log Table');
       const up = uptimeTicks(s);
       const rows = r.log.slice().sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 25);
       mountInto(body, s, p, 'rmon:log', ['Event entry no.', 'Log time', 'Description'], rows.map((x) => ({
@@ -154,7 +154,6 @@
     th.body.appendChild(field('Clear when below', falling));
     th.body.appendChild(field('Then', action));
     th.body.appendChild(field('Message', desc));
-    th.body.appendChild(el('div', 'card-sub', 'A trap goes to the notification recipients set under SNMP. The alarm raises once when the counter goes above the first number, and again only after it has dropped below the second.'));
     sync();
     const { actions, apply, msg } = applyActions('Add alarm');
     apply.addEventListener('click', (e) => {
@@ -183,7 +182,6 @@
     sec.body.appendChild(field('Port', port));
     sec.body.appendChild(field('One sample every', every));
     sec.body.appendChild(field('Samples to keep', buckets));
-    sec.body.appendChild(el('div', 'card-sub', 'The switch keeps the newest samples and drops the oldest. It may keep fewer than asked when its memory for history is full.'));
     const { actions, apply, msg } = applyActions('Keep history');
     apply.addEventListener('click', (e) => {
       const b = Number(buckets.value);
@@ -203,14 +201,13 @@
       sidePost('/api/monitor/history/samples', { target: s.target, index: h.index }).then((b) => {
         clear(pane);
         if (!b || b.error) { pane.appendChild(errLine('Could not read the samples: ' + ((b && b.error) || 'no answer'))); return; }
-        if (!b.samples.length) { pane.appendChild(el('div', 'card-sub', 'No sample yet. The first one comes after one interval.')); return; }
+        if (!b.samples.length) { pane.appendChild(el('div', 'card-sub', 'No sample yet.')); return; }
         const up = uptimeTicks(s);
         pane.appendChild(plainTable(s, ['Ended', 'Packets', 'Bytes', 'Load', 'Errors', 'Dropped'], b.samples.slice(0, 100).map((x) => [
           up != null && x.start != null && up >= x.start ? upWords(up - x.start) + ' ago' : '',
           grouped(x.packets), grouped(x.octets), x.utilization == null ? '' : (x.utilization / 100).toFixed(2) + ' %',
           grouped((x.crc || 0) + (x.undersize || 0) + (x.oversize || 0) + (x.fragments || 0) + (x.jabbers || 0)), grouped(x.drops)
         ])));
-        pane.appendChild(el('div', 'card-sub', 'Each row is one interval of ' + h.intervalSec + ' s, newest first. Load is how full the link was.'));
       });
     } }], [], { sub: 'Every ' + h.intervalSec + ' s, ' + nOf(h.bucketsGranted || 0, 'sample', 'samples') + ' kept' });
   }
@@ -251,10 +248,10 @@
           { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('monitor', e.currentTarget, s, '/api/monitor/sflow/receiver/remove',
             { index: r.index }, 'Remove collector'), 'danger', 'Stop sending to this collector; its ports stop sampling')]), sig: 'rm' }]
       })));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No collector is set. sFlow sends samples of each port’s traffic and its counters to a collector program, which shows who talks to whom.'));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No collector is set.'));
 
     // Every port, sampled or not, as the switch's table lists them.
-    sub('sFlow Interface Table', used.length ? '' : 'Add a receiver on the sFlow Receivers page first, then turn sampling on for the ports.');
+    sub('sFlow Interface Table', used.length ? '' : 'No receiver yet.');
     const by = new Map(sampling.map((x) => [x.ifIndex, x]));
     const off = { v: 'Disabled' }, none = { v: '—' };
     mountInto(body, s, p, 'sflow:ports', ['Port', 'State', 'Sampling rate', 'Maximum header size (bytes)', 'Receiver index', 'State', 'Sampling interval (sec)', 'Receiver index'].concat(used.length ? [''] : []),
@@ -280,7 +277,6 @@
     sec.body.appendChild(field('Address', addr));
     sec.body.appendChild(field('UDP port', port));
     sec.body.appendChild(field('Largest datagram (bytes)', max));
-    sec.body.appendChild(el('div', 'card-sub', 'The collector is a program such as sFlowTrend, ntopng or Elastic that listens for sFlow, usually on UDP port 6343.'));
     const { actions, apply, msg } = applyActions('Add collector');
     apply.addEventListener('click', (e) => {
       if (!addr.value.trim()) { toast('Enter the collector’s address.', 'error'); return; }

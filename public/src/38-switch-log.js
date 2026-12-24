@@ -88,8 +88,8 @@
       .filter(([n]) => n).map(([n, w]) => grouped(n) + ' ' + w) : [];
     // The messages themselves are listed under Events, with the syslog
     // and traps, so the page holds one list.
-    p._slSwitch.textContent = (entries.length ? 'In memory now; the messages are listed under Events.' : 'The switch has no messages in memory.') +
-      (counted.length ? ' The switch\u2019s own counters since it started: ' + counted.join(', ') + '.' : '');
+    p._slSwitch.textContent = (entries.length ? '' : 'The switch has no messages in memory. ') +
+      (counted.length ? 'The switch\u2019s own counters since it started: ' + counted.join(', ') + '.' : '');
   }
 
   /**
@@ -134,29 +134,25 @@
     const agOff = ls.aggregator === false;
     if (gateMoved(s, p, 'logagg', [agOff])) return;
     mountSettings(body, s, p, 'logs:settings', [
-      settingRow('ls:on', 'Logging', 'Keeps messages in RAM and flash and sends them to the log servers. While it is off only the serial console shows them. Default: on.', lsSwitch('logging', 'logging')),
-      settingRow('ls:agg', 'Syslog aggregator', 'Folds repeats of the same message into one, with a count. Default: off.', lsSwitch('aggregator', 'the syslog aggregator'))
+      settingRow('ls:on', 'Logging', lsSwitch('logging', 'logging')),
+      settingRow('ls:agg', 'Syslog aggregator', lsSwitch('aggregator', 'the syslog aggregator'))
     ].concat(agOff ? [] : [
-      settingRow('ls:aggsec', 'Max. aggregation time', 'How long repeats are folded together before the message is written. Default: 300 seconds.',
-        ls.aggregationSec == null ? { v: 'Not reported' } : { cellNode: numberSet(ls.aggregationSec, 15, 3600, (v, btn) => lsWrite({ aggregationSec: v }, 'Set the aggregation time')(btn), 'Max. aggregation time, seconds', { unit: 's', dflt: 300, useDefault: true }), sig: 'aggsec:' + ls.aggregationSec })
+      settingRow('ls:aggsec', 'Max. aggregation time', ls.aggregationSec == null ? { v: 'Not reported' } : { cellNode: numberSet(ls.aggregationSec, 15, 3600, (v, btn) => lsWrite({ aggregationSec: v }, 'Set the aggregation time')(btn), 'Max. aggregation time, seconds', { unit: 's', dflt: 300, useDefault: true }), sig: 'aggsec:' + ls.aggregationSec })
     ]).concat([
-      settingRow('ls:thr', 'Flash memory logging threshold', 'Warns when the flash log file is this full. Off when not set.',
-        ls.flashThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(ls.flashThreshold, 1, 99, (v, btn) => lsWrite({ flashThreshold: v }, 'Set the flash log threshold')(btn), 'Flash memory logging threshold, percent', { unit: '%', preset: { label: 'Off', value: 0 } }), sig: 'thr:' + ls.flashThreshold }),
-      settingRow('ls:origin', 'Originator identifier', 'What each message sent to a log server names as its source.' + (ls.origin === 'text' && ls.originText ? ' Now: ' + ls.originText + '.' : ''),
-        ls.origin == null ? { v: 'Not reported' } : { cellNode: originBox(), sig: 'origin:' + ls.origin + ':' + (ls.originText || '') }),
-      settingRow('ls:tz', 'Log timestamp timezone', 'The clock the time in each message is written in. Events shows its times the same way.',
-        ls.timestamp == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Local time', value: 'local' }, { label: 'UTC', value: 'utc' }], ls.timestamp, (v, btn) => lsWrite({ timestamp: v }, 'Set the log timestamp')(btn), 'Log timestamp timezone'), sig: 'tz:' + ls.timestamp }),
-      settingRow('ls:ms', 'Include milliseconds', 'Adds milliseconds to each message\u2019s time. Default: off.', lsSwitch('milliseconds', 'milliseconds in the time')),
-      settingRow('ls:zone', 'Show timezone', 'Adds the timezone to each message\u2019s time. Default: off.', lsSwitch('showZone', 'the timezone in the time'))
+      settingRow('ls:thr', 'Flash memory logging threshold', ls.flashThreshold == null ? { v: 'Not reported' } : { cellNode: numberSet(ls.flashThreshold, 1, 99, (v, btn) => lsWrite({ flashThreshold: v }, 'Set the flash log threshold')(btn), 'Flash memory logging threshold, percent', { unit: '%', preset: { label: 'Off', value: 0 } }), sig: 'thr:' + ls.flashThreshold }),
+      settingRow('ls:origin', 'Originator identifier', ls.origin == null ? { v: 'Not reported' } : { cellNode: originBox(), sig: 'origin:' + ls.origin + ':' + (ls.originText || '') }, ls.origin === 'text' && ls.originText ? 'Now: ' + ls.originText + '.' : ''),
+      settingRow('ls:tz', 'Log timestamp timezone', ls.timestamp == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Local time', value: 'local' }, { label: 'UTC', value: 'utc' }], ls.timestamp, (v, btn) => lsWrite({ timestamp: v }, 'Set the log timestamp')(btn), 'Log timestamp timezone'), sig: 'tz:' + ls.timestamp }),
+      settingRow('ls:ms', 'Include milliseconds', lsSwitch('milliseconds', 'milliseconds in the time')),
+      settingRow('ls:zone', 'Show timezone', lsSwitch('showZone', 'the timezone in the time'))
     ]));
     sub('RAM Memory Logging', '');
     mountSettings(body, s, p, 'logs:ram', [
-      settingRow('lvl:buffer', 'Severities', 'The messages listed under Events. Cleared when the switch restarts. Picking one keeps everything more serious too.', levelCell('buffer', 'memory log'))
+      settingRow('lvl:buffer', 'Severities', levelCell('buffer', 'memory log'))
     ]);
     sub('Flash Memory Logging', '');
     mountSettings(body, s, p, 'logs:levels', [
-      settingRow('lvl:flash', 'Severities', 'A log file that survives a restart' + (d.file && d.file.logged != null ? '; ' + grouped(d.file.logged) + ' messages written so far' : '') + '.', levelCell('flash', 'flash log')),
-      settingRow('lvl:console', 'Console logging', 'The serial console. Set from the command line.', { v: LOG_LEVEL_WORDS[lv.console] || 'Not reported' })
+      settingRow('lvl:flash', 'Severities', levelCell('flash', 'flash log'), d.file && d.file.logged != null ? grouped(d.file.logged) + ' messages written so far.' : ''),
+      settingRow('lvl:console', 'Console logging', { v: LOG_LEVEL_WORDS[lv.console] || 'Not reported' })
     ]);
   }
 
@@ -182,10 +178,8 @@
     if (!s._ktReconcile && s.target) panelEnsure(s, 'access');
     const lo = (s._access.data || {}).lockout;
     mountSettings(body, s, p, 'loginprot:now', !lo ? [] : [
-      settingRow('quiet', 'Quiet mode status', 'While it is active the switch refuses every sign-in.',
-        lo.blocking == null ? { v: 'Not reported' } : { pill: lo.blocking ? 'crit' : 'idle', v: lo.blocking ? 'Active' + (lo.blockLeftSec ? ', ' + durWords(lo.blockLeftSec) + ' left' : '') : 'Inactive' }),
-      settingRow('fails', 'Login failures in last ' + (lo.withinSec || 0) + ' seconds',
-        lo.on ? lo.attempts + ' start a quiet period.' : 'Counted while quiet period enforcement is on (Login Settings).', { v: String(lo.failuresNow == null ? 0 : lo.failuresNow), mono: true })
+      settingRow('quiet', 'Quiet mode status', lo.blocking == null ? { v: 'Not reported' } : { pill: lo.blocking ? 'crit' : 'idle', v: lo.blocking ? 'Active' + (lo.blockLeftSec ? ', ' + durWords(lo.blockLeftSec) + ' left' : '') : 'Inactive' }),
+      settingRow('fails', 'Login failures in last ' + (lo.withinSec || 0) + ' seconds', { v: String(lo.failuresNow == null ? 0 : lo.failuresNow), mono: true })
     ]);
   }
 
@@ -204,7 +198,6 @@
     p._fsShape = shape;
     if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch has counted no failed sign-ins since it started.')); }
     else {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Sign-ins the switch refused, per user, address and way in, counted since it started. Times are the switch’s clock.'));
       mountInto(body, s, p, 'logs:failed', ['Username', 'IP address', 'Service', 'Count', 'Most recent attempt time'], rows.map((r) => ({
         key: 'fs:' + r.user + '|' + r.address + '|' + r.service,
         cells: [{ v: r.user || '(none)', mono: true }, { v: r.address, mono: true }, { v: r.service || '' },
@@ -271,7 +264,7 @@
     if (!c) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its connections.')); return; }
     const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
 
-    sub('Connected now', open.length ? nOf(open.length, 'connection', 'connections') + ' to the switch. This app talks SNMP, which has no connection, so it is not listed.' : '');
+    sub('Connected now', open.length ? nOf(open.length, 'connection', 'connections') : '');
     if (open.length) {
       mountInto(body, s, p, 'logs:conns', ['From', 'To', 'Service', 'State'], open.map((t) => ({
         key: 'cn:' + hostPort(t.remote, t.remotePort) + '>' + hostPort(t.local, t.localPort),
@@ -279,9 +272,9 @@
           { v: t.app || PORT_WORDS[t.localPort] || '' },
           { pill: t.state === 'open' ? 'good' : 'idle', v: sentenceCase(t.state || 'unknown') }]
       })));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No one is connected over SSH, Telnet or the web pages now. This app talks SNMP, which has no connection.'));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No one is connected over SSH, Telnet or the web pages now.'));
 
-    sub('Listening', ports.length ? 'The services the switch answers on. SSH, Telnet and the web pages are turned on and off in Users and access.' : '');
+    sub('Listening');
     if (ports.length) {
       mountInto(body, s, p, 'logs:listen', ['Service', 'Port', 'Protocol', 'On'], ports.map((r) => ({
         key: r.key,
@@ -352,8 +345,7 @@
     const v6 = (s._v6Set && s._v6Set.data && s._v6Set.data.rlAddresses) || [];
     const at = version === 6 ? v6.map((a) => a.ifIndex) : ipv4Addresses(s).filter((a) => a.real).map((a) => a.ifIndex);
     const opts = [{ label: 'Auto', value: '0' }].concat(Array.from(new Set(at.concat(cur ? [cur] : []).map(Number))).sort((a, b) => a - b).map((n) => ({ label: l3Iface(s, n).name, value: String(n) })));
-    return settingRow(key, title, 'The interface whose IPv' + version + ' address these messages come from. Auto uses the one each leaves by.',
-      editable ? { cellNode: selectSet(opts, String(cur), (v, btn) => write(btn, { app, version, ifIndex: Number(v) }, 'Set the ' + title), title), sig: 'src:' + cur + ':' + opts.length } : { v: opts.find((o) => o.value === String(cur)).label });
+    return settingRow(key, title, editable ? { cellNode: selectSet(opts, String(cur), (v, btn) => write(btn, { app, version, ifIndex: Number(v) }, 'Set the ' + title), title), sig: 'src:' + cur + ':' + opts.length } : { v: opts.find((o) => o.value === String(cur)).label });
   }
 
   function paintLogServersPanel(s, body, p) {
@@ -369,7 +361,6 @@
     }
     const rows = (d.servers || []).filter((x) => x.table === 'snmpSyslogCollectorTable' || x.address);
     noteOrTable(s, body, p, rows, 'The switch sends its log to no server.',
-      'The servers the switch sends its log messages to.',
       () => mountInto(body, s, p, 'logs:servers', ['Log server', 'Protocol', 'Port', 'Facility', 'Description', 'Minimum severity', ''], rows.map((x) => ({
         key: 'srv:' + x.table + ':' + x.index,
         cells: [{ v: x.address, mono: true }, { v: String(x.protocol || 'udp').toUpperCase() }, { v: x.udpPort != null ? String(x.udpPort) : '514', mono: true },
@@ -394,9 +385,8 @@
     if (!s._ktReconcile) { p._rsNote = el('div', 'card-sub'); body.appendChild(p._rsNote); }
     const up = uptimeTicks(s);
     p._rsNote.textContent = (up == null ? 'Up-time not reported.' : 'Last started ' + upWords(up) + ' ago.') + ' ' + (rows.length
-      ? nOf(rows.length, 'restart', 'restarts') + ' the switch lists as unexpected, newest first, with what it logged as it went down. Times are the switch\u2019s clock.'
-      : (r.pending ? 'The switch says it restarted unexpectedly but kept no message about it.' : 'The switch\u2019s list of unexpected restarts is empty' +
-        (f ? ', but it saved a crash report.' : '. Some crashes leave it empty; the switch then saves a crash report on flash, and none is there now.')));
+      ? nOf(rows.length, 'unexpected restart', 'unexpected restarts') + ', newest first.'
+      : (r.pending ? 'The switch says it restarted unexpectedly but kept no message about it.' : 'No unexpected restarts are listed' + (f ? ', but the switch saved a crash report.' : '.')));
     if (rows.length) mountInto(body, s, p, 'logs:restarts', LOG_COLS, logRows(rows, 'rs:'), { cls: 'log-table' });
     if (!f) return;
     if (!s._ktReconcile) {
@@ -417,7 +407,7 @@
       }), null, 'Save the crash report');
       body.appendChild(subHead('Crash report on flash', '', [show, dl]).node);
       body.appendChild(el('div', 'card-sub', 'The switch wrote ' + bareFlashName(f.name) + (when ? ' on ' + when : '') +
-        (f.size != null ? ' (' + fmtFlashSize(Number(f.size)) + ')' : '') + '. It stays on flash until it is deleted in Firmware and files.'));
+        (f.size != null ? ' (' + fmtFlashSize(Number(f.size)) + ')' : '') + '.'));
       if (shown && shown.text != null) { const pre = el('pre', 'fatal-report', shown.text.replace(/\r\n?/g, '\n')); body.appendChild(pre); }
     }
   }

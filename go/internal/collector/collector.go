@@ -323,6 +323,9 @@ var (
 	reFanOK     = regexp.MustCompile(`(?i)normal|ok`)
 	reFanCrit   = regexp.MustCompile(`(?i)critical|shutdown|notFunctioning|fault`)
 	reDigits    = regexp.MustCompile(`\d+(?:\.\d+)?`)
+	// A reading in an alert's words: a number with its unit, or a count of
+	// something. The number in a name (gi1/0/3, Fan 2, VLAN 10) is neither.
+	reReading = regexp.MustCompile(`\d[\d.,]*(?:\s?(?:%|°C|W\b)|\s(?:times|minutes?|ports?|devices?|port and VLAN)\b)|\bonce\b`)
 )
 
 // fanStateCode is the worst fan state: 0 unknown, 1 ok, 2 warn, 3 crit.
@@ -375,7 +378,10 @@ func isArray(v any) bool {
 }
 
 // alertSig is an alert's identity across cycles: its area and its message
-// with the numbers blanked.
+// with the readings blanked. The port or part it names stays, so a second
+// port or fan with the same fault is an alert of its own. Rising error
+// counters are one alert however many ports it lists, in the order of the
+// latest read, so there every number is blanked.
 func alertSig(a map[string]any) string {
 	area := ""
 	if v, ok := a["area"]; ok && reads.Truthy(v) {
@@ -385,7 +391,10 @@ func alertSig(a map[string]any) string {
 	if v, ok := a["message"]; ok && reads.Truthy(v) {
 		msg = reads.String(v)
 	}
-	return area + "|" + reDigits.ReplaceAllString(msg, "#")
+	if area == "Interfaces" {
+		return area + "|" + reDigits.ReplaceAllString(msg, "#")
+	}
+	return area + "|" + reReading.ReplaceAllString(msg, "#")
 }
 
 func alertEvent(state string, a map[string]any) store.Obj {

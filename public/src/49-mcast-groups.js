@@ -35,7 +35,6 @@
       return [{ v: portNameOf(s, i) }, { cellNode: sel }];
     });
     sec.body.appendChild(plainTable(s, ['Interface', 'Membership'], rows));
-    sec.body.appendChild(el('div', 'card-sub', 'Static: the group is always sent out of the port. Forbidden: never, even when a host on the port joins it. None: as IGMP or MLD snooping learns.'));
     return () => {
       const out = { static: [], forbidden: [] };
       for (const [i, sel] of pick) if (sel.value) out[sel.value].push(i);
@@ -77,7 +76,7 @@
       [{ label: 'MAC Group Address', fill: (pane) => mcMacForm(s, d, null, pane) }], []), 'Add a MAC group address'));
     if (gateMoved(s, p, 'mcmac', [list.length > 0])) return;
     if (!list.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No MAC group addresses yet. Add one to send a multicast MAC address to set ports in a VLAN.'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No MAC group addresses yet.'));
       return;
     }
     mountInto(body, s, p, 'mcmac:rows', ['VLAN ID', 'MAC Group Address', 'Static Ports', 'Forbidden Ports', ''], list.map((g) => ({
@@ -107,7 +106,6 @@
     sec.body.appendChild(field('VLAN ID', vlan));
     sec.body.appendChild(field('IP Multicast Group Address', group));
     sec.body.appendChild(field('Source IP Address (blank for any)', src));
-    sec.body.appendChild(el('div', 'card-sub', 'A source takes effect when the VLAN forwards by Source Specific IP Group Address (Multicast > Properties).'));
     const members = mcMembership(s, pane, g);
     const { actions, apply } = applyActions(g ? 'Apply' : 'Add');
     apply.addEventListener('click', (e) => {
@@ -127,8 +125,7 @@
     }
     if (gateMoved(s, p, 'mcip', [list.length > 0, d.filtering])) return;
     if (!s._ktReconcile && d.filtering === false) {
-      const note = el('div', 'warnline', 'Bridge Multicast Filtering is off. For IP multicast groups to take effect, turn it on in Multicast > Properties' +
-        ' and set the VLAN to forward by IP Group Address. ');
+      const note = el('div', 'warnline', 'Bridge Multicast Filtering is off, so IP multicast groups are not in effect. ');
       if (typeof PAGES === 'object' && PAGES.mcprops) note.appendChild(openPageLink(s, 'mcprops'));
       body.appendChild(note);
     }

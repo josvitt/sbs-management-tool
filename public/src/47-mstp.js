@@ -27,7 +27,7 @@
   function mstpModeNote(s, body, p, d) {
     if (s._ktReconcile) { if (p._mstpNote) p._mstpNote.hidden = d.mode === 'mstp'; return; }
     const note = el('div', 'card-sub', 'The switch runs ' + (STP_MODE_WORDS[d.mode] || d.mode || 'another mode') +
-      '. These settings are kept and take effect when the spanning tree mode is MSTP. ');
+      ', so these settings are not in effect. ');
     note.appendChild(openPageLink(s, 'stp'));
     note.hidden = d.mode === 'mstp';
     p._mstpNote = note;
@@ -42,13 +42,10 @@
     const m = d.mstp;
     const set = (key, label) => (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/mstp', { [key]: v }, 'Set the ' + label);
     mountSettings(body, s, p, 'mstp:props', [
-      settingRow('name', 'Region Name', 'The MST region this switch belongs to.',
-        { cellNode: textSet(m.name || '', (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/mstp', { name: v.trim() }, 'Set the region name'), 'Region Name', { max: 32 }), sig: 'name:' + m.name }),
-      settingRow('revision', 'Revision', 'The region\u2019s revision number. Every switch in the region needs the same one.',
-        m.revision == null ? { v: 'Not reported' } : { cellNode: numberSet(m.revision, 0, 65535, set('revision', 'revision'), 'Revision', { dflt: 0 }), sig: 'rev:' + m.revision }),
-      settingRow('hops', 'Max Hops', 'How many switches the region’s BPDUs cross before they are dropped.',
-        m.maxHops == null ? { v: 'Not reported' } : { cellNode: numberSet(m.maxHops, 1, 40, set('maxHops', 'max hops'), 'Max hops', { dflt: 20 }), sig: 'hops:' + m.maxHops }),
-      settingRow('master', 'IST Master', 'The bridge the region’s internal spanning tree is rooted at.', { v: m.istMaster || 'Not reported', mono: true })
+      settingRow('name', 'Region Name', { cellNode: textSet(m.name || '', (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/mstp', { name: v.trim() }, 'Set the region name'), 'Region Name', { max: 32 }), sig: 'name:' + m.name }),
+      settingRow('revision', 'Revision', m.revision == null ? { v: 'Not reported' } : { cellNode: numberSet(m.revision, 0, 65535, set('revision', 'revision'), 'Revision', { dflt: 0 }), sig: 'rev:' + m.revision }),
+      settingRow('hops', 'Max Hops', m.maxHops == null ? { v: 'Not reported' } : { cellNode: numberSet(m.maxHops, 1, 40, set('maxHops', 'max hops'), 'Max hops', { dflt: 20 }), sig: 'hops:' + m.maxHops }),
+      settingRow('master', 'IST Master', { v: m.istMaster || 'Not reported', mono: true })
     ]);
   }
 
@@ -79,7 +76,6 @@
         panelWriteAll('stpsettings', e.currentTarget, s, steps, inst ? 'Set the VLANs of instance ' + inst.id : 'Add the mapping', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'A VLAN is in one instance at a time. A VLAN left out goes back to the CIST (instance 0); an instance left with no VLAN is deleted.'));
     } };
   }
 
@@ -124,7 +120,7 @@
           actBtnConfirm('Delete', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/mstp/vlans/remove', { instance: x.id }, 'Delete MSTP instance ' + x.id),
             'danger', 'Delete this instance', { explain: 'Its VLANs go back to the CIST (instance 0).' })]), sig: 'mv:' + x.id + ':' + x.vlans }]
     })));
-    if (!s._ktReconcile) { p._mvNone = el('div', 'card-sub', 'No VLAN is mapped to an instance: every VLAN is in the CIST (instance 0).'); body.appendChild(p._mvNone); }
+    if (!s._ktReconcile) { p._mvNone = el('div', 'card-sub', 'No VLAN is mapped to an instance.'); body.appendChild(p._mvNone); }
     if (p._mvNone) p._mvNone.hidden = list.length > 0;
   }
 
@@ -141,7 +137,6 @@
           { instance: x.id, priority: Number(pri.value) }, 'Set the bridge priority', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The lowest priority in the region becomes this instance’s root. It goes in steps of 4096.'));
     } };
   }
 
@@ -163,7 +158,7 @@
       };
     }));
     if (!s._ktReconcile) {
-      p._miNone = el('div', 'card-sub', 'No MSTP instance yet. Map VLANs to one first. ');
+      p._miNone = el('div', 'card-sub', 'No MSTP instance yet. ');
       p._miNone.appendChild(openPageLink(s, 'mstpvlan'));
       body.appendChild(p._miNone);
     }
@@ -203,7 +198,7 @@
     if (!list.length) {
       if (!s._ktReconcile) {
         mstpModeNote(s, body, p, d);
-        const none = el('div', 'card-sub', 'No MSTP instance yet. Map VLANs to one first. ');
+        const none = el('div', 'card-sub', 'No MSTP instance yet. ');
         none.appendChild(openPageLink(s, 'mstpvlan'));
         body.appendChild(none);
       }

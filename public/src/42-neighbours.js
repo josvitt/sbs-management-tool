@@ -75,10 +75,8 @@
     const issues = nbs.map((n) => ({ n, list: neighbourIssues(n) }));
     const bad = issues.filter((x) => x.list.length).length;
     if (!s._ktReconcile) { p._nbNote = el('div', 'card-sub'); body.appendChild(p._nbNote); }
-    p._nbNote.textContent = !nbs.length
-      ? 'No neighbour sent link details over LLDP. Phones, access points and other switches usually do.'
-      : (bad ? nOf(bad, 'link differs', 'links differ') + ' between the two ends. ' : 'Both ends agree on every link that sent details. ') +
-        'Compared from what each end said over LLDP; a detail one end did not send is not compared.';
+    p._nbNote.textContent = !nbs.length ? 'No neighbour sent link details over LLDP.'
+      : (bad ? nOf(bad, 'link differs', 'links differ') + ' between the two ends.' : 'Both ends agree on every link that sent details.');
     if (nbs.length) {
       mountInto(body, s, p, 'nb:links', ['Port', 'Neighbour', 'Here', 'Other end', 'Check'], issues.map(({ n, list }) => {
         const l = n.local || {}, r = n.remote || {};
@@ -95,7 +93,7 @@
 
     // ---- Phones ----
     if (phones.length) {
-      sub('What each phone says it uses', 'The network policy a phone reports back. "Not set" means the phone has no policy for that traffic and uses its own default.');
+      sub('What each phone says it uses');
       const rows = [];
       for (const n of phones) {
         for (const x of n.policies) {
@@ -112,7 +110,7 @@
 
     // ---- Power ----
     if (powered.length) {
-      sub('Power agreed over LLDP', 'What the device asked for and what the switch set aside for it.');
+      sub('Power agreed over LLDP');
       mountInto(body, s, p, 'nb:power', ['Port', 'Device', 'Asked for', 'Given', 'Device priority'], powered.map((n) => {
         const pw = (n.remote && n.remote.power) || (n.local && n.local.power) || {};
         const asked = pw.requestedW != null ? pw.requestedW : n.remote.medPowerW;
@@ -128,7 +126,7 @@
 
     // ---- EEE ----
     if (eee.length) {
-      sub('Energy Efficient Ethernet agreed', 'How long, in microseconds, each end gives the other to wake from low power. Shorter wakes faster and saves less.');
+      sub('Energy Efficient Ethernet agreed');
       mountInto(body, s, p, 'nb:eee', ['Port', 'Device', 'Agreed (send / receive)', 'Other end asked'], eee.map((n) => {
         const l = (n.local && n.local.eee) || {}, r = n.remote && n.remote.eee;
         return {
@@ -142,7 +140,7 @@
     // ---- Counters ----
     if (!s._ktReconcile) {
       const lldpPorts = counted.filter((x) => x.lldp && (x.lldp.sent || x.lldp.received)).map((x) => x.port);
-      body.appendChild(subHead('LLDP and pause frames', counted.length ? 'Per port, since the switch started or the LLDP counters were reset. Ports with nothing counted are left out.' : '',
+      body.appendChild(subHead('LLDP and pause frames', '',
         s.target && lldpPorts.length ? [resetBtn(s, 'neighbours', { what: 'lldp', ports: lldpPorts }, 'the LLDP counters')] : []).node);
     }
     if (counted.length) {
@@ -160,7 +158,7 @@
 
     // ---- LACP ----
     if (lacp.length) {
-      sub('Port channel members (LACP)', 'LACP messages each member sent and received, and how often each end changed its mind. A member that is not in use, or a partner that keeps changing, points at a cabling or setting difference.');
+      sub('Port channel members (LACP)');
       mountInto(body, s, p, 'nb:lacp', ['Port', 'State', 'LACP in / out', 'Bad', 'This end changed', 'Partner changed'], lacp.map((x) => ({
         key: 'la:' + x.port,
         cells: [{ v: portNameOf(s, x.port), mono: true },

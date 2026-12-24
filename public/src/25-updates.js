@@ -10,6 +10,7 @@
   const updateDialogEl = document.getElementById('update-dialog');
   const updateBodyEl = updateDialogEl.querySelector('.update-body');
   let updateBusyTimer = null;
+  let reloadingForUpdate = false;   // its own reload does not ask about changes (34-settings.js)
 
   function updateFmtTime(iso) {
     if (!iso) return '';
@@ -184,8 +185,6 @@
       w.msg = el('div', 'update-msg', 'Going back to ' + ((st.previous && st.previous.version) || 'the previous version') + ': restarting…');
       updateBodyEl.appendChild(w.msg);
     }
-    updateBodyEl.appendChild(el('div', 'card-sub',
-      'You can close this window: the update carries on, and opening Updates again shows where it is. Collection pauses only for the restart.'));
     const paint = () => {
       const age = Date.now() - w.at;
       let waiting = null;
@@ -216,7 +215,7 @@
               w.box.timeEl.className = 'update-msg good';
             }
             try { sessionStorage.setItem(UPDATE_REOPEN_KEY, '1'); } catch (e) { /* only the reopen */ }
-            setTimeout(() => location.reload(), 1500);
+            setTimeout(() => { reloadingForUpdate = true; location.reload(); }, 1500);
           } else {
             renderUpdates(s2);
           }
@@ -304,9 +303,7 @@
       updateBodyEl.appendChild(el('div', 'section-title', 'What’s new in ' + st.latest.version));
       updateBodyEl.appendChild(el('pre', 'update-notes', st.latest.notes || 'No notes were published with this release.'));
       updateBodyEl.appendChild(el('div', 'card-sub',
-        'Installing downloads the release, prepares it beside the running app, then restarts the app into it (collection pauses for a few seconds). ' +
-        'This window shows each step as it goes. ' +
-        'Your saved switches, keys, logs and history are kept. If the new version does not start, the app goes back to ' + st.current + ' by itself.'));
+        'Installing restarts the app: collection pauses for a few seconds.'));
       const installBtn = el('button', 'btn', 'Install ' + st.latest.version + ' and restart'); installBtn.type = 'button';
       withConfirm(installBtn, (e) => runButtonAction(e.currentTarget, {
         failLabel: 'Update',
@@ -325,7 +322,7 @@
     // ---- go back ----
     if (st.previous && !st.available) {
       updateBodyEl.appendChild(el('div', 'section-title', 'Previous version'));
-      updateBodyEl.appendChild(el('div', 'card-sub', 'The version you updated from, ' + st.previous.version + ', is kept so you can go back to it. The app restarts.'));
+      updateBodyEl.appendChild(el('div', 'card-sub', 'The app restarts.'));
       const backBtn = el('button', 'btn btn-danger', 'Go back to ' + st.previous.version); backBtn.type = 'button';
       withConfirm(backBtn, (e) => runButtonAction(e.currentTarget, {
         failLabel: 'Go back',

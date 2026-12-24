@@ -51,7 +51,7 @@
     const name = portNameOf(s, p._aclIf);
     if (!lists.length) {
       if (!s._ktReconcile) {
-        const none = el('div', 'card-sub', 'No IPv4 access list filters ' + name + '. A list is put on a port from the port’s ACL tab, or on a VLAN from VLAN Settings. ');
+        const none = el('div', 'card-sub', 'No IPv4 access list filters ' + name + '. ');
         none.appendChild(openPageLink(s, 'acl'));
         body.appendChild(none);
       }
@@ -76,6 +76,4 @@
       }
     }
     mountInto(body, s, p, 'aclif:' + p._aclIf, ['ACL Name', 'Direction', 'Priority', 'Action', 'Protocol', 'Source', 'Destination', 'Other'], rows);
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The rules are checked in priority order; a packet no rule matches gets the list’s default action. ' +
-      'Change the rules on IPv4-Based ACL.'));
   }

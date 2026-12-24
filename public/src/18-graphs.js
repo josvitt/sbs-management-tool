@@ -220,7 +220,7 @@
       if (s.graphPort && !s.graphPort.samples) msg = 'Reading\u2026';
       else if (s.graphPort && s.graphPort.error) msg = 'Could not read this interface\u2019s history: ' + s.graphPort.error;
       else if (s.graphPort && !pts.length) {
-        msg = 'No traffic recorded for this interface in this range yet. The app records each interface with a link at every full read of the switch.';
+        msg = 'No traffic recorded for this interface in this range yet.';
       }
       host.appendChild(el('div', 'empty-state', msg));
       s.graphStatus.textContent = '';

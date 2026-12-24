@@ -34,9 +34,9 @@
       show();
     };
     unitSel.addEventListener('change', fill); img.addEventListener('change', show); fill();
-    const row = (title, n, desc) => settingRow('swap:' + title, title, desc || '', { cellNode: wrap(n), sig: 'keep' });
+    const row = (title, n) => settingRow('swap:' + title, title, { cellNode: wrap(n), sig: 'keep' });
     return {
-      rows: (units.length > 1 ? [row('Unit', unitSel)] : []).concat([row('Active image after reboot', img, 'It starts when the switch next reboots.'),
+      rows: (units.length > 1 ? [row('Unit', unitSel)] : []).concat([row('Active image after reboot', img),
         row('Active image version number after reboot', ver)]),
       value: () => ({ unit: unit().unit, image: img.value }),
       send: (v) => (v.image === unit().nextBoot ? { ok: false, error: imageWord(v.image) + ' is already the one that starts next.' }
@@ -77,7 +77,7 @@
     else if (!s._ktReconcile && units.length) {
       const u1 = units[0], run = u1.images.find((i) => i.slot === u1.active);
       copyForm(s, body, p, 'maint:copy', {
-        lead: [settingRow('file', 'Active firmware file', '', { v: imageFile(run) || 'Not reported', mono: true }), settingRow('ver', 'Active firmware version', '', { v: (run && run.version) || 'Not reported', mono: true })],
+        lead: [settingRow('file', 'Active firmware file', { v: imageFile(run) || 'Not reported', mono: true }), settingRow('ver', 'Active firmware version', { v: (run && run.version) || 'Not reported', mono: true })],
         ops: opts.firmware, accept: '.bin,.ros,application/octet-stream', swap: swapFields(s, units),
         word: (v) => ({ update: 'Update firmware', backup: 'Backup firmware', swap: 'Swap image' })[v.op],
         warn: (v) => (v.op === 'update' ? { explain: 'The file goes into the image the switch is not running and starts after the next reboot. The running image stays as a fallback.' } : null),

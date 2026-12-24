@@ -41,7 +41,6 @@
     if (only === 'cos') {
       const cos = selectInput(COS_OPTS, String(row.defaultCos == null ? 0 : row.defaultCos));
       sec.body.appendChild(field('Default CoS', cos));
-      sec.body.appendChild(el('div', 'card-sub', 'The priority given to frames that arrive without a VLAN tag. 7 is the highest.'));
       const one = applyActions('Apply');
       one.apply.addEventListener('click', (e) => {
         if (Number(cos.value) === row.defaultCos) { toast('Nothing changed.', 'ok'); return; }
@@ -53,7 +52,6 @@
     }
     sec.body.appendChild(field('QoS state', trust));
     if (only === 'trust') {
-      sec.body.appendChild(el('div', 'card-sub', 'With it on, the port uses the priority marked in each frame (basic mode).'));
       const one = applyActions('Apply');
       one.apply.addEventListener('click', (e) => {
         if ((trust.value === '1') === !!row.trust) { toast('Nothing changed.', 'ok'); return; }
@@ -66,9 +64,6 @@
     if (!lagIf) sec.body.appendChild(field('Ingress rate limit (kb/s, 0 = off)', limit));
     sec.body.appendChild(field('Egress shaping rate (kb/s, 0 = off)', shape));
     sec.body.appendChild(field('Egress shaping burst (bytes)', burst));
-    sec.body.appendChild(el('div', 'card-sub', 'Trust lets the port use the priority marked in each frame (basic mode). ' +
-      (lagIf ? 'The shaper holds what goes out to the rate. Rates are 64 kb/s or more. A LAG has no ingress rate limit: set it on its member ports.'
-        : 'The rate limit drops what comes in above the rate. The shaper holds what goes out to the rate. Rates are 64 kb/s or more.')));
     const { actions, apply } = applyActions('Apply');
     apply.addEventListener('click', (e) => {
       if (!qosNumOk(limit, 'The rate limit') || !qosNumOk(shape, 'The shaper rate') || !qosNumOk(burst, 'The burst size')) return;
@@ -111,8 +106,8 @@
 
   // A map as the switch's page has it: one row per value, with a list for
   // what it goes to, four columns of them for the 64 DSCP values, and Restore
-  // Defaults in the heading. spec: { id, title, note, label, key (the value's
-  // field in the rows and the request), rows, outs: [{ field, head, opts }],
+  // Defaults in the heading. spec: { id, title, note (only to say the
+  // map was not reported), label, key (the value's field in the rows and the request), rows, outs: [{ field, head, opts }],
   // optsFor(value), cols, route, extra, restore (the map's name for
   // /api/qos/restore-map) }.
   function qosMapTable(s, body, p, spec) {
@@ -151,7 +146,7 @@
   // the table lists only the values that are changed.
   function qosDscpRemap(s, body, p, spec) {
     const rows = spec.rows || [];
-    qosMapTable(s, body, p, { id: spec.id, title: spec.title, note: rows.length ? spec.note : 'the switch did not report this map', label: 'DSCP', head: 'Ingress DSCP',
+    qosMapTable(s, body, p, { id: spec.id, title: spec.title, note: rows.length ? '' : 'the switch did not report this map', label: 'DSCP', head: 'Ingress DSCP',
       key: 'dscp', rows, cols: spec.outs.length > 1 ? 2 : 4, outs: spec.outs.map((o) => ({ field: o.field, head: o.head, opts: DSCP_OPTS })), optsFor: spec.optsFor,
       route: '/api/qos/dscp-remap', extra: { map: spec.map }, restore: spec.map });
   }
@@ -165,22 +160,18 @@
     // Hidden until on (A5): with iSCSI off, its priority and targets are not drawn.
     const flows = i.flows || [];
     if (gateMoved(s, p, 'iscsi', [!!i.on, flows.length])) return;
-    if (!s._ktReconcile) body.appendChild(subHead('iSCSI', 'With iSCSI on, storage traffic to the targets below gets the priority set here, so it goes ahead of other traffic.').node);
+    if (!s._ktReconcile) body.appendChild(subHead('iSCSI').node);
     const setProf = (field) => (v, btn) => panelWrite('qos', btn, s, '/api/qos/iscsi/profile',
       Object.assign({ vpt: i.vpt, dscp: i.dscp, queue: i.queue }, { [field]: Number(v) }), 'Set');
     mountSettings(body, s, p, 'qos:iscsi', [
-      settingRow('iscsi', 'iSCSI status', 'Gives storage traffic its own priority.',
-        toggleCell(!!i.on, (btn) => panelWrite('qos', btn, s, '/api/qos/iscsi', { on: !i.on }, (i.on ? 'Turn off' : 'Turn on') + ' iSCSI'), { label: 'iSCSI status' }))
+      settingRow('iscsi', 'iSCSI status', toggleCell(!!i.on, (btn) => panelWrite('qos', btn, s, '/api/qos/iscsi', { on: !i.on }, (i.on ? 'Turn off' : 'Turn on') + ' iSCSI'), { label: 'iSCSI status' }))
     ].concat(!i.on ? [] : [
-      settingRow('iscsi-vpt', 'VPT assignment', 'The 802.1p priority (VPT) given to tagged iSCSI frames.',
-        { cellNode: numberSet(i.vpt, 0, 7, setProf('vpt'), 'VPT assignment'), sig: 'v:' + i.vpt }),
-      settingRow('iscsi-dscp', 'DSCP assignment', 'The DSCP value given to iSCSI frames.',
-        { cellNode: numberSet(i.dscp, 0, 63, setProf('dscp'), 'DSCP assignment'), sig: 'd:' + i.dscp }),
-      settingRow('iscsi-queue', 'Queue assignment', 'The queue iSCSI frames go out on. The switch\u2019s default is 7.',
-        { cellNode: selectSet(QUEUE_OPTS, String(i.queue), setProf('queue'), 'iSCSI queue'), sig: 'q:' + i.queue })
+      settingRow('iscsi-vpt', 'VPT assignment', { cellNode: numberSet(i.vpt, 0, 7, setProf('vpt'), 'VPT assignment'), sig: 'v:' + i.vpt }),
+      settingRow('iscsi-dscp', 'DSCP assignment', { cellNode: numberSet(i.dscp, 0, 63, setProf('dscp'), 'DSCP assignment'), sig: 'd:' + i.dscp }),
+      settingRow('iscsi-queue', 'Queue assignment', { cellNode: selectSet(QUEUE_OPTS, String(i.queue), setProf('queue'), 'iSCSI queue'), sig: 'q:' + i.queue })
     ]));
     if (!i.on) {
-      if (!s._ktReconcile) body.appendChild(offNote('Turn on iSCSI to set its priority and the targets it serves', [flows.length && nOf(flows.length, 'target')]));
+      if (!s._ktReconcile) body.appendChild(offNote([flows.length && nOf(flows.length, 'target')]));
       return;
     }
     if (!s._ktReconcile) body.appendChild(subHead('iSCSI Flow Table', '', s.target ? [restoreBtn('Restore Default Flows', 'Removes every target added by hand and puts back the switch’s own: TCP 860 and 3260 at any address.',
@@ -231,12 +222,10 @@
     // .253 refuses changes to these tables outside advanced mode, so the
     // forms and delete buttons show only in it.
     const edit = mode === 'advanced';
-    sub('QoS Advanced Mode', edit ? 'Class maps, policers and policy maps are in use while the mode is Advanced.'
-      : 'Class maps, policers and policy maps are used, and can be changed, only with the mode set to Advanced. The mode is ' + (QOS_MODE_WORDS[mode] || 'not Advanced') + ' now.');
+    sub('QoS Advanced Mode', edit ? '' : 'The mode is ' + (QOS_MODE_WORDS[mode] || 'not Advanced') + ' now.');
     if (d.advancedPortsTrusted != null) {
       mountSettings(body, s, p, 'qos:adv-global', [
-        settingRow('ports-trusted', 'Ports with no policy map', 'In advanced mode, a port with no policy map bound trusts the marks frames carry, or ignores them.',
-          toggleCell(!!d.advancedPortsTrusted, (btn) => panelWrite('qos', btn, s, '/api/qos/ports-trusted', { on: !d.advancedPortsTrusted },
+        settingRow('ports-trusted', 'Ports with no policy map', toggleCell(!!d.advancedPortsTrusted, (btn) => panelWrite('qos', btn, s, '/api/qos/ports-trusted', { on: !d.advancedPortsTrusted },
             (d.advancedPortsTrusted ? 'Stop trusting' : 'Trust') + ' ports with no policy map'),
             { label: 'Trust ports with no policy map', disabled: !edit && !d.advancedPortsTrusted }))
       ]);
@@ -249,7 +238,7 @@
     const aggs = policers.filter((x) => x.type === 'aggregate');
 
     // ---- aggregate policers ----
-    sub('Aggregate Policer Table', 'A policer caps the traffic of the classes that use it at a rate. An aggregate policer is shared by every class it is given to.');
+    sub('Aggregate Policer Table');
     if (policers.length) {
       mountInto(body, s, p, 'qos:policers', ['Aggregate policer name', 'Type', 'Ingress CIR', 'Exceed action', ''], policers.map((x) => ({
         key: 'p:' + x.index,
@@ -272,7 +261,7 @@
     }
 
     // ---- class maps ----
-    sub('Class Mapping Table', 'A class map picks out traffic by the ACLs it matches. ACLs are made under Access Control.');
+    sub('Class Mapping Table');
     if (classes.length) {
       mountInto(body, s, p, 'qos:classes', ['Class map name', 'ACLs', ''], classes.map((c) => ({
         key: 'c:' + c.index,
@@ -282,7 +271,7 @@
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No class map is set up.'));
     if (!s._ktReconcile && edit) {
-      if (!acls.length) body.appendChild(el('div', 'card-sub', 'Make an ACL under Access Control first: a class map matches traffic by ACL.'));
+      if (!acls.length) body.appendChild(el('div', 'card-sub', 'There is no ACL yet.'));
       else {
         const name = textInput('', 'voice'); name.size = 16; name.autocomplete = 'off';
         const aclOpts = acls.map((x) => ({ label: x.name, value: x.name }));
@@ -298,7 +287,7 @@
     }
 
     // ---- policy maps ----
-    sub('Policy Table', 'A policy map holds class maps in order and says what to do with each one’s traffic. Bind it to ports below.');
+    sub('Policy Table');
     const portsOf = {};
     for (const b of a.bindings || []) (portsOf[b.policy] = portsOf[b.policy] || []).push(portNameOf(s, b.ifIndex));
     if (policies.length) {
@@ -320,7 +309,7 @@
     const members = [];
     for (const x of policies) for (const m of x.classes.slice().sort((i, j) => i.priority - j.priority)) members.push({ policy: x, m });
     if (policies.length) {
-      sub('Policy Class Map Table', 'The class maps in each policy map, in order, and what each does. A class map can be in one policy map.');
+      sub('Policy Class Map Table');
       if (members.length) {
         mountInto(body, s, p, 'qos:policy-classes', ['Policy name', 'Class map name', 'Action type', 'Aggregate policer', ''], members.map(({ policy, m }) => {
           const c = classBy[m.class] || {};
@@ -353,7 +342,7 @@
       if (edit) {
         const ports = d.ports || [];
         if (ports.length) {
-          sub('Policy Binding Table', 'The policy map a port applies to the traffic coming in.');
+          sub('Policy Binding Table');
           const pName = (n) => (policyBy[n] ? policyBy[n].name : 'None');
           const open = (ids) => {
             const pm = choicePick([{ label: 'None', value: '0' }].concat(policies.map((x) => ({ label: x.name, value: String(x.index) }))), String((ports.find((x) => x.ifIndex === ids[0]) || {}).policyIn || 0), 'Input policy');
@@ -374,7 +363,7 @@
   function qosVlanRates(s, body, p, rates) {
     if (!rates) return;
     if (gateMoved(s, p, 'vlanrates', !!rates.length)) return;
-    if (!s._ktReconcile) body.appendChild(subHead('VLAN Ingress Rate Limit Table', 'Caps the traffic coming in on a VLAN, across every port in it.').node);
+    if (!s._ktReconcile) body.appendChild(subHead('VLAN Ingress Rate Limit Table').node);
     const form = (r) => {
       const ids = ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((n) => n > 0);
       const vlan = r ? el('span', null, vlanLabel(s, r.vlan)) : selectInput(ids.map((v) => ({ label: vlanLabel(s, v), value: String(v) })), String(ids[0]));
@@ -479,11 +468,9 @@
     const a = d.advanced || {};
     const advKept = [(a.classes || []).length && nOf((a.classes || []).length, 'class map'), (a.policers || []).length && nOf((a.policers || []).length, 'policer'),
       (a.policies || []).length && nOf((a.policies || []).length, 'policy map'), polMoved && nOf(polMoved, 'out of profile DSCP value') + ' changed'];
-    const hidden = !qosOn ? { lead: 'Set the mode to Basic or Advanced to see the trust, the queue maps and the DSCP maps',
-      kept: [cosMoved && nOf(cosMoved, 'CoS value') + ' sent to another queue', dscpMoved && nOf(dscpMoved, 'DSCP value') + ' sent to another queue',
-        ovMoved && nOf(ovMoved, 'DSCP override') , ...advKept] }
-      : basic ? { lead: 'Set the mode to Advanced to see the class maps, policers and policy maps', kept: advKept }
-        : adv ? { lead: 'Set the mode to Basic to see the DSCP override map', kept: [ovMoved && nOf(ovMoved, 'DSCP override')] } : null;
+    const hidden = !qosOn ? [cosMoved && nOf(cosMoved, 'CoS value') + ' sent to another queue', dscpMoved && nOf(dscpMoved, 'DSCP value') + ' sent to another queue',
+      ovMoved && nOf(ovMoved, 'DSCP override'), ...advKept]
+      : basic ? advKept : adv ? [ovMoved && nOf(ovMoved, 'DSCP override')] : null;
     if (gateMoved(s, p, 'qos', hidden)) return;
     if (d.mode == null) {
       if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report its QoS mode.'));
@@ -492,46 +479,40 @@
       // Congestion Avoidance pages, in its order.
       sub('QoS Properties', '');
       mountSettings(body, s, p, 'qos:global', [
-        settingRow('mode', 'QoS mode', 'Disable sends everything to one queue. Basic sorts each frame by the value it trusts. Advanced also uses the class maps and policy maps listed under QoS Advanced Mode.',
-          { cellNode: choiceSet(Object.keys(QOS_MODE_WORDS).map((k) => ({ label: QOS_MODE_WORDS[k], value: k })), d.mode,
+        settingRow('mode', 'QoS mode', { cellNode: choiceSet(Object.keys(QOS_MODE_WORDS).map((k) => ({ label: QOS_MODE_WORDS[k], value: k })), d.mode,
             (v, btn) => panelWrite('qos', btn, s, '/api/qos/mode', { mode: v }, 'Change the QoS mode'), 'QoS mode'), sig: 'm:' + d.mode })
       ]);
       if (qosOn) {
         sub('Global Settings', '');
         mountSettings(body, s, p, 'qos:trust', [
-          settingRow('trust', 'Trust mode', 'Which mark in a frame picks its queue: its 802.1p priority (CoS) or its IP priority (DSCP).',
-            { cellNode: choiceSet(Object.keys(QOS_TRUST_WORDS).map((k) => ({ label: QOS_TRUST_WORDS[k], value: k })), nowTrust || '',
+          settingRow('trust', 'Trust mode', { cellNode: choiceSet(Object.keys(QOS_TRUST_WORDS).map((k) => ({ label: QOS_TRUST_WORDS[k], value: k })), nowTrust || '',
               (v, btn) => panelWrite('qos', btn, s, '/api/qos/trust', { trust: v }, 'Change the trust mode'), 'Trust mode'), sig: 't:' + d.mode + nowTrust })
         ].concat(!overrideShown ? [] : [
           // Override works only in basic mode with the trust on DSCP (A5: shown only then, or while it is on).
-          settingRow('override', 'Override ingress DSCP', 'Rewrites the DSCP value of frames coming in, using the DSCP override table below.',
-            toggleCell(!!d.dscpOverride, (btn) => panelWrite('qos', btn, s, '/api/qos/dscp-override', { on: !d.dscpOverride },
+          settingRow('override', 'Override ingress DSCP', toggleCell(!!d.dscpOverride, (btn) => panelWrite('qos', btn, s, '/api/qos/dscp-override', { on: !d.dscpOverride },
               (d.dscpOverride ? 'Turn off' : 'Turn on') + ' Override ingress DSCP'), { label: 'Override ingress DSCP' }))
         ]));
         sub('Queue', '');
         const qs = (sched && sched.queues) || [];
         if (!qs.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not report how its queues are scheduled.')); } else {
           qosQueueTable(s, body, p, qs);
-          if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Queue 1 has the lowest priority, queue 8 has the highest priority.'));
         }
       }
       sub('TCP Congestion Avoidance', '');
       mountSettings(body, s, p, 'qos:tcp', [
-        settingRow('tcp', 'TCP congestion avoidance', 'Drops TCP frames early and at random as queues fill, so TCP senders slow down before a queue overflows. A change takes effect at the next restart.' +
-          (d.tcpCongestion && d.tcpCongestion.on !== d.tcpCongestion.afterReboot ? ' It is ' + (d.tcpCongestion.on ? 'on' : 'off') + ' until then.' : ''),
-          !d.tcpCongestion ? { v: 'Not reported' } : toggleCell(!!d.tcpCongestion.afterReboot, (btn) => panelWrite('qos', btn, s, '/api/qos/tcp-congestion',
-            { on: !d.tcpCongestion.afterReboot }, (d.tcpCongestion.afterReboot ? 'Turn off' : 'Turn on') + ' TCP congestion avoidance'), { label: 'TCP congestion avoidance' }))
+        settingRow('tcp', 'TCP congestion avoidance', !d.tcpCongestion ? { v: 'Not reported' } : toggleCell(!!d.tcpCongestion.afterReboot, (btn) => panelWrite('qos', btn, s, '/api/qos/tcp-congestion',
+            { on: !d.tcpCongestion.afterReboot }, (d.tcpCongestion.afterReboot ? 'Turn off' : 'Turn on') + ' TCP congestion avoidance'), { label: 'TCP congestion avoidance' }), !d.tcpCongestion || d.tcpCongestion.on === d.tcpCongestion.afterReboot ? ''
+          : 'It is ' + (d.tcpCongestion.on ? 'on' : 'off') + ' until the switch restarts.')
       ]);
     }
 
     // ---- the queue maps ----
     const dscp = d.dscpMap || [];
-    const queueNote = 'Queue 1 has the lowest priority, queue 8 has the highest priority.';
     if (qosOn) {
       const outs = [{ field: 'queue', head: 'Output Queue', opts: QUEUE_OPTS }];
-      qosMapTable(s, body, p, { id: 'qos:cos', title: 'CoS/802.1p to Queue', note: queueNote, label: '802.1p', head: '802.1p', key: 'cos', rows: d.cosMap || [], outs,
+      qosMapTable(s, body, p, { id: 'qos:cos', title: 'CoS/802.1p to Queue', label: '802.1p', head: '802.1p', key: 'cos', rows: d.cosMap || [], outs,
         route: '/api/qos/cos-map', restore: 'cos' });
-      qosMapTable(s, body, p, { id: 'qos:dscp', title: 'DSCP to Queue', note: dscp.length ? queueNote : 'the switch did not report its DSCP map', label: 'DSCP', head: 'Ingress DSCP',
+      qosMapTable(s, body, p, { id: 'qos:dscp', title: 'DSCP to Queue', note: dscp.length ? '' : 'the switch did not report its DSCP map', label: 'DSCP', head: 'Ingress DSCP',
         key: 'dscp', rows: dscp, cols: 4, outs, route: '/api/qos/dscp-map', restore: 'dscp' });
     }
 
@@ -541,13 +522,11 @@
 
     // ---- DSCP override (basic mode) ----
     if (basic) qosDscpRemap(s, body, p, { title: 'DSCP Override Table', id: 'qos:override', map: 'override', rows: d.dscpOverrideMap,
-      outs: [{ field: 'to', head: 'Egress DSCP' }],
-      note: 'With Override ingress DSCP on, a frame coming in with a DSCP value leaves with the one set for it here.' });
+      outs: [{ field: 'to', head: 'Egress DSCP' }] });
 
     // ---- Out of profile DSCP (advanced mode) ----
     if (adv) qosDscpRemap(s, body, p, { title: 'Out of Profile DSCP Mapping', id: 'qos:policed', map: 'policed', rows: d.policedDscpMap,
       outs: [{ field: 'exceed', head: 'When it exceeds' }, { field: 'violate', head: 'When it violates' }],
-      note: 'A policer set to remark gives traffic over its rate the DSCP value set here. The switch remarks only to a value that goes to the same queue.',
       // .253 refuses a remark into another queue, so offer only the values
       // in the same queue as the one picked (the DSCP to queue map).
       optsFor: (v) => {
@@ -558,5 +537,5 @@
 
     // ---- class maps, policers and policy maps ----
     if (adv) qosAdvanced(s, body, p, d);
-    if (hidden && !s._ktReconcile) body.appendChild(offNote(hidden.lead, hidden.kept));
+    if (hidden && !s._ktReconcile) body.appendChild(offNote(hidden));
   }

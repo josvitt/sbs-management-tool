@@ -31,10 +31,8 @@
     if (cur && vids.indexOf(cur) < 0) vids.push(cur);
     const opts = [{ value: '0', label: 'None' }].concat(vids.map((v) => ({ value: String(v), label: vlanLabel(s, v) })));
     mountSettings(body, s, p, 'rspan:vlan', [
-      settingRow('rspan', 'RSPAN VLAN', 'The VLAN that carries mirrored traffic between switches for a remote mirroring session. A VLAN must be in VLAN Settings before it can be chosen.' +
-        (mgmt ? ' VLAN ' + mgmt + ' is left out: this app reaches the switch through it.' : ''),
-        cur == null ? { v: 'Not reported' } : { cellNode: selectSet(opts, String(cur || 0),
-          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/rspan-vlan', { vlan: Number(v) }, 'Set the RSPAN VLAN'), 'RSPAN VLAN'), sig: 'rspan:' + cur + ':' + vids.join(',') })
+      settingRow('rspan', 'RSPAN VLAN', cur == null ? { v: 'Not reported' } : { cellNode: selectSet(opts, String(cur || 0),
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/rspan-vlan', { vlan: Number(v) }, 'Set the RSPAN VLAN'), 'RSPAN VLAN'), sig: 'rspan:' + cur + ':' + vids.join(',') }, mgmt ? 'VLAN ' + mgmt + ' is left out: this app reaches the switch through it.' : '')
     ]);
   }
 
@@ -61,8 +59,7 @@
           { pill: r.overloading ? 'warn' : 'ok', v: r.overloading ? 'Overloading' : 'Not Overloading' },
           { cellNode: actGroup([actBtn('Details', () => openLldpOvlDetails(s, r), null, 'The TLV groups this port sends and their sizes')]), sig: 'd' }]
       })));
-      box.appendChild(el('div', 'card-sub', ports.length ? 'An LLDP frame holds about 1500 bytes. When the TLVs a port is set to send do not fit, the switch leaves out the groups that come last and the port shows Overloading.'
-        : 'The switch reported no ports.'));
+      box.appendChild(el('div', 'card-sub', ports.length ? '' : 'The switch reported no ports.'));
     });
   }
 
@@ -105,6 +102,6 @@
             { pill: r.state === 'bidirectional' ? 'ok' : 'idle', v: UDLD_NBR_STATE[r.state] || lldpNA(r.state) },
             { v: lldpNA(r.expiresSec) }, { v: lldpNA(r.messageTimeSec) }]
         })), { filter: [{ label: 'Interface Name', kind: 'select' }] });
-      if (!list.length) box.appendChild(el('div', 'card-sub', 'No UDLD neighbor. A port lists the switch at its other end once UDLD runs on both ends of the link (UDLD Interface Settings).'));
+      if (!list.length) box.appendChild(el('div', 'card-sub', 'No UDLD neighbor.'));
     });
   }

@@ -593,7 +593,6 @@
             { v: flags, mono: true }, { v: i.icmpType == null ? '' : String(i.icmpType) }, { v: i.icmpCode == null ? '' : String(i.icmpCode) }, other],
         [{ cellNode: acts, sig: 'acts' }]) };
     }));
-    if (!s._ktReconcile && family !== 'mac') body.appendChild(el('div', 'card-sub set-foot', 'Flag Set shows the flags in this order: Urg, Ack, Psh, Rst, Syn, Fin. Set is 1, unset is 0 and don’t care is x.'));
   }
 
   // ---------- ACL Binding (VLAN) and ACL Binding (Port) ----------
@@ -688,9 +687,6 @@
           [{ cellNode: actGroup([actBtn('Edit', () => openAclVlanForm(s, name), null, 'Change the lists of VLAN ' + name), off(ifx, 'VLAN ' + name)]), sig: 'b' }]) };
       }), { editMany: (keys) => { const ifxs = bound.map(([k]) => k).filter((k) => keys.includes('bv:' + k)).map((k) => Number(k.split('.')[0])); openAclBinds(s, ifxs, ifxs.map((i) => portNameOf(s, i).replace(/^vlan\s*/i, '')), true); } });
       return;
-    }
-    if (!s._ktReconcile) {
-      body.appendChild(el('div', 'card-sub', 'A port can have a QoS policy or an access list, but not both. The default action, Deny Any, drops everything the rules of a list do not mention; Permit Any passes it on.'));
     }
     const cols = ['Interface', 'MAC ACL', 'IPv4 ACL', 'IPv6 ACL', 'Default Action', 'MAC ACL', 'IPv4 ACL', 'IPv6 ACL', 'Default Action', ''];
     mountInto(body, s, p, 'aclbind:port', cols, portLagIfxs(s).map((ifx) => {
@@ -1351,8 +1347,6 @@
     match.body.appendChild(field('Source', src.wrap));
     match.body.appendChild(field('Destination', dst.wrap));
     // MAC lists: a prefix of 48 is one device, 24 is every device of one maker.
-    const macHint = el('div', 'card-sub', 'The number after / is how many bits must match: 48 is one device, 24 is every device from one maker.');
-    match.body.appendChild(macHint);
     const vlanIn = el('input'); vlanIn.type = 'number'; vlanIn.min = '1'; vlanIn.max = '4094'; vlanIn.placeholder = 'any';
     if (init.vlan != null) vlanIn.value = String(init.vlan);
     const vlanField = field('VLAN', vlanIn);
@@ -1366,7 +1360,6 @@
     const dstPort = portRange('destination', init.dstPort);
     portsSec.body.appendChild(field('Source port', srcPort.wrap));
     portsSec.body.appendChild(field('Destination port', dstPort.wrap));
-    portsSec.body.appendChild(el('div', 'card-sub', 'Leave a port blank for any port. Fill in both boxes for a range.'));
     form.appendChild(portsSec.sec);
 
     // --- Section: ICMP type and code (ICMP only). Blank is any. ---
@@ -1377,8 +1370,6 @@
     if (init.icmpCode != null) icmpCodeIn.value = String(init.icmpCode);
     icmpSec.body.appendChild(field('Type', icmpTypeIn));
     icmpSec.body.appendChild(field('Code', icmpCodeIn));
-    const icmpHint = el('div', 'card-sub', '');
-    icmpSec.body.appendChild(icmpHint);
     form.appendChild(icmpSec.sec);
 
     // --- Section: TCP flags (only for TCP). Each flag is tri-state: Set (must
@@ -1412,14 +1403,12 @@
       const mac = family === 'mac';
       if (mac) protoSel.value = 'any';
       protoField.style.display = mac ? 'none' : '';
-      macHint.style.display = mac ? '' : 'none';
       vlanField.style.display = mac ? '' : 'none';
       const pv = protoSel.value;
       protoNumField.style.display = pv === 'num' ? '' : 'none';
       portsSec.sec.style.display = (pv === 'tcp' || pv === 'udp') ? '' : 'none';
       icmpSec.sec.style.display = pv === 'icmp' ? '' : 'none';
       flagsSec.sec.style.display = pv === 'tcp' ? '' : 'none';
-      icmpHint.textContent = family === 'ipv6' ? 'For example type 128 is echo request (ping) and 135 is neighbor solicitation.' : 'For example type 8 is echo request (ping) and 0 is echo reply.';
     };
     protoSel.addEventListener('change', syncVisible);
     syncVisible();

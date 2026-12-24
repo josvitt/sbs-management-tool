@@ -59,24 +59,21 @@
     if (!d) return;
     if (!s._ktReconcile && d.telephonyOui != null) {
       body.appendChild(el('div', 'card-sub', 'Telephony OUI is currently ' + (d.telephonyOui ? 'enabled' : 'disabled') +
-        '. Auto Smartport and Telephony OUI are mutually exclusive.'));
+        '.'));
     }
     const set = (payload, what) => (v, btn) => panelWrite('smartport', btn, s, '/api/smartport/properties', payload(v), what);
     const learning = ['cdp', 'lldp'].filter((k) => d.learning && d.learning[k]);
     const detect = SPT_DETECT.filter((t) => { const x = (d.types || []).find((y) => y.type === t); return x && x.status === 'enabled'; });
     mountSettings(body, s, p, 'spt:props', [
-      settingRow('admin', 'Administrative Auto Smartport', 'Enable by Auto Voice VLAN turns Auto Smartport on while the Auto Voice VLAN is on.',
-        d.admin == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Disable', value: 'disabled' }, { label: 'Enable', value: 'enabled' },
+      settingRow('admin', 'Administrative Auto Smartport', d.admin == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Disable', value: 'disabled' }, { label: 'Enable', value: 'enabled' },
           { label: 'Enable by Auto Voice VLAN', value: 'controlled' }], d.admin, set((v) => ({ admin: v }), 'Set Auto Smartport'), 'Administrative Auto Smartport',
           { confirm: { danger: true, confirmText: 'Tap again to set it', explain: 'Turning Auto Smartport on runs a macro on every port whose device it knows, the uplink to another switch included. That can change the uplink and cut this app off from the switch.' } }), sig: 'adm:' + d.admin }),
-      settingRow('oper', 'Operational Auto Smartport', '', { v: onWord(d.oper) }),
-      settingRow('learning', 'Auto Smartport Device Detection Method', 'How Auto Smartport learns what is on each port.',
-        { cellNode: checksSet([{ label: 'CDP', value: 'cdp' }, { label: 'LLDP', value: 'lldp' }], learning,
+      settingRow('oper', 'Operational Auto Smartport', { v: onWord(d.oper) }),
+      settingRow('learning', 'Auto Smartport Device Detection Method', { cellNode: checksSet([{ label: 'CDP', value: 'cdp' }, { label: 'LLDP', value: 'lldp' }], learning,
           set((v) => ({ learning: { cdp: v.indexOf('cdp') >= 0, lldp: v.indexOf('lldp') >= 0 } }), 'Set the detection method'), 'Auto Smartport Device Detection Method'), sig: 'learn:' + learning.join(',') }),
-      settingRow('cdp', 'Operational CDP Status', '', { v: onWord(d.cdpOn) }),
-      settingRow('lldp', 'Operational LLDP Status', '', { v: onWord(d.lldpOn) }),
-      settingRow('detect', 'Auto Smartport Device Detection', 'The kinds of device Auto Smartport sets a port up for when it finds one.',
-        { cellNode: checksSet(SPT_DETECT.map((t) => ({ label: sptWord(t), value: t })), detect,
+      settingRow('cdp', 'Operational CDP Status', { v: onWord(d.cdpOn) }),
+      settingRow('lldp', 'Operational LLDP Status', { v: onWord(d.lldpOn) }),
+      settingRow('detect', 'Auto Smartport Device Detection', { cellNode: checksSet(SPT_DETECT.map((t) => ({ label: sptWord(t), value: t })), detect,
           set((v) => { const o = {}; for (const t of SPT_DETECT) o[t] = v.indexOf(t) >= 0; return { detect: o }; }, 'Set the devices Auto Smartport detects'),
           'Auto Smartport Device Detection', { confirm: { danger: true, confirmText: 'Tap again to set it', explain: 'While Auto Smartport is on, a device type turned on here gets its macro on every port where one is found, an uplink to another switch included.' } }), sig: 'det:' + detect.join(',') })
     ]);
@@ -116,7 +113,6 @@
       restore.addEventListener('click', (e) => panelWrite('smartport', e.currentTarget, s, '/api/smartport/type', { type: t.type, restore: true },
         'Restore the ' + sptWord(t.type) + ' macro parameters', closePopoutOf(pane)));
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'Auto Smartport applies the macro again to the ports it gave this type. Ports set to this type by hand keep what they have.'));
     } };
   }
 
@@ -169,7 +165,6 @@
         panelWrite('smartport', e.currentTarget, s, '/api/smartport/interface', body, 'Change Smartport on ' + name, closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'A type picked here is applied at once and kept when the link goes down. Persistent keeps the type Auto Smartport gave the port when the device goes away.'));
     } };
   }
 
@@ -183,8 +178,7 @@
     if (!s._ktReconcile) {
       const ctl = onceSet(SPT_REAPPLY, (v, btn) => panelWrite('smartport', btn, s, '/api/smartport/reapply', { which: v }, 'Reapply the Smartport macros'), 'Reapply Smartport Macro',
         { explain: 'The macro runs again on those ports, an uplink to another switch included, which can cut this app off from the switch.' });
-      mountSettings(body, s, p, 'spt:reapply', [settingRow('reapply', 'Reapply Smartport Macro',
-        'Runs the macro again on the ports of these types, so they join VLANs made since it last ran.', { cellNode: ctl, sig: 'reapply' })]);
+      mountSettings(body, s, p, 'spt:reapply', [settingRow('reapply', 'Reapply Smartport Macro', { cellNode: ctl, sig: 'reapply' })]);
       if (d.oper != null) body.appendChild(el('div', 'card-sub', 'The operational Auto Smartport status is ' + (d.oper ? 'enabled' : 'disabled') + '.'));
       body.appendChild(subHead('Interface Settings Table', '').node);
     }

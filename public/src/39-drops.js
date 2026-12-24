@@ -24,13 +24,11 @@
 
   // A card whose layout is one note or one table: a change between the two
   // is structural (B2), the rows themselves reconcile in place.
-  function noteOrTable(s, body, p, rows, empty, lead, mount, reset) {
+  function noteOrTable(s, body, p, rows, empty, mount, reset) {
     const shape = rows.length ? 't' : '';
     if (s._ktReconcile && p._ntShape !== shape) { s._ktStructural = true; return; }
     p._ntShape = shape;
     if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', empty)); return; }
-    if (lead && !s._ktReconcile) p._ntLead = body.appendChild(el('div', 'card-sub', lead));
-    else if (lead && p._ntLead.textContent !== lead) p._ntLead.textContent = lead;   // Port Utilization's names the time between reads
     if (reset && s.target && !s._ktReconcile) body.appendChild(subHead('Counters', '', [reset()]).node);
     mount();
   }
@@ -67,7 +65,6 @@
     }).filter((r) => r.sent || r.dropped)
       .sort((a, b) => (b.dropped > 0) - (a.dropped > 0) || a.ifIndex - b.ifIndex);
     noteOrTable(s, body, p, rows, 'No port has sent anything since the switch started.',
-      'Packets each port sent and dropped on the way out, counted since the switch started. A drop means a queue was full: more traffic was headed out of the port than it could send. Queue 8 is the highest priority.',
       () => mountInto(body, s, p, 'watch:queues', ['Port', 'Sent', 'Dropped', 'Share dropped', 'Queues that dropped'], rows.map((r) => {
         const share = r.sent + r.dropped ? r.dropped / (r.sent + r.dropped) : 0;
         const which = r.queues.filter((q) => q.droppedPackets > 0).map((q) => 'Q' + q.queue + ' ' + grouped(q.droppedPackets));
@@ -102,7 +99,6 @@
     if (!d) return;
     const rows = (d.storm || []).filter((r) => r.droppedBytes > 0 || r.lastDrop).sort(byIfIndex);
     noteOrTable(s, body, p, rows, 'Storm control has dropped nothing since the switch started.',
-      'Traffic storm control held back on each port because it came in faster than the limit set for it, counted since the switch started. The limits are set per port on Security > Port Security, or in its Security tab.',
       () => mountInto(body, s, p, 'watch:storm', ['Port', 'Traffic', 'Bytes passed', 'Dropped', 'Last drop'], rows.map((r) => ({
         key: 'st:' + r.ifIndex + ':' + r.traffic,
         cells: [{ v: portNameOf(s, r.ifIndex) }, { v: STORM_TRAFFIC_WORDS[r.traffic] || sentenceCase(r.traffic || '') },
@@ -132,7 +128,6 @@
     const rows = (d.poe || []).filter((x) => x.powerMw > 0 || x.negotiatedMw > 0 || (x.bt && poeBtFaults(x.bt).length) || poeFaultAt(x.detection, portLinkUp(s, x.port)))
       .sort((a, b) => a.port - b.port);
     noteOrTable(s, body, p, rows, (d.poe || []).length ? 'No port is drawing PoE power, and none has counted a fault.' : 'This switch reports no PoE ports.',
-      'Ports drawing power or with a fault. Allocated is the power the switch set aside for the device: agreed with it over LLDP or CDP, or by its class when there was no negotiation. Faults are counted since the switch started.',
       () => mountInto(body, s, p, 'watch:poe', ['Port', 'Status', 'Allocated (negotiated)', 'Drawing', 'Class'], rows.map((x) => {
         const fault = poeFaultAt(x.detection, portLinkUp(s, x.port));
         const faults = x.bt ? poeBtFaults(x.bt) : [];
@@ -203,7 +198,7 @@
     if (s._ktReconcile && (p._sfpShape || '') !== shape) { s._ktStructural = true; return; }
     p._sfpShape = shape;
     if (!rows.length) return;
-    section('Optical Module Status', nOf(rows.length, 'module') + ' plugged in. One with no link or no diagnostics shows no readings.');
+    section('Optical Module Status', nOf(rows.length, 'module') + ' plugged in.');
     mountInto(body, s, p, 'sfp', ['Port', 'Module'].concat(SFP_READINGS.map(([, t]) => t)), rows.map((r) => ({
       key: 'sfp:' + r.ifIndex,
       cells: [{ v: r.port || portNameOf(s, r.ifIndex) }, { v: sfpModuleWords(r.module) }].concat(SFP_READINGS.map(([k]) => sfpReadingCell(r[k])))
@@ -237,7 +232,7 @@
     if (!pools.length && !routes.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch reports no hardware table use.')); return; }
     const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
     if (pools.length) {
-      sub('Rule space (TCAM)', 'Access lists, QoS rules and routes are held in a fixed amount of fast memory. When a pool is full, the switch refuses a new rule.');
+      sub('Rule space (TCAM)');
       mountInto(body, s, p, 'watch:tcam', ['Used for', 'In use', 'Set by configuration'], pools.map((r) => ({
         key: 'tc:' + r.profile + ':' + r.pool,
         cells: [{ v: TCAM_POOL_WORDS[r.pool] || sentenceCase(r.pool || '') }, useCell(r.inUse, r.size),
@@ -245,7 +240,7 @@
       })));
     }
     if (routes.length) {
-      sub('Routes', 'How many routes of each kind the switch holds, and the most it can.');
+      sub('Routes');
       mountInto(body, s, p, 'watch:routes', ['Kind', 'In use', 'In hardware'], routes.map((r) => ({
         key: 'rt:' + r.type,
         cells: [{ v: ROUTE_TYPE_WORDS[r.type] || sentenceCase(r.type || '') }, useCell(r.inUse, r.max), useCell(r.inUseHw, r.maxHw)]

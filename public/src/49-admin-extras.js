@@ -21,7 +21,7 @@
   const adminxWrite = (s, btn, url, payload, failLabel, onApplied) => panelWrite('adminextras', btn, s, url, payload, failLabel, onApplied);
 
   // A setting row whose fields change together (formSet).
-  const adminxFormRow = (key, title, desc, tab, sig) => settingRow(key, title, desc, { cellNode: formSet(tab), sig });
+  const adminxFormRow = (key, title, tab, sig) => settingRow(key, title, { cellNode: formSet(tab), sig });
 
   // A part the switch does not answer: say so in place of the card's rows.
   function adminxMissing(s, body, what) {
@@ -46,7 +46,6 @@
         adminxWrite(s, e.currentTarget, '/api/bluetooth', { pin: box.value }, 'Set the Bluetooth PIN', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'A phone or laptop pairing with the switch over Bluetooth asks for this PIN. The switch never shows it again.'));
     } };
   }
 
@@ -67,7 +66,6 @@
         adminxWrite(s, e.currentTarget, '/api/bluetooth', { deviceName: name }, 'Set the Bluetooth device name', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The name a phone or laptop sees when it looks for the switch over Bluetooth.'));
     } };
   }
 
@@ -100,7 +98,6 @@
         adminxWrite(s, e.currentTarget, '/api/bluetooth', { address: { ip: ip.value.trim(), mask: m } }, 'Set the BT IP address', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'A device paired over Bluetooth reaches the switch’s web page and command line at this address.'));
     } };
   }
 
@@ -112,17 +109,16 @@
     if (!bt) { adminxMissing(s, body, 'a Bluetooth interface'); return; }
     const addr = bt.address ? bt.address.ip + ' / ' + bt.address.mask : 'None';
     mountSettings(body, s, p, 'bt:rows', [
-      settingRow('service', 'Bluetooth service', 'Lets a phone or laptop manage the switch over a Bluetooth dongle plugged into its USB port.',
-        toggleCell(bt.service, (btn) => adminxWrite(s, btn, '/api/bluetooth', { service: !bt.service }, (bt.service ? 'Turn off' : 'Turn on') + ' Bluetooth'),
+      settingRow('service', 'Bluetooth service', toggleCell(bt.service, (btn) => adminxWrite(s, btn, '/api/bluetooth', { service: !bt.service }, (bt.service ? 'Turn off' : 'Turn on') + ' Bluetooth'),
           { label: 'Bluetooth service' })),
-      adminxFormRow('pin', 'PIN', 'The 4-digit PIN a device gives to pair with the switch. The switch never shows it.', btPinTab(s), 'pin'),
-      adminxFormRow('name', 'Bluetooth device name', 'The name devices see. Default: the switch’s host name.',
+      adminxFormRow('pin', 'PIN', btPinTab(s), 'pin'),
+      adminxFormRow('name', 'Bluetooth device name',
         btNameTab(s, bt), 'name:' + bt.deviceName),
-      settingRow('desc', 'BT interface description', 'A note on the Bluetooth interface.', { cellNode: textSet(bt.description || '',
+      settingRow('desc', 'BT interface description', { cellNode: textSet(bt.description || '',
         (v, btn) => adminxWrite(s, btn, '/api/bluetooth', { description: v }, 'Set the BT interface description'), 'BT interface description', { max: 64 }), sig: 'desc:' + bt.description }),
-      adminxFormRow('addr', 'BT IP interface', 'The switch’s IPv4 address on the Bluetooth link.', btAddressTab(s, bt), 'addr:' + addr),
-      settingRow('dongle', 'Dongle present', 'Whether a Bluetooth dongle is plugged into the switch.', { v: bt.donglePresent ? 'Yes' : 'No' }),
-      settingRow('state', 'State', 'What the Bluetooth link is doing now.', { v: sentenceCase(bt.state || 'Not reported') })
+      adminxFormRow('addr', 'BT IP interface', btAddressTab(s, bt), 'addr:' + addr),
+      settingRow('dongle', 'Dongle present', { v: bt.donglePresent ? 'Yes' : 'No' }),
+      settingRow('state', 'State', { v: sentenceCase(bt.state || 'Not reported') })
     ]);
   }
 
@@ -151,7 +147,6 @@
       if (c.keyIdSet) actions.insertBefore(actBtnConfirm('Remove key', (e) => adminxWrite(s, e.currentTarget, '/api/dashboard',
         { key: null }, 'Remove the access key', closePopoutOf(pane)), 'danger', 'Take the access key off the switch'), actions.firstChild);
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'Create the key on the dashboard, under your user profile, and enter its ID and secret here. The switch never shows the secret again.'));
     } };
   }
 
@@ -171,8 +166,6 @@
         adminxWrite(s, e.currentTarget, '/api/dashboard', { address: a }, 'Set the dashboard address', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The switch keeps this as ' + (v4 ? 'an IP address' : 'a name') + ', so the new one must be ' + (v4 ? 'an IPv4 address' : 'a name') +
-        ' too. To change to ' + (v4 ? 'a name' : 'an IP address') + ', use cbd address on the switch.'));
     } };
   }
 
@@ -199,34 +192,26 @@
       return adminxWrite(s, btn, '/api/dashboard', { logModules: m }, (on ? 'Turn on ' : 'Turn off ') + what);
     };
     const rows = [
-      settingRow('probe', 'Probe operation', 'The probe finds the devices on this network for Cisco Business Dashboard.',
-        toggleCell(c.probe, (btn) => adminxWrite(s, btn, '/api/dashboard', { probe: !c.probe }, (c.probe ? 'Turn off' : 'Turn on') + ' the probe'), { label: 'Probe operation' })),
-      settingRow('pstatus', 'Probe status', 'Whether the probe is running now.', { v: c.probeActive ? 'Active' : 'Inactive', sig: 'ps:' + c.probeActive }),
-      settingRow('pver', 'Probe version', 'The probe software in this firmware.', { v: c.version || 'Not reported' }),
-      settingRow('level', 'Logging threshold', 'The least severe probe message the switch logs.', { cellNode: selectSet(CBD_LEVELS, c.logLevel,
+      settingRow('probe', 'Probe operation', toggleCell(c.probe, (btn) => adminxWrite(s, btn, '/api/dashboard', { probe: !c.probe }, (c.probe ? 'Turn off' : 'Turn on') + ' the probe'), { label: 'Probe operation' })),
+      settingRow('pstatus', 'Probe status', { v: c.probeActive ? 'Active' : 'Inactive', sig: 'ps:' + c.probeActive }),
+      settingRow('pver', 'Probe version', { v: c.version || 'Not reported' }),
+      settingRow('level', 'Logging threshold', { cellNode: selectSet(CBD_LEVELS, c.logLevel,
         (v, btn) => adminxWrite(s, btn, '/api/dashboard', { logLevel: v }, 'Set the logging threshold'), 'Logging threshold'), sig: 'lvl:' + c.logLevel }),
-      settingRow('modall', 'All module logging', 'Logs from every part of the probe.',
-        toggleCell(allOn, (btn) => setMods(btn, !allOn, CBD_MODULES.map(([k]) => k), 'logging for every module'), { label: 'All module logging' }))
+      settingRow('modall', 'All module logging', toggleCell(allOn, (btn) => setMods(btn, !allOn, CBD_MODULES.map(([k]) => k), 'logging for every module'), { label: 'All module logging' }))
     ];
     for (const [k, word] of CBD_MODULES) {
-      rows.push(settingRow('mod-' + k, word + ' logging', 'Logs from the probe’s ' + word.toLowerCase() + ' module.',
-        toggleCell(mods[k], (btn) => setMods(btn, !mods[k], [k], word.toLowerCase() + ' logging'), { label: word + ' logging' })));
+      rows.push(settingRow('mod-' + k, word + ' logging', toggleCell(mods[k], (btn) => setMods(btn, !mods[k], [k], word.toLowerCase() + ' logging'), { label: word + ' logging' })));
     }
     rows.push(
-      settingRow('conn', 'Dashboard connection', 'Lets the switch connect to a Cisco Business Dashboard. It needs the dashboard’s address and an access key first.',
-        toggleCell(c.connection, (btn) => adminxWrite(s, btn, '/api/dashboard', { connection: !c.connection }, (c.connection ? 'Turn off' : 'Turn on') + ' the dashboard connection'),
+      settingRow('conn', 'Dashboard connection', toggleCell(c.connection, (btn) => adminxWrite(s, btn, '/api/dashboard', { connection: !c.connection }, (c.connection ? 'Turn off' : 'Turn on') + ' the dashboard connection'),
           { label: 'Dashboard connection' })),
-      settingRow('cstatus', 'Dashboard status', 'Whether the switch is talking to the dashboard now.', { v: cbdStatusWords(c) }),
+      settingRow('cstatus', 'Dashboard status', { v: cbdStatusWords(c) }),
       (c.addressKind === 'ipv4' || c.addressKind === 'name')
-        ? adminxFormRow('addr', 'IP address/name', 'The dashboard the switch connects to. Here it changes to another ' + (c.addressKind === 'ipv4' ? 'IPv4 address' : 'name') +
-          '; to switch between an address and a name, or to remove it, use cbd address on the switch.', cbdAddrTab(s, c), 'addr:' + c.address)
-        : settingRow('addr', 'IP address/name', c.address
-          ? 'The dashboard the switch connects to. The switch takes an IPv6 address only from the cbd address command.'
-          : 'The dashboard the switch connects to. Set the first address on the switch with cbd address; after that it can be changed here.', { v: c.address || 'Not set', sig: 'addr:' + c.address }),
-      settingRow('port', 'Dashboard port', 'The dashboard’s TCP port.', { cellNode: numberSet(c.port, 1, 65535,
+        ? adminxFormRow('addr', 'IP address/name', cbdAddrTab(s, c), 'addr:' + c.address)
+        : settingRow('addr', 'IP address/name', { v: c.address || 'Not set', sig: 'addr:' + c.address }),
+      settingRow('port', 'Dashboard port', { cellNode: numberSet(c.port, 1, 65535,
         (n, btn) => adminxWrite(s, btn, '/api/dashboard', { port: n === 443 ? null : n }, 'Set the dashboard port'), 'Dashboard port', { preset: { label: 'Use Default (443)', value: 443 } }), sig: 'port:' + c.port }),
-      adminxFormRow('key', 'Access key', 'The key ID and secret the switch signs in to the dashboard with, ' + (c.keyIdSet ? 'set now' : 'not set yet') + '. The secret is never shown.',
-        cbdKeyTab(s, c), 'key:' + c.keyIdSet)
+      settingRow('key', 'Access key', { cellNode: formSet(cbdKeyTab(s, c)), sig: 'key:' + c.keyIdSet }, c.keyIdSet ? 'Set.' : 'Not set yet.')
     );
     mountSettings(body, s, p, 'cbd:rows', rows);
   }
@@ -250,7 +235,7 @@
       const opts = bonjourCandidates(s, bj.interfaces || []);
       const sec = formSection('Add an interface');
       if (!opts.length) {
-        sec.body.appendChild(el('div', 'card-sub', 'Every IP interface is already in the table. Give a VLAN an address on ' + PAGES.ipv4.title + ' to add it here.'));
+        sec.body.appendChild(el('div', 'card-sub', 'Every IP interface is already in the table.'));
         pane.appendChild(sec.sec);
         return;
       }
@@ -271,8 +256,7 @@
     const bj = d.bonjour;
     if (!bj) { adminxMissing(s, body, 'Bonjour'); return; }
     mountSettings(body, s, p, 'bj:rows', [
-      settingRow('on', 'Discovery', 'The switch advertises its web page, SSH and other services by Bonjour, so computers on the network find it by name.',
-        toggleCell(bj.enabled, (btn) => adminxWrite(s, btn, '/api/bonjour', { enabled: !bj.enabled }, (bj.enabled ? 'Turn off' : 'Turn on') + ' Bonjour discovery'),
+      settingRow('on', 'Discovery', toggleCell(bj.enabled, (btn) => adminxWrite(s, btn, '/api/bonjour', { enabled: !bj.enabled }, (bj.enabled ? 'Turn off' : 'Turn on') + ' Bonjour discovery'),
           { label: 'Discovery' }))
     ]);
     if (!s._ktReconcile) {
@@ -290,5 +274,4 @@
             'danger', 'Stop advertising on ' + name)]), sig: 'bjd:' + ifx }]
       };
     }));
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Bonjour will only advertise on the IP interfaces configured in the Bonjour Discovery Interface Control Table.'));
   }

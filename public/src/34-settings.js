@@ -63,6 +63,66 @@
     return { node, sync };
   }
 
+  // ---------- leaving with changes that are not applied ----------
+  // Moving to another page, closing a popout or closing the app would lose
+  // them, so each asks first.
+
+  /** Ask whether to drop the changes; go() runs only when they may be. */
+  function askLeave(go) {
+    if (document.querySelector('.leave-dialog')) return;
+    const back = el('div', 'leave-dialog');
+    const card = el('div', 'dialog-card');
+    card.setAttribute('role', 'alertdialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-label', 'Changes not applied');
+    card.appendChild(el('div', 'eyebrow', 'Changes not applied'));
+    card.appendChild(el('p', 'leave-text', 'You made changes here that are not on the switch yet. Leaving drops them.'));
+    const row = el('div', 'row-split');
+    const stay = el('button', 'btn primary', 'Keep editing'); stay.type = 'button';
+    const drop = el('button', 'btn btn-danger', 'Drop changes'); drop.type = 'button';
+    row.appendChild(stay); row.appendChild(drop);
+    card.appendChild(row);
+    back.appendChild(card);
+    const from = document.activeElement;
+    const shut = () => { back.remove(); document.removeEventListener('keydown', key, true); };
+    const keep = () => { shut(); if (from && from.isConnected && from.focus) from.focus(); };
+    // Esc keeps the changes, and Tab stays on the two buttons.
+    const key = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); keep(); }
+      else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === stay ? drop : stay).focus(); }
+    };
+    document.addEventListener('keydown', key, true);
+    stay.addEventListener('click', keep);
+    drop.addEventListener('click', () => { shut(); go(); });
+    back.addEventListener('click', (e) => { if (e.target === back) keep(); });
+    document.body.appendChild(back);
+    stay.focus();
+  }
+
+  /**
+   * Watch a popout's own forms (those without staged controls): a control
+   * counts as changed while it differs from what it held before it was
+   * touched. A filter, a row's tick box and the interface picker send nothing.
+   */
+  function watchForms(pop) {
+    const was = new Map(), touched = new Set();
+    const now = (c) => (c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.value);
+    const controls = () => Array.from(pop.querySelectorAll('input, select, textarea'))
+      .filter((c) => !c.closest('.staged, .tbl-filter, .tbl-pick, .tbl-pick-h, .edit-iface'));
+    const snap = () => { for (const c of controls()) if (!was.has(c)) was.set(c, now(c)); };
+    const note = (e) => { if (was.has(e.target)) touched.add(e.target); };
+    pop.addEventListener('focusin', snap, true);
+    pop.addEventListener('pointerdown', snap, true);
+    pop.addEventListener('input', note);
+    pop.addEventListener('change', note);
+    // Applied: what the forms of that pane hold now is on the switch.
+    pop._applied = (btn) => { const pane = btn.closest('.pd-pane') || pop; for (const c of was.keys()) if (pane.contains(c)) { was.delete(c); touched.delete(c); } };
+    pop._changed = () => !!pop.querySelector('.apply-btn') && !pop.querySelector('.apply-btn .spinner') &&
+      Array.from(touched).some((c) => c.isConnected && now(c) !== was.get(c));
+  }
+  /** Whether an open popout holds changes that are not applied. */
+  const popoutHolds = (pop) => !!pop && (holdsChanges(pop) || !!(pop._changed && pop._changed()));
+
   /**
    * Send the changes one after the other. A write that fails stops the rest,
    * which stay on the page to be tried again. Cards read again once, after
@@ -177,12 +237,14 @@
   }
 
   /**
-   * One setting row: its name and a line on what it does on the left, the
-   * control right beside it (under it on a phone). `control` is a cell spec: toggleCell, a value
-   * ({ v }), or { cellNode, sig } for a select with its Set button.
+   * One setting row: its name on the left, the control right beside it (under
+   * it on a phone). `control` is a cell spec: toggleCell, a value ({ v }), or
+   * { cellNode, sig } for a select with its Set button. A row never says what
+   * the setting does (MODULE-STANDARD A5); `note` is only for live information
+   * ("Last synchronized 5 minutes ago.") or a warning about risk.
    */
-  function settingRow(key, title, desc, control) {
-    return { key, cells: [{ setting: { title, desc } }, control || { v: '' }] };
+  function settingRow(key, title, control, note) {
+    return { key, cells: [{ setting: { title, note } }, control || { v: '' }] };
   }
 
   /**
@@ -196,14 +258,16 @@
   /**
    * Hidden until on (MODULE-STANDARD A5): the settings that only work while a
    * feature is on are not drawn while it is off. This line stands in their
-   * place: how to see them, and what among them still holds something other
-   * than the switch's default, so hiding them never hides a surprise.
-   * offNote('Turn on 802.1X to set its guest VLAN', ['guest VLAN 20'])
+   * place when some of them hold something other than the switch's default,
+   * so hiding them never hides a surprise; otherwise it is empty and hidden.
+   * A card that would be blank gives `state`, what is off:
+   * offNote(['guest VLAN 20']), offNote(kept, 'Interface-Level Prevention is off.')
    */
-  function offNote(lead, kept) {
+  function offNote(kept, state) {
     const k = (kept || []).filter(Boolean);
-    return el('div', 'card-sub set-foot off-note', asSentence(lead) +
-      (k.length ? ' Kept for when it is on: ' + k.join('; ') + '.' : ''));
+    const n = el('div', 'card-sub set-foot off-note', [state, k.length ? 'Kept for when it is on: ' + k.join('; ') + '.' : ''].filter(Boolean).join(' '));
+    n.hidden = !n.textContent;
+    return n;
   }
 
   /**
@@ -486,7 +550,7 @@
    * The switch's pair for a number that can be off: "Password Aging: Enable",
    * then "Password Aging Time" with its box, greyed while it is off. On the
    * switch it is one value with 0 for off. first and second are the rows'
-   * [title, what it does]; send(n, btn) gets 0 for off.
+   * [title, note?]; send(n, btn) gets 0 for off.
    */
   function enableNumberRows(key, first, second, current, range, send) {
     const [min, max, dflt, unit] = range;
@@ -502,7 +566,7 @@
       reset: () => { on.set(current > 0); num.box.value = String(current > 0 ? current : dflt); num.box.disabled = !on.on(); }
     });
     const sig = key + ':' + current;
-    return [settingRow(key, first[0], first[1], { cellNode: on.node, sig }), settingRow(key + ':n', second[0], second[1], { cellNode: num.node, sig })];
+    return [settingRow(key, first[0], { cellNode: on.node, sig }, first[1]), settingRow(key + ':n', second[0], { cellNode: num.node, sig }, second[1])];
   }
 
   /**
@@ -510,7 +574,7 @@
    * choice and its box, a name and its password), as the switch's page has
    * them in place. `tab` is a form as a popout takes it ({ fill(pane) }, its
    * button from applyActions): here it stands in the row, and the page's
-   * Apply presses that button. opts.note keeps the form's closing note.
+   * Apply presses that button. opts.note keeps the form's closing warning.
    */
   function formSet(tab, opts) {
     opts = opts || {};

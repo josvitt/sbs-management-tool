@@ -25,7 +25,6 @@
     if (gateMoved(s, p, 'acl', [!!a, ports.length > 0, vlans.length > 0])) return;
     if (!a) { body.appendChild(el('div', 'card-sub', 'This switch does not report trapped packets.')); return; }
     if (!s._ktReconcile) {
-      body.appendChild(el('div', 'card-sub', 'Packets that matched a deny rule of an access list, counted since the switch started or the counters were cleared.'));
       if (s.target) {
         const bar = el('div', 'stat-bar');
         bar.appendChild(headBtn('Clear Counters', (e) => runButtonAction(e.currentTarget, {
@@ -35,8 +34,7 @@
         body.appendChild(bar);
       }
     }
-    mountSettings(body, s, p, 'acl:global', [settingRow('global', 'Global Trapped Packet Counter', '',
-      { v: a.other == null ? 'Not reported' : grouped(a.other) + ' packets trapped globally due to lack of resources' })]);
+    mountSettings(body, s, p, 'acl:global', [settingRow('global', 'Global Trapped Packet Counter', { v: a.other == null ? 'Not reported' : grouped(a.other) + ' packets trapped globally due to lack of resources' })]);
     const list = (title, id, rows, name, none) => {
       if (!s._ktReconcile) body.appendChild(subHead(title, '').node);
       if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', none)); return; }
@@ -71,7 +69,6 @@
     if (!d) return;
     const rows = (d.poe || []).slice().sort(byIfIndex);
     statCard(s, body, p, rows, 'This switch has no PoE ports.',
-      'What the devices on the PoE ports drew on average, and what went wrong while powering them. An average is not available until the switch has kept one for that long.',
       () => statSections(s, body, p, rows, [['Consumption History', '', 'poe:avg', POE_AVG, null, null, wattsCell], ['PoE Event Counters', '', 'poe:ev', POE_EVENTS]], {
         total: { row: poeTotal(rows), label: 'All ports' },
         clear: { label: 'Clear Event Counters', title: 'Set the PoE event counters shown back to zero',
@@ -92,7 +89,6 @@
     if (!d) return;
     const rows = sfpRows(s);
     noteOrTable(s, body, p, rows, 'No optical module is plugged in.',
-      'What each plugged-in module reports about itself. A module with no diagnostics shows a dash.',
       () => mountInto(body, s, p, 'optical', ['Port', 'Description', 'Serial Number', 'Temperature', 'Voltage', 'Current', 'Output Power', 'Input Power',
         'Transmitter Fault', 'Loss of Signal', 'Data Ready'], rows.map((r) => {
         const m = r.module || {};

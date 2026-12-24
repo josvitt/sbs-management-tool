@@ -91,8 +91,8 @@
         continue;
       }
       if (!all) {
-        mountSettings(body, s, p, id + ':one', cols.map(([label, k]) => settingRow(k, label, '', draw(val(one)[k])))
-          .concat(extra ? extra(one).map(([label, v]) => settingRow('x:' + label, label, '', { v })) : []));
+        mountSettings(body, s, p, id + ':one', cols.map(([label, k]) => settingRow(k, label, draw(val(one)[k])))
+          .concat(extra ? extra(one).map(([label, v]) => settingRow('x:' + label, label, { v })) : []));
         continue;
       }
       const more = extra ? extra(rows[0]).map((x) => x[0]) : [];
@@ -104,9 +104,9 @@
   }
 
   // The rows for one card, in ifIndex order, or a note when there are none
-  // (noteOrTable, 39-drops.js), with the lead that says what they count.
-  function statCard(s, body, p, rows, empty, lead, tables) {
-    noteOrTable(s, body, p, rows.slice().sort(byIfIndex), empty, lead, tables);
+  // (noteOrTable, 39-drops.js).
+  function statCard(s, body, p, rows, empty, tables) {
+    noteOrTable(s, body, p, rows.slice().sort(byIfIndex), empty, tables);
   }
 
   // ---- Port Utilization ----
@@ -119,14 +119,12 @@
     if (s._ktReconcile && p._puShape !== shape) { s._ktStructural = true; return; }
     p._puShape = shape;
     if (!u) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Port Utilization needs two reads of the switch: it is worked out from the bytes each port moved between them. It shows after the next full read, or after Refresh.'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Port utilization shows after the next full read, or after Refresh.'));
       return;
     }
     const rows = (u.ports || []).map((r) => Object.assign({ ifIndex: Number(r.index) }, r));
-    const span = u.seconds < 90 ? nOf(u.seconds, 'second') : nOf(Math.round(u.seconds / 60), 'minute');
     const pct = (v) => (v == null ? { v: '—' } : { v: (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + '%', mono: true, pill: v >= 80 ? 'warn' : undefined });
     statCard(s, body, p, rows, 'No port with a link moved traffic between the last two reads.',
-      'How much of each port’s speed it sent (Tx) and received (Rx), averaged over the ' + span + ' between the last two reads. A port that is down is not listed. Select an interface to open its Interface History Graph.',
       () => mountInto(body, s, p, 'stats:util', ['Interface', 'Tx Utilization', 'Rx Utilization'], rows.sort(byIfIndex).map((r) => ({
         key: 'pu:' + r.ifIndex,
         cells: [ifCell(s, r.ifIndex, true), pct(r.tx), pct(r.rx)]
@@ -145,7 +143,6 @@
     if (!d) return;
     const rows = d.interfaces || [];
     statCard(s, body, p, rows, 'The switch reports no interface counters.',
-      'What each port and port channel received and sent since the switch started or its counters were cleared.',
       () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Receive Statistics', '', 'stats:ifrx', IF_RX], ['Transmit Statistics', '', 'stats:iftx', IF_TX]], { history: true }));
   }
 
@@ -162,7 +159,6 @@
     if (!d) return;
     const rows = d.etherlike || [];
     statCard(s, body, p, rows, 'The switch reports no Etherlike counters.',
-      'Ethernet errors and pause frames on each port. FCS errors usually mean a bad cable or connector; collisions only happen at half duplex.',
       () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['', '', 'stats:ether', ETHERLIKE]]));
   }
 
@@ -179,8 +175,7 @@
     if (!d) return;
     const g = d.gvrp || {};
     const rows = g.on ? (g.ports || []) : [];
-    statCard(s, body, p, rows, g.on ? 'The switch reports no GVRP counters.' : 'GVRP is currently disabled, so the switch counts no GVRP messages.',
-      'GVRP messages each port received and transmitted, and the bad ones it threw away.',
+    statCard(s, body, p, rows, g.on ? 'The switch reports no GVRP counters.' : 'GVRP is off on this switch.',
       () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Received', '', 'stats:gvrx', GVRP_MSG, (r) => r.rx || {}],
         ['Transmitted', '', 'stats:gvtx', GVRP_MSG, (r) => r.tx || {}], ['GVRP Error Statistics', '', 'stats:gverr', GVRP_ERR, (r) => r.errors || {}]]));
   }
@@ -203,8 +198,7 @@
     if (!d) return;
     const e = d.eap || {};
     const rows = e.on ? (e.ports || []) : [];
-    statCard(s, body, p, rows, e.on ? 'The switch reports no EAPOL counters.' : '802.1X authentication is off on this switch, so its EAPOL counters are not read. Turn it on under Security, 802.1X Authentication.',
-      'The 802.1X frames (EAPOL) each port received and transmitted.',
+    statCard(s, body, p, rows, e.on ? 'The switch reports no EAPOL counters.' : '802.1X authentication is off on this switch.',
       () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Received', '', 'stats:eaprx', EAP_RX, null,
         (r) => [['Last EAPOL Frame Version', r.lastVersion ? String(r.lastVersion) : '—'], ['Last EAPOL Frame Source', r.lastSource || '—']]],
       ['Transmitted', '', 'stats:eaptx', EAP_TX]]));
@@ -225,9 +219,8 @@
     if (!d) return;
     const rows = d.rmon || [];
     statCard(s, body, p, rows, 'The switch reports no RMON statistics.',
-      'What RMON counted on each port: everything received, with errors and frame sizes. History, Events and Alarms are under Maintain, Diagnostics, RMON.',
       () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Packets and errors', '', 'stats:rmon', RMON_PKTS],
-        ['Frame sizes', 'Frames received and sent, by size.', 'stats:rmonsz', RMON_SIZES]], { graph: { skip: ['octets'] } }));
+        ['Frame sizes', '', 'stats:rmonsz', RMON_SIZES]], { graph: { skip: ['octets'] } }));
   }
 
   // ---- sFlow Statistics ----
@@ -240,7 +233,6 @@
     const rows = d.sflow || [];
     // Clear All Interfaces Counters (rlsFlowStatisticsReset) is the reset.
     noteOrTable(s, body, p, rows.slice().sort(byIfIndex), 'The switch reports no sFlow statistics.',
-      'Packets each port sampled for sFlow and the datagrams it sent to the receiver. A port samples only once it is set to, under Maintain, Diagnostics, sFlow.',
       () => statTable(s, body, p, 'stats:sflow', rows.slice().sort(byIfIndex), [['Packets Sampled', 'samples'], ['Datagrams Sent to Receiver', 'datagrams']]),
       () => resetBtn(s, 'stats', { what: 'sflow' }, 'every port\u2019s sFlow counters'));
   }
@@ -263,8 +255,7 @@
     p._bsShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the capture buffers: ' + d.error))); return; }
-    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture point is set up. Set one up under Maintain, Diagnostics, Onboard Packet Capture.')); return; }
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'How full each capture point’s buffer is and what it captured.'));
+    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture point is set up.')); return; }
     const kb = (v, mul) => (v == null || v === '' ? { v: '—' } : { v: grouped(Number(v) * mul), mono: true });
     mountInto(body, s, p, 'stats:buf', ['Capture Point Name', 'Buffer State', 'Buffer Mode', 'Buffer Size (KB)', 'Captured Packets',
       'Buffer Used (KB)', 'Packet Capture Rate per Second', 'Packets Dropped'], caps.map((c) => ({
@@ -296,14 +287,13 @@
     if (s._ktReconcile && p._polShape !== shape) { s._ktStructural = true; return; }
     p._polShape = shape;
     if (!advanced && !rows.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The device is currently not in CoS/QoS Advanced mode. Policers, and their statistics, are used only in that mode (Quality of Service, Mode).'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch is not in QoS Advanced mode.'));
       return;
     }
     if (!rows.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No policer is counting traffic. The switch counts a policer once statistics are turned on for it (qos statistics).'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No policer is counting traffic.'));
       return;
     }
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Bytes each policer let through (in profile) and held back or remarked (out of profile).'));
     const head = (which === 'single' ? ['Interface'] : []).concat(['Policer', 'In-Profile Bytes', 'Out-of-Profile Bytes']);
     mountInto(body, s, p, 'stats:pol:' + which, head, rows.map((r) => ({
       key: 'pl:' + r.ifIndex + ':' + r.policer,

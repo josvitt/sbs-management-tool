@@ -16,9 +16,9 @@
 
   // The switch's Power Mode choices in its order; Maximum is one more the MIB has.
   const POE_MODES = [
-    ['class', 'Class limit', 'Each port may draw what its device’s class allows.'],
-    ['port', 'Port limit', 'Each port may draw up to its own limit.'],
-    ['max', 'Maximum', 'Each port may draw the most its PoE type allows.']
+    ['class', 'Class limit'],
+    ['port', 'Port limit'],
+    ['max', 'Maximum']
   ];
   const MED_APPS = [['voice', 'Voice'], ['voiceSignaling', 'Voice signaling'], ['guestVoice', 'Guest voice'],
     ['guestVoiceSignaling', 'Guest voice signaling'], ['softPhoneVoice', 'Softphone voice'], ['videoconferencing', 'Video conferencing'],
@@ -75,8 +75,6 @@
         pol ? 'Change policy ' + pol.number : 'Make a network policy', closePopoutOf(pane)));
       pane.appendChild(actions);
       if (auto) pane.appendChild(el('div', 'card-sub', 'Voice is not offered while the voice policy comes from the voice VLAN. Turn that off first to make one here.'));
-      pane.appendChild(el('div', 'card-sub', 'A phone that hears this policy over LLDP-MED puts that kind of traffic on the VLAN with that priority. ' +
-        'Untagged: the phone ignores the VLAN and priority and uses only the DSCP value.'));
     } };
   }
 
@@ -94,20 +92,16 @@
       }
       const write = (body2, label) => (btn) => panelWrite('phonepower', btn, s, '/api/phonepower/poe', Object.assign({ group: g.group }, body2), label);
       const rows = [
-        settingRow('mode', 'Power mode', (POE_MODES.find((m) => m[0] === g.mode) || [0, 0, 'How the switch decides how much power a port may draw.'])[2],
-          g.mode == null ? { v: 'Not reported' } : { cellNode: choiceSet(POE_MODES.map(([value, label]) => ({ value, label })), g.mode,
+        settingRow('mode', 'Power mode', g.mode == null ? { v: 'Not reported' } : { cellNode: choiceSet(POE_MODES.map(([value, label]) => ({ value, label })), g.mode,
             (v, btn) => write({ mode: v }, 'Set the PoE power mode')(btn), 'Power mode'), sig: 'mode:' + g.mode }),
-        settingRow('traps', 'Traps', 'Sends an SNMP notice when a port starts or stops giving power, and when the power trap threshold is crossed.',
-          toggleCell(g.traps, write({ traps: !g.traps }, (g.traps ? 'Turn off' : 'Turn on') + ' PoE traps'), { label: 'Traps' })),
-        settingRow('threshold', 'Power trap threshold', 'The share of the power budget in use at which the switch logs a warning.',
-          g.thresholdPct == null ? { v: 'Not reported' } : { cellNode: numberSet(g.thresholdPct, 1, 99, (n, btn) => write({ thresholdPct: n }, 'Set the power trap threshold')(btn), 'Power trap threshold, percent', { unit: '%', dflt: 95 }), sig: 'th:' + g.thresholdPct }),
-        settingRow('legacy', 'Legacy devices', 'Power devices made before the PoE standard. Off powers only standard devices.',
-          toggleCell(g.legacy, write({ legacy: !g.legacy }, (g.legacy ? 'Stop' : 'Start') + ' powering legacy devices'), { label: 'Legacy devices' }))
+        settingRow('traps', 'Traps', toggleCell(g.traps, write({ traps: !g.traps }, (g.traps ? 'Turn off' : 'Turn on') + ' PoE traps'), { label: 'Traps' })),
+        settingRow('threshold', 'Power trap threshold', g.thresholdPct == null ? { v: 'Not reported' } : { cellNode: numberSet(g.thresholdPct, 1, 99, (n, btn) => write({ thresholdPct: n }, 'Set the power trap threshold')(btn), 'Power trap threshold, percent', { unit: '%', dflt: 95 }), sig: 'th:' + g.thresholdPct }),
+        settingRow('legacy', 'Legacy devices', toggleCell(g.legacy, write({ legacy: !g.legacy }, (g.legacy ? 'Stop' : 'Start') + ' powering legacy devices'), { label: 'Legacy devices' }))
       ];
       mountSettings(body, s, p, 'poemain:' + g.group, rows);
       if (!s._ktReconcile) {
-        body.appendChild(el('div', 'card-sub', 'When the budget runs out, the switch ' + (g.disconnect === 'lowest-priority' ? 'cuts the lowest-priority port' : 'refuses power to the next port that asks') +
-          (g.guardBandW ? '; it keeps ' + g.guardBandW + ' W in reserve' : '') + '.'));
+        body.appendChild(el('div', 'card-sub', 'Over budget: ' + (g.disconnect === 'lowest-priority' ? 'lowest-priority port is cut' : 'next port is refused') +
+          (g.guardBandW ? '. Held in reserve: ' + g.guardBandW + ' W' : '') + '.'));
       }
     });
     // The PoE Properties Table: one row per unit, as the switch lists them.
@@ -126,9 +120,7 @@
     if (!d) return;
     const pols = d.policies || [];
     const next = (() => { let n = 1; const have = new Set(pols.map((x) => x.number)); while (have.has(n)) n++; return n; })();
-    mountSettings(body, s, p, 'med:auto', [settingRow('auto', 'LLDP MED network policy for voice application',
-      'On: the switch tells phones the voice VLAN’s settings by itself. Off: phones hear only the voice policies made below.',
-      toggleCell(d.voiceAuto, (btn) => panelWrite('phonepower', btn, s, '/api/phonepower/voice-auto', { auto: !d.voiceAuto },
+    mountSettings(body, s, p, 'med:auto', [settingRow('auto', 'LLDP MED network policy for voice application', toggleCell(d.voiceAuto, (btn) => panelWrite('phonepower', btn, s, '/api/phonepower/voice-auto', { auto: !d.voiceAuto },
         d.voiceAuto ? 'Stop the automatic voice policy' : 'Start the automatic voice policy'), { label: 'LLDP MED network policy for voice application, auto' }))]);
     if (!s._ktReconcile) {
       body.appendChild(subHead('LLDP MED Network Policy Table', '',
@@ -150,7 +142,7 @@
     }
     if (!s._ktReconcile) { p._medNone = el('div', 'card-sub', ''); body.appendChild(p._medNone); }
     if (p._medNone) {
-      p._medNone.textContent = 'None. ' + (d.voiceAuto ? 'The voice policy comes from the voice VLAN.' : 'Phones hear no voice policy.');
+      p._medNone.textContent = d.voiceAuto ? 'None. The voice policy comes from the voice VLAN.' : 'None.';
       p._medNone.hidden = pols.length > 0;
     }
 
@@ -163,5 +155,5 @@
           { v: a.unknown ? 'Unknown' : (a.vlan ? String(a.vlan) : 'Port’s own'), mono: !!a.vlan && !a.unknown },
           { v: a.unknown ? '' : String(a.priority) }, { v: a.unknown ? '' : String(a.dscp) }, { v: a.tagged ? 'Yes' : 'No' }]
       })));
-    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port sends a network policy. A port sends one once LLDP-MED hears a phone there.'));
+    } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port sends a network policy.'));
   }

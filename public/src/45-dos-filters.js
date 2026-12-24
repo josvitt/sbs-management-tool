@@ -8,12 +8,12 @@
   // =================================================================
 
   // Each page, by its card key: the switch's names for the page and its
-  // table, the filter kind the server takes, and what the filter does.
+  // table, and the filter kind the server takes.
   const DOS_FILTERS = {
-    dossyn: { kind: 'syn', add: 'Add SYN filter', page: 'SYN Filtering', table: 'SYN Filtering Table', what: 'Drops TCP connection requests (SYN) arriving on the interface for these addresses and TCP ports.' },
-    dosrate: { kind: 'rate', add: 'Add SYN rate limit', page: 'SYN Rate Protection', table: 'SYN Rate Protection Table', what: 'Limits how many TCP connection requests (SYN) a second the interface passes on to these addresses.' },
-    dosicmp: { kind: 'icmp', add: 'Add ICMP filter', page: 'ICMP Filtering', table: 'ICMP Filtering Table', what: 'Drops ping requests (ICMP echo) arriving on the interface for these addresses.' },
-    dosfrag: { kind: 'fragmented', add: 'Add IP fragments filter', page: 'IP Fragments Filtering', table: 'IP Fragments Filtering Table', what: 'Drops fragmented IPv4 packets arriving on the interface for these addresses.' }
+    dossyn: { kind: 'syn', add: 'Add SYN filter', page: 'SYN Filtering', table: 'SYN Filtering Table' },
+    dosrate: { kind: 'rate', add: 'Add SYN rate limit', page: 'SYN Rate Protection', table: 'SYN Rate Protection Table' },
+    dosicmp: { kind: 'icmp', add: 'Add ICMP filter', page: 'ICMP Filtering', table: 'ICMP Filtering Table' },
+    dosfrag: { kind: 'fragmented', add: 'Add IP fragments filter', page: 'IP Fragments Filtering', table: 'IP Fragments Filtering Table' }
   };
   // Each page draws from the security reader (a write there repaints them all).
   for (const k of Object.keys(DOS_FILTERS)) { SHARES_READER[k] = ['security']; KEYED_PANELS.add(k); }
@@ -65,19 +65,18 @@
     if (!on) {
       if (!s._ktReconcile) {
         setHeadActions(p, []);
-        body.appendChild(offNote('Set DoS Prevention to System-Level and Interface-Level Prevention on the Denial of Service Prevention page to add ' + def.page + ' filters', kept));
+        body.appendChild(offNote(kept, 'Interface-Level Prevention is off.'));
       }
       return;
     }
     if (!s._ktReconcile) {
       setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, def.add,
         [{ label: def.page, fill: (pane, close) => buildDosFilterForm(s, key, pane, close) }], []), 'Add a filter to the ' + def.table));
-      body.appendChild(el('div', 'card-sub', def.what));
     }
     const cols = def.kind === 'syn' ? ['Interface', 'IP Address', 'Mask', 'TCP Port', '']
       : def.kind === 'rate' ? ['Interface', 'IP Address', 'Mask', 'SYN Rate Limit (PPS)', ''] : ['Interface', 'IPv4 Address', 'Mask', ''];
     if (!rows.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No filters. Add one to ' + def.what.charAt(0).toLowerCase() + def.what.slice(1, -1) + '.'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No filters.'));
       return;
     }
     mountInto(body, s, p, key + ':rows', cols, rows.map((r) => {
@@ -108,7 +107,6 @@
     sec.body.appendChild(field('IP Address', addrMode));
     const ipField = sec.body.appendChild(field('Address', ip));
     const maskField = sec.body.appendChild(field('Network Mask', mask));
-    sec.body.appendChild(el('div', 'card-sub', 'A mask such as 255.255.255.0, or a prefix length from 0 to 32.'));
     addrMode.addEventListener('change', () => { ipField.hidden = maskField.hidden = addrMode.value === 'all'; });
     let portMode, port, portField, rate;
     if (def.kind === 'syn') {

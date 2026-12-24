@@ -49,6 +49,21 @@
     const chosen = () => trs().filter((tr) => picked.has(tr._ktKey));
     const nameOf = (tr) => { const td = Array.from(tr.children).find((x) => !x.classList.contains('tbl-pick') && x.textContent.trim()); return td ? td.textContent.trim() : 'this row'; };
 
+    // What a waiting "Tap again" says, for one row: "delete VLAN 998", or "delete
+    // the gi1/0/3 row" in a table of interfaces, where the port itself stays.
+    function deleteText(tr) {
+      const name = nameOf(tr);
+      if (name.length > 28 || name === 'this row') return tapAgainText('Delete');
+      const td = Array.from(tr.children).find((x) => x.textContent.trim() === name);
+      const head = ((kt.htr.children[Array.from(tr.children).indexOf(td)] || {}).textContent || '').trim();
+      if (IFACE_COL.test(head)) return tapAgainText('Delete') + ' the ' + name + ' row';
+      const kind = /^\d+$/.test(name) ? head.replace(/\s+(ID|Number)$/, '') + ' ' : '';
+      return tapAgainText('Delete') + ' ' + kind + name;
+    }
+    // Other rows chosen: a button waiting for its second tap goes back to rest,
+    // since the tap would now act on them.
+    const disarm = () => { for (const b of btns.values()) if (b._disarm) b._disarm(); };
+
     function pickCell(tr) {
       const td = el('td', 'tbl-pick');
       const box = el('input');
@@ -59,7 +74,7 @@
       box.addEventListener('change', () => {
         if (!multi) picked.clear();
         if (box.checked) picked.add(tr._ktKey); else picked.delete(tr._ktKey);
-        paint();
+        disarm(); paint();
       });
       td.appendChild(box);
       return td;
@@ -73,7 +88,7 @@
       const th = el('th', 'tbl-pick-h');
       if (multi) {
         headBox = el('input'); headBox.type = 'checkbox'; headBox.setAttribute('aria-label', 'Choose every row');
-        headBox.addEventListener('change', () => { picked.clear(); if (headBox.checked) for (const tr of trs()) picked.add(tr._ktKey); paint(); });
+        headBox.addEventListener('change', () => { picked.clear(); if (headBox.checked) for (const tr of trs()) picked.add(tr._ktKey); disarm(); paint(); });
         th.appendChild(headBox);
       } else th.appendChild(el('span', 'sr-only', 'Choose'));
       kt.htr.insertBefore(th, kt.htr.firstChild);
@@ -84,7 +99,7 @@
     function sync() {
       if (!api.on) { if (!kt.rows().some(rowActsOf)) return; start(); }
       const have = new Set(trs().map((tr) => tr._ktKey));
-      for (const k of Array.from(picked)) if (!have.has(k)) picked.delete(k);
+      for (const k of Array.from(picked)) if (!have.has(k)) { picked.delete(k); disarm(); }
       paint();
     }
 
@@ -135,7 +150,7 @@
       }, {
         label: word, when: () => { const x = first(); return !!(x && x.act._sure && !x.act._sure.oneTap); },
         get danger() { const x = first(); return !!(x && x.act._sure && x.act._sure.danger); },
-        confirmText: () => { const l = acts(); const o = l[0].act._sure; const t = textOf(o.confirmText); return l.length > 1 ? 'Tap again to ' + word.toLowerCase() + ' ' + l.length + ' rows' : (t || tapAgainText(word)); },
+        confirmText: () => { const l = acts(); const o = l[0].act._sure; const t = textOf(o.confirmText); return l.length > 1 ? 'Tap again to ' + word.toLowerCase() + ' ' + l.length + ' rows' : (t || (word === 'Delete' ? deleteText(l[0].tr) : tapAgainText(word))); },
         explain: () => { const l = acts(); return l.length === 1 ? textOf(l[0].act._sure.explain) : Array.from(new Set(l.map((x) => textOf(x.act._sure.explain)).filter(Boolean))).join(' '); }
       });
       return b;
@@ -151,7 +166,7 @@
       const rows = trs().filter((x) => actsIn(x).some((a) => actLabelOf(a) === 'Edit' && !a.disabled));
       if (rows.length < 2) return;
       const sel = selectInput(rows.map((x) => ({ value: x._ktKey, label: x.children[col] ? x.children[col].textContent.trim() : x._ktKey })), tr._ktKey);
-      sel.addEventListener('change', () => {
+      const go = () => {
         const next = trs().find((x) => x._ktKey === sel.value);
         const act = next && actsIn(next).find((a) => actLabelOf(a) === 'Edit');
         if (!act) return;
@@ -160,6 +175,13 @@
         pickerIn(next);
         const again = document.querySelector('.port-detail .edit-iface select');
         if (again) again.focus();
+      };
+      sel.addEventListener('change', () => {
+        if (!popoutHolds(sel.closest('.port-detail'))) { go(); return; }
+        // The list stays on this interface until its changes may go.
+        const want = sel.value;
+        sel.value = tr._ktKey;
+        askLeave(() => { sel.value = want; go(); });
       });
       const f = field('Interface', sel, 'snmp-field edit-iface');
       // Beside the pane, not in it: a form that reads the switch first redraws its pane.

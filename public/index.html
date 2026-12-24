@@ -60,7 +60,6 @@
         <svg id="topo-svg" role="img" aria-label="Map of the switches and how they connect"><g id="topo-viewport">
           <g id="topo-edges"></g><g id="topo-edgelabels"></g><g id="topo-nodes"></g>
         </g></svg>
-        <div class="topo-hint" id="topo-hint">Drag to arrange, scroll to zoom, click for detail</div>
         <div class="topo-tools">
           <button class="ct" id="topo-zin" type="button" title="Zoom in">+</button>
           <button class="ct" id="topo-zout" type="button" title="Zoom out">&minus;</button>
@@ -210,7 +209,7 @@
 
     <!-- ---------- CREDENTIALS (setup, and later Settings) ---------- -->
     <div class="subview" data-view="creds">
-      <div class="sec-head creds-head"><h2>App Settings</h2><p>How this app signs in to the switch and how often it reads it.</p></div>
+      <div class="sec-head creds-head"><h2>App Settings</h2></div>
       <div class="form-view v-creds">
         <div class="card-form f-snmp-card">
           <div class="eyebrow">SNMP credentials</div>
@@ -317,7 +316,6 @@
 
         <div class="card-form f-reading-card">
           <div class="eyebrow">Reading</div>
-          <div class="form-hint">The six readings on Health are checked every 30 seconds. Everything else is read in full on this schedule, and at once after a change made here.</div>
           <div class="field">
             <label>Read everything</label>
             <select class="f-reading"></select>

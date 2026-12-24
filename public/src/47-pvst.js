@@ -62,9 +62,7 @@
       cost.setAttribute('aria-label', 'Port cost');
       sec.body.appendChild(field('Interface Priority', pri));
       sec.body.appendChild(field(vlan === 1 ? 'Port Cost (0 is automatic)' : 'Port Cost', cost));
-      sec.body.appendChild(el('div', 'card-sub', vlan === 1
-        ? 'For VLAN 1 these are the port’s own spanning tree settings, the ones STP Interface Settings shows.'
-        : (own ? 'The port has its own cost and priority in this VLAN.' : 'The port uses its own settings in this VLAN until a cost and priority are set here.')));
+      sec.body.appendChild(el('div', 'card-sub', vlan === 1 ? '' : (own ? 'The port has its own cost and priority in this VLAN.' : 'The port uses its own settings in this VLAN.')));
       const close = closePopoutOf(pane);
       const after = () => { close(); if (s._pvstPorts) s._pvstPorts.data = null; pvstPortsLoad(s, vlan); };
       const { actions, apply } = applyActions('Apply');
@@ -103,7 +101,7 @@
     if (!s._ktReconcile) {
       if (d.mode !== 'pvst' && d.mode !== 'rapid-pvst') {
         const note = el('div', 'card-sub', 'The switch runs ' + (STP_MODE_WORDS[d.mode] || d.mode || 'another mode') +
-          '. These settings are kept and take effect when the spanning tree mode is Per VLAN STP or Rapid Per VLAN STP. ');
+          ', so these settings are not in effect. ');
         note.appendChild(openPageLink(s, 'stp'));
         body.appendChild(note);
       }
@@ -133,7 +131,6 @@
             'Change ' + name + ' in VLAN ' + vlan)]), sig: 'pe:' + JSON.stringify([r.priority, r.pathCost]) }]
       };
     }));
-    if (!s._ktReconcile && vlan === 1) body.appendChild(el('div', 'card-sub', 'For VLAN 1, these settings use the port’s classic STP values.'));
   }
 
   function paintPvstInconPanel(s, body, p) {
@@ -141,7 +138,7 @@
     const rows = (s.health && s.health.pvstInconsistencies) || [];
     if (gateMoved(s, p, 'pvstincon', rows.length ? 'rows' : 'none')) return;
     if (!rows.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is inconsistent: PVST has blocked no port for a port type or PVID mismatch.'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No port is inconsistent.'));
       return;
     }
     mountInto(body, s, p, 'pvst:incon', ['VLAN ID', 'Interface Name', 'Inconsistency'], rows.map((r, i) => ({

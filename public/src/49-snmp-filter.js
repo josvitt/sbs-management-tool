@@ -47,7 +47,6 @@
         panelWrite('snmpfilters', e.currentTarget, s, '/api/snmp/filter', { name: name.value.trim(), subtree, included }, 'Add a notification filter row', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'A filter is one or more object ID subtrees, each included or excluded. A notification recipient that uses the filter gets only the notifications it lets through.'));
     } };
   }
 
@@ -78,6 +77,6 @@
           actBtnConfirm('Delete', (e) => panelWrite('snmpfilters', e.currentTarget, s, '/api/snmp/filter/delete', { key: r.key }, 'Delete this filter row'), 'danger', 'Delete this filter row')]),
           sig: 'sf:' + JSON.stringify(r) }]
     })));
-    if (!s._ktReconcile) { p._sfNone = el('div', 'card-sub', 'No notification filter yet. Recipients get every notification.'); body.appendChild(p._sfNone); }
+    if (!s._ktReconcile) { p._sfNone = el('div', 'card-sub', 'No notification filter yet.'); body.appendChild(p._sfNone); }
     if (p._sfNone) p._sfNone.hidden = list.length > 0;
   }

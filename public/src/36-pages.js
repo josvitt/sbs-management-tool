@@ -649,15 +649,15 @@
     // could disagree with the card under it); the unsaved state and the
     // up-time are in the bar and the plate on every page.
     switch (page) {
-      case 'lldpnbr': case 'cdpnbr': return [['Neighbors', String(sm.neighbourCount || 0), [sm.cdpCount ? sm.cdpCount + ' by CDP' : '', sm.lldpCount ? sm.lldpCount + ' by LLDP' : ''].filter(Boolean).join(', ') || 'By CDP and LLDP'],
-        ['MAC addresses learned', String(sm.macCount || 0), 'In the forwarding table']];
+      case 'lldpnbr': case 'cdpnbr': return [['Neighbors', String(sm.neighbourCount || 0)],
+        ['MAC addresses learned', String(sm.macCount || 0)]];
       case 'stp': return [['Ports forwarding', sm.stpPorts ? (sm.stpForwarding || 0) + ' of ' + sm.stpPorts : null, sm.stpBlocked ? sm.stpBlocked + ' blocked' : 'None blocked'],
         ['Topology changes', sm.stpTopologyChanges != null ? groupNum(sm.stpTopologyChanges) + ' since boot' : null, null]];
-      case 'who': return [['Signed in to the switch', String(sm.mgmtSessionCount || 0), 'SSH, Telnet and web'],
+      case 'who': return [['Signed in to the switch', String(sm.mgmtSessionCount || 0)],
         ['802.1X devices', String(sm.dot1xHostCount || 0), sm.dot1xLockedCount ? sm.dot1xLockedCount + ' locked out' : 'None locked out']];
       case 'cfghist': {
         const v = (s.cfgHist && s.cfgHist.versions) || null;
-        return [['Versions kept', v ? String(v.length) : null, 'A version is kept when the configuration changes'],
+        return [['Versions kept', v ? String(v.length) : null],
           ['Newest', v && v.length ? dateTimeOf(v[0].at) : null, null]];
       }
     }
@@ -756,9 +756,7 @@
       card.appendChild(head);
       const body = el('div', 'panel-body');
       const ready = hasSsh(s) || hasConsole(s);
-      body.appendChild(el('p', 'lead', ready
-        ? 'The terminal opens over this page. Close it to come back here; the session stays open until you disconnect.'
-        : 'The command line needs an SSH sign-in or a console cable, and this switch has neither set up yet. Add one on the App Settings page and the terminal opens as soon as you save it.'));
+      if (!ready) body.appendChild(el('p', 'lead', 'No SSH sign-in or console cable is set up for this switch yet.'));
       const go = el('button', 'btn primary', ready ? 'Open the command line' : 'Set up SSH or the console');
       go.type = 'button';
       go.addEventListener('click', () => {
@@ -1063,8 +1061,6 @@
    */
   function openEditChecks(s) {
     openTabbedPopout(s, 'Edit checks', [{ label: 'Checks', fill: (pane) => {
-      pane.appendChild(el('p', 'lead', 'Choose which checks run every 30 seconds and which with the full read. ' +
-        'A check you remove from both is not read and raises nothing. This applies to every switch.'));
       const list = el('div', 'arrange');
       pane.appendChild(list);
       const save = (btn, payload, failLabel) => runButtonAction(btn, {
@@ -1114,7 +1110,6 @@
   function openArrange(s) {
     const pop = openTabbedPopout(s, 'Arrange this page', [{ label: 'Cards', fill: (pane) => {
       const list = el('div', 'arrange');
-      pane.appendChild(el('p', 'lead', 'Show or hide each card on Health, and move it up or down. Settings pages keep a fixed order.'));
       pane.appendChild(list);
       const mine = () => s.panels.filter((p) => panelOnPage(p, 'home') && !(builtinDef(p.key) || {}).bare);
       const changed = () => { s.renderedIds = null; saveLayout(s); renderSwitch(s); paint(); };
@@ -1188,11 +1183,11 @@
   function paintBackup(s, body) {
     clear(body);
     const h = s.health;
-    const row = (title, desc, btns) => {
+    const row = (title, state, btns) => {
       const r = el('div', 'act-row');
       const t = el('div', 'act-text');
       t.appendChild(el('b', null, title));
-      t.appendChild(el('div', 'd', desc));
+      if (state) t.appendChild(el('div', 'd', state));
       r.appendChild(t);
       const a = el('div', 'act-btns');
       for (const b of btns) if (b) a.appendChild(b);
@@ -1210,12 +1205,11 @@
     };
     const unsaved = !!h && switchSaysUnsaved(s);
     row('Download the configuration', unsaved
-      ? 'Reads the file from the switch over TFTP and saves it on this computer. Running and startup differ, so there are two.'
-      : 'Reads the file from the switch over TFTP and saves it on this computer. Running and startup are the same.', unsaved
+      ? 'Running and startup differ.' : 'Running and startup are the same.', unsaved
       ? [mk('Download running-config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy), mk('Download startup-config', () => backupConfig(s, 'startup'), '', s.cfgBusy)]
       : [mk('Download config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy)]);
     if (s.cfgBusy) { const w = el('div', 'card-sub', s.cfgBusy); w.setAttribute('role', 'status'); body.appendChild(w); }
-    row('show tech-support', 'Everything the switch can report about itself, in one long text, read over SSH. Opens in a viewer you can search.',
+    row('show tech-support', '',
       [mk(s.tech ? 'Read again' : 'Read and open', () => startTechCollect(s), s.tech ? '' : 'primary', s.techBusy, 'Runs show tech-support over SSH'),
         s.tech ? mk('Open', () => openOverlay(s, 'techOverlay'), 'primary') : null]);
     if (s.techBusy) { const w = el('div', 'card-sub', s.techBusy); w.setAttribute('role', 'status'); body.appendChild(w); }
@@ -1226,7 +1220,6 @@
   /** Asks an address for SNMP three times from this app's PC, with this switch's credentials (diagForm, 37-diagnostics.js). */
   function paintPing(s, body) {
     if (body.firstChild) return;
-    body.appendChild(el('div', 'card-sub', 'This PC asks the address for SNMP three times, with this switch’s sign-in. Use it to see whether this app could reach another switch.'));
     diagForm(s, body, 'Check', '192.0.2.1', s._ping && s._ping.addr, (go, a, out) => {
       s._ping = { addr: a };
       runButtonAction(go, {

@@ -115,8 +115,7 @@
       'Guest VLAN timeout in seconds', { unit: 's', preset: { label: 'Immediate', value: 0 } });
 
     // Turning port-based sign-in off opens every 802.1X port, so it asks twice (B8).
-    const onRow = settingRow('on', 'Port-based authentication', 'Devices must sign in (802.1X) before the port lets traffic through, on ports set to ask.',
-      toggleCell(isOn, (btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.sysAuth.oid + '.0', type: 'Integer', value: isOn ? 2 : 1 }],
+    const onRow = settingRow('on', 'Port-based authentication', toggleCell(isOn, (btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.sysAuth.oid + '.0', type: 'Integer', value: isOn ? 2 : 1 }],
         isOn ? 'Turn off 802.1X' : 'Turn on 802.1X'), { danger: true, label: 'Port-based authentication', confirmText: 'Tap again to turn off 802.1X' }));
     // Hidden until on (A5): with 802.1X off, its guest VLAN, MAC
     // authentication and traps are not drawn.
@@ -124,7 +123,7 @@
     if (gateMoved(s, p, 'd1x', [isOn, kept])) return true;
     if (!isOn) {
       mountSettings(body, s, p, 'd1x:sw', [onRow]);
-      if (!s._ktReconcile) body.appendChild(offNote('Turn on port-based authentication to set its guest VLAN, MAC authentication and traps', kept));
+      if (!s._ktReconcile) body.appendChild(offNote(kept));
       return true;
     }
     const gOn = enableBox(curGuest !== '0', 'Guest VLAN');
@@ -144,17 +143,15 @@
     const ways = EAP_WAYS.map(([value, label]) => ({ value, label }));
     mountSettings(body, s, p, 'd1x:sw', [
       onRow,
-      way && settingRow('method', 'Authentication method', 'Where the switch checks a sign-in. RADIUS, None lets everyone in when no RADIUS server answers. None lets everyone in without asking.',
-        { cellNode: choiceSet(ways, way, (v, btn) => {
+      way && settingRow('method', 'Authentication method', { cellNode: choiceSet(ways, way, (v, btn) => {
           const [a, b] = v.split(',').map(Number);
           return d1xWrite(s, btn, [2, 3].map((c, i) => ({ oid: '1.3.6.1.4.1.9.6.1.101.97.1.1.' + c + '.' + EAP_LIST, type: 'Integer', value: i ? b : a })), 'Set the authentication method', true);
-        }, 'Authentication method'), sig: 'eap:' + way }),
+        }, 'Authentication method'), sig: 'eap:' + way }, 'None lets everyone in without asking.'),
       // rldot1xGuestVlanVID is a VlanIndex - this firmware wants it as Gauge,
       // not Integer (Integer gave WrongType), matching the switchport VLAN writes.
-      settingRow('guest', 'Guest VLAN', 'Puts devices that can’t sign in on a VLAN of their own.', { cellNode: gOn.node, sig: gSig }),
-      settingRow('guestid', 'Guest VLAN ID', '', { cellNode: gCtl, sig: gSig }),
-      settingRow('gtime', 'Guest VLAN timeout', 'Seconds a port waits for a sign-in before it puts the device in the guest VLAN.',
-        timeCtl ? { cellNode: timeCtl, sig: 't:' + curTime } : { v: 'Not reported' })
+      settingRow('guest', 'Guest VLAN', { cellNode: gOn.node, sig: gSig }),
+      settingRow('guestid', 'Guest VLAN ID', { cellNode: gCtl, sig: gSig }),
+      settingRow('gtime', 'Guest VLAN timeout', timeCtl ? { cellNode: timeCtl, sig: 't:' + curTime } : { v: 'Not reported' })
     ].filter(Boolean));
     const sub = (title) => { if (!s._ktReconcile) body.appendChild(subHead(title, '').node); };
     const numOf = (name) => { const v = String(dvS(name) == null ? '' : dvS(name)); const m = v.match(/\((\d+)\)/) || v.match(/^(\d+)$/); return m ? parseInt(m[1], 10) : 0; };
@@ -195,32 +192,32 @@
     });
     sub('Trap Settings');
     const trapSig = 'tr:' + JSON.stringify(was);
-    mountSettings(body, s, p, 'd1x:traps', TRAPS.map(([k, title, desc], i) => settingRow('t:' + k, title, desc, { cellNode: boxes[i].node, sig: trapSig })));
+    mountSettings(body, s, p, 'd1x:traps', TRAPS.map(([k, title], i) => settingRow('t:' + k, title, { cellNode: boxes[i].node, sig: trapSig })));
 
     // ---- MAC-Based Authentication Settings ----
     // How the switch writes a device's MAC address as the user name it signs
     // the device in with.
     const mab = (oid, label, of) => (v, btn) => d1xWrite(s, btn, [{ oid: '1.3.6.1.4.1.9.6.1.101.95.' + oid + '.0', type: 'Integer', value: of ? of(v) : Number(v) }], label);
-    const pick = (key, title, desc, opts, cur, send) => settingRow(key, title, desc, { cellNode: choiceSet(opts, cur, send, title), sig: key + ':' + cur });
+    const pick = (key, title, opts, cur, send) => settingRow(key, title, { cellNode: choiceSet(opts, cur, send, title), sig: key + ':' + cur });
     const eap = truthy(dvS('rldot1xMacAuthEapEnabled')) ? '1' : '2', low = truthy(dvS('rldot1xMacAuthUserLowercase')) ? '1' : '2';
     sub('MAC-Based Authentication Settings');
-    mountSettings(body, s, p, 'd1x:mab', [pick('m:type', 'MAC authentication type', 'How the switch asks the RADIUS server about a device: over EAP, or as a plain RADIUS request.',
+    mountSettings(body, s, p, 'd1x:mab', [pick('m:type', 'MAC authentication type',
       [{ label: 'EAP', value: '1' }, { label: 'RADIUS', value: '2' }], eap, mab(35, 'Set the MAC authentication type'))]);
     sub('Username Format');
     mountSettings(body, s, p, 'd1x:mabname', [
-      pick('m:group', 'Group size', 'How many characters of the MAC address stand together in the user name.',
+      pick('m:group', 'Group size',
         ['1', '2', '4', '12'].map((v) => ({ label: v, value: v })), String(numOf('rldot1xMacAuthUserGroupsize') || 2), mab(36, 'Set the group size')),
-      pick('m:sep', 'Group separator', 'What stands between the groups.',
+      pick('m:sep', 'Group separator',
         [{ label: '-', value: '1' }, { label: ':', value: '2' }, { label: '.', value: '3' }], String(numOf('rldot1xMacAuthUserSeparator') || 1), mab(37, 'Set the group separator')),
-      pick('m:case', 'Case', 'Whether letters in the user name are small or capital.',
+      pick('m:case', 'Case',
         [{ label: 'Lowercase', value: '1' }, { label: 'Uppercase', value: '2' }], low, mab(38, 'Set the case'))
     ]);
     if (sc('rldot1xMacAuthPasswordMD5')) {
       const md5 = String(sc('rldot1xMacAuthPasswordMD5').value || '').replace(/[^0-9a-fA-F]/g, '').toLowerCase();
       sub('MAC Authentication Password');
       mountSettings(body, s, p, 'd1x:mabpass', [
-        settingRow('m:pass', 'Password', 'What the switch sends the RADIUS server as a device\u2019s password.', { cellNode: macAuthPasswordCtl(s, md5), sig: 'mp:' + md5 }),
-        settingRow('m:md5', 'Password MD5 digest', 'Tells two passwords apart without showing them.', { v: md5 || '\u2014', mono: true })
+        settingRow('m:pass', 'Password', { cellNode: macAuthPasswordCtl(s, md5), sig: 'mp:' + md5 }),
+        settingRow('m:md5', 'Password MD5 digest', { v: md5 || '\u2014', mono: true })
       ]);
     }
     return true;
@@ -381,14 +378,14 @@
           { v: bare(r.priority), mono: true }, keyCell(r), dfl(r.timeout), { v: bare(r.authPort), mono: true }, { v: bare(r.acctPort), mono: true }, dfl(r.retries), dfl(r.deadtime, AAA_DEAD_DEFAULT),
           { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, { v: r.forceMsgAuth == null ? '' : onOffWord(r.forceMsgAuth) }, radiusState(r.stats),
           acts('radius', r.id, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.shown))] })),
-        none: 'No RADIUS server yet. Without one, 802.1X has no one to ask, and admin logins can only use TACACS+ or the switch’s own users.' },
+        none: 'No RADIUS server yet.' },
       { kind: 'tacacs', title: 'TACACS+ Server Table', add: '+ TACACS+ server', on: 'rlAAATacacsEnabled', word: 'TACACS+',
         cols: ['Server', 'Priority', 'Key string', 'Timeout for reply', 'Authentication IP port', 'Single connection', 'Status', ''],
         rows: model.tacacs.map((r) => ({ order: Number(r.priority) || 0, key: 'tacacs:' + r.id, cells: [
           { v: r.shown, click: { open: () => openAaaServer(s, 'tacacs', r.id) } },
           { v: bare(r.priority), mono: true }, keyCell(r), dfl(r.timeout), { v: bare(r.port), mono: true }, { v: r.single == null ? '' : (r.single ? 'Enabled' : 'Disabled') }, { pill: r.connected ? 'good' : 'idle', v: r.connected ? 'Connected' : 'Not connected' },
           acts('tacacs', r.id, del('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.shown))] })),
-        none: 'No TACACS+ server yet. Without one, admin logins use RADIUS or the switch’s own users.' }
+        none: 'No TACACS+ server yet.' }
     ];
     // A first server added (or the last deleted) is a structural change.
     const shape = kinds.map((k) => (k.rows.length ? 1 : 0)).join('');
@@ -462,20 +459,16 @@
     const words = (o) => (opts.find((x) => x.value === o) || { label: 'None' }).label;
     if (!s._ktReconcile) body.appendChild(subHead('RADIUS Client', '').node);
     mountSettings(body, s, p, 'aaa:acctr', [
-      settingRow('rad', 'RADIUS accounting', 'Which sessions the RADIUS servers get a record of.' + (tac ? ' Management access is recorded by TACACS+: turn TACACS+ accounting off to choose it here.' : ''),
-        editable ? { cellNode: choiceSet(opts, cur, both, 'RADIUS accounting'), sig: 'rad:' + cur + tac } : { v: words(cur) })
-    ].concat(interim == null ? [] : [settingRow('interim', 'Accounting period', 'Minutes between the records of a port session while it lasts. 0 sends none.',
-      editable ? { cellNode: numberSet(interim, 0, 65535, (n, btn) => acctWrite(s, btn, [['interim', n]], 'Set the accounting period'), 'Accounting period, in minutes', { unit: 'min' }), sig: 'i:' + interim }
+      settingRow('rad', 'RADIUS accounting', editable ? { cellNode: choiceSet(opts, cur, both, 'RADIUS accounting'), sig: 'rad:' + cur + tac } : { v: words(cur) }, tac ? 'Management access is recorded by TACACS+: turn TACACS+ accounting off to choose it here.' : '')
+    ].concat(interim == null ? [] : [settingRow('interim', 'Accounting period', editable ? { cellNode: numberSet(interim, 0, 65535, (n, btn) => acctWrite(s, btn, [['interim', n]], 'Set the accounting period'), 'Accounting period, in minutes', { unit: 'min' }), sig: 'i:' + interim }
         : { v: interim ? nOf(interim, 'minute') : 'Off' })]));
 
     aaaDefaults(s, body, h, p, 'radius', editable);
 
     // ---- TACACS+ Client ----
     if (!s._ktReconcile) body.appendChild(subHead('TACACS+ Client', '').node);
-    mountSettings(body, s, p, 'aaa:acctt', [settingRow('tac', 'TACACS+ accounting', 'Sends the TACACS+ servers a record of each sign-in to the switch itself.' +
-      (mng === 'radius' ? ' It can only be turned on when RADIUS accounting for management access is off.' : ''),
-      !mng ? { v: 'Not reported' } : (!editable || mng === 'radius' ? { v: tac ? 'Enabled' : 'Disabled' }
-        : toggleCell(tac, (btn) => acctWrite(s, btn, [['management', tac ? 'none' : 'tacacs']], 'Set TACACS+ accounting'), { label: 'TACACS+ accounting' })))]);
+    mountSettings(body, s, p, 'aaa:acctt', [settingRow('tac', 'TACACS+ accounting', !mng ? { v: 'Not reported' } : (!editable || mng === 'radius' ? { v: tac ? 'Enabled' : 'Disabled' }
+        : toggleCell(tac, (btn) => acctWrite(s, btn, [['management', tac ? 'none' : 'tacacs']], 'Set TACACS+ accounting'), { label: 'TACACS+ accounting' })), mng === 'radius' ? 'It can only be turned on when RADIUS accounting for management access is off.' : '')]);
     aaaDefaults(s, body, h, p, 'tacacs', editable);
   }
 
@@ -484,11 +477,11 @@
   // sent, never read or shown.
   const AAA_DEFAULTS = {
     radius: { word: 'RADIUS', source: 'rlRadiusGlobalDefaultSource', source6: 'rlRadiusGlobalIPv6DefaultSource', nums: [
-      ['retries', 'rlRadiusGlobalDefaultRetries', 'Retries', 'How many times a server is asked before the next one is.', 1, 15, 3],
-      ['timeoutSec', 'rlRadiusGlobalDefaultTimeout', 'Timeout for reply', 'How long the switch waits for an answer.', 1, 30, 3, 'sec'],
-      ['deadtimeMin', 'rlRadiusGlobalDefaultDeadtime', 'Dead time', 'How long a server that did not answer is passed over. 0 never passes one over.', 0, 2000, 0, 'min']] },
+      ['retries', 'rlRadiusGlobalDefaultRetries', 'Retries', 1, 15, 3],
+      ['timeoutSec', 'rlRadiusGlobalDefaultTimeout', 'Timeout for reply', 1, 30, 3, 'sec'],
+      ['deadtimeMin', 'rlRadiusGlobalDefaultDeadtime', 'Dead time', 0, 2000, 0, 'min']] },
     tacacs: { word: 'TACACS+', source: 'rlTacacsGlobalDefaultSourceIpInterface', source6: 'rlTacacsGlobalDefaultSourceIPv6Interface', nums: [
-      ['timeoutSec', 'rlTacacsGlobalDefaultTimeout', 'Timeout for reply', 'How long the switch waits for an answer.', 1, 30, 5, 'sec']] }
+      ['timeoutSec', 'rlTacacsGlobalDefaultTimeout', 'Timeout for reply', 1, 30, 5, 'sec']] }
   };
   function aaaDefaults(s, body, h, p, kind, editable) {
     const spec = AAA_DEFAULTS[kind], sc = (k) => (h.scalars && h.scalars[k]);
@@ -501,20 +494,17 @@
       settle: () => refreshTables(s, ['scalars'])
     });
     const rows = [];
-    for (const [key, name, title, desc, lo, hi, dflt, unit] of spec.nums) {
+    for (const [key, name, title, lo, hi, dflt, unit] of spec.nums) {
       const n = acctNum(sc(name));
-      if (n != null) rows.push(settingRow(key, title, desc, editable ? { cellNode: numberSet(n, lo, hi, (v, btn) => write(btn, { [key]: v }, 'Set the ' + title.toLowerCase()), title, { unit, dflt }), sig: key + n } : { v: String(n) }));
+      if (n != null) rows.push(settingRow(key, title, editable ? { cellNode: numberSet(n, lo, hi, (v, btn) => write(btn, { [key]: v }, 'Set the ' + title.toLowerCase()), title, { unit, dflt }), sig: key + n } : { v: String(n) }));
     }
     if (!rows.length) return;
-    if (editable) rows.push(settingRow('key', 'Key string', 'The secret shared with servers that use the default one. The switch never shows it; a new one replaces it.' +
-      (aaaIsV3Priv(s) ? '' : ' This session is not encrypted, so a key typed here is sent as plain text.'),
-      { cellNode: actGroup([actBtn('Change key', () => openAaaDefaultKey(s, spec.word, write))]), sig: 'key' }));
+    if (editable) rows.push(settingRow('key', 'Key string', { cellNode: actGroup([actBtn('Change key', () => openAaaDefaultKey(s, spec.word, write))]), sig: 'key' }, aaaIsV3Priv(s) ? '' : 'This session is not encrypted, so a key typed here is sent as plain text.'));
     const src = aaaInetAddr(sc(spec.source));
     if (src) {
       const opts = [{ label: 'Auto', value: '0.0.0.0' }].concat(ipv4Addresses(s).filter((a) => a.real).map((a) => ({ label: l3Iface(s, a.ifIndex).name, value: a.ip })));
       if (!opts.some((o) => o.value === src)) opts.push({ label: src, value: src });
-      rows.push(settingRow('source', 'Source IPv4 interface', 'The interface whose address the switch asks the servers from. Auto uses the one the request leaves by.',
-        editable ? { cellNode: selectSet(opts, src, (v, btn) => write(btn, { source: v }, 'Set the source IPv4 interface'), 'Source IPv4 interface'), sig: 'src:' + src + opts.length } : { v: opts.find((o) => o.value === src).label }));
+      rows.push(settingRow('source', 'Source IPv4 interface', editable ? { cellNode: selectSet(opts, src, (v, btn) => write(btn, { source: v }, 'Set the source IPv4 interface'), 'Source IPv4 interface'), sig: 'src:' + src + opts.length } : { v: opts.find((o) => o.value === src).label }));
     }
     // The IPv6 addresses to pick from come from the ipv6 reader (ALSO_READS).
     const six = sc(spec.source6);
@@ -524,15 +514,14 @@
       const opts = [{ label: 'Auto', value: '::' }].concat(((v6.data && v6.data.rlAddresses) || []).filter((a) => !/^f[ef]/i.test(a.address)).map((a) => ({ label: v6Name(s, a.ifIndex) + ' (' + v6NoZone(a.address) + ')', value: v6NoZone(a.address) })));
       let cur = opts.find((o) => v6Same(o.value, now));
       if (!cur) { cur = { label: now, value: now }; opts.push(cur); }
-      rows.push(settingRow('source6', 'Source IPv6 interface', 'The same, for servers with an IPv6 address.',
-        editable ? { cellNode: selectSet(opts, cur.value, (v, btn) => write(btn, { source6: v }, 'Set the source IPv6 interface'), 'Source IPv6 interface'), sig: 'src6:' + now + opts.length } : { v: cur.label }));
+      rows.push(settingRow('source6', 'Source IPv6 interface', editable ? { cellNode: selectSet(opts, cur.value, (v, btn) => write(btn, { source6: v }, 'Set the source IPv6 interface'), 'Source IPv6 interface'), sig: 'src6:' + now + opts.length } : { v: cur.label }));
     }
     if (!s._ktReconcile) body.appendChild(el('div', 'set-title set-sub', 'Use Default Parameters'));
     mountSettings(body, s, p, 'aaa:dflt:' + kind, rows);
   }
   function openAaaDefaultKey(s, word, write) {
     const key = el('input'); key.type = 'password'; key.maxLength = 128; key.autocomplete = 'new-password'; key.setAttribute('aria-label', 'Key string');
-    fieldsDialog(s, 'Default ' + word + ' key string', [['Key string', key, 'Up to 128 characters. Leave it empty for no key.']], (btn) => write(btn, { key: key.value }, 'Set the default key string'),
+    fieldsDialog(s, 'Default ' + word + ' key string', [['Key string', key, '(Up to 128 characters)']], (btn) => write(btn, { key: key.value }, 'Set the default key string'),
       { confirm: { when: () => !!key.value && !aaaIsV3Priv(s), confirmText: 'Tap again to send the key as plain text' } });
   }
 
@@ -587,7 +576,7 @@
     const ll = selectInput(ifaces, ifaces.length ? ifaces[0].value : '');
     const box = textInput(''); box.maxLength = 158;
     put('Server definition', by.node);
-    const verF = put('IP version', ver.node), typeF = put('IPv6 address type', type.node), llF = put('Link local interface', ll, el('span', 'set-hint', 'The interface the server is reached through.'));
+    const verF = put('IP version', ver.node), typeF = put('IPv6 address type', type.node), llF = put('Link local interface', ll);
     const boxF = put('Server IP address/name', box);
     const byName = () => by.value() === 'name', six = () => !byName() && ver.value() === '6', local = () => six() && type.value() === 'll';
     const sync = () => {
@@ -643,14 +632,14 @@
     put('Key string', keyPick.node);
     // One of the switch's Use Default / User Defined numbers. `none` is what
     // the row holds when the switch-wide default stands.
-    const own = (label, val, none, min, max, dflt, note) => {
+    const own = (label, val, none, min, max, dflt) => {
       const now = String(val == null || val === '' ? none : val).replace(/,/g, ''), mine = !!cur && now !== String(none);
       const pick = choicePick([{ label: 'Use Default', value: 'default' }, { label: 'User Defined', value: 'user' }], mine ? 'user' : 'default', label);
       const line = el('div', 'key-row'), box = numberBox(mine ? now : dflt, min, max, label + ', user defined');
       line.appendChild(box); line.appendChild(rangeHint(min, max, dflt)); pick.node.appendChild(line);
       const sync = () => { line.hidden = pick.value() !== 'user'; };
       pick.onChange(sync); sync();
-      put(label, pick.node, note && el('span', 'set-hint', note));
+      put(label, pick.node);
       return { value: () => (pick.value() === 'user' ? Number(box.value) : none),
         bad: () => pick.value() === 'user' && (box.value === '' || !box.checkValidity()) && label + ' must be a whole number from ' + min + ' to ' + max + '.', box };
     };
@@ -661,9 +650,9 @@
     if (kind === 'radius') {
       authPort = num(cur ? cur.authPort : 1812); put('Authentication port', authPort, rangeHint(0, 65535, 1812));
       acctPort = num(cur ? cur.acctPort : 1813); const acctF = put('Accounting port', acctPort, rangeHint(0, 65535, 1813));
-      if (cur) acctF.appendChild(el('span', 'set-hint', 'To change a port the switch has to remove the server and add it again. Sign-ins that use it pause for a moment.'));
-      nums.retries = own('Retries', cur && cur.retries, 0, 1, 15, 3, 'How many times this server is asked before the next one is.');
-      nums.deadtime = own('Dead time (min)', cur && cur.deadtime, AAA_DEAD_DEFAULT, 0, 2000, 0, 'How long a server that does not answer is passed over.');
+      if (cur) acctF.appendChild(el('span', 'set-hint', 'Changing a port pauses sign-ins that use this server for a moment.'));
+      nums.retries = own('Retries', cur && cur.retries, 0, 1, 15, 3);
+      nums.deadtime = own('Dead time (min)', cur && cur.deadtime, AAA_DEAD_DEFAULT, 0, 2000, 0);
       const want = String((cur && cur.usage) || 'all').toLowerCase();
       const uses = [{ label: 'Login', value: 'login' }, { label: '802.1x', value: '802.1X' }, { label: 'All', value: 'all' }].concat(want === 'wireless' ? [{ label: 'Wireless', value: 'wireless' }] : []);
       const usage = choicePick(uses, (uses.find((u) => u.value.toLowerCase() === want) || uses[2]).value, 'Usage type');

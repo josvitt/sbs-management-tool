@@ -739,10 +739,8 @@
       accField.style.display = m === 'access' ? '' : 'none';
       natField.style.display = m === 'trunk' ? '' : 'none';
       tagField.style.display = m === 'trunk' ? '' : 'none';
-      modeNote.textContent = m === 'routed'
-        ? (wasRouted ? 'Routed port: it has no VLANs. Set its address on IPv4 Interface (Configure, IPv4 Configuration).'
-          : 'Applying makes this a routed port (no switchport): it leaves its VLANs, and its address is then set on IPv4 Interface (Configure, IPv4 Configuration).')
-        : (wasRouted ? 'Applying makes this a switchport again and removes the port’s IPv4 address.' : '');
+      modeNote.textContent = m === 'routed' && !wasRouted ? 'Applying makes this a routed port (no switchport): it leaves its VLANs.'
+        : (m !== 'routed' && wasRouted ? 'Applying makes this a switchport again and removes the port’s IPv4 address.' : '');
       modeNote.style.display = modeNote.textContent ? '' : 'none';
     };
     modeSel.addEventListener('change', syncMode); syncMode();

@@ -46,7 +46,6 @@
         panelWrite('cdpsettings', e.currentTarget, s, '/api/cdp/interface', body, 'Change CDP on ' + name, closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'A mismatch is logged when a CDP neighbour on this port reports a different voice VLAN, native VLAN or duplex.'));
     } };
   }
 
@@ -61,7 +60,7 @@
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'cdpsettings', 'the CDP interface settings');
     if (!d) return;
-    if (!s._ktReconcile && d.enabled === false) body.appendChild(el('div', 'card-sub', 'CDP is off for the whole switch (Discovery - CDP, Properties). These settings take effect when it is on.'));
+    if (!s._ktReconcile && d.enabled === false) body.appendChild(el('div', 'card-sub', 'CDP is off for the whole switch.'));
     const counts = cdpNeighbourCounts(s);
     mountInto(body, s, p, 'cdp:if', ['Interface', 'CDP Status', 'Voice VLAN', 'Native VLAN', 'Duplex', 'No. of Neighbors', ''], (d.ports || []).map((r) => {
       const name = portNameOf(s, r.ifIndex);
@@ -73,7 +72,6 @@
             sig: 'ci:' + JSON.stringify([r.enabled, r.logVoice, r.logNative, r.logDuplex]) }]
       };
     }), { editMany: (keys) => openCdpPorts(s, rowsOf(d.ports, keys, (r) => 'ci:' + r.ifIndex)) });
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reporting conflicts with CDP neighbours: the switch writes a syslog message for each mismatch that is enabled.'));
   }
 
   // CDP Local Information: what the switch sends by CDP on the chosen port.
@@ -125,11 +123,11 @@
     const draw = (x) => {
       clear(box);
       if (!x) { box.appendChild(el('div', 'card-sub', 'Could not read what this port sends.')); return; }
-      const rows = [settingRow('cdpstate', 'CDP State', '', { v: x.enabled ? 'Enabled' : 'Disabled' })];
+      const rows = [settingRow('cdpstate', 'CDP State', { v: x.enabled ? 'Enabled' : 'Disabled' })];
       mountSettings(box, s, p, 'cdp:local:state', rows);
       for (const [title, list] of cdpLocalRows(x)) {
         box.appendChild(subHead(title).node);
-        mountSettings(box, s, p, 'cdp:local:' + title, list.map(([label, v]) => settingRow('cl:' + label, label, '', { v })));
+        mountSettings(box, s, p, 'cdp:local:' + title, list.map(([label, v]) => settingRow('cl:' + label, label, { v })));
       }
     };
     if (p._cdpLocal && p._cdpLocal.port === want) { if (!s._ktReconcile) draw(p._cdpLocal.data); return; }
@@ -147,7 +145,7 @@
     const d = readerReady(s, body, p, 'cdpsettings', 'the CDP counters');
     if (!d) return;
     if (!s._ktReconcile) {
-      body.appendChild(subHead('CDP Statistics Table', 'Counted since the switch started or the counters were last cleared.', s.target ? [
+      body.appendChild(subHead('CDP Statistics Table', '', s.target ? [
         headBtn('Clear all counters', (e) => panelWrite('cdpsettings', e.currentTarget, s, '/api/cdp/clear-counters', {}, 'Clear the CDP counters'))] : []).node);
     }
     const n = (v) => (v == null ? '' : String(v));

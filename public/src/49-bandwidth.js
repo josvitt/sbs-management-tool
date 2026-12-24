@@ -83,7 +83,6 @@
         panelWriteAll('qos', e.currentTarget, s, steps, 'Change the bandwidth of ' + name, closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The ingress rate limit drops what comes in above the rate. The egress shaping rate holds what goes out to the rate.'));
     } };
   }
 
@@ -129,7 +128,6 @@
             sig: 'bw:' + JSON.stringify([r.rateLimit, r.rateBurst, sh]) }]
       };
     }), { editMany: (keys) => openBandwidthPorts(s, rowsOf(d.ports, keys, (r) => 'bw:' + r.ifIndex)) });
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', '% is the rate limit as a share of the port’s link speed now; it is blank while the port is down.'));
   }
 
   // ---- Egress Shaping Per Queue ----
@@ -187,7 +185,7 @@
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'qos', 'the queue shapers');
     if (!d) return;
-    if (!s._ktReconcile) body.appendChild(subHead('Egress Shaping Per Queue Table', 'Each queue a port sends from can be held to its own rate.').node);
+    if (!s._ktReconcile) body.appendChild(subHead('Egress Shaping Per Queue Table').node);
     const cols = ['Interface'].concat([1, 2, 3, 4, 5, 6, 7, 8].map((n) => 'Queue ' + n + ' Egress Shaping'), ['']);
     mountInto(body, s, p, 'qshape:list', cols, (d.ports || []).map((r) => {
       const name = portNameOf(s, r.ifIndex);
@@ -201,5 +199,4 @@
           'Change the queue shaping of ' + name)]), sig: 'qs:' + JSON.stringify(r.queueShaper || null) }])
       };
     }), { editMany: (keys) => openQueueShapePorts(s, rowsOf(d.ports, keys, (r) => 'qs:' + r.ifIndex)) });
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'CIR in kbits/sec, CBS in bytes.'));
   }

@@ -39,7 +39,7 @@
       const on = policiesOn(pols, row.port).map((x) => String(x.number));
       const polPick = pols.length ? checkPick(pols.map((x) => ({ value: String(x.number),
         label: x.number + ': ' + medApp(x.app) + (x.vlan ? ', VLAN ' + x.vlan : '') })), on, 'Network Policies') : null;
-      sec.body.appendChild(field('Network Policies', polPick ? polPick.node : el('span', 'card-sub', 'None made yet (LLDP MED Network Policy).')));
+      sec.body.appendChild(field('Network Policies', polPick ? polPick.node : el('span', 'card-sub', 'None made yet.')));
       const loc = row.location || {};
       const coord = textInput(loc.coordinate, '32 hex digits');
       coord.setAttribute('aria-label', 'Location Coordinate');
@@ -92,8 +92,7 @@
         });
       });
       pane.appendChild(actions);
-      if (auto) pane.appendChild(el('div', 'card-sub', 'LLDP MED Network Policy for Voice Application is in Auto mode: the voice policy follows the voice VLAN.'));
-      pane.appendChild(el('div', 'card-sub', 'The civic address is set on the port’s own page (Phone location). Turning LLDP MED off stops every LLDP-MED TLV on the port.'));
+      if (auto) pane.appendChild(el('div', 'card-sub', 'LLDP MED Network Policy for Voice Application is in Auto mode.'));
     } };
   }
 
@@ -189,7 +188,7 @@
       clear(box);
       if (!x) { box.appendChild(el('div', 'card-sub', 'Could not read the LLDP port status.')); return; }
       box.appendChild(subHead('LLDP Port Status Global Information').node);
-      mountSettings(box, s, p, 'lldp:status:global', lldpGlobalRows(x.global || {}).map(([label, v]) => settingRow('lg:' + label, label, '', { v })));
+      mountSettings(box, s, p, 'lldp:status:global', lldpGlobalRows(x.global || {}).map(([label, v]) => settingRow('lg:' + label, label, { v })));
       box.appendChild(subHead('LLDP Port Status Table').node);
       mountInto(box, s, p, 'lldp:status', ['Interface', 'LLDP Status', 'LLDP MED Status', 'Local PoE', 'Remote PoE', '# of Neighbors', 'Neighbor Capability of 1st Device'],
         (x.ports || []).map((r) => ({
@@ -197,7 +196,6 @@
           cells: [{ v: portNameOf(s, r.ifIndex) }, { v: LLDP_ADMIN_WORDS[r.admin] || lldpNA(r.admin) }, { v: lldpOnOff(r.med) },
             { v: lldpPoeWords(r.localPoe) }, { v: lldpPoeWords(r.remotePoe) }, { v: String(r.neighbours || 0) }, { v: (r.neighbourCaps || []).join(', ') }]
         })));
-      box.appendChild(el('div', 'card-sub', 'PoE: power type, source, priority and value, as LLDP-MED reports them.'));
     });
   }
 
@@ -218,7 +216,6 @@
         key: 'lst:' + r.ifIndex,
         cells: [{ v: portNameOf(s, r.ifIndex) }, n(r.txTotal), n(r.rxTotal), n(r.rxDiscarded), n(r.rxErrors), n(r.tlvsDiscarded), n(r.tlvsUnrecognized), n(r.deletions)]
       })));
-      box.appendChild(el('div', 'card-sub', 'Counted since the switch started. A neighbour\u2019s information is deleted when it stops sending before its hold time runs out.'));
     });
   }
 
@@ -273,7 +270,7 @@
       if (!x) { box.appendChild(el('div', 'card-sub', 'Could not read what this port advertises.')); return; }
       for (const [title, list] of lldpLocalSections(x)) {
         box.appendChild(subHead(title).node);
-        mountSettings(box, s, p, 'lldp:local:' + title, list.map(([label, v]) => settingRow('ll:' + label, label, '', { v })));
+        mountSettings(box, s, p, 'lldp:local:' + title, list.map(([label, v]) => settingRow('ll:' + label, label, { v })));
       }
       const pol = x.policies || [];
       box.appendChild(subHead('Network Policy Table').node);

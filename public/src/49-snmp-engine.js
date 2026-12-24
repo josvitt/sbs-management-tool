@@ -24,8 +24,7 @@
       const pick = radioPick([{ value: 'default', label: 'Use Default' }, { value: 'none', label: 'None' },
         { value: 'user', label: 'User Defined', extra: id }], d.state || 'default', 'Local Engine ID');
       sec.body.appendChild(pick.node);
-      sec.body.appendChild(el('div', 'card-sub', '10 to 64 hexadecimal characters. The default is made from the switch’s MAC address.' +
-        ' With None the switch has no engine ID, which SNMPv3 needs.'));
+      sec.body.appendChild(el('div', 'card-sub', '(10 to 64 hexadecimal characters) With None the switch has no engine ID, which SNMPv3 needs.'));
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Apply');
       apply.addEventListener('click', (e) => {
@@ -61,7 +60,7 @@
         panelWrite('snmpengine', e.currentTarget, s, '/api/snmp/engine/remote', { address: addr.value.trim(), engineId }, 'Add a remote engine ID', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The engine ID of an SNMPv3 server the switch sends informs to, 10 to 64 hexadecimal characters. A global IPv4 or IPv6 address.'));
+      pane.appendChild(el('div', 'card-sub', '(10 to 64 hexadecimal characters)'));
     } };
   }
 
@@ -71,9 +70,8 @@
     if (!d) return;
     const word = ENGINE_STATES[d.state] || 'Not reported';
     mountSettings(body, s, p, 'snmpengine:local', [
-      settingRow('local', 'Local Engine ID', word + (d.engineId && d.state !== 'none' ? ': ' + d.engineId : '') + '.',
-        s.target ? { cellNode: formSet(localEngineTab(s, d), { note: true }),
-          sig: [d.state, d.engineId, d.v3Users].join('|') } : { v: '' })
+      settingRow('local', 'Local Engine ID', s.target ? { cellNode: formSet(localEngineTab(s, d), { note: true }),
+          sig: [d.state, d.engineId, d.v3Users].join('|') } : { v: '' }, word + (d.engineId && d.state !== 'none' ? ': ' + d.engineId : '') + '.')
     ]);
     const list = d.remote || [];
     if (!s._ktReconcile) {

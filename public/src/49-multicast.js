@@ -39,7 +39,7 @@
   // A note where a page's settings wait on Bridge Multicast Filtering.
   function mcFilteringNote(body, d) {
     if (d.bridgeFiltering === false) {
-      body.appendChild(el('div', 'card-sub', 'Bridge Multicast Filtering is off (Multicast, Properties). These settings take effect once it is on.'));
+      body.appendChild(el('div', 'card-sub', 'Bridge Multicast Filtering is off, so these settings are not in effect.'));
     }
   }
 
@@ -81,7 +81,6 @@
         panelWriteAll('mcastcfg', e.currentTarget, s, steps, 'Change the forwarding method of VLAN ' + v.vlan, closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'MAC Group Address forwards by the multicast MAC address alone. IP Group Address forwards by the group’s IP address; Source Specific IP Group Address by the group and its sender too, for IGMPv3 and MLDv2.'));
     } };
   }
 
@@ -90,11 +89,10 @@
     if (!d) return;
     const on = d.bridgeFiltering;
     mountSettings(body, s, p, 'mcprops:global', [
-      settingRow('bridge', 'Bridge Multicast Filtering Status', 'Sends multicast only to the ports that asked for it, by the forwarding method each VLAN uses. Off, multicast goes to every port of its VLAN.',
-        toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/bridge-filtering', { enabled: !on }, on ? 'Turn off bridge multicast filtering' : 'Turn on bridge multicast filtering'),
+      settingRow('bridge', 'Bridge Multicast Filtering Status', toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/bridge-filtering', { enabled: !on }, on ? 'Turn off bridge multicast filtering' : 'Turn on bridge multicast filtering'),
           { label: 'Bridge Multicast Filtering Status', danger: true, confirmText: 'Tap again to turn filtering off', explain: 'Multicast floods every port of its VLAN again.' }))
     ]);
-    if (!s._ktReconcile) body.appendChild(subHead('Forwarding Method', 'How each VLAN tells multicast streams apart.').node);
+    if (!s._ktReconcile) body.appendChild(subHead('Forwarding Method').node);
     mountInto(body, s, p, 'mcprops:vlans', ['VLAN ID', 'Forwarding Method for IPv6', 'Forwarding Method for IPv4', ''], (d.vlans || []).map((v) => ({
       key: 'fv:' + v.vlan,
       cells: [{ v: String(v.vlan) }, { v: mcForwardingWord((v.ipv6 || {}).forwarding) }, { v: mcForwardingWord((v.ipv4 || {}).forwarding) },
@@ -138,7 +136,6 @@
       'Change the multicast router port ' + portNameOf(s, ifx));
     mountInto(body, s, p, 'mcrouter:' + vlan + ':' + fam, ['Interface', 'Status', ''],
       mcPortRows(s, vgInterfaces(s), stateOf, [['static', 'Static'], ['forbidden', 'Forbidden'], ['none', 'None']], write, 'Multicast router port'));
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'A multicast router port gets every multicast stream of its VLAN. Static makes the port one; Forbidden keeps it from becoming one; Dynamic means the switch learned a router there.'));
   }
 
   function paintMcFwdAllPanel(s, body, p) {
@@ -157,7 +154,6 @@
       'Change Forward All on ' + portNameOf(s, ifx));
     mountInto(body, s, p, 'mcfwdall:' + vlan, ['Interface', 'Status', ''],
       mcPortRows(s, vgInterfaces(s), stateOf, [['static', 'Static'], ['forbidden', 'Forbidden'], ['none', 'None']], write, 'Forward All'));
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'A Static port gets every multicast stream of the VLAN, as if it had joined them all. Forbidden keeps it from getting them that way.'));
   }
 
   function paintMcUnregPanel(s, body, p) {
@@ -168,7 +164,6 @@
       'Change unregistered multicast on ' + portNameOf(s, ifx));
     mountInto(body, s, p, 'mcunreg', ['Interface', 'Unregistered Multicast', ''],
       mcPortRows(s, vgInterfaces(s), stateOf, [['forwarding', 'Forwarding'], ['filtering', 'Filtering']], write, 'Unregistered multicast'));
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Unregistered multicast is a stream no port on the switch has asked for. Forwarding sends it out of the port; Filtering keeps it off.'));
   }
 
   // ---- IGMP and MLD Interface Settings ----
@@ -225,7 +220,6 @@
         panelWrite('mcastcfg', e.currentTarget, s, '/api/multicast/interface', body, 'Change the ' + pr.name + ' settings of ' + mcIfName(s, ifx), closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'These settings apply when the switch is the ' + pr.name + ' querier or proxy on the interface. Multicast with a TTL below the Multicast TTL Threshold is not forwarded out of it: 0 forwards everything, 256 nothing.'));
     } };
   }
 
@@ -291,7 +285,6 @@
         { family: fam, upstream: Number(up.value), downstream: Number(down.value), protection: prot.value() },
         'Add an ' + pr.name + ' proxy downstream interface', closePopoutOf(pane)));
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The proxy joins groups on the upstream interface for the hosts it hears on the downstream interface, and forwards their streams down. Downstream Protection drops multicast that hosts send up through a downstream interface.'));
     } };
   }
 
@@ -301,7 +294,7 @@
   function mcSsmRows(s, fam, fd) {
     const pr = MC_PROTO[fam];
     const title = 'SSM ' + pr.ip + ' Access List';
-    if (fd.ssm == null) return [settingRow('ssm', 'Source Specific Multicast', '', { v: 'Not reported' })];
+    if (fd.ssm == null) return [settingRow('ssm', 'Source Specific Multicast', { v: 'Not reported' })];
     const names = (fd.accessLists || []).slice();
     if (fd.ssmAccessList && !names.includes(fd.ssmAccessList)) names.unshift(fd.ssmAccessList);
     const on = enableBox(fd.ssm !== 'off', 'Source Specific Multicast');
@@ -323,9 +316,8 @@
     });
     const sig = 'ssm:' + JSON.stringify([was, names]);
     return [
-      settingRow('ssm', 'Source Specific Multicast', 'Lets hosts join a group from one sender only, for the groups the access list below permits.', { cellNode: on.node, sig }),
-      settingRow('ssmacl', title, 'The groups it covers. Default list is the switch’s own; lists of yours are on ' +
-        (fam === 'igmp' ? 'IPv4 Configuration > Access List.' : 'IPv6 Configuration > IPv6 Access List.'), { cellNode: pick.node, sig })
+      settingRow('ssm', 'Source Specific Multicast', { cellNode: on.node, sig }),
+      settingRow('ssmacl', title, { cellNode: pick.node, sig })
     ];
   }
 
@@ -352,17 +344,14 @@
     const fd = d[fam] || {};
     const on = fd.proxyRouting;
     if (!s._ktReconcile) {
-      body.appendChild(el('div', 'card-sub', pr.name + ' Proxy is only operational if ' + pr.ip + ' routing is enabled.'));
       body.appendChild(subHead('Global ' + pr.name + ' Proxy Settings', '').node);
     }
     const what = pr.name + ' Multicast Routing';
     mountSettings(body, s, p, fam + 'proxy:global', [
-      settingRow('routing', what, 'Runs the ' + pr.name + ' proxy, which forwards multicast between the upstream and downstream interfaces below.',
-        on == null ? { v: 'Not reported' } : toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-routing', { family: fam, enabled: !on },
+      settingRow('routing', what, on == null ? { v: 'Not reported' } : toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-routing', { family: fam, enabled: !on },
           (on ? 'Turn off ' : 'Turn on ') + pr.name + ' multicast routing'),
         { label: what, danger: true, confirmText: 'Tap again to turn the proxy off', explain: 'Hosts behind the downstream interfaces stop getting their streams.' })),
-      settingRow('protection', 'Downstream Protection', 'Drops multicast that hosts send up through a downstream interface, for each one below set to Use global.',
-        fd.downstreamProtection == null ? { v: 'Not reported' } : toggleCell(fd.downstreamProtection, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-global',
+      settingRow('protection', 'Downstream Protection', fd.downstreamProtection == null ? { v: 'Not reported' } : toggleCell(fd.downstreamProtection, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-global',
           { family: fam, downstreamProtection: !fd.downstreamProtection }, 'Change downstream protection'), { label: 'Downstream Protection' }))
     ].concat(mcSsmRows(s, fam, fd)));
     const list = fd.proxies || [];

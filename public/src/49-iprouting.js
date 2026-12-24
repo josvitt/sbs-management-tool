@@ -39,11 +39,6 @@
     const a = ripIpInterfaces(s).find((x) => x.ip === ip);
     return a ? ip + ' (' + a.name + ')' : ip;
   }
-  // A list name with the switch's "*" when no list of that name exists.
-  function listRef(d, name) {
-    if (!name) return '';
-    return (d.accessLists || []).some((l) => l.name === name) ? name : name + ' *';
-  }
 
   // ---- RIPv2 Properties ----
 
@@ -59,17 +54,16 @@
     const kept = [r.defaultMetric > 1 && 'default metric ' + r.defaultMetric, r.static && r.static.on && 'static routes redistributed', r.connected && r.connected.on && 'connected routes redistributed'];
     if (gateMoved(s, p, 'rip', [off, kept])) return;
     const rows = [
-      settingRow('state', 'RIP', 'Enable runs RIP on the interfaces set on RIPv2 Settings; Shutdown stops it and keeps its settings; Disable stops it.',
-        r.state == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ value: 'enable', label: 'Enable' }, { value: 'disable', label: 'Disable' }, { value: 'shutdown', label: 'Shutdown' }],
+      settingRow('state', 'RIP', r.state == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ value: 'enable', label: 'Enable' }, { value: 'disable', label: 'Disable' }, { value: 'shutdown', label: 'Shutdown' }],
           r.state, (v, btn) => ripWrite(btn, s, '/api/rip/properties', { state: v }, 'Set RIP'), 'RIP'), sig: 'state:' + r.state })
     ];
     // Routes RIP passes on, in two settings as the switch's page has them:
     // on or off, and once on, the metric they get.
-    const redist = (key, title, desc) => {
+    const redist = (key, title) => {
       const v = r[key];
-      if (!v) { rows.push(settingRow(key, title, desc, { v: 'Not reported' })); return; }
+      if (!v) { rows.push(settingRow(key, title, { v: 'Not reported' })); return; }
       const word = title.replace('Redistribute ', '').toLowerCase();
-      rows.push(settingRow(key, title, desc, toggleCell(v.on, props({ [key]: { on: !v.on, metric: 'default' } }, 'Set redistribution of ' + word + 's'), { label: title })));
+      rows.push(settingRow(key, title, toggleCell(v.on, props({ [key]: { on: !v.on, metric: 'default' } }, 'Set redistribution of ' + word + 's'), { label: title })));
       if (!v.on) return;
       const num = numberBox(/^\d+$/.test(v.metric) ? v.metric : 1, 1, 15, 'User Defined Metric, 1 to 15');
       num.className = 'set-num';
@@ -88,20 +82,17 @@
         },
         reset: () => { pick.set(cur); num.value = cur === 'own' ? v.metric : '1'; sync(); }
       });
-      rows.push(settingRow(key + 'metric', title.replace('Route', 'Metric'), 'Transparent keeps the metric the route has in the routing table. Range: 1 to 15. Default: the default metric above.', { cellNode: wrap, sig: key + ':' + v.metric }));
+      rows.push(settingRow(key + 'metric', title.replace('Route', 'Metric'), { cellNode: wrap, sig: key + ':' + v.metric }));
     };
     if (!off) {
-      rows.push(settingRow('adv', 'RIP Advertisement', 'Send RIP updates on every RIP interface. Off makes every interface passive: it listens and sends nothing.',
-        toggleCell(r.advertise, props({ advertise: !r.advertise }, 'Set RIP advertisement'), { label: 'RIP Advertisement' })));
-      rows.push(settingRow('defroute', 'Default Route Advertisement', 'Advertise this switch as the way to the default route.',
-        toggleCell(r.defaultRoute == null ? null : r.defaultRoute === 'enabled', props({ defaultRoute: r.defaultRoute !== 'enabled' }, 'Set default route advertisement'), { label: 'Default Route Advertisement' })));
-      rows.push(settingRow('defmetric', 'Default Metric', 'The metric of redistributed routes that use the default. Range: 1 to 15. Default: 1.',
-        r.defaultMetric == null ? { v: 'Not reported' } : r.state === 'shutdown' ? { v: r.defaultMetric + ' (set RIP to Enable to change it)', sig: 'dmoff:' + r.defaultMetric } : { cellNode: numberSet(r.defaultMetric, 1, 15, (v, btn) => ripWrite(btn, s, '/api/rip/properties', { defaultMetric: v }, 'Set the default metric'), 'Default Metric'), sig: 'dm:' + r.defaultMetric }));
-      redist('static', 'Redistribute Static Route', 'Advertise the static routes into RIP.');
-      redist('connected', 'Redistribute Connected Route', 'Advertise the subnets of the switch’s own interfaces into RIP.');
+      rows.push(settingRow('adv', 'RIP Advertisement', toggleCell(r.advertise, props({ advertise: !r.advertise }, 'Set RIP advertisement'), { label: 'RIP Advertisement' })));
+      rows.push(settingRow('defroute', 'Default Route Advertisement', toggleCell(r.defaultRoute == null ? null : r.defaultRoute === 'enabled', props({ defaultRoute: r.defaultRoute !== 'enabled' }, 'Set default route advertisement'), { label: 'Default Route Advertisement' })));
+      rows.push(settingRow('defmetric', 'Default Metric', r.defaultMetric == null ? { v: 'Not reported' } : r.state === 'shutdown' ? { v: String(r.defaultMetric), sig: 'dmoff:' + r.defaultMetric } : { cellNode: numberSet(r.defaultMetric, 1, 15, (v, btn) => ripWrite(btn, s, '/api/rip/properties', { defaultMetric: v }, 'Set the default metric'), 'Default Metric'), sig: 'dm:' + r.defaultMetric }));
+      redist('static', 'Redistribute Static Route');
+      redist('connected', 'Redistribute Connected Route');
     }
     mountSettings(body, s, p, 'rip:props', rows);
-    if (off && !s._ktReconcile) body.appendChild(offNote('Turn on RIP to set what it advertises and redistributes', kept));
+    if (off && !s._ktReconcile) body.appendChild(offNote(kept));
   }
 
   // ---- RIPv2 Settings ----
@@ -142,7 +133,7 @@
       const lists = (d.accessLists || []).map((l) => ({ value: l.name, label: l.name }));
       const listPick = (dir, cur) => {
         const opts = [{ value: '', label: 'None' }].concat(lists);
-        if (cur.list && !lists.some((o) => o.value === cur.list)) opts.push({ value: cur.list, label: cur.list + ' *' });
+        if (cur.list && !lists.some((o) => o.value === cur.list)) opts.push({ value: cur.list, label: cur.list });
         const sel = selectInput(opts, cur.type === 'access-list' ? cur.list : '');
         sel.setAttribute('aria-label', 'Distribute-list ' + dir + ', access list');
         sec.body.appendChild(field('Distribute-list ' + dir + ' (Access List)', sel));
@@ -175,8 +166,7 @@
       });
       if (!row && !free.length) apply.disabled = true;
       pane.appendChild(actions);
-      if (!row && !free.length) pane.appendChild(el('div', 'card-sub', 'Every IPv4 interface already runs RIP, or the switch has none. Add an address on IPv4 Interface first.'));
-      pane.appendChild(el('div', 'card-sub', 'A distribute-list takes a standard access list (Access List Settings): routes it denies are not learned (In) or not advertised (Out).'));
+      if (!row && !free.length) pane.appendChild(el('div', 'card-sub', 'Every IPv4 interface already runs RIP, or the switch has none.'));
     } };
   }
 
@@ -191,7 +181,7 @@
     // The GUI's column groups, one cell each: Default Route Advertisement
     // (state, metric), Authentication (mode, key chain), Distribute-list In
     // and Out (state, list).
-    const listCell = (f) => (f.type === 'access-list' ? listRef(d, f.list) : 'Disabled');
+    const listCell = (f) => (f.type === 'access-list' ? (f.list || '') : 'Disabled');
     mountInto(body, s, p, 'rip:if', ['IP Address', 'Shutdown', 'Passive', 'Offset', 'Default Route Advertisement', 'Authentication',
       'Distribute-list In', 'Distribute-list Out', ''], list.map((r) => {
       const dr = r.defaultRoute || {}, au = r.auth || {}, fi = r.in || {}, fo = r.out || {};
@@ -210,7 +200,6 @@
     if (!s._ktReconcile) {
       p._riNone = el('div', 'card-sub', 'RIP is not on for any IP interface yet.');
       body.appendChild(p._riNone);
-      body.appendChild(el('div', 'card-sub', 'An * indicates that the corresponding RIP configuration is inactive because the associated access list no longer exists.'));
     }
     if (p._riNone) p._riNone.hidden = list.length > 0;
   }
@@ -224,7 +213,7 @@
     const d = readerReady(s, body, p, IPRT, 'the RIP counters');
     if (!d) return;
     const list = (d.rip && d.rip.stats) || [];
-    if (!s._ktReconcile) body.appendChild(subHead('RIP Statistics Table', 'Counted since RIP started or the counters were last cleared.', s.target ? [ripClearBtn(s)] : []).node);
+    if (!s._ktReconcile) body.appendChild(subHead('RIP Statistics Table', '', s.target ? [ripClearBtn(s)] : []).node);
     mountInto(body, s, p, 'rip:stats', ['IP Interface', 'Bad Packets Received', 'Bad Routes Received', 'Update Sent'], list.map((r) => ({
       key: 'rs:' + r.ip, cells: [{ v: ripIfLabel(s, r.ip), mono: true }, { v: nOr(r.badPackets) }, { v: nOr(r.badRoutes) }, { v: nOr(r.updates) }]
     })));
@@ -237,7 +226,7 @@
     const d = readerReady(s, body, p, IPRT, 'the RIP peers');
     if (!d) return;
     const list = (d.rip && d.rip.peers) || [];
-    if (!s._ktReconcile) body.appendChild(subHead('RIPv2 Peer Router Database Table', 'The routers this switch has heard RIP updates from.', s.target ? [ripClearBtn(s)] : []).node);
+    if (!s._ktReconcile) body.appendChild(subHead('RIPv2 Peer Router Database Table', '', s.target ? [ripClearBtn(s)] : []).node);
     const now = uptimeTicks(s);
     mountInto(body, s, p, 'rip:peers', ['Router IP Address', 'Bad Packets Received', 'Bad Routes Received', 'Last Updated'], list.map((r) => ({
       key: 'rp:' + r.ip,
@@ -279,8 +268,6 @@
         ripWrite(e.currentTarget, s, '/api/access-list/rule', { name: n, source, action: action.value() }, newList ? 'Add access list ' + n : 'Add a source address to ' + n, closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', newList ? 'A standard access list matches by source address alone. RIP’s distribute-lists use it. More addresses go on Source IPv4 Address List.'
-        : 'The rules are checked in the order they were added; the first that matches decides.'));
     } };
   }
 
@@ -338,7 +325,7 @@
       }
     }
     mountInto(body, s, p, 'stdacl:src', ['Access List Name', 'IPv4 Address', 'Prefix Length', 'Action', ''], rows);
-    if (!s._ktReconcile) { p._srNone = el('div', 'card-sub', lists.length ? 'No source address in this list.' : 'No standard access list yet. Add one on Access List Settings.'); body.appendChild(p._srNone); }
+    if (!s._ktReconcile) { p._srNone = el('div', 'card-sub', lists.length ? 'No source address in this list.' : 'No standard access list yet.'); body.appendChild(p._srNone); }
     if (p._srNone) p._srNone.hidden = rows.length > 0;
   }
 
@@ -349,8 +336,7 @@
     const d = readerReady(s, body, p, IPRT, 'the ARP proxy setting');
     if (!d) return;
     mountSettings(body, s, p, 'arpproxy:rows', [
-      settingRow('arpproxy', 'ARP Proxy', 'Answer ARP requests for addresses in another subnet the switch can route to, with its own MAC address. Default: off.',
-        toggleCell(d.arpProxy, (btn) => ripWrite(btn, s, '/api/arp-proxy', { on: !d.arpProxy }, (d.arpProxy ? 'Turn off' : 'Turn on') + ' ARP proxy'), { label: 'ARP Proxy' }))
+      settingRow('arpproxy', 'ARP Proxy', toggleCell(d.arpProxy, (btn) => ripWrite(btn, s, '/api/arp-proxy', { on: !d.arpProxy }, (d.arpProxy ? 'Turn off' : 'Turn on') + ' ARP proxy'), { label: 'ARP Proxy' }))
     ]);
   }
 
@@ -365,9 +351,8 @@
     const clear1 = onceSet(ARP_CLEAR_CHOICES, (v, btn) => ripWrite(btn, s, '/api/arp/clear', { what: v }, 'Clear the ' + v + ' ARP entries'), 'Clear ARP table entries',
       { none: 'Normal Age Out', explain: 'The switch asks again with ARP the next time it needs to reach a device, usually within a second. Static entries you clear are gone until you add them again.' });
     mountSettings(body, s, p, 'arpset:rows', [
-      settingRow('arpage', 'ARP entry age out', 'How long the switch keeps an ARP entry it has not heard from again.',
-        d.arpAgeSec == null ? { v: 'Not reported' } : { cellNode: numberSet(d.arpAgeSec, 1, 40000000, (v, btn) => ripWrite(btn, s, '/api/arp/age', { ageSec: v }, 'Set the ARP entry age out'), 'ARP entry age out, seconds', { unit: 's', dflt: 60000, useDefault: true }), sig: 'age:' + d.arpAgeSec }),
-      settingRow('arpclear', 'Clear ARP table entries', 'Removes entries from the ARP table when you press Apply. Normal Age Out leaves them to age out.', { cellNode: clear1, sig: 'clear' })
+      settingRow('arpage', 'ARP entry age out', d.arpAgeSec == null ? { v: 'Not reported' } : { cellNode: numberSet(d.arpAgeSec, 1, 40000000, (v, btn) => ripWrite(btn, s, '/api/arp/age', { ageSec: v }, 'Set the ARP entry age out'), 'ARP entry age out, seconds', { unit: 's', dflt: 60000, useDefault: true }), sig: 'age:' + d.arpAgeSec }),
+      settingRow('arpclear', 'Clear ARP table entries', { cellNode: clear1, sig: 'clear' })
     ]);
   }
 
@@ -405,10 +390,11 @@
         ripWrite(e.currentTarget, s, '/api/route-map', { name, seq: Number(seq.value), acl: acl.value, nextHop: nh.value.trim() }, 'Add route map ' + name, closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      const note = el('div', 'card-sub', acls.length ? 'Traffic the access list permits is sent to the next hop instead of by the routing table. The route map works once it is bound to an interface (Route Map Binding).'
-        : 'Make an IPv4 access list first: ');
-      if (!acls.length) note.appendChild(openPageLink(s, 'acl', closePopoutOf(pane)));
-      pane.appendChild(note);
+      if (!acls.length) {
+        const note = el('div', 'card-sub', 'Make an IPv4 access list first: ');
+        note.appendChild(openPageLink(s, 'acl', closePopoutOf(pane)));
+        pane.appendChild(note);
+      }
     } };
   }
 
@@ -428,8 +414,6 @@
     })), { filter: [{ label: 'Route Map Name', kind: 'select' }] });
     if (!s._ktReconcile) {
       p._rmNone = el('div', 'card-sub', 'No route map yet.'); body.appendChild(p._rmNone);
-      const max = pbrData(d).maxRoutes;
-      if (max != null) body.appendChild(el('div', 'card-sub', 'The switch has room for ' + max + ' IPv4 policy based routes.'));
     }
     if (p._rmNone) p._rmNone.hidden = list.length > 0;
   }
@@ -511,13 +495,13 @@
     const pb = pbrData(d);
     const status = (r) => { const b = (pb.bindings || []).find((x) => x.ifIndex === r.ifIndex && x.type === r.type); return b ? b.status : null; };
     const list = pb.routes || [];
-    if (!s._ktReconcile) body.appendChild(subHead('Policy Based Routes Table', 'What the switch made of each bound route map.').node);
+    if (!s._ktReconcile) body.appendChild(subHead('Policy Based Routes Table').node);
     mountInto(body, s, p, 'pbr:routes', ['Interface Name', 'Route Map Name', 'Route Map Status', 'ACL Name', 'Next Hop', 'Next Hop Status'], list.map((r) => ({
       key: 'pr:' + r.type + ':' + r.ifIndex + ':' + r.routeMap + ':' + r.seq,
       cells: [{ v: l3Iface(s, r.ifIndex).name }, { v: r.routeMap + ' ' + r.seq }, { v: PBR_STATUS_WORDS[status(r)] || nOr(status(r)) }, { v: r.acl || '' },
         { v: r.nextHop || '', mono: true }, { pill: r.nextHopStatus === 'active' ? 'ok' : 'warn', v: PBR_STATUS_WORDS[r.nextHopStatus] || nOr(r.nextHopStatus) }]
     })), { filter: [{ label: 'Interface Name', kind: 'select' }] });
-    if (!s._ktReconcile) { p._prNone = el('div', 'card-sub', 'No policy based route yet. Bind a route map to an interface on Route Map Binding.'); body.appendChild(p._prNone); }
+    if (!s._ktReconcile) { p._prNone = el('div', 'card-sub', 'No policy based route yet.'); body.appendChild(p._prNone); }
     if (p._prNone) p._prNone.hidden = list.length > 0;
   }
 
@@ -549,7 +533,7 @@
     }));
     mountInto(body, s, p, 'ipdt:hosts', ['IP Address', 'MAC Address', 'VLAN', 'Port', 'Probe Interval', 'State', 'Source'], rows);
     if (!s._ktReconcile) {
-      p._ihNone = el('div', 'card-sub', 'No host is tracked. Turn tracking on for the ports on IP Device Tracking Settings.');
+      p._ihNone = el('div', 'card-sub', 'No host is tracked.');
       body.appendChild(p._ihNone);
     }
     if (p._ihNone) p._ihNone.hidden = rows.length > 0;
@@ -563,7 +547,6 @@
       const mask = textInput(a.mask || '', '255.255.255.0'); mask.maxLength = 15;
       sec.body.appendChild(field('Auto Source IP Address Value', addr));
       const maskField = field('Auto Source IP Wildcard Mask', mask);
-      maskField.appendChild(el('div', 'panel-note', 'The switch takes a network mask that starts with ones, such as 255.255.255.0, and refuses 0.0.0.255. It keeps only the address bits outside the mask: 198.18.99.5 with 255.255.255.0 becomes 0.0.0.5, the host part each probe uses in the probed host’s own subnet.'));
       sec.body.appendChild(maskField);
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Apply');
@@ -572,7 +555,6 @@
         ripWrite(e.currentTarget, s, '/api/ipdt', { autoSource: v }, 'Set the IPDT auto source', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The source address of the switch’s ARP probes. Leave both empty for the switch’s own choice.'));
     } };
   }
 
@@ -616,15 +598,11 @@
     const a = ip.autoSource;
     const ports = ip.ports || [];
     mountSettings(body, s, p, 'ipdt:globals', [
-      settingRow('count', 'Default Probe Count', 'ARP probes sent before a silent host leaves the table.',
-        ip.probeCount == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeCount, 1, 255, set('probeCount', 'default probe count'), 'Default probe count', { dflt: 3 }), sig: 'c:' + ip.probeCount }),
-      settingRow('interval', 'Default Probe Interval', 'How long a host may stay silent before it is probed.',
-        ip.probeInterval == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeInterval, 30, 1814400, set('probeInterval', 'default probe interval'), 'Default probe interval', { unit: 'sec', dflt: 30 }), sig: 'i:' + ip.probeInterval }),
-      settingRow('delay', 'Probe Delay Interval', 'How long the switch waits after a port comes up before it probes.',
-        ip.probeDelay == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeDelay, 0, 120, set('probeDelay', 'probe delay interval'), 'Probe delay interval', { unit: 'sec', dflt: 0 }), sig: 'd:' + ip.probeDelay }),
-      settingRow('auto', 'Auto Source IP Address', 'The host part of the ARP probes’ source address, used in each probed host’s subnet, with its network mask; the switch’s own choice when not set.',
-        { cellNode: formSet(ipdtAutoTab(s, ip)), sig: 'a:' + JSON.stringify(a) }),
-      settingRow('total', 'Total number of interfaces enabled', '', { v: String(ports.filter((x) => x.enabled).length) })
+      settingRow('count', 'Default Probe Count', ip.probeCount == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeCount, 1, 255, set('probeCount', 'default probe count'), 'Default probe count', { dflt: 3 }), sig: 'c:' + ip.probeCount }),
+      settingRow('interval', 'Default Probe Interval', ip.probeInterval == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeInterval, 30, 1814400, set('probeInterval', 'default probe interval'), 'Default probe interval', { unit: 'sec', dflt: 30 }), sig: 'i:' + ip.probeInterval }),
+      settingRow('delay', 'Probe Delay Interval', ip.probeDelay == null ? { v: 'Not reported' } : { cellNode: numberSet(ip.probeDelay, 0, 120, set('probeDelay', 'probe delay interval'), 'Probe delay interval', { unit: 'sec', dflt: 0 }), sig: 'd:' + ip.probeDelay }),
+      settingRow('auto', 'Auto Source IP Address', { cellNode: formSet(ipdtAutoTab(s, ip)), sig: 'a:' + JSON.stringify(a) }),
+      settingRow('total', 'Total number of interfaces enabled', { v: String(ports.filter((x) => x.enabled).length) })
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('IP Device Tracking Settings Table').node);
     mountInto(body, s, p, 'ipdt:ports', ['Port', 'Administrative Status', 'Operational Status', 'Maximum Hosts', 'Application', 'Probe Count', 'Probe Interval', ''], ports.map((r) => {
@@ -638,5 +616,4 @@
             sig: 'ip:' + JSON.stringify(r) + ':' + ip.probeCount + ':' + ip.probeInterval }]
       };
     }));
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'A port is tracked while its tracking is on, or while 802.1X needs it (Application).'));
   }

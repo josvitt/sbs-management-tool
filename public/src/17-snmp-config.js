@@ -239,7 +239,7 @@
     else {
       const users = ud.users || [];
       note('usr', count(users.length, 'user', 'users'));
-      sub('usr', 'Add SNMPv3 users on the switch\u2019s web page; here they can be deleted.');
+      sub('usr');
       if (!users.length) emptyNote('No SNMPv3 users found.');
       else mountInto(body, s, p, 'snmp:usr', ['User name', 'Group name', 'Engine ID', 'Authentication method', 'Privacy method', 'Status'].concat(act),
         users.map((u) => ({ key: 'usr:' + (u.key ? u.key.index : u.name), cells: [
@@ -274,8 +274,7 @@
     const trapsOn = /^enabled$/i.test(failTraps || '');
     section('traps', 'Trap Settings');
     mountSettings(body, s, p, 'snmp:traps', [
-      settingRow('authtraps', 'Authentication notifications', 'Sends a trap when someone asks the switch for SNMP with a wrong community or sign-in.',
-        !known ? { v: 'Not reported' } : (!editable ? { v: trapsOn ? 'Enabled' : 'Disabled' } : toggleCell(trapsOn, (btn) => setAuthTraps(s, btn, !trapsOn), { label: 'Authentication notifications' })))
+      settingRow('authtraps', 'Authentication notifications', !known ? { v: 'Not reported' } : (!editable ? { v: trapsOn ? 'Enabled' : 'Disabled' } : toggleCell(trapsOn, (btn) => setAuthTraps(s, btn, !trapsOn), { label: 'Authentication notifications' })))
     ]);
 
     // ---- Notification recipients: one page for SNMPv1 and 2, one for SNMPv3 ----
@@ -378,15 +377,13 @@
     box.maxLength = 158; box.autocomplete = 'off';
     const byF = opts.names ? field('Server definition', by) : null;
     const verF = field('IP version', ver), typeF = field('IPv6 address type', type);
-    const llF = snmpField('Link local interface', ll, 'The interface the address is on.');
-    const boxF = snmpField(opts.title, box, 'The switch keeps the address it finds, not the name. The name is looked up when you add it: first in the switch\u2019s host mapping, then by the computer this app runs on.');
-    const nameHint = boxF.lastChild;
+    const llF = snmpField('Link local interface', ll);
+    const boxF = snmpField(opts.title, box);
     let shown = true;
     const sync = () => {
       const name = by.value === 'name', six = ver.value === '6' && !name, local = six && type.value === 'll';
       if (byF) byF.hidden = !shown;
       verF.hidden = !shown || name; typeF.hidden = !shown || !six; llF.hidden = !shown || !local; boxF.hidden = !shown;
-      nameHint.hidden = !name;
       box.placeholder = name ? 'nms.example.com' : (six ? (local ? 'fe80::1' : '2001:db8::1') : '192.0.2.50');
     };
     for (const x of [by, ver, type]) x.addEventListener('change', sync);
@@ -411,7 +408,7 @@
   function snmpFixed(title, text) {
     const box = textInput(text);
     box.disabled = true;
-    return { nodes: [snmpField(title, box, 'To send to another address, add a recipient.')], box, read: () => ({ cfg: {} }) };
+    return { nodes: [snmpField(title, box)], box, read: () => ({ cfg: {} }) };
   }
 
   /** An address of a row: a link-local one with its interface. */
@@ -424,7 +421,7 @@
   function snmpFilterPick(s, current) {
     const on = enableBox(!!current, 'Notification filter');
     const pick = selectInput([], '');
-    const nameF = snmpField('Filter name', pick, 'Filters are made on the Notification Filter page.');
+    const nameF = snmpField('Filter name', pick);
     const fill = () => {
       const all = ((s._snmpFilters && s._snmpFilters.data && s._snmpFilters.data.filters) || []).map((f) => f.name);
       const names = Array.from(new Set(all.concat(current || []))).sort();
@@ -437,7 +434,7 @@
     fill();
     if (s.target) panelLoad(s, 'snmpfilters').then(fill);
     return {
-      nodes: [snmpField('Notification filter', on.node, 'Sends the recipient only the notifications the filter lets through.'), nameF],
+      nodes: [snmpField('Notification filter', on.node), nameF],
       read: () => {
         if (!on.on()) return { filter: '' };
         return pick.value ? { filter: pick.value } : { error: 'There is no notification filter to use. Add one on the Notification Filter page first.' };
@@ -558,7 +555,7 @@
         const box = textInput(c.station === 'any' ? 'All' : snmpAddrText(s, c.station, c.ifIndex)); box.disabled = true;
         where.body.appendChild(field('SNMP management station', box));
       } else {
-        where.body.appendChild(snmpField('SNMP management station', station, 'Who may use the community: every device, or the one at this address.'));
+        where.body.appendChild(snmpField('SNMP management station', station));
         for (const n of addr.nodes) where.body.appendChild(n);
         const sync = () => addr.show(station.value === 'one');
         station.addEventListener('change', sync); sync();
@@ -583,13 +580,11 @@
       const view = selectInput(viewOpts, curView);
       const group = selectInput(groups.map((g) => ({ label: g, value: g })), curGroup);
       const accessF = field('Access mode', access), viewF = field('View name', view);
-      const groupF = snmpField('Group name', group, groups.length ? 'The group\u2019s views say what the community may read and change.'
-        : 'No group on the switch takes SNMPv1 or SNMPv2. Add one on the switch\u2019s web page, under SNMP, Groups.');
-      sec.body.appendChild(snmpField('Community type', type, 'Basic sets the access here. Advanced takes it from a group.'));
+      const groupF = snmpField('Group name', group, groups.length ? '' : 'No group on the switch takes SNMPv1 or SNMPv2.');
+      sec.body.appendChild(snmpField('Community type', type));
       for (const n of [accessF, viewF, groupF]) sec.body.appendChild(n);
       const sync = () => { const adv = type.value === 'advanced'; accessF.hidden = viewF.hidden = adv; groupF.hidden = !adv; };
       type.addEventListener('change', sync); sync();
-      if (c) sec.body.appendChild(el('div', 'card-sub', 'To change the community string or station, delete the community and add it again.'));
       form.appendChild(where.sec); form.appendChild(sec.sec);
 
       const { actions, apply, msg } = applyActions(c ? 'Save' : 'Add community');
@@ -661,9 +656,6 @@
       }
       const vs = formSection('Views by security level');
       vs.body.classList.add('acl-stack');
-      vs.body.appendChild(el('div', 'card-sub', g
-        ? 'Setting all three views of a level to (none) removes that level from the group.'
-        : 'Leave a level\u2019s views as (none) to leave that level out of the group.'));
       const grid = snmpLevelGrid(snmpView(s), g ? (g.views || {}) : { authPriv: { read: 'DefaultSuper', notify: 'DefaultSuper' } });
       vs.body.appendChild(grid.node);
       form.appendChild(vs.sec);
@@ -685,9 +677,7 @@
   }
 
   function offerSetup(s) {
-    s.setupIntro.textContent = 'Connected to ' + (s.host || 'the switch') +
-      '. There are no SNMP credentials for it yet. Enter SNMP credentials to use the ' +
-      'dashboard, or go to the CLI.';
+    s.setupIntro.textContent = 'Connected to ' + (s.host || 'the switch') + '. There are no SNMP credentials for it yet.';
     showView(s, 'setup');
   }
 

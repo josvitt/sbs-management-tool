@@ -19,12 +19,6 @@
   }
   const copyOptionsFailed = (opts) => el('div', 'panel-err', plainError('Could not read what can be copied: ' + opts.error));
 
-  // Where a copied file is, by copy method: what its name is called and what to say of it.
-  const COPY_NAME_HINT = {
-    usb: 'On the USB drive in the switch. A file in a folder is written folder/name.',
-    flash: 'On the switch\u2019s flash. A file in a folder is written folder/name.'
-  };
-
   /** POST a copy: the reply, or for a backup to this computer { ok, blob }. */
   async function postCopy(payload) {
     try {
@@ -72,26 +66,26 @@
     const filesOf = (k) => opts.files.filter((f) => (byOp(k).files || {})[f.key]);
     const rows = (spec.lead || []).slice(), shown = new Map();
     // A row, and when it shows: when(op) says so for the picks as they stand.
-    const add = (title, desc, node, when) => {
+    const add = (title, node, when) => {
       const ctl = node.classList.contains('set-ctl') ? node : wrapOf(node);
-      rows.push(settingRow('c:' + rows.length, title, desc || '', { cellNode: ctl, sig: 'keep' }));
+      rows.push(settingRow('c:' + rows.length, title, { cellNode: ctl, sig: 'keep' }));
       if (when) shown.set(ctl, when);
       return ctl;
     };
 
     const op = pickOf(spec.ops, 'Operation type');
-    const head = add('Operation type', '', op.node);
+    const head = add('Operation type', op.node);
     const pick = {};
     const fileRow = (k, title) => {
       if (!filesOf(k).length) return;
       pick[k] = pickOf(filesOf(k), title);
-      add(title, '', pick[k].node, (o) => o === k);
+      add(title, pick[k].node, (o) => o === k);
     };
     fileRow('update', 'Destination file type');
     fileRow('backup', 'Source file type');
     fileRow('duplicate', 'Source file name');
     const to = pick.duplicate && pickOf(opts.files.filter((f) => f.key === 'running' || f.key === 'startup'), 'Destination file name', 'startup');
-    if (to) add('Destination file name', '', to.node, (o) => o === 'duplicate');
+    if (to) add('Destination file name', to.node, (o) => o === 'duplicate');
     const fileNow = () => (pick[op.value()] ? pick[op.value()].value() : 'image');
     const waysOf = () => (byOp(op.value()).files || {})[fileNow()] || [];
     const copies = (o) => o === 'update' || o === 'backup';
@@ -99,18 +93,18 @@
 
     const all = spec.ops.flatMap((o) => Object.values(o.files || {}).flat());
     const method = pickOf(opts.methods.filter((m) => all.includes(m.key)), 'Copy method');
-    add('Copy method', '', method.node, copies);
+    add('Copy method', method.node, copies);
     const file = el('input'); file.type = 'file'; file.setAttribute('aria-label', 'File name');
     if (spec.accept) file.accept = spec.accept;
-    add('File name', '', file, (o) => o === 'update' && method.value() === 'app');
+    add('File name', file, (o) => o === 'update' && method.value() === 'app');
     const box = (title, max) => { const b = textInput(''); b.maxLength = max; b.size = 44; b.setAttribute('aria-label', title); return b; };
     const near = { usb: box('File name', 153), flash: box('File name', 151) };
-    for (const k of ['usb', 'flash']) add('File name', COPY_NAME_HINT[k], near[k], by(k));
+    for (const k of ['usb', 'flash']) add('File name', near[k], by(k));
 
     // SCP: how the switch knows the server, and how it signs in to it.
     const checks = el('span', 'set-value', ''), checksCtl = wrapOf(checks);
     checksCtl.appendChild(openPageLink(s, 'sshcserver'));
-    add('Remote SSH server authentication', 'Whether the switch checks the server\u2019s fingerprint first.', checksCtl, by('scp'));
+    add('Remote SSH server authentication', checksCtl, by('scp'));
     // Read with the SSH client's own pages, once SCP is picked.
     const showChecks = () => {
       if (!by('scp')(op.value())) return;
@@ -122,23 +116,23 @@
     };
     const login = choicePick([{ label: 'Use SSH client system credentials', value: 'own' }, { label: 'Use SSH client one-time credentials', value: 'once' }], 'own', 'SSH client authentication');
     const loginCtl = wrapOf(login.node); loginCtl.appendChild(openPageLink(s, 'sshcauth'));
-    add('SSH client authentication', '', loginCtl, by('scp'));
+    add('SSH client authentication', loginCtl, by('scp'));
     const once = (o) => by('scp')(o) && login.value() === 'once';
     const user = box('Username', 70), pw = box('Password', 70);
     for (const b of [user, pw]) b.size = 24;
     pw.type = 'password'; pw.autocomplete = 'new-password'; user.autocomplete = 'off';
     const pwCtl = wrapOf(pw), clearText = cleartextWarning(s);
     if (clearText) pwCtl.appendChild(clearText);
-    add('Username', '', user, once); add('Password', 'Used for this copy and not kept.', pwCtl, once);
+    add('Username', user, once); add('Password', pwCtl, once);
     const host = diagHost(s, null, 'Server IP address/name', true, { server: true });
     for (const r of host.rows) { rows.push(r); shown.set(r.cells[1].cellNode, by('tftp', 'scp')); }
     const far = { update: box('Source file name', 62), backup: box('Destination file name', 62) };
-    add('Source file name', '', far.update, (o) => o === 'update' && by('tftp', 'scp')(o));
-    add('Destination file name', '', far.backup, (o) => o === 'backup' && by('tftp', 'scp')(o));
+    add('Source file name', far.update, (o) => o === 'update' && by('tftp', 'scp')(o));
+    add('Destination file name', far.backup, (o) => o === 'backup' && by('tftp', 'scp')(o));
 
     const secret = pickOf(opts.sensitive, 'Sensitive data handling');
     const hasSecrets = () => op.value() === 'backup' && ['running', 'startup'].includes(fileNow());
-    add('Sensitive data handling', 'How passwords and keys are written in the file. The switch sends no plaintext over TFTP, which a copy to this computer uses too.', secret.node, hasSecrets);
+    add('Sensitive data handling', secret.node, hasSecrets);
     if (spec.swap) for (const r of spec.swap.rows) { rows.push(r); shown.set(r.cells[1].cellNode, (o) => o === 'swap'); }
 
     mountSettings(body, s, p, id, rows);

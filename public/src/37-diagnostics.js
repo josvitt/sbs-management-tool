@@ -31,9 +31,7 @@
     }
     if (!s._ktReconcile) { p._arpNote = el('div', 'card-sub'); body.appendChild(p._arpNote); }
     if (p._arpNote) {
-      p._arpNote.textContent = rows.length
-        ? nOf(rows.length, 'address', 'addresses') + ' the switch has talked to on its own IP interfaces. The port comes from the MAC table.'
-        : 'The switch has no ARP entries. It learns one when it talks to a device on one of its own IP interfaces.';
+      p._arpNote.textContent = rows.length ? nOf(rows.length, 'address', 'addresses') : 'The switch has no ARP entries.';
     }
     if (!rows.length) return;
     const sorted = rows.slice().sort((a, b) => ipNumber(cellValue(a.ip)) - ipNumber(cellValue(b.ip)));
@@ -96,7 +94,7 @@
     const type = choicePick([{ label: 'Link Local', value: 'll' }, { label: 'Global', value: 'global' }], was.ifIndex ? 'll' : 'global', typeTitle);
     const ll = selectInput([], ''); ll.setAttribute('aria-label', 'Link local interface');
     const box = textInput(was.address || ''); box.maxLength = 158; box.size = 32; box.setAttribute('aria-label', targetTitle);
-    const put = (n, desc, title) => { const c = el('span', 'set-ctl'); c.appendChild(n); return settingRow('d:' + title, title, desc, { cellNode: c, sig: 'keep' }); };
+    const put = (n, title) => { const c = el('span', 'set-ctl'); c.appendChild(n); return settingRow('d:' + title, title, { cellNode: c, sig: 'keep' }); };
     // The switch's own addresses of the version picked, and its interfaces
     // with IPv6 on; the IPv6 ones are read when Version 6 is first picked.
     const fill = () => {
@@ -118,12 +116,12 @@
     };
     for (const c of [by, ver, type]) c.onChange(moved);
     moved();
-    const row = (title, node, desc) => put(node, desc || '', title);
+    const row = (title, node) => put(node, title);
     return {
       box,
       reset: () => { by.set('address'); ver.set('4'); type.set('global'); box.value = ''; moved(); },
-      rows: [row(definition, by.node), row('IP version', ver.node), !server && row('Source IP', src, 'The address it is sent from. Auto lets the switch pick.'),
-        linkLocal && row(typeTitle, type.node), linkLocal && row('Link local interface', ll), row(targetTitle, box, linkLocal && !server ? 'With a source picked, a name is looked up by the computer this app runs on.' : 'A name is looked up by the computer this app runs on.')].filter(Boolean),
+      rows: [row(definition, by.node), row('IP version', ver.node), !server && row('Source IP', src),
+        linkLocal && row(typeTitle, type.node), linkLocal && row('Link local interface', ll), row(targetTitle, box)].filter(Boolean),
       payload: () => {
         const six = ver.value() === '6', b = { address: box.value.trim(), by: by.value(), version: Number(ver.value()) };
         if (src.value) b.source = src.value;
@@ -143,7 +141,7 @@
     wrap.appendChild(rangeHint(min, max, dflt));
     const sync = () => { box.disabled = pick.value() !== 'user'; };
     pick.onChange(() => { sync(); if (box.disabled) box.value = String(dflt); }); sync();
-    return { row: settingRow('d:' + title, title, '', { cellNode: wrap, sig: 'keep' }), value: () => Number(box.value),
+    return { row: settingRow('d:' + title, title, { cellNode: wrap, sig: 'keep' }), value: () => Number(box.value),
       ok: () => { if (box.disabled || (box.value !== '' && box.checkValidity())) return true; toast(title + ' must be a whole number from ' + min + ' to ' + max + '.', 'error'); box.focus(); return false; } };
   }
 
@@ -171,13 +169,13 @@
     const n = (v) => ({ v: v == null ? '0' : String(v), mono: true }), ms = (v) => ({ v: (v == null ? 0 : v) + ' ms', mono: true });
     const loss = r.sent ? Math.round(100 * (r.sent - r.received) / r.sent) : 0;
     mountSettings(box, s, p, 'ping:out', [
-      settingRow('sent', 'Number of sent packets', '', n(r.sent)),
-      settingRow('got', 'Number of received packets', '', n(r.received)),
-      settingRow('loss', 'Packet loss', '', { v: loss + ' %', mono: true }),
-      settingRow('min', 'Minimum round trip time', '', ms(r.minMs)),
-      settingRow('max', 'Maximum round trip time', '', ms(r.maxMs)),
-      settingRow('avg', 'Average round trip time', '', ms(r.avgMs)),
-      settingRow('st', 'Status', '', { v: !r.address ? 'N/A' : r.error ? 'Stopped: ' + r.error : !r.done ? 'Pinging ' + r.address + '\u2026'
+      settingRow('sent', 'Number of sent packets', n(r.sent)),
+      settingRow('got', 'Number of received packets', n(r.received)),
+      settingRow('loss', 'Packet loss', { v: loss + ' %', mono: true }),
+      settingRow('min', 'Minimum round trip time', ms(r.minMs)),
+      settingRow('max', 'Maximum round trip time', ms(r.maxMs)),
+      settingRow('avg', 'Average round trip time', ms(r.avgMs)),
+      settingRow('st', 'Status', { v: !r.address ? 'N/A' : r.error ? 'Stopped: ' + r.error : !r.done ? 'Pinging ' + r.address + '\u2026'
         : (r.stopped ? 'Stopped.' : r.result === 'timeout' && !r.received ? 'Nothing answered in time.' : PING_RESULT_WORDS[r.result] || sentenceCase(camelWords(String(r.result || '')))) + ' Sent to ' + r.address + ' at ' + timeOf(r.at) + '.' })
     ]);
   }

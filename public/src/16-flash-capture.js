@@ -321,9 +321,7 @@
     // File Directory's Auto Mirror Configuration.
     if (d.autoMirror != null) {
       const on = !!d.autoMirror;
-      rows.push(settingRow('mirror', 'Auto mirror configuration',
-        'Keeps a mirror copy of the startup configuration, made by the switch a day after the last change, to fall back on if startup is lost.',
-        toggleCell(on, (btn) => runButtonAction(btn, {
+      rows.push(settingRow('mirror', 'Auto mirror configuration', toggleCell(on, (btn) => runButtonAction(btn, {
           failLabel: on ? 'Turn off auto mirror' : 'Turn on auto mirror',
           run: async () => { s.writeBusy = true; try { return await sidePost('/api/flash/auto-mirror', { target: s.target, on: !on }); } finally { s.writeBusy = false; } },
           ok: (r) => r && r.ok,
@@ -332,8 +330,8 @@
           settle: () => flashLoad(s)
         }), { label: 'Auto mirror configuration' })));
     }
-    if (shape !== 'usb:none') rows.push(settingRow('free', 'Free space', '', { v: space && space.free != null ? fmtKB(space.free) + ' of ' + fmtKB(space.total) : 'Not reported' }));
-    rows.push(settingRow('drive', 'Drive', 'Whose files are listed: the switch’s own flash, or a USB drive plugged into it.', { cellNode: p._flashDrive, sig: 'drive' }));
+    if (shape !== 'usb:none') rows.push(settingRow('free', 'Free space', { v: space && space.free != null ? fmtKB(space.free) + ' of ' + fmtKB(space.total) : 'Not reported' }));
+    rows.push(settingRow('drive', 'Drive', { cellNode: p._flashDrive, sig: 'drive' }));
     mountSettings(body, s, p, 'flash:settings', rows);
     if (shape === 'usb:none') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No USB drive is connected.')); return; }
     if (!files.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No files found.')); return; }
@@ -470,8 +468,7 @@
       // Where a capture goes when the switch crashes (Onboard Packet Capture's
       // crash export).
       if (d.crashExport != null) {
-        mountSettings(body, s, p, 'capture:crash', [settingRow('crash', 'Crash capture destination', 'If the switch crashes, it saves the captures running then to this place before it restarts.',
-          { cellNode: choiceSet([{ label: 'Flash', value: 'flash' }, { label: 'USB', value: 'usb' }], d.crashExport, (v, btn) => runButtonAction(btn, {
+        mountSettings(body, s, p, 'capture:crash', [settingRow('crash', 'Crash capture destination', { cellNode: choiceSet([{ label: 'Flash', value: 'flash' }, { label: 'USB', value: 'usb' }], d.crashExport, (v, btn) => runButtonAction(btn, {
             failLabel: 'Set the crash export destination',
             run: async () => { s.writeBusy = true; try { return await sidePost('/api/opc/crash-export', { target: s.target, destination: v }); } finally { s.writeBusy = false; } },
             ok: (r) => r && r.ok,
@@ -481,15 +478,15 @@
           }), 'Crash capture destination'), sig: 'crash:' + d.crashExport })]);
       }
       if (s._ktReconcile) return;
-      body.appendChild(subHead('Export Capture', 'Writes a stopped capture to a .pcap file on flash and downloads it.').node);
+      body.appendChild(subHead('Export Capture').node);
       const ready = caps.filter((c) => c.stateText !== 'active' && Number(c.packets) > 0);
-      if (!ready.length) { body.appendChild(el('div', 'card-sub', 'No capture has packets to export. Start one on Capture Point Settings, then stop it.')); return; }
+      if (!ready.length) { body.appendChild(el('div', 'card-sub', 'No capture has packets to export.')); return; }
       const which = selectInput(ready.map((c) => ({ label: c.name, value: c.name })), ready[0].name); which.setAttribute('aria-label', 'Capture point name');
       const ctl = el('span', 'set-ctl');
       ctl.appendChild(which); ctl.appendChild(headBtn('Export', (e) => captureExport(s, e.currentTarget, which.value), 'Export the capture and download it'));
-      mountSettings(body, s, p, 'capture:export', [settingRow('export', 'Capture point name', '', { cellNode: ctl, sig: 'x' })]);
+      mountSettings(body, s, p, 'capture:export', [settingRow('export', 'Capture point name', { cellNode: ctl, sig: 'x' })]);
     };
-    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture is set up. A capture records the traffic on a port or VLAN into the switch\u2019s memory, to download as a .pcap file.')); crashExport(); return; }
+    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No capture is set up.')); crashExport(); return; }
 
     // Every action spins until the list has been re-read (B6).
     const act = (label, url, payload) => (e) => runButtonAction(e.currentTarget, {

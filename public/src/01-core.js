@@ -103,6 +103,8 @@
 
   function flashButtonOk(btn, holdMs) {
     if (!btn) return;
+    const pop = btn.closest('.port-detail');
+    if (pop && pop._applied) pop._applied(btn);
     // The original label must be the button's RESTING label, not whatever it
     // shows mid-action ("Applying…"). Prefer an explicit one stored at creation
     // (dataset.restLabel), fall back to a previously captured one, else the

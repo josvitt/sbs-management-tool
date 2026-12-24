@@ -489,6 +489,10 @@
   function showPage(s, page, force) {
     if (!PAGES[page]) page = 'home';
     const changed = s.page !== page;
+    if (changed && !s._leaving && holdsChanges(s.grid)) {
+      askLeave(() => { s._leaving = true; try { showPage(s, page, force); } finally { s._leaving = false; } });
+      return;
+    }
     s.page = page;
     s.pane.dataset.page = page;
     showView(s, page === 'connection' ? 'creds' : 'overview');
@@ -614,4 +618,11 @@
   window.addEventListener('resize', () => {
     const a = activeId && switches.get(activeId);
     if (a && a.fit) fitTerm(a);
+  });
+
+  // Closing or reloading the app with changes that are not applied asks first,
+  // in the browser's own words (askLeave, 34-settings.js, is the app's own).
+  window.addEventListener('beforeunload', (e) => {
+    if (reloadingForUpdate) return;
+    if (popoutHolds(document.querySelector('.port-detail')) || allSwitches().some((s) => holdsChanges(s.grid))) e.preventDefault();
   });

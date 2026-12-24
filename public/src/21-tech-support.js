@@ -241,8 +241,7 @@
     if (!s.tech) {
       clear(s.techPane);
       s.techPane.appendChild(el('div', 'empty-state',
-        'No capture yet. Use Collect tech-support above \u2014 it runs the command over SSH, ' +
-        'asking for credentials first if no session is open.'));
+        'No capture yet.'));
       return;
     }
     const pane = s.techPane;

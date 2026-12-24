@@ -96,13 +96,13 @@
   }
 
   /** Just the fetch, so the merged panel can await it without repainting. */
-  function fetchSyslog(s) {
+  function fetchSyslog(s, listOnly) {
     const body = { host: s.host, limit: 300, maxSeverity: s.syslogSeverity, search: s.syslogSearch };
     return Promise.all([
       fetch('/api/syslog/messages', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
       }).then((r) => r.json()),
-      s.target
+      s.target && !listOnly
         ? fetch('/api/syslog/collectors', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ target: s.target })
@@ -157,16 +157,18 @@
    * keeping them apart meant reading two panels to reconstruct one
    * sequence. Merged by time, with a column saying which arrived how.
    */
-  function loadEvents(s, p) {
+  function loadEvents(s, p, listOnly) {
+    // listOnly (a search, a severity) asks the app alone: where the switch
+    // sends its messages has not changed.
     // Both sources, then paint once they are both in: two half-populated
     // repaints in quick succession is worse than one complete one.
     Promise.all([
-      fetchSyslog(s),
+      fetchSyslog(s, listOnly),
       fetch('/api/traps/messages', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ host: s.host, limit: 300 })
       }).then((r) => r.json()).catch(() => null),
-      s.target
+      s.target && !listOnly
         ? fetch('/api/traps/recipient', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ target: s.target })
@@ -259,6 +261,30 @@
     return day(d) === day(new Date()) ? clock : d.toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short' }, zone)) + ', ' + clock;
   }
 
+  // The search box is one box for as long as the switch is open: the list is
+  // drawn again with every search and every message that arrives, and a new
+  // box each time would lose what is being typed (paintPanelBody gives it the
+  // cursor back).
+  function eventSearch(s) {
+    if (s._eventSearch) return s._eventSearch;
+    const search = s._eventSearch = document.createElement('input');
+    search.type = 'search';
+    search.className = 'search-input';
+    search.placeholder = 'Search events\u2026';
+    search.setAttribute('aria-label', 'Search events');
+    search.value = s.syslogSearch || '';
+    search.addEventListener('input', () => {
+      s.syslogSearch = search.value;
+      s.eventsPage = 0;
+      clearTimeout(s.eventSearchTimer);
+      s.eventSearchTimer = setTimeout(() => {
+        const p = s.panels.find((x) => x.key === 'events');
+        if (p) loadEvents(s, p, true);
+      }, 250);
+    });
+    return search;
+  }
+
   function paintEventsPanel(s, body) {
     startSyslogStream(s);
     startTrapStream(s);
@@ -274,11 +300,10 @@
       const panel = s.panels.find((x) => x.key === 'events');
       if (panel) {
         loadEvents(s, panel);
-        body.appendChild(el('div', 'empty-state', 'Reading events\u2026'));
-        return;
+        // With a list to show already, it stays, and the search box with it.
+        if (!s.syslog) { body.appendChild(el('div', 'empty-state', 'Reading events\u2026')); return; }
       }
-    }
-    s.eventsLoading = false;
+    } else s.eventsLoading = false;
     // The switch's own log rides the logs reader; Events repaints when it
     // lands (ALSO_READS).
     if (s.target) panelEnsure(s, 'logs');
@@ -344,25 +369,11 @@
       s.syslogSeverity = sev.value;
       s.eventsPage = 0;
       const p = s.panels.find((x) => x.key === 'events');
-      if (p) loadEvents(s, p);
+      if (p) loadEvents(s, p, true);
     });
     tools.appendChild(sev);
 
-    const search = document.createElement('input');
-    search.type = 'search';
-    search.className = 'search-input';
-    search.placeholder = 'Search events\u2026';
-    search.setAttribute('aria-label', 'Search events');
-    search.value = s.syslogSearch || '';
-    search.addEventListener('input', () => {
-      s.syslogSearch = search.value;
-      s.eventsPage = 0;
-      clearTimeout(s.eventSearchTimer);
-      s.eventSearchTimer = setTimeout(() => {
-        const p = s.panels.find((x) => x.key === 'events');
-        if (p) loadEvents(s, p);
-      }, 250);
-    });
+    const search = eventSearch(s);
     tools.appendChild(search);
     body.appendChild(tools);
 
@@ -445,11 +456,8 @@
     const off = [];
     if (k.lldpPortsOff) off.push('new or lost LLDP neighbours (' + nOf(k.lldpPortsOff, 'port') + ')');
     if (k.poeGroupsOff) off.push('PoE changes');
-    box.appendChild(el('div', 'card-sub', !tr.configured
-      ? 'This switch is not sending its traps here, so the app shows a change only when it next reads the switch. ' +
-        'With traps sent to ' + tr.ourAddress + ', a port going down, a new neighbour or a PoE change shows within seconds.'
-      : 'This switch sends its traps here, but sends none for ' + off.join(' or ') +
-        ', so those show only when the app next reads the switch.'));
+    box.appendChild(el('div', 'card-sub', !tr.configured ? 'This switch is not sending its traps here.'
+      : 'This switch sends its traps here, but sends none for ' + off.join(' or ') + '.'));
     const row = el('div', 'cfg-confirm');
     row.style.display = 'flex';
     const label = tr.configured ? 'Turn on these traps' : 'Send traps here';

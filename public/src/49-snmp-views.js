@@ -56,7 +56,6 @@
       });
       form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
-      pane.appendChild(el('div', 'card-sub', 'A view is one or more object ID subtrees, each included or excluded. To change a view, add the same name with another subtree. A group or community then reads and writes only what its views include.'));
       name.focus();
     });
   }

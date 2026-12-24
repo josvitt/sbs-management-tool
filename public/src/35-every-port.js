@@ -415,7 +415,6 @@
     const from = (E1) => (view.lags === 'only' ? E1.lags : (view.lags ? E1.list.concat(E1.lags) : E1.list));
     const list = from(E).filter((x) => !view.only || !ready || view.only(x));
     const spec = epColumns(view.key);
-    if (!s._ktReconcile && view.key === 'vlans') body.appendChild(el('p', 'lead', 'T - Tagged member, U - Untagged member, P - PVID'));
     // Opens the same form from the row and from the Edit button.
     const open = (x) => openPortDetail(s, x.detail, { focus: view.focus || view.key });
     mountInto(body, s, p, 'ep:' + view.key, [view.lags === 'only' ? 'LAG' : (view.lags ? 'Interface' : 'Port')].concat(spec.cols, s.target ? [''] : []), list.map((x) => ({
@@ -431,7 +430,6 @@
         openBulkChange(s, view, keys.map((k) => by.get(k)).filter(Boolean));
       }
     });
-    if (view.key === 'ipsgport' && !s._ktReconcile) body.appendChild(el('div', 'card-sub', 'DHCP Snooping must be enabled for IP Source Guard to operate. IP Source Guard operates only on DHCP Snooping untrusted interfaces.'));
   }
 
   // ---- changing several ports at once ----
@@ -556,9 +554,7 @@
       }).catch(() => {});
     }
     const up = ports.filter((x) => x.uplink);
-    note('A port set Down drops whatever is plugged in until it is set Up again. A new speed, duplex or auto negotiation makes the link drop for a moment. ' +
-      'A protected port sends nothing to other protected ports. The switch takes back pressure only on a port with energy saving (EEE) off. ' +
-      'Auto Advertisement is on each port\'s own settings.' +
+    note('A port set Down drops whatever is plugged in. A new speed, duplex or auto negotiation makes the link drop for a moment.' +
       (up.length ? ' ' + up.map((x) => x.name).join(', ') + (up.length === 1 ? ' faces' : ' face') + ' another switch: setting it Down may cut this PC off, and it is not made a protected port here.' : ''));
     const picked = () => {
       const out = {};
@@ -729,7 +725,6 @@
       fields: [{ id: 'admin', label: 'Administrative status', opts: () => LEAVE_ON.concat([{ label: 'Restart: off, then on', value: 'bounce' }]) },
         { id: 'priority', label: 'Priority level', opts: () => [{ label: 'Critical', value: 'critical' }, { label: 'High', value: 'high' }, { label: 'Low', value: 'low' }] },
         { id: 'force', label: 'Force power', opts: leaveOn }],
-      note: 'When the switch runs short of power it cuts low-priority ports first.',
       write: async (s, x, v) => {
         const row = x.pf && x.pf.poe;
         if (!row) return { skip: true };
@@ -763,10 +758,8 @@
         return sendTo(s, '/api/ports/security', x, b);
       } },
     dhcptrust: { what: 'trusted interfaces', settle: readSec, fields: [{ id: 'on', label: 'Trusted interface', opts: leaveYes }],
-      note: 'Trust the ports toward your DHCP server and your other switches.',
       write: (s, x, v) => sendTo(s, '/api/security/dhcp-trust', x, { on: v.on === '1' }) },
     arptrust: { what: 'trusted interfaces', settle: readSec, fields: [{ id: 'on', label: 'Trusted interface', opts: leaveYes }],
-      note: 'ARP packets on a trusted interface are not checked. Trust the ports toward your other switches.',
       write: (s, x, v) => sendTo(s, '/api/security/arp-trust', x, { on: v.on === '1' }) },
     ipsgport: { what: 'IP Source Guard', settle: readSec, fields: [{ id: 'on', label: 'IP Source Guard', opts: leaveOn }],
       risky: (v) => v.on === '1', risk: 'Devices on these ports without a binding lose access.',
@@ -818,7 +811,7 @@
         if (was !== 3) { const r = await ctl(was); if (!r.ok) return { ok: false, error: 'port control not put back: ' + r.error }; }
         return res.ok ? violation() : res;
       } },
-    storm: { what: 'storm control', settle: readPorts, note: 'Traffic of that kind above the rate is dropped.',
+    storm: { what: 'storm control', settle: readPorts,
       fields: STORM_KINDS.flatMap(([k, title]) => [{ head: title + ' Storm Control' }, { id: k + 'On', label: 'Storm control state', opts: leaveOn },
         { id: k + 'Rate', label: 'Rate threshold', num: [1, 1000000], hint: 'kbits/sec (Range: 1 - 1000000)' },
         { id: k + 'Trap', label: 'Trap on storm', opts: leaveOn }, { id: k + 'Shut', label: 'Shutdown on storm', opts: leaveOn }]),
@@ -844,14 +837,11 @@
       } },
     lldp: { what: 'LLDP', settle: readPorts, fields: [{ id: 'mode', label: 'Administrative status', opts: wordOpts(LLDP_WORDS) }, { id: 'notify', label: 'SNMP notification', opts: leaveOn },
         { id: 'mgmt', label: 'Advertisement mode', opts: () => LLDP_MGMT_OPTS }],
-      note: 'What LLDP sends is chosen port by port. The advertisement mode says whether it includes the switch\u2019s management address.',
       write: (s, x, v) => (x.pf && x.pf.lldp ? sendTo(s, '/api/ports/discovery', x, Object.assign({}, v.mode ? { lldp: v.mode } : {}, v.notify ? { lldpNotify: v.notify === '1' } : {}, v.mgmt ? { lldpMgmt: v.mgmt } : {})) : { skip: true }) },
     udld: { what: 'UDLD', settle: readPorts, fields: [{ id: 'mode', label: 'UDLD state', opts: wordOpts(UDLD_WORDS) }],
-      note: 'Aggressive shuts the port down when the other end stops answering; normal only reports it. The other end must run UDLD too.',
       write: (s, x, v) => (x.pf && x.pf.udld ? sendTo(s, '/api/ports/udld/port', x, { mode: v.mode }) : { skip: true }) },
     green: { what: 'Green Ethernet', settle: readPorts,
       fields: [{ id: 'energyDetect', label: 'Energy detect', opts: leaveOn }, { id: 'shortReach', label: 'Short reach', opts: leaveOn }, { id: 'eee', label: '802.3 Energy Efficient Ethernet (EEE)', opts: leaveOn }, { id: 'eeeLldp', label: '802.3 Energy Efficient Ethernet (EEE) LLDP', opts: leaveOn }],
-      note: 'A port takes short reach or EEE, not both. Each also needs turning on for the whole switch, under Properties.',
       write: async (s, x, v) => {
         const g = (x.pf && x.pf.green) || {};
         const jobs = ['energyDetect', 'shortReach'].filter((k) => v[k] && g[k]).map((k) => ['/api/ports/green/port', { kind: k, on: v[k] === '1' }]);
@@ -866,7 +856,6 @@
     oui: { what: 'Telephony OUI', settle: (s) => refreshTables(s, ['voicePorts']),
       fields: [{ id: 'on', label: 'Telephony OUI VLAN membership', opts: () => [{ label: 'Enable', value: '1' }, { label: 'Disable', value: '2' }] },
         { id: 'qos', label: 'Telephony OUI QoS mode', opts: () => [{ label: 'All', value: '2' }, { label: 'Telephony Source MAC Address', value: '1' }] }],
-      note: 'A port with Telephony OUI joins the voice VLAN when a phone whose maker is on the Telephony OUI list plugs in.',
       write: async (s, x, v) => {
         if (!x.voice) return { skip: true };
         const vid = parseInt((s.health && s.health.scalars && (s.health.scalars.vlanVoiceAdminVid || {}).value), 10);
@@ -884,7 +873,6 @@
     stp: { what: 'spanning tree', settle: (s) => panelLoad(s, 'stpsettings'), risky: (v) => v.on === '0', risk: 'A loop through these ports is no longer stopped.',
       fields: [{ id: 'on', label: 'STP', opts: leaveOn }, { id: 'edge', label: 'Edge port', opts: () => [{ label: 'Enable', value: 'on' }, { label: 'Auto', value: 'auto' }, { label: 'Disable', value: 'off' }] },
         { id: 'root', label: 'Root guard', opts: leaveOn }, { id: 'guard', label: 'BPDU guard', opts: leaveOn }, { id: 'bpdu', label: 'BPDU handling', opts: wordOpts(STP_BPDU_WORDS) }],
-      note: 'An edge port and BPDU guard are for ports with a computer, phone or printer on them. Leave both off on links to other switches.',
       write: async (s, x, v) => {
         if (!x.stp) return { skip: true };
         const b = { target: s.target, port: x.stp.port };
@@ -899,9 +887,7 @@
       fields: [{ id: 'p2p', label: 'Point-to-point administrative status', opts: () => [{ label: 'Enable', value: 'on' }, { label: 'Disable', value: 'off' }, { label: 'Auto', value: 'auto' }] }],
       write: async (s, x, v) => (x.stp ? sidePost('/api/stp/port', { target: s.target, port: x.stp.port, p2p: v.p2p }).then(bulkOk) : { skip: true }) },
     defcos: { what: 'default CoS', settle: (s) => panelLoad(s, 'qos'), fields: [{ id: 'cos', label: 'Default CoS', opts: () => COS_OPTS }],
-      note: 'The priority given to frames that arrive without a VLAN tag. 7 is the highest.',
       write: (s, x, v) => sendTo(s, '/api/qos/port-cos', x, { cos: Number(v.cos) }) },
     qos: { what: 'QoS', settle: (s) => panelLoad(s, 'qos'), fields: [{ id: 'on', label: 'QoS state', opts: leaveOn }],
-      note: 'With QoS state on, the port trusts the priority marks of the traffic it gets; off sends all of it as best effort.',
       write: (s, x, v) => sendTo(s, '/api/qos/port-trust', x, { on: v.on === '1' }) }
   };

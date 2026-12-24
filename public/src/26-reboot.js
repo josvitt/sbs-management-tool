@@ -123,14 +123,14 @@
       return { cellNode: w, sig: 'c:' + at + ':' + Math.round((rb.inSeconds || 0) / 60) };
     };
     mountSettings(body, s, p, 'maint:reboot', [
-      settingRow('when', 'Reboot', 'Every port drops for a few minutes while the switch starts again. Date is on the switch’s own clock, within the next 24 days' +
-        (rb.now ? '; it said ' + absoluteWords(rb.now.slice(0, 16)) + ' when last read.' : '.'), { cellNode: p._maintWhen, sig: 'when' }),
-      settingRow('sched', 'Scheduled reboot', '', !rb.readable ? { v: 'Not reported' } : (rb.scheduled ? cancelCell() : { v: 'None' })),
+      settingRow('when', 'Reboot', { cellNode: p._maintWhen, sig: 'when' }, 'Every port drops for a few minutes while the switch starts again.' +
+        (rb.now ? ' The switch’s clock said ' + absoluteWords(rb.now.slice(0, 16)) + ' when last read.' : '')),
+      settingRow('sched', 'Scheduled reboot', !rb.readable ? { v: 'Not reported' } : (rb.scheduled ? cancelCell() : { v: 'None' })),
       // The switch's Reboot page also offers these two (GUI-PAGES). The app
       // leaves them out: either one erases the SNMP settings the app reads
       // the switch with, so the switch would drop out of the app. Find sends
       // "factory reset" here, so the answer is on the page.
-      settingRow('factory', 'Restore to factory defaults', 'The switch\u2019s own web page does this, and clears the startup configuration file, under Administration > Reboot. This app leaves both out: they erase the SNMP settings it reads the switch with, so the switch would drop out of the app.', { v: 'Not from this app', sig: 'factory' })
+      settingRow('factory', 'Restore to factory defaults', { v: 'Not from this app', sig: 'factory' }, 'This erases the SNMP settings the app reads the switch with, so the app leaves it to the switch’s own web page.')
     ]);
     const unsaved = switchSaysUnsaved(s);
     p._maintUnsaved.textContent = unsaved

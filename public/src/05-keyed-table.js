@@ -43,7 +43,7 @@
   //   { actions }                    -> port action buttons (via portActionsCell)
   //   { vlanDelete }                 -> VLAN delete cell
   //   { cellNode }                   -> a caller-built DOM node (buttons, etc.)
-  //   { setting:{title,desc} }       -> a setting row's label (34-settings.js)
+  //   { setting:{title,note} }       -> a setting row's label (34-settings.js)
   //   { v, mono:true }               -> a value in the fixed-width face (names, addresses)
   // Value cells diff by their value; node-bearing cells (cellNode/actions/...)
   // carry an explicit `sig` string the caller sets to whatever determines their
@@ -87,7 +87,7 @@
       // A setting row's label: its name and, under it, one line on what it does.
       const td = el('td', 'set-label');
       td.appendChild(el('div', 'set-title', c.setting.title));
-      if (c.setting.desc) td.appendChild(el('div', 'set-desc', c.setting.desc));
+      if (c.setting.note) td.appendChild(el('div', 'set-desc', c.setting.note));
       return td;
     }
     if (c && c.cellNode) {
@@ -131,7 +131,7 @@
     if (c === null || c === undefined) return 't:';
     if (c instanceof Node) return 'dom:\u0000rand' + Math.random();   // raw node: always rebuild unless wrapped with a sig
     if (typeof c !== 'object') return 't:' + c;
-    if (c.setting) return 's:' + c.setting.title + '\u0000' + (c.setting.desc || '');
+    if (c.setting) return 's:' + c.setting.title + '\u0000' + (c.setting.note || '');
     // Cells carrying a live DOM node diff by a caller-supplied sig; without one
     // they rebuild every reconcile (safe default).
     if (c.actions || c.cellNode || c.vlanDelete || (c.node instanceof Node)) {

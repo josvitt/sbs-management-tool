@@ -216,7 +216,7 @@
     // ---- Spanning Tree ----
     { key: 'stpsettings', title: 'Global Settings', page: 'stp', needs: () => true,
       pages: { stp: { sections: ['', 'Bridge Settings'] },
-        pvstvlan: { title: 'PVST VLAN Settings', sections: ['PVST VLAN Table'], empty: 'Bridge priority per VLAN is set here while the STP operation mode is Per VLAN STP or Rapid Per VLAN STP.' } } },
+        pvstvlan: { title: 'PVST VLAN Settings', sections: ['PVST VLAN Table'], empty: 'Shown while the STP operation mode is Per VLAN STP or Rapid Per VLAN STP.' } } },
     { key: 'stpports', title: 'STP Interface Settings', page: 'stpif',
       needs: (s) => s.health && s.health.interfaces.length,
       pages: { stpif: { title: 'STP Interface Settings', view: 'stp' }, rstpif: { title: 'RSTP Interface Settings', view: 'rstp' } } },
@@ -256,7 +256,7 @@
     { key: 'voice', title: 'Properties', page: 'voice',
       needs: (s) => s.health && s.health.scalars && s.health.scalars.vlanVoiceAdminState,
       pages: { voice: { title: 'Properties', hide: ['Telephony OUI', 'Telephony OUI Table'] },
-        voiceoui: { title: 'Telephony OUI', sections: ['Telephony OUI', 'Telephony OUI Table'], empty: 'Shown while Dynamic voice VLAN is set to Enable Telephony OUI on Voice VLAN, Properties.' } } },
+        voiceoui: { title: 'Telephony OUI', sections: ['Telephony OUI', 'Telephony OUI Table'], empty: 'Shown while Dynamic voice VLAN is set to Enable Telephony OUI.' } } },
     // Auto Voice VLAN, read with the voice settings (08-vlans.js).
     { key: 'autovoice', title: 'Auto Voice VLAN', page: 'autovoice', untitled: true, needs: () => true },
     // Auto-Surveillance VLAN: ASV General Settings and ASV Interface Settings (49-asv.js).
@@ -346,7 +346,7 @@
     // with accounting (09-aaa.js), each on the switch's page for it.
     { key: 'aaa', title: '802.1X and sign-in servers', page: 'dot1x', needs: () => true,
       pages: { dot1x: { title: 'Properties', sections: ['', 'Trap Settings'] },
-        dot1xmac: { title: 'MAC-Based Authentication Settings', sections: ['MAC-Based Authentication Settings', 'Username Format', 'MAC Authentication Password'], empty: 'Shown while 802.1X is on. Turn on port-based authentication on 802.1X Authentication, Properties.' },
+        dot1xmac: { title: 'MAC-Based Authentication Settings', sections: ['MAC-Based Authentication Settings', 'Username Format', 'MAC Authentication Password'], empty: 'Shown while 802.1X is on.' },
         tacacs: { title: 'TACACS+ Client', sections: ['TACACS+ Client', 'TACACS+ Server Table'] },
         radius: { title: 'RADIUS Client', sections: ['RADIUS Client', 'RADIUS Table'] } } },
     // The devices signed in on the ports, as on Who is signed in (11-panel-bodies.js).
@@ -374,7 +374,7 @@
     // DoS prevention, drawn from the security reader (37-dhcp-dos.js).
     { key: 'dos', title: 'Denial of Service Prevention', page: 'dos', needs: () => true,
       pages: { dos: { title: 'Security Suite Settings', hide: ['Martian Addresses', 'SYN Protection'] },
-        dossynp: { title: 'SYN Protection', sections: ['SYN Protection'], empty: 'Shown while DoS prevention is on. Choose its mode on Security Suite Settings.' },
+        dossynp: { title: 'SYN Protection', sections: ['SYN Protection'], empty: 'Shown while DoS prevention is on.' },
         dosmartian: { title: 'Martian Addresses', sections: ['Martian Addresses'] } } },
     // The per-port DoS filters, one GUI page each, from the same reader (45-dos-filters.js).
     { key: 'dossyn', title: 'SYN Filtering Table', page: 'dossyn', needs: () => true },
@@ -458,20 +458,20 @@
     // A part the switch's mode leaves out says why on its page.
     { key: 'qos', title: 'Settings and queues', page: 'qos', needs: () => true,
       pages: { qos: { title: 'QoS Properties', sections: ['QoS Properties'] },
-        qosqueue: { title: 'Queue', sections: ['Queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
+        qosqueue: { title: 'Queue', sections: ['Queue'], empty: 'Shown while QoS is on.' },
         qostcp: { title: 'TCP Congestion Avoidance', sections: ['TCP Congestion Avoidance'] },
-        qoscos: { title: 'CoS/802.1p to Queue', sections: ['CoS/802.1p to Queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
-        qosdscp: { title: 'DSCP to Queue', sections: ['DSCP to Queue'], empty: 'Shown while QoS is on. Change the mode on QoS Properties.' },
+        qoscos: { title: 'CoS/802.1p to Queue', sections: ['CoS/802.1p to Queue'], empty: 'Shown while QoS is on.' },
+        qosdscp: { title: 'DSCP to Queue', sections: ['DSCP to Queue'], empty: 'Shown while QoS is on.' },
         qosvlanrate: { title: 'VLAN Ingress Rate Limit', sections: ['VLAN Ingress Rate Limit Table'] },
         qosiscsi: { title: 'iSCSI', sections: ['iSCSI', 'iSCSI Flow Table'] },
-        qosbasic: { title: 'Global Settings', sections: ['Global Settings', 'DSCP Override Table'], empty: 'The trust mode and DSCP override are set here while the QoS mode is Basic. Change the mode on QoS Properties.' },
-        qosadv: { title: 'Global Settings', sections: ['QoS Advanced Mode'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qosoop: { title: 'Out of Profile DSCP Mapping', sections: ['Out of Profile DSCP Mapping'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qosclass: { title: 'Class Mapping', sections: ['Class Mapping Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qospolicer: { title: 'Aggregate Policer', sections: ['Aggregate Policer Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qospolicy: { title: 'Policy Table', sections: ['Policy Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qospolclass: { title: 'Policy Class Maps', sections: ['Policy Class Map Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' },
-        qosbind: { title: 'Policy Binding', sections: ['Policy Binding Table'], empty: 'Shown while the QoS mode is Advanced. Change the mode on QoS Properties.' } } },
+        qosbasic: { title: 'Global Settings', sections: ['Global Settings', 'DSCP Override Table'], empty: 'Shown while the QoS mode is Basic.' },
+        qosadv: { title: 'Global Settings', sections: ['QoS Advanced Mode'], empty: 'Shown while the QoS mode is Advanced.' },
+        qosoop: { title: 'Out of Profile DSCP Mapping', sections: ['Out of Profile DSCP Mapping'], empty: 'Shown while the QoS mode is Advanced.' },
+        qosclass: { title: 'Class Mapping', sections: ['Class Mapping Table'], empty: 'Shown while the QoS mode is Advanced.' },
+        qospolicer: { title: 'Aggregate Policer', sections: ['Aggregate Policer Table'], empty: 'Shown while the QoS mode is Advanced.' },
+        qospolicy: { title: 'Policy Table', sections: ['Policy Table'], empty: 'Shown while the QoS mode is Advanced.' },
+        qospolclass: { title: 'Policy Class Maps', sections: ['Policy Class Map Table'], empty: 'Shown while the QoS mode is Advanced.' },
+        qosbind: { title: 'Policy Binding', sections: ['Policy Binding Table'], empty: 'Shown while the QoS mode is Advanced.' } } },
     // Bandwidth and Egress Shaping Per Queue, from the same reader (49-bandwidth.js).
     { key: 'qosbw', title: 'Bandwidth', page: 'qosbw', untitled: true, needs: () => true },
     { key: 'qosqshape', title: 'Egress Shaping Per Queue', page: 'qosqshape', untitled: true, needs: () => true },
@@ -827,44 +827,60 @@
    * then asks for the community string has not restored anything. They are
    * encrypted at rest; see the note in Settings for what that means.
    */
+  // Only what changed here is sent: another window may have added, changed or
+  // forgotten switches since this one was opened, and its work stays.
   let stateSaveTimer = null;
+  let stateSaving = Promise.resolve();
   function saveState() {
     if (stateSaveTimer) clearTimeout(stateSaveTimer);
     // Adding a switch fires several of these in a row; one write will do.
-    stateSaveTimer = setTimeout(() => {
-      const list = [];
-      const keys = new Set();
-      for (const sw of allSwitches()) {
-        if (sw.forgotten) continue;
-        // Only a switch the app can reach over SNMP is remembered. A tab
-        // that never got that far (a console session on a new tab, say)
-        // was only ever a sign-in form, and opening it again next time
-        // would just be a blank tab that will not go away.
-        const key = switchKey(sw.target);
-        if (!key || keys.has(key)) continue;
-        keys.add(key);
-        list.push({
-          id: sw.savedId || undefined,
-          host: sw.host || null,
-          target: sw.target || null,
-          // The per-switch poll interval drives the server's collector cadence
-          // for this switch (SERVER-STANDARD §3), so it is saved with the switch.
-          interval: Number(sw.interval) || null,
-          // Manual product-line override (null = auto-detect). Decides the MIB
-          // set and feature gating for this switch.
-          productOverride: sw.productOverride || null,
-          ssh: sw.sshUser && sw.sshUser.value ? {
-            host: sw.sshHost.value || sw.host, port: Number(sw.sshPort.value) || 22,
-            username: sw.sshUser.value, password: sw.sshPass.value
-          } : null,
-          console: sw.consoleTarget || null
-        });
-      }
-      fetch('/api/state', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ switches: list, activeId })
-      }).catch((e) => appLog('warn', 'Could not save state', { message: e.message }));
-    }, 400);
+    stateSaveTimer = setTimeout(() => { stateSaving = stateSaving.then(sendState); }, 400);
+  }
+
+  /** What is saved for one switch. */
+  function savedEntry(sw) {
+    return {
+      host: sw.host || null,
+      target: sw.target || null,
+      // The per-switch poll interval drives the server's collector cadence
+      // for this switch (SERVER-STANDARD §3), so it is saved with the switch.
+      interval: Number(sw.interval) || null,
+      // Manual product-line override (null = auto-detect). Decides the MIB
+      // set and feature gating for this switch.
+      productOverride: sw.productOverride || null,
+      ssh: sw.sshUser && sw.sshUser.value ? {
+        host: sw.sshHost.value || sw.host, port: Number(sw.sshPort.value) || 22,
+        username: sw.sshUser.value, password: sw.sshPass.value
+      } : null,
+      console: sw.consoleTarget || null
+    };
+  }
+
+  // sw._saved is the entry as this window last saved or read it, as text.
+  function sendState() {
+    const list = [], sent = [], removed = [];
+    const keys = new Set();
+    for (const sw of allSwitches()) {
+      // Only a switch the app can reach over SNMP is remembered. A tab
+      // that never got that far (a console session on a new tab, say)
+      // was only ever a sign-in form, and opening it again next time
+      // would just be a blank tab that will not go away.
+      const key = switchKey(sw.target);
+      if (!key || keys.has(key)) continue;
+      if (sw.forgotten) { removed.push(sw.savedId || key); sw._saved = null; continue; }
+      keys.add(key);
+      const entry = savedEntry(sw), text = JSON.stringify(entry);
+      if (text === sw._saved) continue;
+      list.push(Object.assign({ id: sw.savedId || undefined }, entry));
+      sent.push([sw, text]);
+    }
+    return fetch('/api/state', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ merge: true, switches: list, removed, activeId })
+    }).then((r) => r.json()).then((b) => {
+      if (!b.saved) throw new Error(b.error || 'the server could not write the file');
+      sent.forEach(([sw, text], i) => { sw._saved = text; if (b.ids && b.ids[i]) sw.savedId = b.ids[i]; });
+    }).catch((e) => appLog('warn', 'Could not save state', { message: e.message }));
   }
 
   /**
@@ -915,20 +931,6 @@
   }
 
   function initStorageCard(s) {
-    const paint = () => {
-      if (!s.storageNote) return;
-      const info = storageInfo || {};
-      s.storageNote.textContent = info.passphrase
-        ? 'Switches and credentials are encrypted with a key derived from ' +
-          'SBS_PASSPHRASE, which is never written to disk. Without that ' +
-          'passphrase the saved file cannot be read.'
-        : 'Switches and credentials are encrypted (AES-256-GCM) in state.enc, with the ' +
-          'key in .state-key beside it, both readable only by your account. That protects ' +
-          'them from backups, syncing and copied folders \u2014 not from someone already ' +
-          'logged in as you. Set SBS_PASSPHRASE to require a passphrase instead.';
-    };
-    paint();
-    s.storagePaint = paint;
     // Forget *this* switch: the card lives on a switch's settings page, so
     // clearing every saved switch from it would be a surprise.
     s.forgetBtn.addEventListener('click', () => {
@@ -937,9 +939,9 @@
       appLog('info', 'Switch forgotten', { host: s.host });
       s.storageNote.textContent = s.host + ' will not be restored next time. It stays open ' +
         'now; using it again saves it again.';
-      // A moment later the note goes back to describing the storage, so
-      // the page does not sit on a stale confirmation.
-      setTimeout(() => { s.forgotten = false; paint(); }, 8000);
+      // A moment later the note goes, so the page does not sit on a stale
+      // confirmation.
+      setTimeout(() => { s.forgotten = false; s.storageNote.textContent = ''; }, 8000);
     });
   }
 
@@ -973,8 +975,6 @@
         showLockedOut();
         return 'locked';
       }
-      storageInfo = body.storage || null;
-      for (const sw of switches.values()) if (sw.storagePaint) sw.storagePaint();
       if (body.unreadable) {
         appLog('warn', 'Saved state could not be decrypted; starting fresh', {});
         return false;
@@ -1010,6 +1010,7 @@
           if (sw.intervalInput) sw.intervalInput.value = entry.interval;
         }
         if (entry.productOverride) { sw.productOverride = entry.productOverride; if (sw.productPaint) sw.productPaint(); }
+        sw._saved = JSON.stringify(savedEntry(sw));
         setSubtabMode(sw, 'ready');
         startProbe(sw);
         // Reopen = display the server's last poll (no SNMP); syncView
@@ -1058,8 +1059,6 @@
     mark(s.v3PrivKey, saved.privKey);
     mark(s.sshPass, saved.sshPassword);
   }
-
-  let storageInfo = null;
 
   function saveLayout(s) {
     if (!s.host) return;

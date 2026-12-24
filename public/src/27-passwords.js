@@ -104,7 +104,7 @@
       meter.className = 'pw-meter pw-' + m.step;
       Array.from(bar.children).forEach((x, i) => { x.className = i < m.bars ? 'on' : ''; });
       word.textContent = unchanged && !v ? 'Unchanged' : m.word + (m.why ? ': ' + m.why : '');
-      note.textContent = made && v === made ? 'Save this password now: it is not shown again after Apply.' : 'Makes one that meets the switch\u2019s rules.';
+      note.textContent = made && v === made ? 'Save this password now: it is not shown again after Apply.' : '';
     };
     pw.input.addEventListener('input', paint);
     suggest.addEventListener('click', () => {

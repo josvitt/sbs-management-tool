@@ -56,7 +56,7 @@
     if (!(m.max > 0)) {
       body.appendChild(hardwareRoomNote(s, 'empty-state', 'The switch has no hardware room for VLAN mapping: Maximum VLAN Mapping Entries is ' +
         (m.max == null ? 'not reported' : m.max) + (m.maxAfterReset > 0 ? ' (' + m.maxAfterReset + ' after the next restart)' : '') +
-        '. VLAN Mapping also cannot be on while IPv4 or IPv6 routing is.'));
+        '.'));
       return;
     }
     if (!rows.length) { body.appendChild(el('div', 'empty-state', 'No VLAN mapping yet.')); return; }
@@ -69,8 +69,7 @@
   function paintProtocolHandling(s, body, p, d) {
     const m = d.mapping || {};
     mountSettings(body, s, p, 'vproto:cos', [
-      settingRow('cos', 'Default Tunneling CoS', 'The class of service put in the outer VLAN tag of Layer 2 protocol frames sent through a tunnel.',
-        m.cos == null ? { v: 'Not reported' } : {
+      settingRow('cos', 'Default Tunneling CoS', m.cos == null ? { v: 'Not reported' } : {
           cellNode: numberSet(m.cos, 0, 7, (n, btn) => panelWrite('vlanmore', btn, s, '/api/vlan-more/tunnel-cos', { cos: n }, 'Set the default tunneling CoS'), 'Default Tunneling CoS', { dflt: 5 }),
           sig: 'cos:' + m.cos
         })
@@ -85,11 +84,10 @@
     if (!s._ktReconcile) {
       setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, 'Add private VLAN',
         [{ label: 'Private VLAN', fill: (pane, close) => buildPrivateVlanForm(s, d, null, pane, close) }], []), 'Add a private VLAN'));
-      body.appendChild(el('div', 'card-sub', 'Ports join a private VLAN on the Interface Settings page: Private VLAN - Host for the isolated and community VLANs, Private VLAN - Promiscuous for the primary.'));
     }
     if (gateMoved(s, p, 'pvlan', [list.length > 0])) return;
     if (!list.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No private VLANs yet. Add one to keep ports of the same VLAN apart.'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No private VLANs yet.'));
       return;
     }
     mountInto(body, s, p, 'pvlan:rows', ['Primary VLAN ID', 'Isolated VLAN ID', 'Community VLAN Range', ''], list.map((v) => ({
@@ -146,7 +144,6 @@
     if (!s._ktReconcile) {
       setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, 'Map multicast groups to a VLAN',
         [{ label: 'Multicast Group to VLAN', fill: (pane, close) => buildTvGroupForm(s, d, pane, close) }], []), 'Map a range of multicast groups to a multicast TV VLAN'));
-      body.appendChild(el('div', 'card-sub', 'Access ports that join the multicast TV VLAN receive these groups without being members of the VLAN.'));
     }
     if (gateMoved(s, p, 'tvgroups', [groups.length > 0])) return;
     if (!groups.length) {
@@ -155,12 +152,11 @@
     }
     mountInto(body, s, p, 'tvgroups:rows', ['Multicast TV VLAN', 'Multicast Group Start', 'Group End', 'Group Size', ''], groups.map((g) => ({
       key: g.vlan + ':' + g.start,
-      cells: [{ v: have.has(g.vlan) ? String(g.vlan) : g.vlan + ' *', title: have.has(g.vlan) ? '' : 'Inactive: there is no VLAN ' + g.vlan + ' on the switch' },
+      cells: [{ v: String(g.vlan), title: have.has(g.vlan) ? '' : 'Inactive: there is no VLAN ' + g.vlan + ' on the switch' },
         { v: g.start, mono: true }, { v: g.end, mono: true }, { v: String(g.size) },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('vlanmore', e.currentTarget, s, '/api/vlan-more/tv-group/remove', { vlan: g.vlan, start: g.start }, 'Delete'), 'danger',
           'Delete this group range', { confirmText: 'Tap again to delete' })]), sig: 'rm' }]
     })));
-    if (!s._ktReconcile && groups.some((g) => !have.has(g.vlan))) body.appendChild(el('div', 'card-sub set-foot', 'An * marks a group whose multicast TV VLAN is not on the switch. Add the VLAN on the VLAN Settings page.'));
   }
 
   function buildTvGroupForm(s, d, pane, close) {
@@ -201,10 +197,9 @@
   // Each access port with the multicast TV VLAN it receives.
   function paintTvAccess(s, body, p, d) {
     const ports = (((d.tv || {}).ports) || []).filter((x) => x.mode === 11);
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'An access port can receive one multicast TV VLAN, as well as its own VLAN. The groups each VLAN carries are on the Multicast Group to VLAN page.'));
     if (gateMoved(s, p, 'tvaccess', [ports.length > 0])) return;
     if (!ports.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No port is an access port. Set a port’s mode to Access on the Port VLAN Membership page.'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No port is an access port.'));
       return;
     }
     mountInto(body, s, p, 'tvaccess:rows', ['Interface', 'Multicast TV VLAN', ''], ports.map((x) => ({
@@ -229,7 +224,6 @@
 
   function paintCpeVlans(s, body, p, d) {
     const rows = ((d.tv || {}).cpe) || [];
-    const have = new Set(d.vlans || []);
     if (!s._ktReconcile) {
       setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, 'Map a CPE VLAN to a VLAN',
         [{ label: 'CPE VLAN to VLAN', fill: (pane, close) => {
@@ -248,7 +242,6 @@
           sec.body.appendChild(actions);
           sec.body.appendChild(msg);
         } }], []), 'Map a CPE VLAN to a multicast TV VLAN'));
-      body.appendChild(el('div', 'card-sub', 'Multicast joins that a customer port receives tagged with the CPE VLAN are answered from the multicast TV VLAN.'));
     }
     if (gateMoved(s, p, 'cpevlan', [rows.length > 0])) return;
     if (!rows.length) {
@@ -257,20 +250,18 @@
     }
     mountInto(body, s, p, 'cpevlan:rows', ['CPE VLAN', 'Multicast TV VLAN', ''], rows.map((r) => ({
       key: String(r.cpe),
-      cells: [{ v: String(r.cpe) }, { v: have.has(r.vlan) ? String(r.vlan) : r.vlan + ' *' },
+      cells: [{ v: String(r.cpe) }, { v: String(r.vlan) },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('vlanmore', e.currentTarget, s, '/api/vlan-more/cpe/remove', { cpe: r.cpe }, 'Delete'), 'danger',
           'Delete this mapping', { confirmText: 'Tap again to delete' })]), sig: 'rm:' + r.vlan }]
     })));
-    if (!s._ktReconcile && rows.some((r) => !have.has(r.vlan))) body.appendChild(el('div', 'card-sub set-foot', 'An * marks a multicast TV VLAN that is not on the switch. Add the VLAN on the VLAN Settings page.'));
   }
 
   // Each customer port with the multicast TV VLANs it receives.
   function paintTvCustomer(s, body, p, d) {
     const ports = (((d.tv || {}).ports) || []).filter((x) => x.mode === 15);
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'A customer port can receive several multicast TV VLANs. Which CPE VLAN maps to which is on the CPE VLAN to VLAN page.'));
     if (gateMoved(s, p, 'tvcustomer', [ports.length > 0])) return;
     if (!ports.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No port is in customer mode. A port joins here once its mode is Customer on the switch.'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No port is in customer mode.'));
       return;
     }
     mountInto(body, s, p, 'tvcustomer:rows', ['Interface', 'Multicast TV VLANs', ''], ports.map((x) => ({

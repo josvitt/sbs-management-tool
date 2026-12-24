@@ -47,13 +47,12 @@
         });
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The host name is the switch’s name on its command line and in this app’s switch strip.'));
     } };
   }
 
   // System Location and System Contact: a text box each.
-  function adminTextRow(s, key, title, desc, value) {
-    return settingRow(key, title, desc, { cellNode: textSet(value, (v, btn) => panelWrite('admin', btn, s, '/api/admin/system', { [key]: v },
+  function adminTextRow(s, key, title, value) {
+    return settingRow(key, title, { cellNode: textSet(value, (v, btn) => panelWrite('admin', btn, s, '/api/admin/system', { [key]: v },
       'Set the ' + title.toLowerCase(), () => adoptIdentity(s, { [key === 'location' ? 'sysLocation' : 'sysContact']: v })), title, { max: 160 }), sig: key + ':' + value });
   }
 
@@ -65,11 +64,10 @@
     const loc = sc('sysLocation'), contact = sc('sysContact'), name = sc('sysName');
     const host = d.host || {};
     mountSettings(body, s, p, 'sysset:rows', [
-      settingRow('descr', 'System Description', 'What the switch says it is.', { v: sc('sysDescr') || 'Not reported' }),
-      adminTextRow(s, 'location', 'System Location', 'Where the switch is.', loc),
-      adminTextRow(s, 'contact', 'System Contact', 'Who looks after the switch.', contact),
-      settingRow('host', 'Host Name', 'The switch’s name. Default: ' + (host.defaultName || 'switch and the end of its MAC address') + '.',
-        { cellNode: formSet(hostNameTab(s, host)), sig: 'host:' + name + ':' + JSON.stringify(host) })
+      settingRow('descr', 'System Description', { v: sc('sysDescr') || 'Not reported' }),
+      adminTextRow(s, 'location', 'System Location', loc),
+      adminTextRow(s, 'contact', 'System Contact', contact),
+      settingRow('host', 'Host Name', { cellNode: formSet(hostNameTab(s, host)), sig: 'host:' + name + ':' + JSON.stringify(host) })
     ]);
   }
 
@@ -94,8 +92,7 @@
         send: (btn) => panelWrite('admin', btn, s, '/api/admin/console', way.value() === 'auto' ? { auto: true } : { auto: false, baud: Number(speed.value) }, 'Set the console speed') });
     };
     mountSettings(body, s, p, 'console:rows', [
-      settingRow('baud', 'Console Port Baud Rate', 'How fast the console port talks. Auto detection matches the computer plugged in; a static speed must match its terminal. Default: 115200.',
-        c.auto == null ? { v: 'Not reported' } : { cellNode: speedCtl(), sig: 'baud:' + cur })
+      settingRow('baud', 'Console Port Baud Rate', c.auto == null ? { v: 'Not reported' } : { cellNode: speedCtl(), sig: 'baud:' + cur })
     ]);
   }
 
@@ -121,8 +118,6 @@
       apply.addEventListener('click', (e) => panelWrite('admin', e.currentTarget, s, tr ? '/api/admin/time-range/change' : '/api/admin/time-range',
         { name: tr ? tr.name : name.value.trim(), start: start(), end: end() }, tr ? 'Change time range ' + tr.name : 'Add a time range', () => { closePopoutOf(pane)(); panelLoad(s, 'portfeatures'); }));
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'A time range limits when an ACL rule, a port, its PoE or its 802.1X sign-in is in force. Its recurring ranges, set on ' +
-        PAGES.recurring.title + ', narrow it to certain days and hours.'));
     } };
   }
 
@@ -189,7 +184,7 @@
     if (gateMoved(s, p, 'recurring', shape)) return;
     if (!names.length) {
       if (!s._ktReconcile) {
-        const note = el('div', 'card-sub', 'No Time Range exists. A recurring range belongs to a time range: add one first. ');
+        const note = el('div', 'card-sub', 'No time range yet. ');
         note.appendChild(openPageLink(s, 'timerange'));
         body.appendChild(note);
       }
@@ -208,6 +203,6 @@
       }
     }
     mountInto(body, s, p, 'recurring:list', ['Time Range Name', 'Recurring Starting Time', 'Recurring Ending Time', ''], rows, { filter: [{ label: 'Time Range Name', kind: 'select' }] });
-    if (!s._ktReconcile) { p._rrNone = el('div', 'card-sub', 'No recurring range yet. Without one, a time range holds all day from its start to its end.'); body.appendChild(p._rrNone); }
+    if (!s._ktReconcile) { p._rrNone = el('div', 'card-sub', 'No recurring range yet.'); body.appendChild(p._rrNone); }
     if (p._rrNone) p._rrNone.hidden = rows.length > 0;
   }

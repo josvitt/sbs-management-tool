@@ -104,28 +104,22 @@
     if (gateMoved(s, p, 'v6tunnel', [!!t])) return;
     const rows = [];
     if (!t) {
-      rows.push(settingRow('create', 'ISATAP tunnel', 'Carries IPv6 across an IPv4 network to ISATAP hosts. The switch has one, tunnel 1; there is none yet.',
-        { cellNode: actGroup([actBtn('Create ISATAP Tunnel', () => v6cTunnelForm(s, d, null), null, 'Create the ISATAP tunnel')]), sig: 'none' }));
+      rows.push(settingRow('create', 'ISATAP tunnel', { cellNode: actGroup([actBtn('Create ISATAP Tunnel', () => v6cTunnelForm(s, d, null), null, 'Create the ISATAP tunnel')]), sig: 'none' }));
     } else {
       const src = t.source === 'interface' ? 'Interface: ' + l3Iface(s, t.sourceIfIndex).name : v6cTunnelSource(t);
-      rows.push(settingRow('num', 'Tunnel number', 'The switch has one ISATAP tunnel.', { v: '1' }));
-      rows.push(settingRow('type', 'Tunnel type', 'ISATAP: IPv6 inside IPv4, to hosts that find the router by its name.', { v: 'ISATAP' }));
-      rows.push(settingRow('src', 'Source IPv4 address', 'The IPv4 address the tunnel’s packets leave from: picked by the switch (Auto), typed in, or that of an interface.',
-        { cellNode: actGroup([el('span', 'set-value', src), actBtn('Edit', () => v6cTunnelForm(s, d, t), null, 'Change the tunnel')]), sig: 'src:' + src }));
-      rows.push(settingRow('name', 'ISATAP router name', 'The name ISATAP hosts look up in DNS to find this router.',
-        { v: t.routerName || 'ISATAP', sig: 'n:' + t.routerName }));
-      rows.push(settingRow('del', 'Delete tunnel', 'Removes the ISATAP tunnel and its IPv6 settings.',
-        { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'tunnel/delete', {}, 'Delete the ISATAP tunnel'), 'danger',
+      rows.push(settingRow('num', 'Tunnel number', { v: '1' }));
+      rows.push(settingRow('type', 'Tunnel type', { v: 'ISATAP' }));
+      rows.push(settingRow('src', 'Source IPv4 address', { cellNode: actGroup([el('span', 'set-value', src), actBtn('Edit', () => v6cTunnelForm(s, d, t), null, 'Change the tunnel')]), sig: 'src:' + src }));
+      rows.push(settingRow('name', 'ISATAP router name', { v: t.routerName || 'ISATAP', sig: 'n:' + t.routerName }));
+      rows.push(settingRow('del', 'Delete tunnel', { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'tunnel/delete', {}, 'Delete the ISATAP tunnel'), 'danger',
           'Delete the ISATAP tunnel', { confirmText: 'Tap again to delete' })]), sig: 'del' }));
     }
     mountSettings(body, s, p, 'v6tunnel:rows', rows);
     if (!s._ktReconcile) body.appendChild(subHead('Parameters', '').node);
     mountSettings(body, s, p, 'v6tunnel:params', [
-      settingRow('rs', 'ISATAP solicitation interval', 'How often the tunnel asks the ISATAP routers for router advertisements.',
-        { cellNode: numberSet(isa.solicitationInterval, 10, 3600, (n, btn) => v6cWrite(btn, s, 'tunnel/change', { solicitationInterval: n }, 'Set the solicitation interval'),
+      settingRow('rs', 'ISATAP solicitation interval', { cellNode: numberSet(isa.solicitationInterval, 10, 3600, (n, btn) => v6cWrite(btn, s, 'tunnel/change', { solicitationInterval: n }, 'Set the solicitation interval'),
           'ISATAP Solicitation Interval', { unit: 'sec', dflt: 10, useDefault: true }), sig: 'rs:' + isa.solicitationInterval }),
-      settingRow('rob', 'ISATAP robustness', 'How many times a solicitation is sent before the tunnel gives up on a router.',
-        { cellNode: numberSet(isa.robustness, 1, 20, (n, btn) => v6cWrite(btn, s, 'tunnel/change', { robustness: n }, 'Set the robustness'),
+      settingRow('rob', 'ISATAP robustness', { cellNode: numberSet(isa.robustness, 1, 20, (n, btn) => v6cWrite(btn, s, 'tunnel/change', { robustness: n }, 'Set the robustness'),
           'ISATAP Robustness', { dflt: 3, useDefault: true }), sig: 'rob:' + isa.robustness })
     ]);
   }
@@ -180,7 +174,7 @@
     const list = d.routerAdvert || [];
     if (gateMoved(s, p, 'v6ra', [list.length > 0])) return;
     if (!s._ktReconcile) body.appendChild(subHead('Router Advertisement Table', '').node);
-    if (!list.length) { v6cEmpty(s, body, 'No interface has IPv6 on. Turn IPv6 on for an interface on the IPv6 Interfaces page.'); return; }
+    if (!list.length) { v6cEmpty(s, body, 'No interface has IPv6 on.'); return; }
     const pref = (v) => (V6C_PREF.find((x) => x.value === v) || { label: v || '' }).label;
     mountInto(body, s, p, 'v6ra:rows', ['Interface', 'Suppress Router Advertisement', 'Router Preference', 'Advertisement Interval Option', 'Hop Limit',
       'Managed Address Configuration Flag', 'Other Stateful Configuration Flag', 'Neighbor Solicitation Retransmissions Interval (mS)',
@@ -266,7 +260,7 @@
       body.appendChild(subHead('Prefix Table', '', s.target ? [headBtn('+ Add', () => v6cPrefixForm(s, d, null), 'Add a prefix to advertise')] : []).node);
     }
     if (gateMoved(s, p, 'v6prefix', [list.length > 0])) return;
-    if (!list.length) { v6cEmpty(s, body, 'No interface has IPv6 on, so there is no prefix to advertise.'); return; }
+    if (!list.length) { v6cEmpty(s, body, 'No interface has IPv6 on.'); return; }
     mountInto(body, s, p, 'v6prefix:rows', ['Interface', 'IPv6 Prefix', 'Prefix Length', 'Prefix Advertisement', 'Valid Lifetime (Sec)', 'Preferred Lifetime (Sec)',
       'Auto Configuration', 'Prefix Status', ''], list.map((x) => ({
       key: x.key,
@@ -277,7 +271,6 @@
           x.isDefault ? null : actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix/delete', { ifIndex: x.ifIndex, prefix: x.prefix, length: x.length },
             'Delete the prefix'), 'danger', 'Delete this prefix', { confirmText: 'Tap again to delete' })]), sig: 'a:' + JSON.stringify(x) }]
     })), { filter: [{ label: 'Interface', kind: 'select' }] });
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub set-foot', 'The Default row is what each interface advertises for its own addresses’ prefixes; it can be changed but not deleted.'));
   }
 
   function v6cPrefixForm(s, d, x) {
@@ -321,7 +314,7 @@
       body.appendChild(subHead('IPv6 Default Router Table', '', s.target ? [headBtn('+ Add', () => v6cDefaultRouterForm(s, d), 'Add a default router')] : []).node);
     }
     if (gateMoved(s, p, 'v6defrtr', [list.length > 0])) return;
-    if (!list.length) { v6cEmpty(s, body, 'No default router yet. The switch also learns them from router advertisements; those show here as Dynamic.'); return; }
+    if (!list.length) { v6cEmpty(s, body, 'No default router yet.'); return; }
     mountInto(body, s, p, 'v6defrtr:rows', ['Outgoing Interface', 'Default Router IPv6 Address', 'Type', 'Metric', ''], list.map((r) => ({
       key: r.key,
       cells: [{ v: r.ifIndex ? v6cName(s, r.ifIndex) : 'Auto' }, { v: r.address, mono: true }, { v: r.type === 'dynamic' ? 'Dynamic' : 'Static' }, { v: r.metric == null ? '' : String(r.metric) },
@@ -365,8 +358,7 @@
     if (!s._ktReconcile) {
       const wipe = onceSet(V6C_CLEAR, (v, btn) => v6cWrite(btn, s, 'neighbor/clear', { scope: v }, 'Clear the neighbor table'), 'Clear Table',
         { explain: 'The switch finds the devices it still talks to again; entries added by hand are gone.' });
-      mountSettings(body, s, p, 'v6nbr:clear', [settingRow('clear', 'Clear table', 'Removes neighbors from the table: the ones added by hand, the ones the switch learnt, or both.',
-        { cellNode: wipe, sig: 'clear' })]);
+      mountSettings(body, s, p, 'v6nbr:clear', [settingRow('clear', 'Clear table', { cellNode: wipe, sig: 'clear' })]);
       body.appendChild(subHead('IPv6 Neighbor Table', '', s.target ? [headBtn('+ Add', () => v6cNeighborForm(s, d), 'Add a static neighbor')] : []).node);
     }
     if (gateMoved(s, p, 'v6nbr', [list.length > 0])) return;
@@ -410,7 +402,7 @@
       for (const r of l.rules || []) rows.push({ list: l, rule: r, seq: r.seq });
     }
     if (gateMoved(s, p, 'v6preflist', [rows.length > 0])) return;
-    if (!rows.length) { v6cEmpty(s, body, 'No IPv6 prefix lists yet. Route maps and routing filters pick prefixes with them.'); return; }
+    if (!rows.length) { v6cEmpty(s, body, 'No IPv6 prefix lists yet.'); return; }
     const lim = (n) => (n ? String(n) : 'No Limit');
     mountInto(body, s, p, 'v6preflist:rows', ['List Name', 'Sequence Number', 'Rule Type', 'IPv6 Prefix/Description', 'Prefix Length', 'Greater Than', 'Lower Than', ''], rows.map((x) => {
       const name = x.list.name;
@@ -483,7 +475,7 @@
     const rows = [];
     for (const l of lists) for (const a of l.aces || []) rows.push({ name: l.name, a });
     if (gateMoved(s, p, 'v6acl', [rows.length > 0])) return;
-    if (!rows.length) { v6cEmpty(s, body, 'No IPv6 access lists yet. They pick the IPv6 sources other settings allow, such as SNMP or route maps.'); return; }
+    if (!rows.length) { v6cEmpty(s, body, 'No IPv6 access lists yet.'); return; }
     mountInto(body, s, p, 'v6acl:rows', ['Access List Name', 'Source IPv6 Address', 'Prefix Length', 'Action', ''], rows.map((x) => ({
       key: x.name + ':' + x.a.ace,
       cells: [{ v: x.name }, { v: x.a.any ? 'Any' : x.a.prefix, mono: !x.a.any }, { v: x.a.any ? '' : String(x.a.length) }, { v: x.a.action === 'permit' ? 'Permit' : 'Deny' },
@@ -565,7 +557,7 @@
       }), 'Add a DHCPv6 server every relaying interface forwards to')] : []).node);
     }
     if (gateMoved(s, p, 'v6relayg', [list.length > 0])) return;
-    if (!list.length) { v6cEmpty(s, body, 'No global DHCPv6 relay destinations yet. Interfaces set to relay on the Interface Settings page forward to these.'); return; }
+    if (!list.length) { v6cEmpty(s, body, 'No global DHCPv6 relay destinations yet.'); return; }
     mountInto(body, s, p, 'v6relayg:rows', ['DHCPv6 Server IP Address', 'Destination IPv6 Interface', ''], list.map((r) => ({
       key: r.key,
       cells: [{ v: r.address, mono: true }, { v: r.ifIndex ? v6cName(s, r.ifIndex) : '' },

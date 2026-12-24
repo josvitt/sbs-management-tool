@@ -253,7 +253,7 @@
       index = -1;
       clear(dlgSuggest);
       if (!items.length) {
-        dlgSuggest.appendChild(el('div', 'suggest-empty', 'No MIB name matches. Numeric OIDs still work.'));
+        dlgSuggest.appendChild(el('div', 'suggest-empty', 'No MIB name matches.'));
         dlgSuggest.classList.add('open');
         return;
       }

@@ -21,8 +21,7 @@
     const a = d.aging || {};
     const lo = a.min == null ? 10 : a.min, hi = a.max == null ? 375 : a.max;
     mountSettings(body, s, p, 'aging:rows', [
-      settingRow('aging', 'Aging Time', 'How long the switch keeps a learned address that sends nothing.',
-        a.seconds == null ? { v: 'Not reported' } : { cellNode: numberSet(a.seconds, lo, hi, (v, btn) => panelWrite('mactables', btn, s, '/api/mac-tables/aging',
+      settingRow('aging', 'Aging Time', a.seconds == null ? { v: 'Not reported' } : { cellNode: numberSet(a.seconds, lo, hi, (v, btn) => panelWrite('mactables', btn, s, '/api/mac-tables/aging',
           { seconds: Number(v) }, 'Set the aging time'), 'Aging time', { unit: 'sec', dflt: 300 }), sig: 'aging:' + a.seconds + ':' + lo + ':' + hi })
     ]);
   }
@@ -61,7 +60,6 @@
           row ? 'Change the reserved MAC address' : 'Add a reserved MAC address', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'Bridge forwards these frames like any other; discard drops them at every port. Frames of a protocol the switch runs itself, such as LLDP or STP, still reach that protocol.'));
     } };
   }
 
@@ -82,6 +80,6 @@
           actBtnConfirm('Delete', (e) => panelWrite('mactables', e.currentTarget, s, '/api/mac-tables/reserved/delete',
             { mac: r.mac, frameType: r.frameType, protocol: r.protocol }, 'Delete reserved MAC address ' + r.mac), 'danger', 'Delete this row')]), sig: 'rm:' + JSON.stringify(r) }]
     })));
-    if (!s._ktReconcile) { p._rmNone = el('div', 'card-sub', 'No reserved MAC address rule yet. Frames to these addresses get the switch’s default handling.'); body.appendChild(p._rmNone); }
+    if (!s._ktReconcile) { p._rmNone = el('div', 'card-sub', 'No reserved MAC address rule yet.'); body.appendChild(p._rmNone); }
     if (p._rmNone) p._rmNone.hidden = list.length > 0;
   }

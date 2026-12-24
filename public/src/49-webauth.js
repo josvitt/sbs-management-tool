@@ -61,8 +61,7 @@
         if ('ButtonLogInCaption' in texts && !texts.ButtonLogInCaption.trim()) { toast('The login button needs a label.', 'error'); return null; }
         return { url: '/api/advsec/web-auth/texts', payload: { language: lang.number, page, texts }, label: 'Change the ' + page + ' page' };
       };
-    }, page === 'login' ? 'Words between [[ and ]] in the terms message become the link that opens their content. A new logo picture is uploaded on the switch\u2019s own web page.'
-      : 'Words between [[ and ]] become a link back to where the device was going.');
+    });
   }
 
   function wbaAddTab(s, list) {
@@ -74,7 +73,7 @@
       const dflt = enableBox(false, 'Set as Default Display Language');
       form.appendChild(field('Set as Default Display Language', dflt.node));
       return () => ({ url: '/api/advsec/web-auth', payload: { language: Number(lang.value), isDefault: dflt.on() }, label: 'Add a language' });
-    }, 'It starts with the English texts: translate them with Edit Login Page and Edit Success Page.');
+    });
   }
 
   function paintWebAuthPanel(s, body, p) {
@@ -112,6 +111,6 @@
         { cellNode: actGroup(acts), sig: JSON.stringify([l, others, w.custom]) }] };
     }));
     mountSettings(body, s, p, 'wba:rows', [
-      settingRow('imgs', 'Logo Picture', 'Uploaded on the switch\u2019s own web page.', { v: imgs.length ? imgs.map((x) => x.name).join(', ') : 'None' })
+      settingRow('imgs', 'Logo Picture', { v: imgs.length ? imgs.map((x) => x.name).join(', ') : 'None' })
     ]);
   }

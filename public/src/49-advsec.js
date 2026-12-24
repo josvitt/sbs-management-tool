@@ -47,8 +47,8 @@
   }
 
   // A popout with a form section, an Apply that sends what build() returns
-  // ({ url, payload, label } or null to stay), and a closing note.
-  function asFormTab(s, label, title, fill, note) {
+  // ({ url, payload, label } or null to stay).
+  function asFormTab(s, label, title, fill) {
     return { label, fill: (pane) => {
       const sec = formSection(title);
       const send = fill(sec.body, pane);
@@ -60,7 +60,6 @@
         asWrite(s, e.currentTarget, w.url, w.payload, w.label, closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      if (note) pane.appendChild(el('div', 'card-sub', note));
     } };
   }
   const asOpen = (s, title, tab) => openTabbedPopout(s, title, [tab], []);
@@ -74,15 +73,15 @@
     const t = g.traps || {};
     const put = (k) => (v, btn) => asWrite(s, btn, '/api/advsec/radius-server', { [k]: v }, 'Change the RADIUS server');
     mountSettings(body, s, p, 'radsrv:global', [
-      settingRow('on', 'RADIUS Server Status', 'The switch answers RADIUS requests itself, from its own users and groups.', toggleCell(g.enabled, put('enabled').bind(null, !g.enabled), { label: 'RADIUS Server Status' })),
-      settingRow('auth', 'Authentication Port', 'The UDP port it takes requests on. Default: 1812.', { cellNode: numberSet(g.authPort, 1, 59999, put('authPort'), 'Authentication port'), sig: 'a:' + g.authPort }),
-      settingRow('acct', 'Accounting Port', 'The UDP port it takes accounting on. Default: 1813.', { cellNode: numberSet(g.acctPort, 1, 59999, put('acctPort'), 'Accounting port'), sig: 'c:' + g.acctPort })
+      settingRow('on', 'RADIUS Server Status', toggleCell(g.enabled, put('enabled').bind(null, !g.enabled), { label: 'RADIUS Server Status' })),
+      settingRow('auth', 'Authentication Port', { cellNode: numberSet(g.authPort, 1, 59999, put('authPort'), 'Authentication port'), sig: 'a:' + g.authPort }),
+      settingRow('acct', 'Accounting Port', { cellNode: numberSet(g.acctPort, 1, 59999, put('acctPort'), 'Accounting port'), sig: 'c:' + g.acctPort })
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('Trap Settings').node);
     mountSettings(body, s, p, 'radsrv:traps', [
-      settingRow('tAcct', 'RADIUS Accounting Traps', 'A trap for each accounting start and stop.', toggleCell(t.accounting, put('trapAccounting').bind(null, !t.accounting), { label: 'RADIUS accounting traps' })),
-      settingRow('tFail', 'RADIUS Authentication Failure Traps', 'A trap for each sign-in the server refuses.', toggleCell(t.authFailure, put('trapAuthFailure').bind(null, !t.authFailure), { label: 'RADIUS authentication failure traps' })),
-      settingRow('tOK', 'RADIUS Authentication Success Traps', 'A trap for each sign-in it accepts.', toggleCell(t.authSuccess, put('trapAuthSuccess').bind(null, !t.authSuccess), { label: 'RADIUS authentication success traps' }))
+      settingRow('tAcct', 'RADIUS Accounting Traps', toggleCell(t.accounting, put('trapAccounting').bind(null, !t.accounting), { label: 'RADIUS accounting traps' })),
+      settingRow('tFail', 'RADIUS Authentication Failure Traps', toggleCell(t.authFailure, put('trapAuthFailure').bind(null, !t.authFailure), { label: 'RADIUS authentication failure traps' })),
+      settingRow('tOK', 'RADIUS Authentication Success Traps', toggleCell(t.authSuccess, put('trapAuthSuccess').bind(null, !t.authSuccess), { label: 'RADIUS authentication success traps' }))
     ]);
   }
 
@@ -134,7 +133,7 @@
     if (!d) return;
     const g = d.radiusServer || {};
     mountSettings(body, s, p, 'radsrv:defkey', [
-      settingRow('def', 'Default Key', 'The key a NAS uses when it has none of its own. Shown as its MD5 digest.', { cellNode: defaultKeySet(s, g.defaultKeyMd5, 'Default Key', '/api/advsec/radius-server/default-key', { none: true }),
+      settingRow('def', 'Default Key', { cellNode: defaultKeySet(s, g.defaultKeyMd5, 'Default Key', '/api/advsec/radius-server/default-key', { none: true }),
       sig: 'k:' + g.defaultKeyMd5 })
     ]);
     const list = g.nas || [];
@@ -174,7 +173,7 @@
         payload.vlanName = v === 'name' ? vname.value.trim() : '';
         return { url: '/api/advsec/radius-server/group', payload, label: row ? 'Change group ' + row.name : 'Add a group' };
       };
-    }, 'A user the RADIUS server accepts gets its group’s privilege level and VLAN, and may sign in only within its time range.');
+    });
   }
 
   function paintRadSrvGroupsPanel(s, body, p) {
@@ -223,7 +222,7 @@
     if (gateMoved(s, p, 'radusers', groups.length ? 'g' : '')) return;
     if (!groups.length && !(g.users || []).length) {
       if (!s._ktReconcile) {
-        const note = el('div', 'card-sub', 'No group exists. A user belongs to a group: add one first. ');
+        const note = el('div', 'card-sub', 'No group yet. ');
         note.appendChild(openPageLink(s, 'radsrvgroups'));
         body.appendChild(note);
       }
@@ -258,7 +257,7 @@
     asLogPanel(s, body, p, { what: 'the RADIUS accounting log', field: 'accounting', clear: 'accounting', table: 'RADIUS Accounting Table',
       cols: ['User Name', 'Event Type', 'Authentication Method', 'NAS Address', 'User Address', 'Event Time'],
       cells: (r) => [{ v: asOr(r.user), mono: true }, { v: asOr(r.event) }, { v: asOr(r.method) }, { v: asOr(r.nas), mono: true }, { v: asOr(r.userAddress), mono: true }, { v: asOr(r.time) }],
-      none: 'No accounting events. They appear while the RADIUS server is on and a NAS sends accounting to it.' });
+      none: 'No accounting events.' });
   }
 
   function paintRadSrvRejPanel(s, body, p) {
@@ -316,7 +315,7 @@
     const one = p._radNas;
     const st = (one ? (d.radiusNasStats || []).find((x) => x.address === one) : d.radiusStats) || {};
     mountSettings(body, s, p, 'radsrv:stats', RADSRV_STATS.filter(([k]) => !one || !/UnknownAddresses$/.test(k))
-      .map(([k, label]) => settingRow('st:' + k, label, '', { v: asOr(st[k], 'Not reported') })));
+      .map(([k, label]) => settingRow('st:' + k, label, { v: asOr(st[k], 'Not reported') })));
   }
 
   // ---- Dynamic Authorization Server ----
@@ -350,21 +349,21 @@
     if (!d) return;
     const x = d.das || {};
     const put = (k) => (v, btn) => asWrite(s, btn, '/api/advsec/das', { [k]: v }, 'Change the Dynamic Authorization Server');
-    const tog = (k, title, desc) => settingRow(k, title, desc, toggleCell(x[k], put(k).bind(null, !x[k]), { label: title }));
+    const tog = (k, title) => settingRow(k, title, toggleCell(x[k], put(k).bind(null, !x[k]), { label: title }));
     const stripping = x.stripping || 'none';
     if (gateMoved(s, p, 'dasstrip', stripping === 'none')) return;
     mountSettings(body, s, p, 'das:rows', [
-      tog('enforceServerKey', 'Enforce Server Key Match', 'Accept a request only when it is signed with the client’s key.'),
-      tog('enforceTimestamp', 'Enforce Timestamp on Rx', 'Drop a request with no Event-Timestamp, or one more than 5 minutes off.'),
-      tog('handleDisablePort', 'Handle Disable Port Commands', 'Carry out a request to shut the port a session is on.'),
-      tog('handleBouncePort', 'Handle Bounce Port Commands', 'Carry out a request to take a session’s port down and up again.'),
-      settingRow('key', 'Default Server Key MD5', 'The key a client uses when it has none of its own.', { cellNode: defaultKeySet(s, x.defaultKeyMd5, 'Default Server Key', '/api/advsec/das', { noKey: true }),
+      tog('enforceServerKey', 'Enforce Server Key Match'),
+      tog('enforceTimestamp', 'Enforce Timestamp on Rx'),
+      tog('handleDisablePort', 'Handle Disable Port Commands'),
+      tog('handleBouncePort', 'Handle Bounce Port Commands'),
+      settingRow('key', 'Default Server Key MD5', { cellNode: defaultKeySet(s, x.defaultKeyMd5, 'Default Server Key', '/api/advsec/das', { noKey: true }),
       sig: 'k:' + x.defaultKeyMd5 }),
-      settingRow('port', 'Port', 'The UDP port requests come in on. Default: 1700.', { cellNode: numberSet(x.port, 0, 59999, put('port'), 'Port'), sig: 'p:' + x.port }),
-      settingRow('strip', 'Domain Stripping', 'Drop the domain from a user name before matching it.', { cellNode: choiceSet([{ value: 'none', label: 'None' }, { value: 'left-to-right', label: 'Left to Right' },
+      settingRow('port', 'Port', { cellNode: numberSet(x.port, 0, 59999, put('port'), 'Port'), sig: 'p:' + x.port }),
+      settingRow('strip', 'Domain Stripping', { cellNode: choiceSet([{ value: 'none', label: 'None' }, { value: 'left-to-right', label: 'Left to Right' },
         { value: 'right-to-left', label: 'Right to Left' }], stripping, put('stripping'), 'Domain stripping'), sig: 's:' + stripping })
     ].concat(stripping === 'none' ? [] : [
-      settingRow('delim', 'Domain Delimiter', 'The character that separates the domain.', { cellNode: choiceSet(DAS_DELIMS.map((c) => ({ value: c, label: c })), x.delimiter || '@', put('delimiter'), 'Domain delimiter'), sig: 'd:' + x.delimiter })
+      settingRow('delim', 'Domain Delimiter', { cellNode: choiceSet(DAS_DELIMS.map((c) => ({ value: c, label: c })), x.delimiter || '@', put('delimiter'), 'Domain delimiter'), sig: 'd:' + x.delimiter })
     ]));
     const list = x.clients || [];
     if (!s._ktReconcile) body.appendChild(subHead('Client Table', '', s.target ? [headBtn('+ Add', () => asOpen(s, 'Add client', dasClientTab(s, null)))] : []).node);
@@ -375,7 +374,7 @@
           actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/das/client/delete', { address: r.address }, 'Delete client ' + r.address), 'danger', 'Delete this client')]),
         sig: JSON.stringify(r) }]
     })));
-    asNone(body, s, p, '_dasNone', 'No client yet. The switch takes change-of-authorization requests only from the clients listed here.', !list.length);
+    asNone(body, s, p, '_dasNone', 'No client yet.', !list.length);
   }
 
   // ---- Key Management ----
@@ -439,7 +438,7 @@
         return { url: '/api/advsec/key', payload: { chain: row ? row.chain : name.value.trim(), id: Number(id.value), keyString: key.value, accept: a, send: sd },
           label: row ? 'Change key ' + row.id : 'Add a key' };
       };
-    }, 'The switch keeps the key string encrypted and never shows it; change a key by typing it again.');
+    });
   }
 
   const lifeWords = (l) => (!l ? '' : (!l.start && (l.end === 'infinite' || !l.end) ? 'Always Valid' : (l.start || 'Start of time') + ' to ' + (l.end === 'infinite' ? 'Infinite' : l.end)));
@@ -465,8 +464,7 @@
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/key/delete', { chain: n }, 'Delete key chain ' + n), 'danger', 'Delete this key chain',
           { explain: 'Every key in it goes with it.' })]), sig: JSON.stringify(by[n].map((k) => k.id)) }]
     })));
-    asNone(body, s, p, '_kcNone', 'No key chain yet. A key chain holds the keys RIP uses to sign its updates.', !names.length);
-    if (!s._ktReconcile) { const n = el('div', 'card-sub', 'A chain’s keys, their strings and life times, are on '); n.appendChild(openPageLink(s, 'keysettings')); body.appendChild(n); }
+    asNone(body, s, p, '_kcNone', 'No key chain yet.', !names.length);
   }
 
   function paintKeySettingsPanel(s, body, p) {
@@ -477,7 +475,7 @@
     const names = Object.keys(keyChainsOf(d)).sort();
     if (gateMoved(s, p, 'keyset', names.length ? 'k' : '')) return;
     if (!names.length) {
-      if (!s._ktReconcile) { const n = el('div', 'card-sub', 'No Key Chain exists. Add one on '); n.appendChild(openPageLink(s, 'keychain')); body.appendChild(n); }
+      if (!s._ktReconcile) { const n = el('div', 'card-sub', 'No key chain yet. '); n.appendChild(openPageLink(s, 'keychain')); body.appendChild(n); }
       return;
     }
     if (!s._ktReconcile) body.appendChild(subHead('Key Table', '', s.target ? [headBtn('+ Add', () => asOpen(s, 'Add key', keyTab(s, names, null, names[0])))] : []).node);
@@ -502,15 +500,15 @@
     const c = d.sshClient || {};
     if (!s._ktReconcile) body.appendChild(subHead('Global Configuration').node);
     mountSettings(body, s, p, 'sshc:method', [
-      settingRow('method', 'SSH User Authentication Method', 'How the switch signs in when it copies a file from or to an SSH server.', c.method == null ? { v: 'Not reported' } : {
+      settingRow('method', 'SSH User Authentication Method', c.method == null ? { v: 'Not reported' } : {
         cellNode: choiceSet(SSHC_METHODS, c.method, (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { method: v }, 'Set the SSH client method'), 'SSH user authentication method'), sig: 'm:' + c.method })
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('Credentials', '', s.target ? [restoreBtn('Restore Default Credentials', 'Sets the username and the password back to anonymous.',
       (e) => asWrite(s, e.currentTarget, '/api/advsec/ssh-client/restore-defaults', {}, 'Restore the default SSH client credentials'))] : []).node);
     mountSettings(body, s, p, 'sshc:cred', [
-      settingRow('user', 'Username', '', { cellNode: textSet(c.username || '', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { username: v }, 'Set the SSH client username'),
+      settingRow('user', 'Username', { cellNode: textSet(c.username || '', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { username: v }, 'Set the SSH client username'),
         'Username', { max: 70, size: 32, check: sshcTextCheck }), sig: 'u:' + c.username }),
-      settingRow('pw', 'Password', 'Never shown. Default: anonymous.', { cellNode: textSet('', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { password: v }, 'Set the SSH client password'),
+      settingRow('pw', 'Password', { cellNode: textSet('', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { password: v }, 'Set the SSH client password'),
         'Password', { max: 70, size: 32, secret: true, check: sshcTextCheck, warn: cleartextWarning(s, 'the password') }), sig: 'pw' })
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('SSH User Key Table').node);
@@ -529,10 +527,10 @@
     const vlans = ((s.health && s.health.vlans) || []).map((v) => String(v.index)).filter(Boolean);
     const vlanOf = (ifx) => (ifx >= 100000 ? String(ifx - 99999) : '0');
     const opts = [{ value: '0', label: 'Auto' }].concat(vlans.map((v) => ({ value: v, label: 'VLAN ' + v })));
-    const srcRow = (k, title, ifx) => settingRow(k, title, 'The address the switch connects from. Auto picks the interface toward the server.', ifx == null ? { v: 'Not reported' } : {
+    const srcRow = (k, title, ifx) => settingRow(k, title, ifx == null ? { v: 'Not reported' } : {
       cellNode: selectSet(opts, vlanOf(ifx), (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client/server-auth', { [k]: Number(v) }, 'Set the SSH client source interface'), title), sig: k + ':' + ifx });
     mountSettings(body, s, p, 'sshc:srv', [
-      settingRow('on', 'SSH Server Authentication', 'Connect only to a server whose fingerprint is in the table below.', toggleCell(c.serverAuth,
+      settingRow('on', 'SSH Server Authentication', toggleCell(c.serverAuth,
         (btn) => asWrite(s, btn, '/api/advsec/ssh-client/server-auth', { enabled: !c.serverAuth }, 'Change SSH server authentication'), { label: 'SSH server authentication' })),
       srcRow('sourceV4', 'IPv4 Source Interface', src.v4), srcRow('sourceV6', 'IPv6 Source Interface', src.v6)
     ]);
@@ -552,14 +550,13 @@
       const fp = textInput('', '00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff'); fp.maxLength = 60; fp.size = 48;
       sec.appendChild(field('Fingerprint', fp));
       return () => ({ url: '/api/advsec/ssh-client/trusted', payload: { address: addr.value.trim(), fingerprint: fp.value.trim() }, label: 'Add the trusted server' });
-    }, 'The MD5 fingerprint of the server\u2019s key. On a computer with OpenSSH, \u201cssh-keygen -E md5 -lf\u201d and the key file shows it.');
+    });
   }
 
   function paintSshcPasswordPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { body.appendChild(el('div', 'card-sub', 'Connect with SNMP to change a password on an SSH server.')); return; }
     if (s._ktReconcile) return;
-    body.appendChild(el('div', 'card-sub', 'The change affects only the remote SSH server. Reconfigure the password of the local user as needed.'));
     const addr = textInput('', '192.0.2.30 or files.example.com'); addr.maxLength = 160;
     const user = textInput('', 'backup'); user.maxLength = 70;
     const oldPw = secretBox('Old password', 70), newPw = secretBox('New password', 70), again = secretBox('Confirm password', 70);
@@ -582,7 +579,7 @@
       }
     });
     mountSettings(body, s, p, 'sshc:changepw', ['Server IP address/name', 'Username', 'Old password', 'New password', 'Confirm password']
-      .map((label, i) => settingRow('pw' + i, label, '', { cellNode: cells[i], sig: 'pw' + i })));
+      .map((label, i) => settingRow('pw' + i, label, { cellNode: cells[i], sig: 'pw' + i })));
     const warn = cleartextWarning(s, 'the passwords');
     if (warn) body.appendChild(warn);
     body.appendChild(msg);
@@ -594,8 +591,7 @@
     if (!d) return;
     const algs = (d.sshClient || {}).algorithms || {};
     const kinds = [['hostkey', 'SSH Host Key Algorithm'], ['enc', 'SSH Encryption Algorithm'], ['mac', 'SSH Host Mac Algorithm'], ['kex', 'SSH Key-Exchange Algorithm']];
-    mountSettings(body, s, p, 'sshc:algs', kinds.map(([k, label]) => settingRow('ca:' + k, label, '',
-      algs[k] == null ? { v: 'Not reported' } : { cellNode: sshAlgorithmsSet(k, label.replace(/^SSH | Algorithm$/g, ''), algs[k], [], (list, btn) => asWrite(s, btn, '/api/advsec/ssh-client/algorithms',
+    mountSettings(body, s, p, 'sshc:algs', kinds.map(([k, label]) => settingRow('ca:' + k, label, algs[k] == null ? { v: 'Not reported' } : { cellNode: sshAlgorithmsSet(k, label.replace(/^SSH | Algorithm$/g, ''), algs[k], [], (list, btn) => asWrite(s, btn, '/api/advsec/ssh-client/algorithms',
         { kind: k, list }, 'Set the ' + label)), sig: k + ':' + algs[k].join() })));
   }
 
@@ -605,8 +601,7 @@
     const d = asData(s, body, p, 'the FIPS mode');
     if (!d) return;
     mountSettings(body, s, p, 'fips:rows', [
-      settingRow('fips', 'FIPS Mode', 'Whether the switch runs only FIPS 140 approved ciphers. It reads it over SNMP but does not let it be changed there; turning it on or off restarts the switch’s secure services.',
-        { v: d.fips == null ? 'Not reported' : (d.fips === 'enabled' ? 'Enabled' : 'Disabled') })
+      settingRow('fips', 'FIPS Mode', { v: d.fips == null ? 'Not reported' : (d.fips === 'enabled' ? 'Enabled' : 'Disabled') })
     ]);
   }
 
@@ -630,7 +625,7 @@
         if (pw.value) payload.password = pw.value;
         return { url: '/api/advsec/supplicant', payload, label: row ? 'Change credential ' + row.name : 'Add a credential' };
       };
-    }, 'A port acting as an 802.1X supplicant signs in to the switch above it with these.');
+    });
   }
 
   function paintSupplicantPanel(s, body, p) {
@@ -659,7 +654,7 @@
       key: 'lk:' + r.key, cells: [{ v: portNameOf(s, r.ifIndex) }, { v: asOr(r.mac), mono: true }, { v: asOr(r.remainingSec) },
         { cellNode: actGroup([actBtnEach('Unlock', (e) => asWrite(s, e.currentTarget, '/api/advsec/locked/unlock', { ifIndex: r.ifIndex, mac: r.mac }, 'Unlock ' + r.mac), 'Let this client try again now')]), sig: 'u' }]
     })));
-    asNone(body, s, p, '_lkNone', 'No client is locked out. A client that fails web authentication too often waits out its quiet period here.', !list.length);
+    asNone(body, s, p, '_lkNone', 'No client is locked out.', !list.length);
   }
 
   // 802.1X Properties' VLAN Authentication Table: every VLAN asks for
@@ -672,7 +667,7 @@
     const off = new Set(d.vlansNoAuth.map(String));
     const vlans = ((s.health && s.health.vlans) || []).map((v) => ({ id: Number(v.index), name: v.name != null ? String(cellValue(v.name)).trim() : '' }))
       .filter((v) => Number.isFinite(v.id)).sort((a, b) => a.id - b.id);
-    if (!s._ktReconcile) body.appendChild(subHead('VLAN Authentication Table', 'Off lets devices on that VLAN through without signing in, even on ports set to ask. The switch turns it off only on a VLAN with no untagged ports.').node);
+    if (!s._ktReconcile) body.appendChild(subHead('VLAN Authentication Table').node);
     mountInto(body, s, p, 'd1xvlan:list', ['VLAN ID', 'VLAN Name', 'Authentication'], vlans.map((v) => {
       const on = !off.has(String(v.id));
       return { key: 'va:' + v.id, cells: [{ v: String(v.id) }, { v: v.name },
@@ -693,8 +688,8 @@
       pem.placeholder = '-----BEGIN CERTIFICATE-----\n\n-----END CERTIFICATE-----';
       const put = (label, ctl, hint, cls) => { const f = field(label, ctl, cls); if (hint) f.appendChild(el('span', 'set-hint', hint)); sec.body.appendChild(f); };
       put('Certificate name', name, '(1 to 160 characters)');
-      put('CA type', type.node, 'Root signs itself. An intermediate one is signed by another CA.');
-      put('Certificate', pem, 'The text must contain the BEGIN and END markers.', 'snmp-field field-wide');
+      put('CA type', type.node);
+      put('Certificate', pem, '', 'snmp-field field-wide');
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Apply');
       apply.addEventListener('click', (e) => {
@@ -750,7 +745,7 @@
       const serial = textInput('', '0a1b2c'); serial.maxLength = 40;
       form.appendChild(field('Serial Number (2-40 hexadecimal characters)', serial));
       return () => ({ url: '/api/advsec/revocation', payload: { issuer: issuer.value.trim(), serial: serial.value.trim() }, label: 'Revoke a CA certificate' });
-    }, 'The switch stops trusting a certificate with this issuer and serial number.');
+    });
   }
 
   function paintCaRevokePanel(s, body, p) {

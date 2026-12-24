@@ -44,17 +44,14 @@
     const vlanOpts = [{ value: '0', label: 'None' }].concat(vids.map((v) => ({ value: String(v), label: vlanLabel(s, v) })));
     const set = (field, what) => (v, btn) => panelWrite('asv', btn, s, '/api/asv/settings', { [field]: Number(v) }, what);
     mountSettings(body, s, p, 'asv:gen', [
-      settingRow('vlan', 'Auto Surveillance-VLAN ID', 'The VLAN cameras and recorders are put on when their traffic is seen on a port that allows it. None turns ASV off.',
-        { cellNode: selectSet(vlanOpts, String(d.vlan || 0), set('vlan', 'Set the Auto Surveillance-VLAN ID'), 'Auto Surveillance-VLAN ID'), sig: 'av:' + d.vlan + ':' + vids.join(',') }),
-      settingRow('cos', 'CoS', 'The priority given to surveillance traffic.',
-        d.cos == null ? { v: 'Not reported' } : { cellNode: numberSet(d.cos, 0, 7, set('cos', 'Set the surveillance CoS'), 'CoS', { dflt: 5 }), sig: 'ac:' + d.cos }),
-      settingRow('aging', 'Membership aging time', 'How long a port stays in the VLAN after the last surveillance device on it goes quiet.',
-        d.aging == null ? { v: 'Not reported' } : { cellNode: asvAgingCtl(d.aging, set('aging', 'Set the membership aging time')), sig: 'aa:' + d.aging })
+      settingRow('vlan', 'Auto Surveillance-VLAN ID', { cellNode: selectSet(vlanOpts, String(d.vlan || 0), set('vlan', 'Set the Auto Surveillance-VLAN ID'), 'Auto Surveillance-VLAN ID'), sig: 'av:' + d.vlan + ':' + vids.join(',') }),
+      settingRow('cos', 'CoS', d.cos == null ? { v: 'Not reported' } : { cellNode: numberSet(d.cos, 0, 7, set('cos', 'Set the surveillance CoS'), 'CoS', { dflt: 5 }), sig: 'ac:' + d.cos }),
+      settingRow('aging', 'Membership aging time', d.aging == null ? { v: 'Not reported' } : { cellNode: asvAgingCtl(d.aging, set('aging', 'Set the membership aging time')), sig: 'aa:' + d.aging })
     ]);
 
     const list = d.sources || [];
     if (!s._ktReconcile) {
-      body.appendChild(subHead('Surveillance Traffic Source Table', 'Traffic from these OUI prefixes or MAC addresses is surveillance traffic. The switch holds up to 32.',
+      body.appendChild(subHead('Surveillance Traffic Source Table', '',
         s.target ? [headBtn('+ Add source', () => openTabbedPopout(s, 'Add surveillance traffic source', [asvSourceTab(s, null)], []))] : []).node);
     }
     mountInto(body, s, p, 'asv:sources', ['Source Address/Prefix', 'Description', 'Active Interfaces', ''], list.map((r) => ({
@@ -118,7 +115,6 @@
         panelWrite('asv', e.currentTarget, s, '/api/asv/interface', { ifIndex: row.ifIndex, enabled: want }, 'Change ASV membership on ' + name, closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'An enabled port joins the Auto Surveillance VLAN when traffic from a listed source arrives on it.'));
     } };
   }
 
@@ -126,7 +122,7 @@
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'asv', 'the ASV interface settings');
     if (!d) return;
-    if (!s._ktReconcile && !d.vlan) body.appendChild(el('div', 'card-sub', 'No Auto Surveillance VLAN is set (ASV General Settings), so no port joins one yet.'));
+    if (!s._ktReconcile && !d.vlan) body.appendChild(el('div', 'card-sub', 'No Auto Surveillance VLAN is set.'));
     const yes = (v) => (v ? 'Enabled' : 'Disabled');
     mountInto(body, s, p, 'asv:if', ['Interface', 'Administrative membership', 'Operational membership', ''], (d.interfaces || []).map((r) => {
       const name = portNameOf(s, r.ifIndex);

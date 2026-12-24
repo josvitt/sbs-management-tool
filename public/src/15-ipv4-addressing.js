@@ -332,7 +332,7 @@
     const cands = ipv4AddCandidates(s);
     openTabbedPopout(s, 'Add IPv4 address', [{ label: 'Add IPv4 address', fill: (pane, close) => {
       if (!cands.length) {
-        pane.appendChild(el('div', 'card-sub', 'Every VLAN and routed port already has an IPv4 address. Create a VLAN, or make a port routed on its VLANs tab, to add another.'));
+        pane.appendChild(el('div', 'card-sub', 'Every VLAN and routed port already has an IPv4 address.'));
         return;
       }
       const pick = el('div', 'snmp-form acl-form');
@@ -458,38 +458,34 @@
     const v6 = s._v6Set = s._v6Set || {};
     if (!s._ktReconcile && s.target && pageKey(s) === 'dns') panelEnsure(s, 'ipv6');
     const poll = (v6.data && !v6.data.error && v6.data.dns) || {};
-    const pollRow = (field, title, desc, min, max, dflt, unit, useDefault) => settingRow('dns' + field, title, desc,
-      { cellNode: numberSet(poll[field], min, max, (n, btn) => panelWrite('ipv6', btn, s, '/api/dns/settings', { [field]: n }, 'Set the ' + title.toLowerCase()), title, { unit, dflt, useDefault }), sig: field + ':' + poll[field] });
+    const pollRow = (field, title, min, max, dflt, unit, useDefault) => settingRow('dns' + field, title, { cellNode: numberSet(poll[field], min, max, (n, btn) => panelWrite('ipv6', btn, s, '/api/dns/settings', { [field]: n }, 'Set the ' + title.toLowerCase()), title, { unit, dflt, useDefault }), sig: field + ':' + poll[field] });
     const ownDomain = (h.dnsDomains || []).find((r) => num(r.rlDnsClDomainNameOwner) === 1);
     const domainWas = ownDomain ? dnsNameIndexToStr(dv(ownDomain.index)) : '';
-    const domainRow = () => settingRow('dnsdomain', 'Default domain name', 'Added to a name without a dot when the switch looks it up.',
-      !s.target ? { v: domainWas || 'None' } : { cellNode: textSet(domainWas, (v, btn) => setDefaultDomain(s, ownDomain, v.trim(), btn), 'Default domain name', { max: 158, size: 32 }), sig: 'dom:' + domainWas });
+    const domainRow = () => settingRow('dnsdomain', 'Default domain name', !s.target ? { v: domainWas || 'None' } : { cellNode: textSet(domainWas, (v, btn) => setDefaultDomain(s, ownDomain, v.trim(), btn), 'Default domain name', { max: 158, size: 32 }), sig: 'dom:' + domainWas });
 
     if (gateMoved(s, p, 'dns', [dnsOn, domainWas])) return;
 
     // ---- switch-wide: routing and the DNS client, as setting rows ----
     mountSettings(body, s, p, 'ip:global', [
-      settingRow('routing', 'IPv4 routing', 'Whether the switch passes traffic between its VLANs and routed ports.',
-        fwd == null ? { v: 'Not reported' } : (s.target ? toggleCell(fwd === 1, (btn) => runButtonAction(btn, {
+      settingRow('routing', 'IPv4 routing', fwd == null ? { v: 'Not reported' } : (s.target ? toggleCell(fwd === 1, (btn) => runButtonAction(btn, {
           failLabel: (fwd === 1 ? 'Turn off' : 'Turn on') + ' IPv4 routing',
           run: () => sidePost('/api/ipv4/routing', { target: s.target, on: fwd !== 1 }),
           ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => markConfigDirty(s), settle: () => refresh()
         }), { label: 'IPv4 routing', danger: true, explain: 'Devices on different VLANs stop reaching each other through this switch. If this app is on another VLAN than the switch\u2019s address, it is cut off too.' }) : onOffCell(fwd === 1))),
-      settingRow('dns', 'DNS', 'Lets the switch look up names, for example in ping or for an NTP server given by name.',
-        dnsOn == null ? { v: 'Not reported' } : (s.target ? toggleCell(dnsOn === 1, (btn) => runButtonAction(btn, {
+      settingRow('dns', 'DNS', dnsOn == null ? { v: 'Not reported' } : (s.target ? toggleCell(dnsOn === 1, (btn) => runButtonAction(btn, {
           failLabel: (dnsOn === 1 ? 'Turn off' : 'Turn on') + ' the DNS client',
           run: () => snmpSetResult(s, { oid: DNS_ROUTE.dnsEnable + '.0', type: 'Integer', value: dnsOn === 1 ? 2 : 1 }),
           ok: (res) => res && res.ok && !(res.body && res.body.error),
           onApplied: () => markConfigDirty(s), settle: () => refresh()
         }), { label: 'DNS' }) : onOffCell(dnsOn === 1)))
     ].concat(dnsOn !== 1 || poll.retries == null ? [] : [
-      pollRow('retries', 'Polling retries', 'How many times the switch asks again before it gives up.', 0, 16, 1),
-      pollRow('timeoutSec', 'Polling timeout', 'How long it waits for an answer before it asks again.', 1, 60, 2, 's'),
-      pollRow('pollIntervalSec', 'Polling interval', 'How long it waits after giving up before it asks for the same name anew. At least 2 \u00d7 (retries + 1) \u00d7 timeout; the switch raises it by itself when those go up.', 2, 3600, 8, 's', true)
+      pollRow('retries', 'Polling retries', 0, 16, 1),
+      pollRow('timeoutSec', 'Polling timeout', 1, 60, 2, 's'),
+      pollRow('pollIntervalSec', 'Polling interval', 2, 3600, 8, 's', true)
     ], dnsOn === 1 ? [domainRow()] : []));
     // Hidden until on (A5): polling and the domain name with DNS off.
-    if (dnsOn === 2 && !s._ktReconcile && pageKey(s) === 'dns') body.appendChild(offNote('Turn on DNS to see its polling and default domain name', [domainWas && 'domain ' + domainWas]));
+    if (dnsOn === 2 && !s._ktReconcile && pageKey(s) === 'dns') body.appendChild(offNote([domainWas && 'domain ' + domainWas]));
     const emptyNote = (msg) => { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', msg)); };
     const refresh = () => routingRefresh(s);   // single shared refresh (standard §5)
 
@@ -498,7 +494,7 @@
     // that interface's editor (static or DHCP); Delete removes the address or
     // turns its DHCP client off. The management interface is locked (§B6).
     const addrs = ipv4Addresses(s);
-    section('IPv4 Interface Table', 'The switch\u2019s own address on each VLAN or routed port.', 'Add address', () => openIpv4AddForm(s));
+    section('IPv4 Interface Table', '', 'Add address', () => openIpv4AddForm(s));
     if (addrs.length) {
       const arows = addrs.map((a) => {
         const iface = l3Iface(s, a.ifIndex);
@@ -532,7 +528,7 @@
 
     // ---- Routing table (read-only, paginated) ----
     const routes = (h.routeTable || []);
-    section('IPv4 Forwarding Table', 'The routes the switch is using now, from every source.');
+    section('IPv4 Forwarding Table', '');
     if (routes.length) {
       const rrows = routes.map((r) => {
         const dest = dv(r.ipCidrRouteDest), mask = dv(r.ipCidrRouteMask), nh = dv(r.ipCidrRouteNextHop);
@@ -551,7 +547,7 @@
 
     // ---- Static routes (editable) ----
     const statics = (h.staticRoutes || []);
-    section('IPv4 Static Routes Table', 'Routes added by hand.', 'Add route', () => openStaticRouteForm(s));
+    section('IPv4 Static Routes Table', '', 'Add route', () => openStaticRouteForm(s));
     if (statics.length) {
       const srows = statics.map((r) => {
         const dest = dv(r.rlIpStaticRouteDest), mask = dv(r.rlIpStaticRouteMask), nh = dv(r.rlIpStaticRouteNextHop);
@@ -593,7 +589,7 @@
     // 3=dhcpv6 / 4=dhcpv4, preference); only RowStatus is a readable value.
     // IPv4 and IPv6 servers share the one table, as on the switch.
     const serversV2 = (h.dnsServersV2 || []);
-    section('DNS Server Table', 'The servers the switch asks to look up names.', 'Add server', () => openNameserverForm(s));
+    section('DNS Server Table', '', 'Add server', () => openNameserverForm(s));
     if (serversV2.length) {
       const nrows = [];
       serversV2.forEach((r, i) => {
@@ -629,7 +625,7 @@
 
     // ---- DNS domains / search suffixes (editable) ----
     const domains = (h.dnsDomains || []);
-    section('Domain Name Search List Table', domains.length ? 'added to a short name when the switch looks it up' : 'none', 'Add domain', () => openDnsDomainForm(s));
+    section('Domain Name Search List Table', domains.length ? '' : 'none', 'Add domain', () => openDnsDomainForm(s));
     // Where each came from (rlDnsClv2DomainNameTable, 93.14): the index is
     // source, interface, preference and the name.
     const domainFrom = new Map();
@@ -693,7 +689,7 @@
     }
     if (s.target) {
       section('Clear Table', '');
-      mountSettings(body, s, p, 'dnsclear', [settingRow('clear', 'Clear table', 'Forget names: the ones set by hand, the ones the switch looked up, or both.', {
+      mountSettings(body, s, p, 'dnsclear', [settingRow('clear', 'Clear table', {
         cellNode: actGroup([['Static Only', 1], ['Dynamic Only', 2], ['All Dynamic & Static', 3]].map(([label, value]) => actBtnConfirm(label, (e) => {
           runButtonAction(e.currentTarget, {
             failLabel: 'Clear the host mapping table',
@@ -703,7 +699,7 @@
           });
         }, value === 2 ? '' : 'danger', 'Clear the table: ' + label))), sig: 'clear' })]);
     }
-    section('Host Mapping Table', hosts.length ? 'The names the switch knows and their addresses.' : 'none', 'Add host name', () => openDnsHostForm(s));
+    section('Host Mapping Table', hosts.length ? '' : 'none', 'Add host name', () => openDnsHostForm(s));
     if (hosts.length) {
       mountInto(body, s, p, 'dnsHosts', ['Host name', 'IP address', 'IP version', 'Type', 'Status', 'TTL', 'Remaining TTL'].concat(s.target ? [''] : []), hosts.map((x) => ({
         key: 'host:' + x.key,
@@ -940,7 +936,7 @@
   function openNameserverForm(s) {
     const addr = textInput('', '192.0.2.53 or 2001:db8::53'); addr.size = 28;
     const pref = selectInput([1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: String(n), value: String(n) })), '1');
-    fieldsDialog(s, 'Add DNS server', [['DNS server IP address', addr], ['Preference', pref, 'The switch asks the lowest first.']], (btn) => {
+    fieldsDialog(s, 'Add DNS server', [['DNS server IP address', addr], ['Preference', pref]], (btn) => {
       const a = addr.value.trim(), n = Number(pref.value) - 1;
       const v4 = V4_TEXT.test(a) && nameserverVarbinds(a, n);
       if (!v4 && !ipv6ToHex(a)) { toast('Enter the DNS server\u2019s IPv4 or IPv6 address.', 'error'); return; }
@@ -952,7 +948,7 @@
     const name = textInput('', 'printer.example.com'); name.size = 28; name.maxLength = 158;
     const version = choicePick([{ label: 'Version 6', value: '6' }, { label: 'Version 4', value: '4' }], '4', 'IP version');
     const addrs = textInput('', '192.0.2.5'); addrs.size = 34;
-    fieldsDialog(s, 'Add host mapping', [['IP version', version.node], ['Host name', name], ['IP addresses', addrs, 'Up to 8, separated by commas.']], (btn) => {
+    fieldsDialog(s, 'Add host mapping', [['IP version', version.node], ['Host name', name], ['IP addresses', addrs, '(Up to 8, separated by commas)']], (btn) => {
       const n = name.value.trim(), v6 = version.value() === '6';
       const list = addrs.value.split(/[\s,]+/).filter(Boolean);
       if (!/^[A-Za-z0-9_]([A-Za-z0-9._-]*[A-Za-z0-9])?$/.test(n)) { toast('Enter a host name such as printer.example.com.', 'error'); return; }

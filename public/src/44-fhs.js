@@ -84,7 +84,6 @@
     if (d.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch does not answer for IPv6 first hop security.')); return; }
     const view = fhsView(s, 'fhs');
     const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
-    const f = FHS_FEATURES.find((x) => x.key === view);
     const now = Array.from(fhsOnVlans(d)[view] || []).sort((x, y) => x - y);
     const set = d.settings || {};
     // Hidden until on (A5): a check's switch-wide settings show only while
@@ -109,46 +108,44 @@
     })[view].filter(Boolean);
     if (gateMoved(s, p, 'fhs', [view, shown, kept])) return;
 
-    const box = (key, title, desc, on1, name) => settingRow(key, title, desc, toggleCell(on1, fhsSet(s, { [name]: !on1 }, 'Set ' + title.toLowerCase()), { label: title }));
-    const num = (key, title, desc, v, min, max, name, none, extra) => settingRow(key, title, desc, v === undefined ? { v: 'Not reported' }
+    const box = (key, title, on1, name) => settingRow(key, title, toggleCell(on1, fhsSet(s, { [name]: !on1 }, 'Set ' + title.toLowerCase()), { label: title }));
+    const num = (key, title, v, min, max, name, none, extra) => settingRow(key, title, v === undefined ? { v: 'Not reported' }
       : { cellNode: numberSet(v, min, max, (n, btn) => fhsSet(s, { [name]: n }, 'Set ' + title.toLowerCase())(btn), title, Object.assign({ preset: none }, extra)), sig: key + ':' + v });
-    const pick = (key, title, desc, v, opts, name) => settingRow(key, title, desc, v == null ? { v: 'Not reported' }
+    const pick = (key, title, v, opts, name) => settingRow(key, title, v == null ? { v: 'Not reported' }
       : { cellNode: choiceSet(opts, v, (x, btn) => fhsSet(s, { [name]: x }, 'Set ' + title.toLowerCase())(btn), title), sig: key + ':' + v });
-    const role = (v) => settingRow('role', 'Device role', 'What the switch takes a port to be, unless a policy on the port says otherwise.', { v });
+    const role = (v) => settingRow('role', 'Device role', { v });
     const word = FHS_TYPE_WORDS[view];
-    mountSettings(body, s, p, 'fhs:vlans:' + view, [settingRow('vlans', word + ' VLAN list', f.what,
-      { cellNode: fhsVlanListSet(s, view, now, word + ' VLAN list'), sig: 'vl:' + now.join() })]);
+    mountSettings(body, s, p, 'fhs:vlans:' + view, [settingRow('vlans', word + ' VLAN list', { cellNode: fhsVlanListSet(s, view, now, word + ' VLAN list'), sig: 'vl:' + now.join() })]);
     if (!shown) {
-      if (!s._ktReconcile && view !== 'sourceGuard') body.appendChild(offNote(view === 'fhs' ? 'The setting shows once a check is on for a VLAN' : 'The settings show once ' + word + ' is on for a VLAN', kept));
+      if (!s._ktReconcile && view !== 'sourceGuard') body.appendChild(offNote(kept));
       return;
     }
     const NO_LIMIT = { label: 'No Limit', value: 0 }, NO_CHECK = { label: 'No Verification', value: null }, NO_MAX = { label: 'No Limit', value: null };
     if (view === 'fhs') {
-      mountSettings(body, s, p, 'fhs:fhs', [box('logDrop', 'Packet drop logging', 'Writes a line to the switch log for each packet a check drops.', !!set.logDrop, 'logDrop')]);
+      mountSettings(body, s, p, 'fhs:fhs', [box('logDrop', 'Packet drop logging', !!set.logDrop, 'logDrop')]);
     } else if (view === 'raGuard') {
       mountSettings(body, s, p, 'fhs:ra', [role('Host'),
-        num('hopmin', 'Minimal hop limit', 'The lowest hop limit an advertisement may carry.', ra.hopLimitMin, 1, 255, 'raGuard.hopLimitMin', NO_LIMIT),
-        num('hopmax', 'Maximal hop limit', 'The highest hop limit an advertisement may carry.', ra.hopLimitMax, 1, 255, 'raGuard.hopLimitMax', NO_LIMIT),
-        pick('managed', 'Managed configuration flag', 'The M flag, which tells hosts to get their address from DHCPv6.', ra.managedFlag, FHS_FLAG_OPTS, 'raGuard.managedFlag'),
-        pick('other', 'Other configuration flag', 'The O flag, which tells hosts to get other settings from DHCPv6.', ra.otherFlag, FHS_FLAG_OPTS, 'raGuard.otherFlag'),
-        pick('prefmin', 'Minimal router preference', 'The lowest router preference an advertisement may carry.', ra.prefMin, FHS_PREF_OPTS, 'raGuard.prefMin'),
-        pick('prefmax', 'Maximal router preference', 'The highest router preference an advertisement may carry.', ra.prefMax, FHS_PREF_OPTS, 'raGuard.prefMax')]);
+        num('hopmin', 'Minimal hop limit', ra.hopLimitMin, 1, 255, 'raGuard.hopLimitMin', NO_LIMIT),
+        num('hopmax', 'Maximal hop limit', ra.hopLimitMax, 1, 255, 'raGuard.hopLimitMax', NO_LIMIT),
+        pick('managed', 'Managed configuration flag', ra.managedFlag, FHS_FLAG_OPTS, 'raGuard.managedFlag'),
+        pick('other', 'Other configuration flag', ra.otherFlag, FHS_FLAG_OPTS, 'raGuard.otherFlag'),
+        pick('prefmin', 'Minimal router preference', ra.prefMin, FHS_PREF_OPTS, 'raGuard.prefMin'),
+        pick('prefmax', 'Maximal router preference', ra.prefMax, FHS_PREF_OPTS, 'raGuard.prefMax')]);
     } else if (view === 'dhcpGuard') {
       mountSettings(body, s, p, 'fhs:dg', [role('Client'),
-        num('dgmin', 'Minimal preference', 'The lowest server preference an advertisement may carry.', dg.prefMin, 0, 255, 'dhcpGuard.prefMin', NO_CHECK),
-        num('dgmax', 'Maximal preference', 'The highest server preference an advertisement may carry.', dg.prefMax, 0, 255, 'dhcpGuard.prefMax', NO_CHECK)]);
+        num('dgmin', 'Minimal preference', dg.prefMin, 0, 255, 'dhcpGuard.prefMin', NO_CHECK),
+        num('dgmax', 'Maximal preference', dg.prefMax, 0, 255, 'dhcpGuard.prefMax', NO_CHECK)]);
     } else if (view === 'ndInspection') {
       mountSettings(body, s, p, 'fhs:nd', [role('Host'),
-        box('ndunsec', 'Drop unsecure', 'Drops messages without valid secure neighbor discovery (CGA and RSA) options.', !!nd.dropUnsecured, 'ndInspection.dropUnsecured'),
-        num('ndsec', 'Minimal security level', 'For messages with CGA options.', nd.secLevelMin, 0, 7, 'ndInspection.secLevelMin', NO_CHECK),
-        box('ndmac', 'Validate source MAC', 'Drops a message whose link-layer address is not the MAC it came from.', !!nd.validateMac, 'ndInspection.validateMac')]);
+        box('ndunsec', 'Drop unsecure', !!nd.dropUnsecured, 'ndInspection.dropUnsecured'),
+        num('ndsec', 'Minimal security level', nd.secLevelMin, 0, 7, 'ndInspection.secLevelMin', NO_CHECK),
+        box('ndmac', 'Validate source MAC', !!nd.validateMac, 'ndInspection.validateMac')]);
     } else if (view === 'binding') {
       const life = nb.lifetime == null ? null : Math.round(nb.lifetime / 60);
       mountSettings(body, s, p, 'fhs:nb', [role('Perimeter'),
-        settingRow('life', 'Neighbor binding lifetime', 'How long a learned binding is kept without being seen again.',
-          life == null ? { v: 'Not reported' } : { cellNode: numberSet(life, 1, 60, (n, btn) => fhsSet(s, { 'binding.lifetime': n * 60 }, 'Set the lifetime')(btn), 'Neighbor binding lifetime', { unit: 'min', dflt: 5 }), sig: 'lt:' + nb.lifetime }),
-        box('log', 'Neighbor binding logging', 'Writes a line to the switch log when a binding is added, changed or removed.', !!nb.logBinding, 'binding.logBinding'),
-        box('prefix', 'Address prefix validation', 'Binds an address only when its prefix is in the neighbor prefix table.', !!nb.prefixValidation, 'binding.prefixValidation')]);
+        settingRow('life', 'Neighbor binding lifetime', life == null ? { v: 'Not reported' } : { cellNode: numberSet(life, 1, 60, (n, btn) => fhsSet(s, { 'binding.lifetime': n * 60 }, 'Set the lifetime')(btn), 'Neighbor binding lifetime', { unit: 'min', dflt: 5 }), sig: 'lt:' + nb.lifetime }),
+        box('log', 'Neighbor binding logging', !!nb.logBinding, 'binding.logBinding'),
+        box('prefix', 'Address prefix validation', !!nb.prefixValidation, 'binding.prefixValidation')]);
       const bits = FHS_ADDR_BITS[nb.addressConfig];
       if (bits != null) {
         sub('Global Address Binding Configuration', '');
@@ -166,16 +163,16 @@
           reset: () => { ndpPick.set(ndp); dhcp.set(!!(bits & 4)); }
         });
         mountSettings(body, s, p, 'fhs:addr', [
-          settingRow('ndp', 'Binding from NDP messages', 'Stateless takes addresses made from an advertised prefix; Any takes manual ones as well.', { cellNode: a, sig: 'ndp:' + bits }),
-          settingRow('dhcp', 'Binding from DHCPv6 messages', 'Takes addresses a DHCPv6 server gave out.', { cellNode: b, sig: 'dh:' + bits })]);
+          settingRow('ndp', 'Binding from NDP messages', { cellNode: a, sig: 'ndp:' + bits }),
+          settingRow('dhcp', 'Binding from DHCPv6 messages', { cellNode: b, sig: 'dh:' + bits })]);
       }
       sub('Neighbor Binding Entry Limits', '');
       mountSettings(body, s, p, 'fhs:lim', [
-        num('maxvlan', 'Entries per VLAN', '', nb.maxPerVlan, 0, 65535, 'binding.maxPerVlan', NO_MAX),
-        num('maxport', 'Entries per interface', '', nb.maxPerPort, 0, 65535, 'binding.maxPerPort', NO_MAX),
-        num('maxmac', 'Entries per MAC address', '', nb.maxPerMac, 0, 65535, 'binding.maxPerMac', NO_MAX)]);
+        num('maxvlan', 'Entries per VLAN', nb.maxPerVlan, 0, 65535, 'binding.maxPerVlan', NO_MAX),
+        num('maxport', 'Entries per interface', nb.maxPerPort, 0, 65535, 'binding.maxPerPort', NO_MAX),
+        num('maxmac', 'Entries per MAC address', nb.maxPerMac, 0, 65535, 'binding.maxPerMac', NO_MAX)]);
     } else {
-      mountSettings(body, s, p, 'fhs:sg', [settingRow('trust', 'Port trust', 'A port is trusted only by a policy on it.', { v: 'Untrusted' })]);
+      mountSettings(body, s, p, 'fhs:sg', [settingRow('trust', 'Port trust', { v: 'Untrusted' })]);
     }
   }
 
@@ -274,7 +271,6 @@
       for (const f of FHS_POLICY_FIELDS[type] || []) readers[f.key] = fhsPolicyField(fsec, f, fhsPolicyValue(f, pol && (pol.settings || {})[f.key]));
     };
     sec.body.appendChild(field('Policy name', name));
-    sec.body.appendChild(el('div', 'card-sub', 'Letters, digits, - _ and . only, up to 32. Inherited takes the switch-wide setting, or the VLAN’s policy on a port.'));
     sec.body.appendChild(fieldsAt);
     fill();
     const { actions, apply } = applyActions(pol ? 'Apply' : 'Add');
@@ -339,7 +335,7 @@
       const opts = fhsPolicyChoices(d, type);
       name = opts.length ? selectInput(opts, a ? a.name : opts[0].value) : null;
       if (name) { name.setAttribute('aria-label', 'Policy name'); if (a) name.disabled = true; nameAt.appendChild(name); }
-      else nameAt.appendChild(el('span', 'card-sub', 'No ' + FHS_TYPE_WORDS[type] + ' policy yet: add one on its settings page.'));
+      else nameAt.appendChild(el('span', 'card-sub', 'No ' + FHS_TYPE_WORDS[type] + ' policy yet.'));
     };
     typePick.onChange((v) => { type = v; fillNames(); });
     if (a) for (const r of typePick.node.querySelectorAll('input')) r.disabled = true;
@@ -348,7 +344,6 @@
     sec.body.appendChild(field('Policy type', typePick.node));
     sec.body.appendChild(field('Policy name', nameAt));
     sec.body.appendChild(field('VLAN list', list));
-    sec.body.appendChild(el('div', 'card-sub', 'VLAN range, such as 1,3,5-10. The policy applies on these VLANs where the feature is on.'));
     fillNames();
     const { actions, apply } = applyActions(a ? 'Apply' : 'Add');
     apply.addEventListener('click', (e) => {
@@ -383,7 +378,7 @@
       const opts = fhsPolicyChoices(d, type);
       name = opts.length ? selectInput(opts, a ? a.policy : opts[0].value) : null;
       if (name) { name.setAttribute('aria-label', 'Policy name'); if (a) name.disabled = true; nameAt.appendChild(name); }
-      else nameAt.appendChild(el('span', 'card-sub', 'No ' + FHS_TYPE_WORDS[type] + ' policy yet: add one on its settings page.'));
+      else nameAt.appendChild(el('span', 'card-sub', 'No ' + FHS_TYPE_WORDS[type] + ' policy yet.'));
     };
     typePick.onChange((v) => { type = v; fillNames(); });
     const allNow = !a || a.allVlans;
@@ -430,9 +425,7 @@
     if (gateMoved(s, p, key, [rows.length > 0])) return;
     if (!rows.length) {
       if (!s._ktReconcile) {
-        body.appendChild(el('div', 'empty-state', vlanPage
-          ? 'No policy is attached to a VLAN: the built-in vlan_default applies on every VLAN. Add a policy on FHS Settings, then attach it here.'
-          : 'No policy is attached to a port: each port takes its VLAN’s policy. Add a policy on FHS Settings, then attach it here.'));
+        body.appendChild(el('div', 'empty-state', vlanPage ? 'No policy is attached to a VLAN.' : 'No policy is attached to a port.'));
       }
       return;
     }
@@ -483,7 +476,7 @@
     }
     if (pfx) {
       if (prefixes.length) fhsPrefixTable(s, body, p, prefixes, exp);
-      else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No prefixes. The switch learns them from router advertisements on the VLANs neighbor binding is on for.'));
+      else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No prefixes yet.'));
     } else if (binds.length) {
       mountInto(body, s, p, 'fhs:binds', ['VLAN ID', 'IPv6 Address', 'Interface Name', 'MAC Address', 'Origin', 'State', 'Expiry Time (Sec.)', 'TCAM Overflow', ''], binds.map((b) => ({
         key: b.vlan + ':' + b.address,
@@ -495,16 +488,14 @@
           sig: JSON.stringify([b.ifIndex, b.mac, b.origin]) }]
       })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'Interface Name', kind: 'select' }, { label: 'MAC Address', kind: 'mac' }] });
     } else if (!s._ktReconcile) {
-      body.appendChild(el('div', 'card-sub', nbOn ? 'No bindings yet: the switch adds one when it sees an IPv6 host on a VLAN with neighbor binding on.'
-        : 'Turn on neighbor binding for a VLAN on Neighbor Binding Settings, and the switch lists the IPv6 hosts it sees there.'));
+      body.appendChild(el('div', 'card-sub', nbOn ? 'No bindings yet.' : 'Neighbor binding is not on for any VLAN.'));
     }
   }
 
   // Clear Table: the switch's four choices; Apply clears the ones picked.
   function fhsClearRow(s, body, p, table) {
     const words = { static: 'static', dynamic: 'dynamic', all: 'dynamic and static' };
-    mountSettings(body, s, p, 'fhs:clear', [settingRow('clear', 'Clear table', 'Dynamic rows come back when the switch next hears from the host.',
-      { cellNode: choiceSet([{ label: 'None', value: 'none' }, { label: 'Static Only', value: 'static' }, { label: 'Dynamic Only', value: 'dynamic' }, { label: 'All Dynamic & Static', value: 'all' }], 'none',
+    mountSettings(body, s, p, 'fhs:clear', [settingRow('clear', 'Clear table', { cellNode: choiceSet([{ label: 'None', value: 'none' }, { label: 'Static Only', value: 'static' }, { label: 'Dynamic Only', value: 'dynamic' }, { label: 'All Dynamic & Static', value: 'all' }], 'none',
         (v, btn) => panelWrite('fhs', btn, s, '/api/fhs/clear-table', { table, which: v }, 'Clear the ' + words[v] + ' rows'), 'Clear table'), sig: 'c:' + ((s._fhs || {}).fetchedAt || 0) })]);
   }
 
@@ -578,11 +569,11 @@
     }
     const err = d.errors || {};
     mountSettings(body, s, p, 'fhs:err', [
-      settingRow('nbt', 'Binding table full', 'Times a binding could not be added because the table was full.', { v: fhsCount(err.bindingTableFull || 0) }),
-      settingRow('npt', 'Prefix table full', 'Times a prefix could not be added because the table was full.', { v: fhsCount(err.prefixTableFull || 0) }),
-      settingRow('tcam', 'Hardware table full', 'Times a rule could not be put in the hardware (TCAM).', { v: fhsCount(err.tcamFull || 0) })
+      settingRow('nbt', 'Binding table full', { v: fhsCount(err.bindingTableFull || 0) }),
+      settingRow('npt', 'Prefix table full', { v: fhsCount(err.prefixTableFull || 0) }),
+      settingRow('tcam', 'Hardware table full', { v: fhsCount(err.tcamFull || 0) })
     ]);
-    if (!s._ktReconcile) body.appendChild(subHead('Per port', rows.length ? '' : (anyOn ? 'nothing counted yet' : 'counted only on VLANs with a check turned on')).node);
+    if (!s._ktReconcile) body.appendChild(subHead('Per port', rows.length ? '' : (anyOn ? 'nothing counted yet' : '')).node);
     if (rows.length) mountInto(body, s, p, 'fhs:counts', ['Port', 'Message', 'Received', 'Dropped'], rows);
   }
 
@@ -670,13 +661,13 @@
       const attached = [a.vlanPolicy && 'VLAN policy ' + a.vlanPolicy, a.portPolicy && 'port policy ' + a.portPolicy].filter(Boolean).join(', ');
       if (!s._ktReconcile) body.appendChild(subHead(part.head, attached ? sentenceCase(attached) : '').node);
       const isOn = on[part.key] ? on[part.key].has(vlan) : null;
-      const rows = [settingRow('state', part.state, '', { v: isOn == null ? 'Not reported' : (isOn ? 'Enabled' : 'Disabled') })];
-      if (a.answered === false) rows.push(settingRow('none', 'Settings', '', { v: 'The switch did not answer for this port and VLAN.' }));
+      const rows = [settingRow('state', part.state, { v: isOn == null ? 'Not reported' : (isOn ? 'Enabled' : 'Disabled') })];
+      if (a.answered === false) rows.push(settingRow('none', 'Settings', { v: 'The switch did not answer for this port and VLAN.' }));
       else {
         for (const [k, label] of part.rows) {
           const x = (a.settings || []).find((y) => y.key === k);
           if (!x) continue;
-          rows.push(settingRow(k, label, '', { v: fhsActiveWords(k, x.value) + (FHS_FROM_WORDS[x.from] ? ' (' + FHS_FROM_WORDS[x.from] + ')' : '') }));
+          rows.push(settingRow(k, label, { v: fhsActiveWords(k, x.value) + (FHS_FROM_WORDS[x.from] ? ' (' + FHS_FROM_WORDS[x.from] + ')' : '') }));
         }
       }
       mountSettings(body, s, p, 'fhsstatus:' + part.key, rows);

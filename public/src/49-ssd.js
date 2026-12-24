@@ -45,12 +45,11 @@
     if (!s._ktReconcile) body.appendChild(subHead('Persistent Settings').node);
     const words = [{ value: 'unrestricted', label: 'Unrestricted' }, { value: 'restricted', label: 'Restricted' }];
     mountSettings(body, s, p, 'ssd:props', [
-      settingRow('pass', 'Configuration File Passphrase Control', 'Unrestricted puts the passphrase in a configuration file, so another switch can read the file\u2019s encrypted passwords and keys. Restricted leaves it out.',
-        x.passphraseControl == null ? { v: 'Not reported' } : {
+      settingRow('pass', 'Configuration File Passphrase Control', x.passphraseControl == null ? { v: 'Not reported' } : {
           cellNode: choiceSet(words, x.passphraseControl, (v, btn) => asWrite(s, btn, '/api/advsec/ssd', { control: v }, 'Set the passphrase control'), 'Configuration File Passphrase Control',
             x.passphraseControl === 'unrestricted' ? { confirm: { explain: 'A configuration file saved from now on can only be restored on a switch that has the same passphrase.' } } : {}),
           sig: 'p:' + x.passphraseControl }),
-      settingRow('integ', 'Configuration File Integrity Control', 'The switch checks that a configuration file was not changed. Turn it on or off on the switch\u2019s own web page.', { v: asOn(x.integrity) })
+      settingRow('integ', 'Configuration File Integrity Control', { v: asOn(x.integrity) })
     ]);
   }
 
@@ -100,7 +99,6 @@
         asWrite(s, e.currentTarget, '/api/advsec/ssd/rule', Object.assign(who, way), 'Add an SSD rule', closePopoutOf(pane));
       }, { when: () => !!cuts(), explain: cuts, danger: true });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'A channel is how the user comes in. Secure: the console, SSH and HTTPS. Insecure: Telnet and HTTP. Secure XML SNMP: SNMPv3 with privacy. Insecure XML SNMP: any other SNMP.'));
     } };
   }
 
@@ -123,18 +121,17 @@
           explain: changed.map((r) => ssdCuts(s, r, '')).find(Boolean) || 'The switch\u2019s own rules go back to how they came. Rules you added stay.' });
       }
       body.appendChild(subHead('SSD Rules Table', '', [headBtn('+ Add rule', () => asOpen(s, 'Add SSD rule', ssdRuleTab(s, p, null))), all]).node);
-      if (x.partial) body.appendChild(el('div', 'card-sub', 'The switch does not list its rules on this connection. These are the ones it comes with; a rule added for one user is not shown.'));
+      if (x.partial) body.appendChild(el('div', 'card-sub', 'The switch does not list its rules on this connection, so a rule added for one user is not shown.'));
     }
     mountInto(body, s, p, 'ssd:rules', ['User Type', 'User Name', 'Channel', 'Read Permission', 'Default Read Mode', 'Rule Type', ''], rules.map((r) => {
       const cut = ssdCuts(s, r, '');
       return { key: 'ssd:' + r.key,
         cells: [{ v: r.userType === 'user' ? 'Specific' : SSD_USERS[r.userType] || '' }, { v: r.name || '' }, { v: SSD_CHANNELS[r.channel] || '' }, { v: SSD_PERMITS[r.permission] || '' }, { v: SSD_READS[r.readMode] || '' },
-          { v: r.isDefault ? 'Default' + (r.changed ? ' *' : '') : 'User Defined' },
+          { v: r.isDefault ? 'Default' : 'User Defined' },
           { cellNode: actGroup([
             actBtn('Edit', () => asOpen(s, 'SSD rule', ssdRuleTab(s, p, r)), null, 'Change this rule'),
             r.isDefault ? null : actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/ssd/rule/delete', { rule: r.key }, 'Delete the SSD rule'), 'danger', 'Delete this rule', cut ? { explain: cut } : null),
             r.changed ? actBtnConfirm('Restore To Default', (e) => restore(e, { rule: r.key }, 'Restore the SSD rule'), 'danger', 'Put this rule back as the switch came', cut ? { explain: cut } : null) : null]),
           sig: JSON.stringify(r) + cut }] };
     }));
-    if (!s._ktReconcile && changed.length) body.appendChild(el('div', 'card-sub', 'An * marks one of the switch\u2019s own rules that was changed.'));
   }

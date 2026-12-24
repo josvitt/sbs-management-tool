@@ -165,6 +165,50 @@ func mergeForSave(incoming []any, stored *vault.State) []any {
 	return out
 }
 
+// mergeSwitches is the stored switches with the changed ones put in their
+// place (or added at the end) and the removed ones (an id or an snmpKey)
+// left out. The rest stay as stored.
+func mergeSwitches(stored, changed, removed []any) []any {
+	idOf := func(x any) (string, string) {
+		sw, _ := x.(map[string]any)
+		id, _ := sw["id"].(string)
+		t, _ := sw["target"].(map[string]any)
+		return id, snmpKey(t)
+	}
+	gone := map[string]bool{}
+	for _, x := range removed {
+		if s, ok := x.(string); ok && s != "" {
+			gone[s] = true
+		}
+	}
+	out := make([]any, 0, len(stored)+len(changed))
+	placed := make([]bool, len(changed))
+next:
+	for _, x := range stored {
+		id, key := idOf(x)
+		if gone[id] || gone[key] {
+			continue
+		}
+		for i, c := range changed {
+			cid, ckey := idOf(c)
+			if (id != "" && id == cid) || (key != "" && key == ckey) {
+				if !placed[i] {
+					placed[i] = true
+					out = append(out, c)
+				}
+				continue next
+			}
+		}
+		out = append(out, x)
+	}
+	for i, c := range changed {
+		if !placed[i] {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // keepable is the switches worth saving: each needs an SNMP target with a
 // host, and a switch (snmpKey) is saved once, the first time it is listed.
 // A tab that never got SNMP details is not a switch to bring back, and a
@@ -206,6 +250,8 @@ func keepableSwitches(list []map[string]any) []map[string]any {
 func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z") }
 
 func (s *Server) stateRoutes() {
+	// One save at a time: a merge reads the stored list and writes it back.
+	var saving sync.Mutex
 	// The switches you had open, and what it takes to reach them; never the
 	// secrets themselves.
 	s.mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
@@ -223,6 +269,10 @@ func (s *Server) stateRoutes() {
 		}
 		writeJSON(w, 200, map[string]any{"state": state, "unreadable": bad, "storage": s.Vault.Describe()})
 	})
+	// With merge, switches holds only those that changed, removed names the
+	// ones to forget, and every other saved switch stays: two windows open on
+	// the app do not undo each other. Without it the list replaces the saved
+	// one.
 	s.mux.HandleFunc("PUT /api/state", func(w http.ResponseWriter, r *http.Request) {
 		b, ok := body(w, r)
 		if !ok {
@@ -233,21 +283,36 @@ func (s *Server) stateRoutes() {
 			fail(w, 400, "switches must be an array.")
 			return
 		}
+		saving.Lock()
+		defer saving.Unlock()
 		stored, bad := s.Vault.Load()
 		if bad {
 			stored = nil
+		}
+		next := mergeForSave(keepable(list), stored)
+		ids := make([]any, len(next))
+		for i, x := range next {
+			ids[i] = x.(map[string]any)["id"]
+		}
+		if b["merge"] == true {
+			var have []any
+			if stored != nil {
+				have, _ = stored.Doc["switches"].([]any)
+			}
+			removed, _ := b["removed"].([]any)
+			next = keepable(mergeSwitches(have, next, removed))
 		}
 		active := b["activeId"]
 		if !reads.Truthy(active) {
 			active = nil
 		}
-		saved := s.Vault.Save(map[string]any{"switches": mergeForSave(keepable(list), stored), "activeId": active, "savedAt": nowISO()})
+		saved := s.Vault.Save(map[string]any{"switches": next, "activeId": active, "savedAt": nowISO()})
 		// The collector polls whatever is saved; it picks up an add or a
 		// removal at once rather than at the next cycle.
 		if s.Collector != nil {
 			s.Collector.Reload()
 		}
-		writeJSON(w, 200, map[string]any{"saved": saved, "storage": s.Vault.Describe()})
+		writeJSON(w, 200, map[string]any{"saved": saved, "ids": ids, "storage": s.Vault.Describe()})
 	})
 	s.mux.HandleFunc("DELETE /api/state", func(w http.ResponseWriter, r *http.Request) {
 		s.Vault.Clear()

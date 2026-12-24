@@ -53,8 +53,7 @@
     const sv = d.server || {};
     if (sv.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch says it cannot be a DHCP server.')); return; }
     mountSettings(body, s, p, 'dhcpsrv:props', [
-      settingRow('on', 'DHCP Server Status', 'Hands out addresses from the network pools to devices on the switch’s IP interfaces whose subnet a pool covers. Default: off.',
-        toggleCell(sv.enabled, (btn) => panelWrite(DHCPS, btn, s, '/api/dhcp-server/enable', { enabled: !sv.enabled }, (sv.enabled ? 'Turn off' : 'Turn on') + ' the DHCP server'),
+      settingRow('on', 'DHCP Server Status', toggleCell(sv.enabled, (btn) => panelWrite(DHCPS, btn, s, '/api/dhcp-server/enable', { enabled: !sv.enabled }, (sv.enabled ? 'Turn off' : 'Turn on') + ' the DHCP server'),
           { danger: true, label: 'DHCP Server Status', confirmText: 'Tap again to turn off', explain: 'Devices stop getting addresses from this switch when their lease runs out.' }))
     ]);
   }
@@ -146,7 +145,6 @@
           pool ? 'Change network pool ' + pool.name : 'Add a network pool', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The switch hands out addresses from a pool only on an IP interface whose subnet the pool covers, and only while the DHCP server is on (DHCP Server, ' + PAGES.dhcpsprops.title + ').'));
     } };
   }
 
@@ -167,7 +165,7 @@
           actBtnConfirm('Delete', (e) => panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/pool/delete', { name: r.name }, 'Delete network pool ' + r.name), 'danger', 'Delete this pool',
             { confirmText: 'Tap again to delete', explain: 'Devices with an address from it keep it until the lease runs out, then get none from this switch.' })]), sig: 'pool:' + JSON.stringify(r) }]
     })));
-    if (!s._ktReconcile) { p._poolNone = el('div', 'card-sub', 'No network pool yet. Add one for each subnet the switch should hand out addresses on.'); body.appendChild(p._poolNone); }
+    if (!s._ktReconcile) { p._poolNone = el('div', 'card-sub', 'No network pool yet.'); body.appendChild(p._poolNone); }
     if (p._poolNone) p._poolNone.hidden = list.length > 0;
   }
 
@@ -188,7 +186,6 @@
         panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/excluded', { start: a, end: b }, 'Add an excluded range', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The DHCP server never hands out these addresses: keep the ones routers, servers and printers have.'));
     } };
   }
 
@@ -206,7 +203,7 @@
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/excluded/delete', { start: r.start, end: r.end },
           'Delete excluded range ' + r.start), 'danger', 'Delete this range')]), sig: 'ex:' + JSON.stringify(r) }]
     })));
-    if (!s._ktReconcile) { p._exNone = el('div', 'card-sub', 'No excluded addresses. Every address in a pool’s range can be handed out.'); body.appendChild(p._exNone); }
+    if (!s._ktReconcile) { p._exNone = el('div', 'card-sub', 'No excluded addresses.'); body.appendChild(p._exNone); }
     if (p._exNone) p._exNone.hidden = list.length > 0;
   }
 
@@ -243,7 +240,6 @@
           host ? 'Change static host ' + host.name : 'Add a static host', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'The device with this MAC address or client identifier always gets this address.'));
     } };
   }
 
@@ -263,7 +259,7 @@
           actBtnConfirm('Delete', (e) => panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/host/delete', { name: r.name, ip: r.ip }, 'Delete static host ' + r.name), 'danger', 'Delete this host')]),
         sig: 'host:' + JSON.stringify(r) }]
     })));
-    if (!s._ktReconcile) { p._hostNone = el('div', 'card-sub', 'No static host yet. Add one to give a device the same address every time.'); body.appendChild(p._hostNone); }
+    if (!s._ktReconcile) { p._hostNone = el('div', 'card-sub', 'No static host yet.'); body.appendChild(p._hostNone); }
     if (p._hostNone) p._hostNone.hidden = list.length > 0;
   }
 
@@ -298,7 +294,6 @@
           'Add a DHCP option', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'A pool’s options go to every device that gets an address from it. A list of addresses takes commas between them.'));
     } };
   }
 
@@ -326,8 +321,7 @@
           'Delete option ' + r.code + ' of ' + r.pool), 'danger', 'Delete this option')]), sig: 'opt:' + JSON.stringify(r) }]
     })));
     if (!s._ktReconcile) {
-      p._optNone = el('div', 'card-sub', pools.length ? 'No DHCP option of its own yet: a pool hands out the ones set on ' + PAGES.dhcpspools.title + ' and ' + PAGES.dhcpshosts.title + '.'
-        : 'No pools exist. Add a network pool or a static host first; its options are set here.');
+      p._optNone = el('div', 'card-sub', pools.length ? 'No DHCP option yet.' : 'No pools yet.');
       body.appendChild(p._optNone);
     }
     if (p._optNone) p._optNone.hidden = list.length > 0;
@@ -391,17 +385,14 @@
     if (!d) return;
     const o = d.option82;
     if (!o) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch did not report its option 82 settings.')); return; }
-    const tmplRow = (which, title, desc, value) => settingRow(which, title, desc, { cellNode: formSet(o82TemplateTab(s, which, o)), sig: which + ':' + value });
+    const tmplRow = (which, title, value) => settingRow(which, title, { cellNode: formSet(o82TemplateTab(s, which, o)), sig: which + ':' + value });
     mountSettings(body, s, p, 'opt82:rows', [
-      settingRow('ins', 'Option 82 Insertion', 'Adds the port and switch a DHCP request came in on (option 82) before passing it on, so a DHCP server can tell where each device is. Default: off.',
-        toggleCell(o.insertion, (btn) => panelWrite(DHCPS, btn, s, '/api/dhcp-server/option82', { insertion: !o.insertion }, (o.insertion ? 'Turn off' : 'Turn on') + ' option 82 insertion'))),
-      settingRow('fmt', 'Numeric Token Format', 'How numbers in the templates below are written. Default: Hexadecimal.',
-        o.tokenFormat == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ value: 'hex', label: 'Hexadecimal' }, { value: 'ascii', label: 'Ascii' }], o.tokenFormat,
+      settingRow('ins', 'Option 82 Insertion', toggleCell(o.insertion, (btn) => panelWrite(DHCPS, btn, s, '/api/dhcp-server/option82', { insertion: !o.insertion }, (o.insertion ? 'Turn off' : 'Turn on') + ' option 82 insertion'))),
+      settingRow('fmt', 'Numeric Token Format', o.tokenFormat == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ value: 'hex', label: 'Hexadecimal' }, { value: 'ascii', label: 'Ascii' }], o.tokenFormat,
           (v, btn) => panelWrite(DHCPS, btn, s, '/api/dhcp-server/option82', { tokenFormat: v }, 'Set the numeric token format'), 'Numeric Token Format'), sig: 'fmt:' + o.tokenFormat }),
-      tmplRow('circuit', 'Circuit-ID Template', 'What option 82 says about the port the request came in on. Default: ' + O82_DEFAULT_CIRCUIT + '.', o.circuitId),
-      tmplRow('remote', 'Remote-ID Template', 'What option 82 says about this switch. Default: ' + O82_DEFAULT_REMOTE + '.', o.remoteId),
-      settingRow('total', 'Total Sub-Option Payload', 'The room the two templates take in a DHCP packet, of the 247 bytes there are.',
-        { v: o.circuitIdLength == null || o.remoteIdLength == null ? 'Not reported' : (Number(o.circuitIdLength) + Number(o.remoteIdLength)) + ' of 247 bytes' })
+      tmplRow('circuit', 'Circuit-ID Template', o.circuitId),
+      tmplRow('remote', 'Remote-ID Template', o.remoteId),
+      settingRow('total', 'Total Sub-Option Payload', { v: o.circuitIdLength == null || o.remoteIdLength == null ? 'Not reported' : (Number(o.circuitIdLength) + Number(o.remoteIdLength)) + ' of 247 bytes' })
     ]);
   }
 
@@ -425,7 +416,6 @@
         panelWrite(DHCPS, e.currentTarget, s, '/api/udp-relay', { source: src.value, port: Number(port.value), destination: dst.value.trim() }, 'Add a UDP relay', closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'Broadcasts to this UDP port that reach the source interface (All: any IP interface) are sent on to the destination, so a service on another network answers them. DHCP uses DHCP Relay instead.'));
     } };
   }
 
@@ -443,6 +433,6 @@
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite(DHCPS, e.currentTarget, s, '/api/udp-relay/delete', r,
           'Delete the UDP relay to ' + r.destination), 'danger', 'Delete this relay')]), sig: 'ur:' + JSON.stringify(r) }]
     })));
-    if (!s._ktReconcile) { p._urNone = el('div', 'card-sub', 'No UDP relay yet. UDP broadcasts stay on the network they were sent on.'); body.appendChild(p._urNone); }
+    if (!s._ktReconcile) { p._urNone = el('div', 'card-sub', 'No UDP relay yet.'); body.appendChild(p._urNone); }
     if (p._urNone) p._urNone.hidden = list.length > 0;
   }

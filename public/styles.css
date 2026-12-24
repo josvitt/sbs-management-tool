@@ -1000,10 +1000,6 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 #topo-svg { width: 100%; height: 100%; display: block; cursor: grab; }
 #topo-svg.panning { cursor: grabbing; }
 #topo-svg text { user-select: none; }
-.topo-hint {
-  position: absolute; left: 14px; bottom: 12px; font-size: 12px;
-  color: var(--t-faint); pointer-events: none;
-}
 .topo-tools { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .topo-tools .ct {
   width: 28px; height: 28px; border-radius: 5px; cursor: pointer;
@@ -2403,7 +2399,9 @@ button.reading:hover { background: var(--sheet-2); }
 .diag-out { margin-top: 12px; }
 
 /* The dialogs and overlays that sat over the whole app, on the new look. */
-#panel-dialog, #update-dialog { background: var(--scrim); }
+#panel-dialog, #update-dialog, .leave-dialog { background: var(--scrim); }
+.leave-dialog { position: fixed; inset: 0; z-index: 96; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px; }
+.leave-text { margin: 10px 0 16px; font-size: 14px; line-height: 1.5; color: var(--ink); }
 .dialog-card { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-m); box-shadow: var(--shadow); }
 .dialog-card .eyebrow, .dialog-card .f-dlg-title, .card-form .eyebrow { font: 700 20px var(--font-display); font-stretch: 85%; color: var(--ink); }
 .dialog-card .f-dlg-title { margin: 0 0 12px; }
@@ -2624,9 +2622,8 @@ input[type="file"]::file-selector-button:hover { background: var(--sheet-2); bor
 .port-detail .snmp-form { max-width: none; margin: 0; padding: 0; border: 0; background: none; }
 .btn.danger:disabled, .btn-danger:disabled, .btn.danger:disabled:hover { background: var(--sheet-2); color: var(--ink-3); border-color: var(--rule); }
 .set-ctl .set-lines { width: 560px; max-width: 100%; min-height: 84px; padding: 8px 10px; font: 13px/1.45 var(--font-mono, monospace); color: var(--ink); background: var(--sheet); border: 1px solid var(--rule-2); border-radius: var(--r-s); resize: vertical; }
-/* No line over the first setting of a card, a hidden heading before it or not. */
-.table-scroll:first-child > .set-table tr:first-child td,
-.sub-head[hidden]:first-child + .table-scroll > .set-table tr:first-child td { border-top: 0; }
+/* No line over the first setting of a card, hidden headings before it or not. */
+.table-scroll:not(:not([hidden]) ~ .table-scroll) > .set-table tr:first-child td { border-top: 0; }
 /* Queue: radio buttons and boxes in the row, under their column's name. */
 .data-table:has(td > .set-ctl > input[type="radio"]) { width: auto; min-width: min(100%, 44rem); }
 .data-table:has(td > .set-ctl > input[type="radio"]) :is(th, td) { width: auto; text-align: left; vertical-align: middle; }

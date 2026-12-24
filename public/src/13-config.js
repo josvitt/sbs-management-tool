@@ -141,11 +141,7 @@
 
     if (!s.cfgError) {
       out.appendChild(el('div', 'card-sub',
-        'Fetch the configurations to see the running config, the startup config and the ' +
-        'differences between them. The switch uploads each over TFTP to the receiver built ' +
-        'into this app, which needs SNMP write access and reachability on UDP 69. ' +
-        'What you fetch stays here until you refetch. ' +
-        'show tech-support is collected on its own page.'));
+        'Nothing fetched yet.'));
     }
   }
 
@@ -221,10 +217,7 @@
         host.appendChild(switchSaid(h.storeFailed));
       } else if (!h.error) {
         host.appendChild(el('div', 'card-sub',
-          'No versions are stored for ' + s.host + ' yet. A copy of the running configuration is ' +
-          'kept, encrypted, the first time the app pulls it and each time it changes after that ' +
-          '(the background check pulls it when the switch reports unsaved changes or a save, after ' +
-          'a reboot, and after a change made from this app; fetching it here counts too).'));
+          'No versions are stored for ' + s.host + ' yet.'));
       }
       if (h.storeFailed || !h.error) {
         // Nothing to look at yet, so offer the one thing that makes a version.
@@ -244,9 +237,7 @@
       return;
     }
     const canCompareNewest = !!(s.docs && s.docs.running && s.docs.running.text);
-    host.appendChild(el('div', 'card-sub', nOf(versions.length, 'stored version') + ', newest first. ' +
-      'Compare shows what changed from that version to ' +
-      (canCompareNewest ? 'the running configuration fetched here.' : 'the newest stored version.')));
+    host.appendChild(el('div', 'card-sub', nOf(versions.length, 'stored version') + ', newest first.'));
     const rows = versions.map((v, i) => [
       dateTimeOf(v.at) + (i === 0 ? ' (newest)' : ''),
       v.hash,
@@ -276,7 +267,7 @@
     const changed = shown.diff.filter((d) => d.t !== ' ').length;
     host.appendChild(el('div', 'card-sub', changed
       ? nOf(changed, 'differing line') + ' from the version of ' + when + ' to ' + shown.against.label +
-        '. "+" was added since; "\u2212" was there then and is gone now.'
+        '.'
       : 'The version of ' + when + ' is identical to ' + shown.against.label + '.'));
     if (changed) host.appendChild(diffPre(shown.diff));
   }
@@ -686,7 +677,7 @@
       // one being changed: a "+" is something you added and have not
       // saved, a "-" is something you removed that a reload would bring
       // back.
-      ? nOf(changed, 'differing line') + '. "+" was added to the running configuration; ' +
+      ? nOf(changed, changed ? nOf(changed, 'differing line') + '.' : 'running-config and startup-config are identical.') + '. "+" was added to the running configuration; ' +
         '"\u2212" was removed from it and is still in startup.'
       : 'running-config and startup-config are identical.'));
 
@@ -701,10 +692,7 @@
      */
     if (!changed && unsaved) {
       host.appendChild(el('div', 'panel-note',
-        'The switch still reports unsaved changes even though the two files match. ' +
-        'That happens when a setting was changed and changed back \u2014 power-cycling ' +
-        'a PoE port does it, since the port\u2019s admin state is written twice. ' +
-        'Saving clears the flag; nothing in the configuration will change.'));
+        'The switch still reports unsaved changes even though the two files match.'));
     }
 
     // Offer the save whenever the switch considers itself unsaved, whether

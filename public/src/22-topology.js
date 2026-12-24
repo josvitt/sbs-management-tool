@@ -285,8 +285,7 @@
     stat('topo-n-warn', g.warnings.length + (topoState.stale ? 1 : 0));
     topoWarnings(topoState.stale
       ? [{ sev: 'wrn', title: 'No switches open',
-        det: 'This is the last picture that was drawn. Nothing is being polled now, so it ' +
-          'will not change until a switch is added again.' }].concat(g.warnings)
+        det: 'This is the last picture that was drawn.' }].concat(g.warnings)
       : g.warnings);
     topoLegend();
 

@@ -19,13 +19,6 @@
   // Every page draws from the one reader (a write there repaints them all).
   for (const k of ['gvrp'].concat(Object.keys(VLAN_GROUP_PAGES))) { SHARES_READER[k] = ['vlanextras']; KEYED_PANELS.add(k); }
 
-  // What each kind of group matches, for the empty state and the page.
-  const VLAN_GROUP_WHAT = {
-    mac: 'Untagged frames from these MAC addresses go to the VLAN their group is mapped to on the port they arrive on.',
-    subnet: 'Untagged IPv4 frames from these subnets go to the VLAN their group is mapped to on the port they arrive on.',
-    protocol: 'Untagged frames of these protocols go to the VLAN their group is mapped to on the port they arrive on.'
-  };
-
   // The switch's encapsulations and its Ethernet types, in its order.
   const VG_FRAMES = [['ethernet', 'Ethernet V2'], ['rfc1042', 'LLC-SNAP (rfc1042)'], ['llc', 'LLC']];
   const VG_ETHER_TYPES = [['0800', 'IP'], ['8137', 'IPX'], ['86dd', 'IPv6'], ['0806', 'ARP']];
@@ -49,8 +42,7 @@
     const g = d.gvrp || {};
     const ports = g.ports || [];
     mountSettings(body, s, p, 'gvrp:global', [
-      settingRow('on', 'GVRP Global Status', 'Lets the switch learn and announce VLANs with neighbouring switches over GVRP.',
-        toggleCell(g.on, (btn) => panelWrite('vlanextras', btn, s, '/api/vlan-extras/gvrp', { on: !g.on }, g.on ? 'On' : 'Off'),
+      settingRow('on', 'GVRP Global Status', toggleCell(g.on, (btn) => panelWrite('vlanextras', btn, s, '/api/vlan-extras/gvrp', { on: !g.on }, g.on ? 'On' : 'Off'),
           { label: 'GVRP Global Status', danger: true, confirmText: 'Tap again to turn GVRP off', explain: 'VLANs learned over GVRP are dropped.' }))
     ]);
     // Hidden until on (A5): the per-port settings do nothing while GVRP is off.
@@ -59,10 +51,10 @@
     const kept = on || !gvrpPorts ? [] : [nOf(gvrpPorts, 'port with GVRP on', 'ports with GVRP on')];
     if (gateMoved(s, p, 'gvrp', [on, kept])) return;
     if (!on) {
-      if (!s._ktReconcile) body.appendChild(offNote('Turn on GVRP Global Status to set GVRP on each port', kept));
+      if (!s._ktReconcile) body.appendChild(offNote(kept));
       return;
     }
-    if (!s._ktReconcile) body.appendChild(subHead('GVRP Setting Table', 'Dynamic VLAN Creation lets a port add VLANs it learns; GVRP Registration lets it join them.').node);
+    if (!s._ktReconcile) body.appendChild(subHead('GVRP Setting Table').node);
     const row = (x) => ({ key: 'gv:' + x.ifIndex, cells: [{ v: portNameOf(s, x.ifIndex) }, { v: onWord(x.gvrp) }, { v: onWord(x.dynamicCreation) }, { v: onWord(x.registration) },
       { cellNode: actGroup([actBtn('Edit', () => openGvrpPorts(s, [x]), '', 'Edit ' + portNameOf(s, x.ifIndex))]), sig: 'e' }] });
     mountInto(body, s, p, 'gvrp:ports', ['Interface', 'GVRP State', 'Dynamic VLAN Creation', 'GVRP Registration', ''], ports.map(row),
@@ -102,11 +94,10 @@
     if (!s._ktReconcile) {
       setHeadActions(p, headBtn('+ Add', () => openTabbedPopout(s, def.add,
         [{ label: def.page, fill: (pane, close) => buildVlanGroupForm(s, def, pane, close) }], []), 'Add a row to the ' + def.table));
-      body.appendChild(el('div', 'card-sub', VLAN_GROUP_WHAT[def.kind]));
     }
     if (gateMoved(s, p, key, [groups.length > 0])) return;
     if (!groups.length) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No groups yet. Add one, then map it to a VLAN on a port on the ' + def.page + ' to VLAN page.'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'empty-state', 'No groups yet.'));
       return;
     }
     const cols = def.kind === 'mac' ? ['MAC Address', 'Prefix Mask', 'Group ID', '']
@@ -130,12 +121,10 @@
     if (!s._ktReconcile) {
       setHeadActions(p, ids.length ? headBtn('+ Add', () => openTabbedPopout(s, def.add,
         [{ label: def.page, fill: (pane, close) => buildVlanGroupMapForm(s, def, ids, null, pane, close) }], []), 'Map a group to a VLAN on a port') : []);
-      body.appendChild(el('div', 'card-sub', VLAN_GROUP_WHAT[def.kind]));
     }
     if (!maps.length) {
       if (!s._ktReconcile) {
-        body.appendChild(el('div', 'empty-state', ids.length ? 'No group is mapped to a VLAN yet. Add a mapping to use the groups on a port.'
-          : 'There are no groups to map yet. Add one on the ' + VLAN_GROUP_PAGES[def.groups].page + ' page first.'));
+        body.appendChild(el('div', 'empty-state', ids.length ? 'No group is mapped to a VLAN yet.' : 'There are no groups to map yet.'));
       }
       return;
     }

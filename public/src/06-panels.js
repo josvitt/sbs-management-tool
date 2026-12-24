@@ -336,14 +336,18 @@
     pop.setAttribute('aria-label', title);
     // Esc closes it (A5). The listener goes with the pop-out however it closes,
     // so a later Esc cannot close the next one opened.
-    const esc = (e) => { if (e.key === 'Escape') close(); };
+    const esc = (e) => { if (e.key === 'Escape') leave(); };
     const opener = document.activeElement;
     const close = () => {
       for (const t of (popTimers || [])) clearInterval(t);
       back.remove(); document.removeEventListener('keydown', esc);
       if (opener && opener.isConnected && opener.focus) opener.focus();
     };
-    back.addEventListener('click', (e) => { if (e.target === back) close(); });
+    // Closed by the reader, it asks first when a change is not applied. A form
+    // that closes the popout itself has sent what it held.
+    const leave = () => { if (popoutHolds(pop)) askLeave(close); else close(); };
+    watchForms(pop);
+    back.addEventListener('click', (e) => { if (e.target === back) leave(); });
     document.addEventListener('keydown', esc);
     const head = el('div', 'port-detail-head');
     const names = el('div', 'pd-names');
@@ -353,7 +357,7 @@
     if (!opts.sub) subLine.hidden = true;
     head.appendChild(names);
     const x = el('button', 'btn port-detail-x', '\u00d7'); x.type = 'button'; x.title = 'Close'; x.setAttribute('aria-label', 'Close');
-    x.addEventListener('click', close); head.appendChild(x);
+    x.addEventListener('click', leave); head.appendChild(x);
     pop.appendChild(head);
 
     const strip = el('div', 'pd-tabs');

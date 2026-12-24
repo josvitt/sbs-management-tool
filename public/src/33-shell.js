@@ -211,7 +211,7 @@
     const list = s._recent.list.slice().sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5);
     if (!list.length) {
       body.appendChild(el('div', 'card-sub side-empty', s._recent.error
-        ? 'Could not read the event log.' : 'Nothing logged yet. The switch sends its log here once logging points at this PC.'));
+        ? 'Could not read the event log.' : 'Nothing logged yet.'));
       return;
     }
     for (const m of list) {
