@@ -425,7 +425,7 @@
       cells: [{ v: m.name }, { v: String(m.seq) }, { v: m.type === 'ipv6' ? 'IPv6' : 'IPv4' }, { v: m.acl || '' }, { v: m.nextHop || '', mono: true },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => ripWrite(e.currentTarget, s, '/api/route-map/delete', { name: m.name, seq: m.seq }, 'Delete route map ' + m.name + ' ' + m.seq), 'danger', 'Delete this route map entry')]),
           sig: 'rm:' + JSON.stringify(m) }]
-    })));
+    })), { filter: [{ label: 'Route Map Name', kind: 'select' }] });
     if (!s._ktReconcile) {
       p._rmNone = el('div', 'card-sub', 'No route map yet.'); body.appendChild(p._rmNone);
       const max = pbrData(d).maxRoutes;
@@ -516,7 +516,7 @@
       key: 'pr:' + r.type + ':' + r.ifIndex + ':' + r.routeMap + ':' + r.seq,
       cells: [{ v: l3Iface(s, r.ifIndex).name }, { v: r.routeMap + ' ' + r.seq }, { v: PBR_STATUS_WORDS[status(r)] || nOr(status(r)) }, { v: r.acl || '' },
         { v: r.nextHop || '', mono: true }, { pill: r.nextHopStatus === 'active' ? 'ok' : 'warn', v: PBR_STATUS_WORDS[r.nextHopStatus] || nOr(r.nextHopStatus) }]
-    })));
+    })), { filter: [{ label: 'Interface Name', kind: 'select' }] });
     if (!s._ktReconcile) { p._prNone = el('div', 'card-sub', 'No policy based route yet. Bind a route map to an interface on Route Map Binding.'); body.appendChild(p._prNone); }
     if (p._prNone) p._prNone.hidden = list.length > 0;
   }

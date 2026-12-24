@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -43,11 +44,15 @@ func (s *Server) switchName(host string) string {
 }
 
 // expectReboot tells the notifications that a restart asked for here is
-// coming, so the switch not answering while it restarts is not news.
+// coming, so the switch not answering while it restarts is not news. One
+// that failed and cancelled the one before leaves none to expect.
 func (s *Server) expectReboot(fn func(b map[string]any, r *reads.R) (reads.M, error)) func(b map[string]any, r *reads.R) (reads.M, error) {
 	return func(b map[string]any, r *reads.R) (reads.M, error) {
 		out, err := fn(b, r)
-		if t, ok := targetOf(b); ok && err == nil {
+		var gone *reads.RebootGone
+		if t, ok := targetOf(b); ok && errors.As(err, &gone) {
+			s.Notify.Unexpect(t["host"].(string))
+		} else if ok && err == nil {
 			secs := reads.Number(out["inSeconds"])
 			if secs != secs || secs < 0 { // NaN
 				secs = 0

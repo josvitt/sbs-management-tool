@@ -67,10 +67,6 @@ var (
 	sshClientMethods = map[int]string{1: "rsa", 2: "dsa", 3: "password", 4: "ec"}
 	sshClientAlgs    = []KV{{"mac", sshClient + ".13.0"}, {"enc", sshClient + ".14.0"}, {"kex", sshClient + ".15.0"}, {"hostkey", sshClient + ".16.0"}}
 	caTypeWords      = map[int]string{1: "signer", 2: "Static", 3: "Dynamic"}
-	ssdUserWords     = map[int]string{1: "user", 2: "Default User", 3: "Level 15", 4: "All"}
-	ssdChannelWords  = map[int]string{1: "Secure XML SNMP", 2: "Secure", 3: "Insecure", 4: "Insecure XML SNMP"}
-	ssdReadWords     = map[int]string{1: "Exclude", 2: "Encrypted", 3: "Plaintext"}
-	ssdPermitWords   = map[int]string{1: "Exclude", 2: "Encrypted Only", 3: "Plaintext Only", 4: "Both"}
 )
 
 // parseInetIndex reads an InetAddressType and a length-prefixed InetAddress out
@@ -393,45 +389,6 @@ func (r *R) readRevocations() L {
 	return out
 }
 
-func (r *R) readSsd() M {
-	rules := L{}
-	rows, _ := r.WalkColumns(secSd+".1.1", []int{4, 5, 6, 8})
-	for _, w := range rows {
-		if len(w.Index) < 2 {
-			continue
-		}
-		name, at, ok := lenString(w.Index, 1)
-		if !ok || at >= len(w.Index) {
-			continue
-		}
-		user := Named(ssdUserWords, w.Index[0])
-		if w.Index[0] == 1 {
-			user = name
-		}
-		rules = append(rules, M{"key": w.Key, "user": user, "channel": Named(ssdChannelWords, w.Index[at]),
-			"permission": Named(ssdPermitWords, w.Cols[5]), "readMode": Named(ssdReadWords, w.Cols[4]), "isDefault": Truthy(Truth(w.Cols[6]))})
-	}
-	s, _ := r.GetScalars([]KV{{"pass", secSd + ".6.0"}, {"integrity", secSd + ".7.0"}, {"session", secSd + ".3.0"}}, 0)
-	shared := s["pass"] != nil || s["integrity"] != nil || len(rules) > 0
-	out := M{"shared": shared, "rules": rules}
-	if shared {
-		out["passphraseControl"] = NamedOrNil(map[int]string{1: "restricted", 2: "unrestricted"}, s["pass"])
-		out["integrity"] = Truth(s["integrity"])
-	}
-	return out
-}
-
-func (r *R) readWba() M {
-	images, _ := r.WalkColumns(wbaImageInfo, []int{2, 3})
-	data, _ := r.WalkColumns(wbaData, []int{3})
-	list := L{}
-	for _, w := range images {
-		list = append(list, M{"name": Text(w.Cols[2]), "size": Num(w.Cols[3])})
-	}
-	return M{"images": list, "customText": len(data) > 0}
-}
-
-// ReadAdvsec is the advanced Security pages' reader.
 // readUnauthVlans is the VLAN Authentication Table's exceptions: the VLANs
 // where 802.1X does not ask (Authentication off). Every other VLAN asks.
 // Nil when the switch does not have the table.
@@ -449,11 +406,13 @@ func (r *R) readUnauthVlans(supported any) any {
 	return out
 }
 
+// ReadAdvsec is the advanced Security pages' reader.
 func (r *R) ReadAdvsec() (any, error) {
-	fips, _ := r.GetScalars([]KV{{"fips", fipsModeOID}, {"unauthOK", unauthVlanOK}}, 0)
-	return M{"radiusServer": r.readRadiusServer(), "radiusStats": r.readRadiusStats(), "das": r.readDas(),
+	fips, _ := r.GetScalars([]KV{{"fips", fipsModeOID}, {"unauthOK", unauthVlanOK}, {"wbaMax", wbaMaxLangs}}, 0)
+	srv := r.readRadiusServer()
+	return M{"radiusServer": srv, "radiusStats": r.readRadiusStats(), "radiusNasStats": r.readRadiusNasStats(srv["nas"].(L)), "das": r.readDas(),
 		"keyChains": r.readKeyChains(), "sshClient": r.readSshClient(), "supplicants": r.readSupplicants(),
-		"locked": r.readLocked(), "vlansNoAuth": r.readUnauthVlans(fips["unauthOK"]), "revocations": r.readRevocations(), "ssd": r.readSsd(), "wba": r.readWba(),
+		"locked": r.readLocked(), "vlansNoAuth": r.readUnauthVlans(fips["unauthOK"]), "revocations": r.readRevocations(), "ssd": r.readSsd(), "wba": r.readWba(fips["wbaMax"]),
 		"fips": NamedOrNil(map[int]string{1: "enabled", 2: "disabled"}, fips["fips"])}, nil
 }
 

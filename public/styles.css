@@ -1128,7 +1128,7 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .snmp-field label { font-size: 13px; color: var(--muted); }
 .snmp-field input, .snmp-field select { padding: 6px 8px; background: var(--panel); color: var(--text);
   border: 1px solid var(--panel-border); border-radius: 5px; font-size: 13px; font-family: inherit; }
-.snmp-form-actions { display: flex; gap: 8px; margin-top: 12px; }
+.snmp-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .snmp-levels { display: flex; flex-direction: column; gap: 6px; }
 .snmp-lvl-label { color: var(--text); font-size: 13px; margin-top: 4px; }
 .snmp-lvl-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -1293,6 +1293,10 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .radio-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .radio-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .radio-item input:disabled { opacity: 0.5; }
+/* Reboot's choices, with the button under them. */
+.set-ctl.reboot-pick { flex-direction: column; align-items: flex-start; }
+.reboot-pick .radio-item select, .reboot-pick .radio-item input { min-width: 0; }
+.reboot-pick .radio-item select { padding: 0 2px 0 6px; }
 
 /* 802.1X global settings section. */
 /* Fields sit in a row and wrap, each sized to a sensible fixed width rather
@@ -1961,6 +1965,8 @@ html, body { overflow-x: clip; }
 .head-acts { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); font-weight: 400; }
 .head-acts .mono { font-family: var(--mono); color: var(--text-2); }
 .set-ctl { display: inline-flex; gap: 8px; align-items: center; }
+.set-ctl:has(> .sw-warn) { flex-wrap: wrap; }
+.set-ctl > .sw-warn { flex-basis: 100%; margin: 0; }
 .set-ctl select, .set-ctl input {
   background: var(--well); border: 1px solid var(--ctl-border); color: var(--text); border-radius: 8px;
   min-height: 36px; padding: 0 10px; font: inherit; font-size: 13px; min-width: 160px;
@@ -2020,7 +2026,7 @@ td.tbl-act:has(> input[type=checkbox]) { text-align: left; width: 40px; }
 .set-unit { font-size: 13px; color: var(--muted); }
 /* The switch's own hint after a number box: "(Range: 5 - 32768, Default: 30)" (rangeHint). */
 .set-hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.snmp-field > .set-hint { white-space: normal; }
+.snmp-field > .set-hint, .snmp-field .num-hint .set-hint { white-space: normal; }
 /* A timer's pair (numberSet's preset): "Use Default" or "User Defined", which opens the box. */
 .set-ctl .set-num:disabled { opacity: 0.45; cursor: not-allowed; }
 .set-foot { margin: 10px 0 4px; }
@@ -2035,7 +2041,7 @@ td.tbl-act:has(> input[type=checkbox]) { text-align: left; width: 40px; }
 
 /* ---------- v1.27: a sub-heading's explanation, on its own line ---------- */
 .sub-desc { flex: 0 0 100%; margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
-.fw-now, .flash-free, .voice-now { margin: 0 0 8px; }
+.fw-now, .voice-now { margin: 0 0 8px; }
 
 
 /* =================================================================
@@ -2539,7 +2545,7 @@ input[type="file"]::file-selector-button:hover { background: var(--sheet-2); bor
 /* Tick boxes and radio buttons, drawn as the browser draws them. */
 .enable-box { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; font-size: 13px; color: var(--ink); }
 .enable-box:has(input:disabled) { cursor: not-allowed; color: var(--ink-3); }
-.enable-box input, .seg-opt input, .radio-item input[type="radio"], .ch-member input, .set-ctl .seg-opt input, .set-ctl .ch-member input {
+.enable-box input, .seg-opt input, .radio-item input[type="radio"], .ch-member input, .set-ctl .seg-opt input, .set-ctl .ch-member input, .set-ctl .radio-item input[type="radio"] {
   flex: none; width: 16px; height: 16px; min-width: 0; min-height: 0; margin: 0; padding: 0; accent-color: var(--cobalt); cursor: inherit;
 }
 .enable-box input:focus-visible, .seg-opt input:focus-visible, .radio-item input:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
@@ -2572,7 +2578,11 @@ input[type="file"]::file-selector-button:hover { background: var(--sheet-2); bor
 .tbl-pick input:focus-visible, .tbl-pick-h input:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
 .btn.head-btn.danger:not(:disabled) { color: var(--red-ink); }
 .tbl-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 13px; color: var(--ink-2); }
-.tbl-filter select { min-height: 30px; padding: 0 8px; font: inherit; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule-2); border-radius: var(--r-s); }
+.tbl-filter-pair { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tbl-filter-err { flex-basis: 100%; color: var(--red-ink); }
+.tbl-filter-err:empty { display: none; }
+.tbl-filter input { width: 150px; }
+.tbl-filter select, .tbl-filter input { min-height: 30px; padding: 0 8px; font: inherit; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule-2); border-radius: var(--r-s); }
 .port-detail-x { min-width: 34px; padding: 0 10px; font-size: 18px; line-height: 1; }
 .snmp-form-actions .pop-close, .apply-bar .pop-close { margin-left: 0; }
 /* A statistics page's Interface picker and buttons (45-statistics.js). */
@@ -2580,6 +2590,17 @@ input[type="file"]::file-selector-button:hover { background: var(--sheet-2); bor
 .stat-bar .snmp-field { flex-direction: row; align-items: center; gap: 8px; margin-right: 8px; }
 .stat-bar .snmp-field label { font-size: 13px; font-weight: 600; color: var(--ink); }
 .stat-bar select { min-height: 34px; min-width: 140px; }
+.stat-bar .radio-list { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0; }
+.rate-bar { margin-bottom: 4px; }
+.stat-bar .snmp-field { flex-wrap: wrap; }
+.stat-bar .snmp-field > label { white-space: nowrap; }
+.rate-bar .sub-note { font-size: 13px; }
+/* RMON Statistics' Graphic View: a counter a line, its bar and its number. */
+.stat-bars { display: grid; grid-template-columns: minmax(0, 200px) minmax(60px, 1fr) minmax(70px, max-content); gap: 8px 14px; align-items: center; max-width: 900px; margin: 10px 0 18px; font-size: 13px; }
+.stat-bar-row { display: contents; }
+.stat-bar-track { height: 14px; border-left: 1px solid var(--rule-2); }
+.stat-bar-fill { display: block; height: 100%; background: var(--blue); border-radius: 0 4px 4px 0; }
+.stat-bar-num { font-family: var(--mono); text-align: right; }
 .words-sel { display: none; }
 /* A window's fields as the switch's dialogs have them: the name on the
    left, the control beside it. Under the name on a phone. */
@@ -2593,6 +2614,11 @@ input[type="file"]::file-selector-button:hover { background: var(--sheet-2); bor
   .port-detail .snmp-field:not(.snmp-lvl-row > *) > label:first-child { grid-column: 1; color: var(--ink); }
   .port-detail .snmp-field:not(.snmp-lvl-row > *):has(> label:first-child) > :not(:first-child) { grid-column: 2; justify-self: start; }
   .port-detail .snmp-field:not(.snmp-lvl-row > *) > input:not([type="checkbox"]):not([type="radio"]), .port-detail .snmp-field > select, .port-detail .snmp-field > textarea { width: 100%; max-width: 300px; }
+  .port-detail .snmp-field.field-wide > textarea { max-width: none; }
+}
+@media (max-width: 720px) {
+  /* A button that is its own label (Suggest password) leaves no gap above it. */
+  .port-detail .snmp-field > label:empty { display: none; }
 }
 /* A window is the form's own frame: no second box inside it. */
 .port-detail .snmp-form { max-width: none; margin: 0; padding: 0; border: 0; background: none; }
@@ -2604,3 +2630,19 @@ input[type="file"]::file-selector-button:hover { background: var(--sheet-2); bor
 /* Queue: radio buttons and boxes in the row, under their column's name. */
 .data-table:has(td > .set-ctl > input[type="radio"]) { width: auto; min-width: min(100%, 44rem); }
 .data-table:has(td > .set-ctl > input[type="radio"]) :is(th, td) { width: auto; text-align: left; vertical-align: middle; }
+/* Suggest Password and the Password Strength Meter (27-passwords.js). */
+.pw-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pw-suggest .set-hint { white-space: normal; }
+.pw-meter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; }
+.pw-steps { display: flex; gap: 3px; width: 108px; }
+.pw-steps > i { flex: 1; height: 5px; border-radius: 3px; background: var(--rule-2); }
+.pw-steps > .on { background: var(--warn); }
+.pw-steps > .on:nth-child(n+6) { background: var(--green); }
+/* The last setting that shows has no line under it, the hidden ones after it aside. */
+.set-table tr:not([hidden]):not(:has(~ tr:not([hidden]))) td { border-bottom: 0; }
+@media (max-width: 760px) {
+  .set-ctl, .set-ctl :is(select, input:not([type="checkbox"]):not([type="radio"])) { max-width: 100%; }
+  .set-table td { min-width: 0; }
+  .apply-bar { flex-wrap: wrap; max-width: 100%; }
+  .apply-bar .btn { flex: none; }
+}

@@ -351,7 +351,7 @@
         { v: BIND_TYPES[r.type] || r.type || '' }, { pill: r.state === 'valid' ? 'ok' : (r.state === 'declined' ? 'warn' : 'idle'), v: BIND_STATES[r.state] || r.state || '' },
         r.type === 'static' ? { v: '' } : { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/binding/delete', { ip: r.ip },
           'Delete the binding of ' + r.ip), 'danger', 'Delete this binding', { explain: 'The device may be handed another address when it next asks.' })]), sig: 'bind:del' }]
-    })));
+    })), { filter: [{ label: 'Type', kind: 'select' }] });
     if (!s._ktReconcile) { p._bindNone = el('div', 'card-sub', 'No address handed out yet.'); body.appendChild(p._bindNone); }
     if (p._bindNone) p._bindNone.hidden = list.length > 0;
   }

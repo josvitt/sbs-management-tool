@@ -20,6 +20,10 @@ var (
 	resRouteType = map[int]string{1: "ipv4", 2: "ipv6", 3: "ipmv4", 4: "ipmv6", 5: "nonIp", 6: "ipv4Policy", 7: "ipv6Policy", 8: "vlanMapping", 9: "totalCount"}
 	sfpType      = map[int]string{5: "temperature", 6: "supply", 7: "txBias", 8: "txPower", 9: "rxPower"}
 	sfpTypeOrder = []int{5, 6, 7, 8, 9}
+	// Yes or no results of the module: 1 yes, 0 no (.253's cabled module
+	// answered data ready 1, loss of signal 0, transmitter fault 0).
+	sfpFlag      = map[int]string{10: "dataReady", 11: "los", 12: "txFault"}
+	sfpFlagOrder = []int{10, 11, 12}
 	phyUnits     = map[int]string{1: "integer", 6: "meter", 7: "degree", 8: "microVolt", 10: "microAmper", 11: "microWatt", 15: "dbm", 16: "decidbm", 17: "milidbm"}
 	phyAlarm     = map[int]string{3: "lowWarning", 4: "highWarning", 5: "lowAlarm", 6: "highAlarm"}
 	dropTimeRe   = regexp.MustCompile(`^(\d{2})(\d{2})(\d{4})(\d{2})(\d{2})(\d{2})$`)
@@ -174,7 +178,8 @@ func (r *R) readSfp() (L, error) {
 	var order []*entry
 	by := map[int]*entry{}
 	blank := func(ifIndex int) M {
-		return M{"ifIndex": ifIndex, "module": nil, "temperature": nil, "supply": nil, "txBias": nil, "txPower": nil, "rxPower": nil}
+		return M{"ifIndex": ifIndex, "module": nil, "temperature": nil, "supply": nil, "txBias": nil, "txPower": nil, "rxPower": nil,
+			"dataReady": nil, "los": nil, "txFault": nil}
 	}
 	set := func(ifIndex int, m M) {
 		if e, ok := by[ifIndex]; ok {
@@ -186,12 +191,16 @@ func (r *R) readSfp() (L, error) {
 		order = append(order, e)
 	}
 	put := func(ifIndex, t int, cols map[int]any) {
-		what := sfpType[t]
-		if what == "" || cols[3] == nil {
+		what, flag := sfpType[t], sfpFlag[t]
+		if (what == "" && flag == "") || cols[3] == nil {
 			return
 		}
 		if _, ok := by[ifIndex]; !ok {
 			set(ifIndex, blank(ifIndex))
+		}
+		if flag != "" {
+			by[ifIndex].m[flag] = Number(cols[3]) == 1
+			return
 		}
 		by[ifIndex].m[what] = M{"value": Num(cols[3]), "unit": Named(phyUnits, cols[4]), "alarm": NamedOrNil(phyAlarm, cols[5])}
 	}
@@ -234,7 +243,7 @@ func (r *R) readSfp() (L, error) {
 		if has {
 			continue
 		}
-		for _, t := range sfpTypeOrder {
+		for _, t := range append(append([]int{}, sfpTypeOrder...), sfpFlagOrder...) {
 			keys = append(keys, strconv.Itoa(m.ifIndex)+"."+strconv.Itoa(t))
 		}
 	}
@@ -288,7 +297,8 @@ func (r *R) readResRoutes() (L, error) {
 	return out, nil
 }
 
-// ReadAclDenies is readAclDenies: packets access lists denied, per port and on no port.
+// ReadAclDenies is the packets access lists denied: per port and port
+// channel, per VLAN, and on no particular interface.
 func (r *R) ReadAclDenies(ifs []int) (any, error) {
 	rows, err := r.GetRows(aclDeny, []int{2}, Keys(ifs))
 	if err != nil {
@@ -303,7 +313,7 @@ func (r *R) ReadAclDenies(ifs []int) (any, error) {
 		other = Num(vbs[0].Value)
 	}
 	if len(ports) > 0 || other != nil {
-		return M{"ports": ports, "other": other}, nil
+		return M{"ports": ports, "vlans": r.readVlanDenies(), "other": other}, nil
 	}
 	return nil, nil
 }
@@ -325,7 +335,11 @@ func (r *R) ReadWatch() (any, error) {
 	sfp := orL(r.readSfp())
 	tcam := orL(r.readTcam())
 	routes := orL(r.readResRoutes())
-	acl, err := r.ReadAclDenies(ifs)
+	aclIfs, err := r.PortsAndLags()
+	if err != nil {
+		aclIfs = ifs
+	}
+	acl, err := r.ReadAclDenies(aclIfs)
 	if err != nil {
 		acl = nil
 	}

@@ -54,8 +54,8 @@
     if (gateMoved(s, p, 'vmap', [m.max > 0, rows.length > 0])) return;
     if (s._ktReconcile) return;
     if (!(m.max > 0)) {
-      body.appendChild(el('div', 'empty-state', 'The switch has no hardware room for VLAN mapping: Maximum VLAN Mapping Entries is ' +
-        (m.max == null ? 'not reported' : m.max) + (m.maxAfterReset > 0 ? ' (' + m.maxAfterReset + ' after the next reboot)' : '') +
+      body.appendChild(hardwareRoomNote(s, 'empty-state', 'The switch has no hardware room for VLAN mapping: Maximum VLAN Mapping Entries is ' +
+        (m.max == null ? 'not reported' : m.max) + (m.maxAfterReset > 0 ? ' (' + m.maxAfterReset + ' after the next restart)' : '') +
         '. VLAN Mapping also cannot be on while IPv4 or IPv6 routing is.'));
       return;
     }
@@ -63,7 +63,7 @@
     mountInto(body, s, p, 'vmap:rows', ['Interface', 'Mapping Type', 'Source VLAN', 'Translated VLAN'], rows.map((r) => ({
       key: r.type + ':' + r.ifIndex + ':' + r.source,
       cells: [{ v: portNameOf(s, r.ifIndex) }, { v: r.type }, { v: String(r.source) }, { v: String(r.translated) }]
-    })));
+    })), { filter: [{ label: 'Mapping Type', kind: 'select' }] });
   }
 
   function paintProtocolHandling(s, body, p, d) {
@@ -75,7 +75,7 @@
           sig: 'cos:' + m.cos
         })
     ]);
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub set-foot', 'Per-port protocol handling needs hardware room for VLAN mapping, which this switch has ' + (m.max > 0 ? 'for ' + nOf(m.max, 'entry', 'entries') : 'none of') + '.'));
+    if (!s._ktReconcile) body.appendChild(hardwareRoomNote(s, 'card-sub set-foot', 'Per-port protocol handling needs hardware room for VLAN mapping, which this switch has ' + (m.max > 0 ? 'for ' + nOf(m.max, 'entry', 'entries') : 'none of') + '.'));
   }
 
   // ---- Private VLAN Settings ----

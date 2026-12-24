@@ -46,6 +46,7 @@ var readers = map[string]reader{
 	"vlanMore":    func(r *reads.R, _ map[string]any) (any, error) { return r.ReadVlanMore() },
 	"iprouting":   func(r *reads.R, _ map[string]any) (any, error) { return r.ReadIpRouting() },
 	"adminExtras": func(r *reads.R, _ map[string]any) (any, error) { return r.ReadAdminExtras() },
+	"hardware":    func(r *reads.R, _ map[string]any) (any, error) { return r.ReadHardware() },
 	"smartport":   func(r *reads.R, _ map[string]any) (any, error) { return r.ReadSmartport() },
 	"ipv6cfg":     func(r *reads.R, _ map[string]any) (any, error) { return r.ReadIpv6Config() },
 	"dhcpserver":  func(r *reads.R, _ map[string]any) (any, error) { return r.ReadDhcpServer() },

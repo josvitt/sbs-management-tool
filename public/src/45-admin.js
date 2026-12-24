@@ -207,7 +207,7 @@
             'Delete the recurring range'), 'danger', 'Delete this recurring range')]), sig: 'rr:' + x.key }] });
       }
     }
-    mountInto(body, s, p, 'recurring:list', ['Time Range Name', 'Recurring Starting Time', 'Recurring Ending Time', ''], rows);
+    mountInto(body, s, p, 'recurring:list', ['Time Range Name', 'Recurring Starting Time', 'Recurring Ending Time', ''], rows, { filter: [{ label: 'Time Range Name', kind: 'select' }] });
     if (!s._ktReconcile) { p._rrNone = el('div', 'card-sub', 'No recurring range yet. Without one, a time range holds all day from its start to its end.'); body.appendChild(p._rrNone); }
     if (p._rrNone) p._rrNone.hidden = rows.length > 0;
   }

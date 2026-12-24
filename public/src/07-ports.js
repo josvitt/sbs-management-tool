@@ -159,11 +159,18 @@
   // swIfSpeedAdminMode values. The MIB says "bits per second" but the switch
   // rejects bps values with WrongValue, and notes "A value of 10 is returned
   // for 10G" - so the encoding is Mb/s, with 10G special-cased as the literal
-  // 10. (10 Mb/s is not offered: these switches are GE/2.5GE/10GE, and 10 is
-  // claimed by 10G.)
+  // 10. On a port that runs at 10 Mb/s the same 10 is 10 Mb/s ("speed 10" in
+  // the configuration, .253, 24 Dec 2026): tenIsMegabits says which.
   const SPEED_OPTS = [{ label: 'Not set', value: 0 },
     { label: '100 Mb/s', value: 100 }, { label: '1 Gb/s', value: 1000 },
     { label: '2.5 Gb/s', value: 2500 }, { label: '5 Gb/s', value: 5000 }, { label: '10 Gb/s', value: 10 }];
+  /** Whether an admin speed of 10 is 10 Mb/s on this port (gigabit copper), not 10 Gb/s. */
+  const tenIsMegabits = (speeds, name) => (speeds instanceof Set ? !!speeds.tenMegabit : /^gi|^ge\d/i.test(String(name || '')));
+  /** The speeds to offer for one port, 10 named for what it means there. */
+  function speedOptsFor(speeds, name) {
+    if (!tenIsMegabits(speeds, name)) return SPEED_OPTS;
+    return [SPEED_OPTS[0], { label: '10 Mb/s', value: 10 }].concat(SPEED_OPTS.slice(1).filter((o) => o.value !== 10));
+  }
   const DUPLEX_OPTS = [{ label: 'Half', value: 2 }, { label: 'Full', value: 3 }, { label: 'None', value: 1 }];
   const AUTONEG_OPTS = [{ label: 'Enable', value: 1 }, { label: 'Disable', value: 2 }];
   const FLOW_OPTS = [{ label: 'Enable', value: 1 }, { label: 'Disable', value: 2 }, { label: 'Auto Negotiation', value: 3 }];
@@ -274,6 +281,7 @@
         if (set && CAP_BITS[pos] !== undefined) {
           const sp = CAP_BITS[pos];
           speeds.add(sp === '10g' ? 10 : sp);          // 10G admin value is 10
+          if (sp === 10) speeds.tenMegabit = true;
         }
       }
     }
@@ -355,7 +363,7 @@
     // Always keep 'auto/unset' (0) and the current value, even if the caps read
     // failed or didn't include it, so the dropdown never hides the real state.
     const supported = st.speeds instanceof Set ? st.speeds : null;
-    const speedOpts = SPEED_OPTS.filter((o) => o.value === 0 || o.value === st.speed ||
+    const speedOpts = speedOptsFor(supported, detail.name || detail.title).filter((o) => o.value === 0 || o.value === st.speed ||
       !supported || supported.has(o.value));
     const speedSel = sel(speedOpts, st.speed);
     const speedField = field(lag ? 'Administrative Speed' : 'Administrative Port Speed', speedSel); grid.appendChild(speedField);
@@ -1050,7 +1058,14 @@
       grid.appendChild(field('Authenticator state', el('span', 'set-value', camelWords(now.state || '') || '\u2014')));
       const tr = timeRangeFields(s, now.timeRange, (l, n) => grid.appendChild(field(l, n)));
       more.timeRange = () => (tr.value() === (now.timeRange || '') ? undefined : tr.value());
-      for (const f of D1X_NUMBERS.slice(1)) grid.appendChild(addNumber(f));
+      for (const f of D1X_NUMBERS.slice(1)) {
+        // The port as a supplicant itself: its credential stands before its held timeout.
+        if (f.id === 'heldSec') {
+          const sp = supplicantFields(s, now.credential, ctlSel, (l, n) => grid.appendChild(field(l, n)));
+          more.credential = () => (sp.value() === (now.credential || '') ? undefined : sp.value());
+        }
+        grid.appendChild(addNumber(f));
+      }
     }
     // Only while Host authentication is Single Host: the switch refuses them otherwise.
     const VIOLATION_KEYS = ['violation', 'violationTrap', 'violationTrapSec'];

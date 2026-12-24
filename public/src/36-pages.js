@@ -20,14 +20,14 @@
       // The switch's Status and Statistics readings, each a page of its own
       // with the switch's name for it (45-statistics.js).
       { title: 'Statistics', kids: [['portutil', 'Port Utilization'], ['ifstats', 'Interface'], ['etherlike', 'Etherlike'], ['gvrpstats', 'GVRP'],
-        ['eapstats', '802.1x EAP'], ['rmonstats', 'RMON Statistics'], ['sflowstats', 'sFlow Statistics'], ['bufstats', 'Buffer Statistics'], ['qosstats', 'QoS Statistics']] }] },
+        ['eapstats', '802.1x EAP'], ['aclstats', 'ACL'], ['optical', 'Optical Module Status'], ['rmonstats', 'RMON Statistics'], ['sflowstats', 'sFlow Statistics'], ['bufstats', 'Buffer Statistics'], ['qosstats', 'QoS Statistics'], ['poestats', 'PoE Statistics'], ['healthpower', 'Health and Power']] }] },
     { group: 'Configure', items: [
       { title: 'Administration', kids: [['sysset', 'System Settings'], ['console', 'Console Settings'], ['stack', 'Stack Management'], ['bluetooth', 'Bluetooth Settings'], ['users', 'User Accounts'], ['idle', 'Idle Session Timeout'],
         { title: 'Time Settings', kids: [['system', 'System Time'], ['sntpuni', 'SNTP Unicast'], ['sntpmulti', 'SNTP Multicast/Anycast'], ['sntpauth', 'SNTP Authentication'], ['timerange', 'Time Range'], ['recurring', 'Recurring Range']] },
         { title: 'System Log', kids: [['logset', 'Log Settings'], ['logsrv', 'Remote Log Servers']] },
         ['cbd', 'Cisco Business Dashboard Settings'],
-        { title: 'PNP', kids: [['pnp', 'PNP Settings']] },
-        ['bonjour', 'Discovery - Bonjour'],
+        { title: 'PNP', kids: [['pnp', 'PNP Settings'], ['pnpsession', 'PNP Session']] },
+        ['hwres', 'Hardware Resources'], ['bonjour', 'Discovery - Bonjour'],
         { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpport', 'Port Settings'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpmedport', 'LLDP MED Port Settings'], ['lldpstatus', 'LLDP Port Status'], ['lldplocal', 'LLDP Local Information'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics'], ['lldpovl', 'LLDP Overloading']] },
         { title: 'Discovery - CDP', kids: [['cdp', 'Properties'], ['cdpif', 'Interface Settings'], ['cdplocal', 'CDP Local Information'], ['cdpnbr', 'CDP Neighbor Information'], ['cdpstats', 'CDP Statistics']] }] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
@@ -108,7 +108,7 @@
       { title: 'SNMP', kids: [['snmpengine', 'Engine ID'], ['snmpviews', 'Views'], ['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmptraps', 'Trap Settings'], ['snmpnotify', 'Notification Recipients SNMPv1,2'], ['snmpnotify3', 'Notification Recipients SNMPv3'], ['snmpfilter', 'Notification Filter']] }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
-      { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
+      { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['fileops', 'File Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
       { key: 'reboot', title: 'Reboot' },
       { title: 'Diagnostics', kids: [
         { title: 'SPAN & RSPAN', kids: [['rspanvlan', 'RSPAN VLAN'], ['mirror', 'Session Destinations'], ['mirrorsrc', 'Session Sources']] },
@@ -131,16 +131,21 @@
     etherlike: { title: 'Etherlike' },
     gvrpstats: { title: 'GVRP' },
     eapstats: { title: '802.1x EAP' },
+    aclstats: { title: 'ACL' },
+    optical: { title: 'Optical Module Status' },
     rmonstats: { title: 'RMON Statistics' },
     sflowstats: { title: 'sFlow Statistics' },
     bufstats: { title: 'Buffer Statistics' },
     qosstats: { title: 'QoS Statistics' },
+    healthpower: { title: 'Health and Power' },
+    poestats: { title: 'PoE Statistics' },
     sysset: { title: 'System Settings' },
     console: { title: 'Console Settings' },
     stack: { title: 'Stack Management' },
     bluetooth: { title: 'Bluetooth Settings' },
     cbd: { title: 'Cisco Business Dashboard Settings' },
     bonjour: { title: 'Discovery - Bonjour' },
+    hwres: { title: 'Hardware Resources' },
     users: { title: 'User Accounts' },
     idle: { title: 'Idle Session Timeout' },
     system: { title: 'System Time' },
@@ -394,9 +399,11 @@
     cfghist: { title: 'Versions' },
     cfgdl: { title: 'Backup and tech-support' },
     firmware: { title: 'Firmware Operations' },
+    fileops: { title: 'File Operations' },
     flash: { title: 'File Directory' },
     autoupd: { title: 'DHCP Auto Update' },
     pnp: { title: 'PNP Settings' },
+    pnpsession: { title: 'PNP Session' },
     reboot: { title: 'Reboot' },
     capture: { title: 'Onboard Packet Capture' },
     mirror: { title: 'Session Destinations' },
@@ -637,8 +644,6 @@
     const h = s.health;
     if (!h) return [];
     const sm = h.summary || {};
-    const sc = (k) => (h.scalars && h.scalars[k] ? h.scalars[k] : null);
-    const num = (k) => { const c = sc(k); const n = c ? Number(c.value) : NaN; return Number.isFinite(n) ? n : null; };
     // Only pages that watch something keep a strip. A settings page shows
     // each setting in its card, so a strip there only said it twice (and
     // could disagree with the card under it); the unsaved state and the
@@ -654,10 +659,6 @@
         const v = (s.cfgHist && s.cfgHist.versions) || null;
         return [['Versions kept', v ? String(v.length) : null, 'A version is kept when the configuration changes'],
           ['Newest', v && v.length ? dateTimeOf(v[0].at) : null, null]];
-      }
-      case 'flash': {
-        const free = num('rlFileFreeSizeOfFlash'), total = num('rlFileTotalSizeOfFlash');
-        return [['Flash free', sm.flashFreePct != null ? Math.round(sm.flashFreePct) + '%' : null, total ? fmtBytes(free) + ' of ' + fmtBytes(total) : null]];
       }
     }
     return [];
@@ -735,6 +736,7 @@
       case 'backup': paintBackup(s, body, p); return true;
       case 'ping': paintPing(s, body, p); return true;
       case 'swping': paintSwitchPing(s, body, p); return true;
+      case 'fileops': paintFileOps(s, body, p); return true;
       case 'traceroute': paintTraceroute(s, body, p); return true;
     }
     return false;
@@ -1291,6 +1293,11 @@
     activity: 'syslog log logging traps',
     logset: 'syslog logging severity',
     logsrv: 'syslog collector',
+    hwres: 'tcam policy based routes pbr vlan mapping limit hardware routing',
+    healthpower: 'dying gasp power savings redundant fan temperature energy',
+    aclstats: 'access list packets denied trapped deny drops',
+    optical: 'sfp fiber fibre transceiver ddm light',
+    poestats: 'poe watts consumption overload denied absent invalid signature',
     ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters link flap prevention',
     lag: 'port channel port-channel etherchannel lacp bundle',
     lacp: 'lacp system priority port priority timeout link aggregation',
@@ -1355,7 +1362,8 @@
     config: 'write memory copy running-config startup-config diff',
     cfghist: 'rollback history backups',
     cfgdl: 'export',
-    firmware: 'upgrade update image software',
+    firmware: 'upgrade update image software backup swap tftp scp usb',
+    fileops: 'copy backup restore update duplicate running startup configuration logging language dashboard file tftp scp usb flash',
     reboot: 'restart reload factory reset defaults erase wipe clear startup',
     mirror: 'mirror mirroring monitor session span destination',
     lldpovl: 'lldp overload overloaded tlv frame size',
@@ -1419,10 +1427,10 @@
       ['RADIUS', 'radius'], ['TACACS+', 'tacacs'], ['802.1X', 'dot1x'], ['PortFast', 'stpif'], ['BPDU guard', 'stpif'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['ISATAP', 'v6tunnel'], ['DHCPv6 relay', 'v6relayg'], ['Neighbor discovery', 'v6nbr'], ['Default gateway', 'ipv4'],
       ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'macstatic'], ['Storm control', 'storm'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mld'], ['Phone makers (OUI)', 'voiceoui'], ['Trusted ports', 'dhcptrust'], ['ARP inspection', 'arpinsp'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'ipsg'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dossynp'], ['Martian addresses', 'dosmartian'], ['RA guard', 'fhsra'], ['DHCPv6 guard', 'fhsdhcp'], ['ND inspection', 'fhsnd'], ['Neighbor binding', 'fhsnb'], ['IPv6 source guard', 'fhssg'],
-      ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Reboot later', 'reboot'], ['Restore to factory defaults', 'reboot', 'factory reset wipe erase'], ['Clear startup configuration', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'rmonhist'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
+      ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Scheduled reboot', 'reboot', 'reboot later date time'], ['USB drive', 'flash', 'usb stick files'], ['Restore to factory defaults', 'reboot', 'factory reset wipe erase'], ['Clear startup configuration', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'rmonhist'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['Read everything now', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
       ['Logging levels', 'logset'], ['Log buffer', 'logset'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
-      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'home'], ['SFP light levels', 'home'], ['Transceiver temperature', 'home'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
+      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'optical'], ['SFP light levels', 'optical'], ['Transceiver temperature', 'optical'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poeset'], ['LLDP-MED network policies', 'lldpmed'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'idle'],
       ['SSH keys', 'ssh'], ['SSH host keys', 'sshsrvauth'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
     for (const [t, pg, words] of extra) {

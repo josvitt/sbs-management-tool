@@ -104,7 +104,7 @@
           cells: [{ v: portNameOf(s, r.ifIndex) }, { v: r.deviceId, mono: true }, { v: r.mac || '', mono: true }, { v: r.deviceName || '' }, { v: r.portId },
             { pill: r.state === 'bidirectional' ? 'ok' : 'idle', v: UDLD_NBR_STATE[r.state] || lldpNA(r.state) },
             { v: lldpNA(r.expiresSec) }, { v: lldpNA(r.messageTimeSec) }]
-        })));
+        })), { filter: [{ label: 'Interface Name', kind: 'select' }] });
       if (!list.length) box.appendChild(el('div', 'card-sub', 'No UDLD neighbor. A port lists the switch at its other end once UDLD runs on both ends of the link (UDLD Interface Settings).'));
     });
   }

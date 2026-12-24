@@ -6,7 +6,8 @@
   // Customization and Certificate Settings. Drawn from one server-side
   // reader (SERVER_PANELS `advsec`, reads/advsec.go); CA Certificate
   // Settings reads its long list when it is shown
-  // (/api/advsec/ca-certificates). A key or a password is only ever typed
+  // (/api/advsec/ca-certificates). The two SSD pages are in 49-ssd.js, Web
+  // Authentication Customization in 49-webauth.js. A key or a password is only ever typed
   // here and sent: the switch shows its MD5 digest, never the key.
   // =================================================================
 
@@ -236,7 +237,7 @@
         { cellNode: actGroup([actBtn('Edit', () => asOpen(s, 'User ' + r.name, userTab(s, groups, r)), null, 'Change this user'),
           actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/radius-server/user/delete', { name: r.name }, 'Delete user ' + r.name), 'danger', 'Delete this user')]),
         sig: JSON.stringify(r) }]
-    })));
+    })), { filter: [{ label: 'Group Name', kind: 'select' }] });
     asNone(body, s, p, '_usrNone', 'No user yet.', !list.length);
   }
 
@@ -249,7 +250,7 @@
     if (!s._ktReconcile) {
       body.appendChild(subHead(opts.table, '', s.target ? [headBtn('Delete all', (e) => asWrite(s, e.currentTarget, '/api/advsec/radius-server/clear', { what: opts.clear }, 'Clear the ' + opts.what))] : []).node);
     }
-    mountInto(body, s, p, 'radsrv:' + opts.field, opts.cols, list.map((r) => ({ key: opts.field + ':' + r.key, cells: opts.cells(r) })));
+    mountInto(body, s, p, 'radsrv:' + opts.field, opts.cols, list.map((r) => ({ key: opts.field + ':' + r.key, cells: opts.cells(r) })), { filter: opts.cols.includes('User Name') ? [{ label: 'User Name', kind: 'select' }] : null });
     asNone(body, s, p, '_' + opts.field + 'None', opts.none, !list.length);
   }
 
@@ -286,16 +287,36 @@
     ['acctBadAuthenticators', 'Incoming Accounting-Requests with Bad Authenticator'], ['acctDropped', 'Incoming Accounting Packets with Other Mistakes'],
     ['acctNoRecord', 'Incoming Not Recorded Accounting-Requests'], ['acctUnknownTypes', 'Incoming Accounting Packets of Unknown Type']
   ];
+  // Statistics Source: every NAS together (Global), or one of the NAS with a
+  // key (RADIUS Server Keys). d.radiusNasStats = [{ address, ...the same
+  // counters }]; a request from an unknown address belongs to no NAS, so
+  // those two counters are only global.
   function paintRadSrvStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = asData(s, body, p, 'the RADIUS server counters');
     if (!d) return;
-    const st = d.radiusStats || {};
+    const nas = ((d.radiusServer || {}).nas || []).map((x) => x.address);
+    if (gateMoved(s, p, 'radnas', nas)) return;
+    if (!nas.includes(p._radNas)) p._radNas = '';
     if (!s._ktReconcile) {
-      body.appendChild(subHead('Statistics Source: Global', 'Counted since the switch started or the counters were cleared.', s.target ? [
-        headBtn('Clear Counters', (e) => asWrite(s, e.currentTarget, '/api/advsec/radius-server/clear', { what: 'statistics' }, 'Clear the RADIUS server counters'))] : []).node);
+      const bar = el('div', 'stat-bar');
+      const sel = selectInput(nas.map((a) => ({ value: a, label: a })), p._radNas || nas[0]);
+      sel.setAttribute('aria-label', 'NAS');
+      const pick = radioPick([{ value: 'global', label: 'Global' }, { value: 'nas', label: 'Specific NAS', extra: sel }], p._radNas ? 'nas' : 'global', 'Statistics Source');
+      if (!nas.length) { const r = pick.node.querySelector('input[value="nas"]'); r.disabled = true; r.title = 'No NAS has a key yet (RADIUS Server Keys)'; sel.hidden = true; }
+      pick.node.addEventListener('change', () => { p._radNas = pick.value() === 'nas' ? sel.value : ''; repaintPanel(s, p.key); });
+      bar.appendChild(field('Statistics Source', pick.node));
+      if (s.target) {
+        bar.appendChild(headBtn('Clear Counters', (e) => asWrite(s, e.currentTarget, '/api/advsec/radius-server/clear', p._radNas ? { what: 'nas', address: p._radNas } : { what: 'statistics' },
+          'Clear the RADIUS server counters'), p._radNas ? 'Set the counters of ' + p._radNas + ' back to zero' : 'Set the RADIUS server’s counters back to zero'));
+      }
+      body.appendChild(bar);
     }
-    mountSettings(body, s, p, 'radsrv:stats', RADSRV_STATS.map(([k, label]) => settingRow('st:' + k, label, '', { v: asOr(st[k], 'Not reported') })));
+    const one = p._radNas;
+    const st = (one ? (d.radiusNasStats || []).find((x) => x.address === one) : d.radiusStats) || {};
+    mountSettings(body, s, p, 'radsrv:stats', RADSRV_STATS.filter(([k]) => !one || !/UnknownAddresses$/.test(k))
+      .map(([k, label]) => settingRow('st:' + k, label, '', { v: asOr(st[k], 'Not reported') })));
   }
 
   // ---- Dynamic Authorization Server ----
@@ -467,39 +488,7 @@
         { cellNode: actGroup([actBtn('Edit', () => asOpen(s, 'Key ' + r.id + ' of ' + r.chain, keyTab(s, names, r)), null, 'Change this key'),
           actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/key/delete', { chain: r.chain, id: r.id }, 'Delete key ' + r.id), 'danger', 'Delete this key')]),
         sig: JSON.stringify(r) }]
-    })));
-  }
-
-  // ---- Secure Sensitive Data Management ----
-  function ssdNotShared(s, body) {
-    const n = el('div', 'card-sub', 'The switch keeps its Secure Sensitive Data settings away from SNMP (firmware 4.1.9): it answers “no such instance” when they are read and refuses every change (“Permit Access on current management channel is lower then plaintext”). ' +
-      'See them with “show ssd”, and change them with “ssd config” or on the switch’s own web page, on ');
-    n.appendChild(openPageLink(s, 'cli'));
-    body.appendChild(n);
-  }
-  function paintSsdPropsPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const d = asData(s, body, p, 'the SSD settings');
-    if (!d) return;
-    const x = d.ssd || {};
-    if (gateMoved(s, p, 'ssd', !!x.shared)) return;
-    if (!x.shared) { if (!s._ktReconcile) ssdNotShared(s, body); return; }
-    if (!s._ktReconcile) body.appendChild(subHead('Persistent Settings').node);
-    mountSettings(body, s, p, 'ssd:props', [
-      settingRow('pass', 'Configuration File Passphrase Control', '', { v: x.passphraseControl === 'restricted' ? 'Restricted' : 'Unrestricted' }),
-      settingRow('integ', 'Configuration File Integrity Control', '', { v: asOn(x.integrity) })
-    ]);
-  }
-  function paintSsdRulesPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const d = asData(s, body, p, 'the SSD rules');
-    if (!d) return;
-    const x = d.ssd || {};
-    if (gateMoved(s, p, 'ssdr', !!x.shared)) return;
-    if (!x.shared) { if (!s._ktReconcile) ssdNotShared(s, body); return; }
-    mountInto(body, s, p, 'ssd:rules', ['User Type', 'Channel', 'Read Permission', 'Default Read Mode', 'Rule Type'], (x.rules || []).map((r) => ({
-      key: 'ssd:' + r.key, cells: [{ v: r.user }, { v: r.channel }, { v: r.permission }, { v: r.readMode }, { v: r.isDefault ? 'Default' : 'User Defined' }]
-    })));
+    })), { filter: [{ label: 'Key Chain', kind: 'select' }] });
   }
 
   // ---- SSH Client ----
@@ -516,7 +505,8 @@
       settingRow('method', 'SSH User Authentication Method', 'How the switch signs in when it copies a file from or to an SSH server.', c.method == null ? { v: 'Not reported' } : {
         cellNode: choiceSet(SSHC_METHODS, c.method, (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { method: v }, 'Set the SSH client method'), 'SSH user authentication method'), sig: 'm:' + c.method })
     ]);
-    if (!s._ktReconcile) body.appendChild(subHead('Credentials').node);
+    if (!s._ktReconcile) body.appendChild(subHead('Credentials', '', s.target ? [restoreBtn('Restore Default Credentials', 'Sets the username and the password back to anonymous.',
+      (e) => asWrite(s, e.currentTarget, '/api/advsec/ssh-client/restore-defaults', {}, 'Restore the default SSH client credentials'))] : []).node);
     mountSettings(body, s, p, 'sshc:cred', [
       settingRow('user', 'Username', '', { cellNode: textSet(c.username || '', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { username: v }, 'Set the SSH client username'),
         'Username', { max: 70, size: 32, check: sshcTextCheck }), sig: 'u:' + c.username }),
@@ -665,8 +655,9 @@
     if (!d) return;
     const list = d.locked || [];
     if (!s._ktReconcile) body.appendChild(subHead('Locked Client Table').node);
-    mountInto(body, s, p, 'locked:list', ['Interface', 'MAC Address', 'Remaining Time (Sec)'], list.map((r) => ({
-      key: 'lk:' + r.key, cells: [{ v: portNameOf(s, r.ifIndex) }, { v: asOr(r.mac), mono: true }, { v: asOr(r.remainingSec) }]
+    mountInto(body, s, p, 'locked:list', ['Interface', 'MAC Address', 'Remaining Time (Sec)', ''], list.map((r) => ({
+      key: 'lk:' + r.key, cells: [{ v: portNameOf(s, r.ifIndex) }, { v: asOr(r.mac), mono: true }, { v: asOr(r.remainingSec) },
+        { cellNode: actGroup([actBtnEach('Unlock', (e) => asWrite(s, e.currentTarget, '/api/advsec/locked/unlock', { ifIndex: r.ifIndex, mac: r.mac }, 'Unlock ' + r.mac), 'Let this client try again now')]), sig: 'u' }]
     })));
     asNone(body, s, p, '_lkNone', 'No client is locked out. A client that fails web authentication too often waits out its quiet period here.', !list.length);
   }
@@ -691,23 +682,33 @@
     asNone(body, s, p, '_vaNone', 'The switch reports no VLANs yet.', !vlans.length);
   }
 
-  function paintWebAuthPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const d = asData(s, body, p, 'the web authentication pages');
-    if (!d) return;
-    const w = d.wba || {};
-    const imgs = w.images || [];
-    mountSettings(body, s, p, 'wba:rows', [
-      settingRow('pages', 'Login and Success Pages', 'What a client sees when it signs in through web authentication.', { v: w.customText || imgs.length ? 'Customized' : 'The switch’s own (English)' }),
-      settingRow('imgs', 'Images', 'Pictures uploaded for those pages.', { v: imgs.length ? imgs.map((x) => x.name).join(', ') : 'None' })
-    ]);
-    if (!s._ktReconcile) {
-      const n = el('div', 'card-sub', 'The switch does not share its page languages or texts over SNMP. Change them on the switch’s own web page.');
-      body.appendChild(n);
-    }
+  // ---- Certificate Settings ----
+  function caCertTab(s, done) {
+    return { label: 'Add', fill: (pane) => {
+      const sec = formSection('New CA certificate');
+      sec.body.classList.add('form-col');
+      const name = textInput('', 'example-root-ca'); name.maxLength = 160;
+      const type = choicePick([{ label: 'Root', value: 'root' }, { label: 'Intermediate', value: 'intermediate' }], 'root', 'CA type');
+      const pem = el('textarea', 'mono'); pem.rows = 10; pem.spellcheck = false;
+      pem.placeholder = '-----BEGIN CERTIFICATE-----\n\n-----END CERTIFICATE-----';
+      const put = (label, ctl, hint, cls) => { const f = field(label, ctl, cls); if (hint) f.appendChild(el('span', 'set-hint', hint)); sec.body.appendChild(f); };
+      put('Certificate name', name, '(1 to 160 characters)');
+      put('CA type', type.node, 'Root signs itself. An intermediate one is signed by another CA.');
+      put('Certificate', pem, 'The text must contain the BEGIN and END markers.', 'snmp-field field-wide');
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        if (!name.value.trim()) { toast('Enter a certificate name.', 'error'); name.focus(); return; }
+        if (!/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(pem.value)) { toast('Paste the certificate with its BEGIN and END markers.', 'error'); pem.focus(); return; }
+        const close = closePopoutOf(pane);
+        asWrite(s, e.currentTarget, '/api/advsec/ca-certificate', { name: name.value.trim(), caType: type.value(), certificate: pem.value }, 'Add CA certificate', () => { done(); close(); });
+      });
+      pane.appendChild(actions);
+    } };
   }
 
-  // ---- Certificate Settings ----
+  // As on the switch's page only a static one can be deleted: the signer and
+  // the dynamic ones (Plug and Play's) are the switch's own.
   function paintCaCertPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the CA certificates.')); return; }
@@ -725,16 +726,20 @@
       }
     }
     const box = p._caBox;
+    const again = () => { p._ca = null; repaintPanel(s, p.key); };
+    const deleted = () => { if (applyBatch) applyBatch.set('ca-certificates', again); else again(); };   // once, after the last of several
     if (!p._ca || !box) return;
     if (!s._ktReconcile) {
       clear(box);
       if (p._caErr) { box.appendChild(el('div', 'panel-err', plainError('Could not read the CA certificates: ' + p._caErr))); return; }
-      box.appendChild(subHead('CA Certificate Table', nOf(p._ca.length, 'certificate', 'certificates'), [headBtn('Refresh', () => { p._ca = null; repaintPanel(s, p.key); }, 'Read the certificates again')]).node);
+      box.appendChild(subHead('CA Certificate Table', nOf(p._ca.length, 'certificate', 'certificates'), [headBtn('+ Add', () => asOpen(s, 'Add CA certificate', caCertTab(s, again))), headBtn('Refresh', again, 'Read the certificates again')]).node);
     }
-    mountInto(box, s, p, 'ca:list', ['Certificate Name', 'Type', 'CA Type', 'Owner', 'Valid From', 'Valid To', 'Status'], p._ca.map((c) => ({
+    mountInto(box, s, p, 'ca:list', ['Certificate Name', 'Type', 'CA Type', 'Owner', 'Valid From', 'Valid To', 'Status', ''], p._ca.map((c) => ({
       key: 'ca:' + c.key,
       cells: [{ v: c.name, mono: true }, { v: c.type }, { v: c.caType }, { v: c.owner }, { v: c.validFrom }, { v: c.validTo },
-        { pill: c.status === 'Valid' ? 'ok' : 'warn', v: c.status }]
+        { pill: c.status === 'Valid' ? 'ok' : 'warn', v: c.status },
+        c.type !== 'Static' ? { cellNode: actGroup([]), sig: c.key } : { cellNode: actGroup([actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/ca-certificate/delete', { type: c.type, owner: c.owner, name: c.name }, 'Delete ' + c.name, deleted),
+          'danger', 'Delete this certificate', { explain: 'The switch no longer trusts servers signed by it.' })]), sig: c.key }]
     })));
   }
 

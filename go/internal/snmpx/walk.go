@@ -38,6 +38,8 @@ type WalkOpts struct {
 	MaxRows        int
 	MaxOIDLength   int
 	MaxRepetitions int
+	// After starts WalkRaw past this OID rather than at the subtree's first row.
+	After string
 }
 
 func (o WalkOpts) oidLength() int {
@@ -97,6 +99,9 @@ func WalkRaw(s *Session, base string, o WalkOpts) ([]Varbind, string, error) {
 	var results []Varbind
 	size := 0
 	current := base
+	if o.After != "" {
+		current = o.After
+	}
 	reps := maxRepetitions
 	if o.MaxRepetitions > 0 {
 		reps = o.MaxRepetitions

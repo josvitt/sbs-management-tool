@@ -233,6 +233,7 @@
   // RADIUS, its RFC 4668 counters. The shared key is write-only on the switch,
   // so only whether one is set is ever shown.
   const RADIUS_USAGE = { 1: 'login', 2: '802.1X', 3: 'all', 4: 'wireless' };
+  const AAA_DEAD_DEFAULT = 2001;   // a dead time of the server's own is 0 to 2000 minutes
   const AAA_TABLES = ['radiusServers', 'radiusStats', 'tacacsServers'];
   function aaaDv(cell) {
     return (cell && (cell.display !== undefined && cell.display !== null && cell.display !== ''))
@@ -249,6 +250,21 @@
     if (hex.length === 32) return (hex.match(/.{4}/g) || []).join(':').replace(/\b0+(\w)/g, '$1');
     return str;
   }
+  // A server as its row names it (the row's index: InetAddressType, length and
+  // octets): what to show, and the address the app's routes take. A
+  // link-local one carries its interface, fe80::1%100000.
+  function aaaRowAddr(s, index, cell) {
+    const ix = String(index || '').split('.').map(Number), kind = ix[0], b = ix.slice(2, 2 + ix[1]);
+    if (kind === 16 && b.length) { const name = String.fromCharCode(...b); return { addr: name, shown: name }; }
+    if ((kind === 2 || kind === 4) && b.length >= 16) {
+      const ip = hexToIpv6(b.slice(0, 16).map((x) => x.toString(16).padStart(2, '0')).join(''));
+      if (b.length < 20) return { addr: ip, shown: ip };
+      const ifx = b.slice(16, 20).reduce((n, x) => n * 256 + x, 0);
+      return { addr: ip + '%' + ifx, shown: ip + ' (' + v6Name(s, ifx) + ')' };
+    }
+    const ip = aaaInetAddr(cell);
+    return { addr: ip, shown: ip };
+  }
   function aaaKeyStatus(useGlobalCell, keyCell) {
     if (/true|1|yes/i.test(String(aaaDv(useGlobalCell)))) return 'global default';
     const k = aaaDv(keyCell);
@@ -256,15 +272,16 @@
     return (k !== '' && k !== null && k !== undefined && !/^0+$/.test(hex)) ? 'set' : 'none';
   }
   // The servers as the table, the pop-out and the writes read them.
-  function aaaModel(h) {
-    h = h || {};
+  function aaaModel(s) {
+    const h = s.health || {};
     const stats = new Map();
     for (const r of (h.radiusStats || [])) { const a = aaaInetAddr(r.radiusAuthServerAddress); if (a) stats.set(String(a), r); }
     const radius = (h.radiusServers || []).map((r) => {
-      const addr = aaaInetAddr(r.rlRadiusServerInetAddress);
-      return { addr, authPort: aaaDv(r.rlRadiusServerInetAuthPortNumber), acctPort: aaaDv(r.rlRadiusServerInetAcctPortNumber),
+      const { addr, shown } = aaaRowAddr(s, r.index, r.rlRadiusServerInetAddress);
+      const [authIx, acctIx] = String(r.index || '').split('.').slice(-2);   // the ports are the end of the row's index
+      return { id: String(r.index || addr), addr, shown, authPort: authIx || aaaDv(r.rlRadiusServerInetAuthPortNumber), acctPort: acctIx || aaaDv(r.rlRadiusServerInetAcctPortNumber),
         priority: aaaDv(r.rlRadiusServerInetPriority),
-        usage: RADIUS_USAGE[Number(aaaDv(r.rlRadiusServerInetUsage))] || aaaDv(r.rlRadiusServerInetUsage),
+        usage: RADIUS_USAGE[acctNum(r.rlRadiusServerInetUsage)] || aaaDv(r.rlRadiusServerInetUsage),
         timeout: aaaDv(r.rlRadiusServerInetTimeout), retries: aaaDv(r.rlRadiusServerInetRetries),
         deadtime: aaaDv(r.rlRadiusServerInetDeadtime), source: aaaDv(r.rlRadiusServerInetSource),
         forceMsgAuth: r.rlRadiusServerInetMessageAuthForceValidation == null ? null : /true|^1$/i.test(String(aaaDv(r.rlRadiusServerInetMessageAuthForceValidation))),
@@ -274,7 +291,7 @@
     });
     const tacacs = (h.tacacsServers || []).map((r) => {
       const statusRaw = String(aaaDv(r.rlTacacsServerInetConnectionStatus));
-      return { addr: aaaInetAddr(r.rlTacacsServerInetAddress), port: aaaDv(r.rlTacacsServerInetPortNumber),
+      return { id: String(r.index || ''), ...aaaRowAddr(s, r.index, r.rlTacacsServerInetAddress), port: aaaDv(r.rlTacacsServerInetPortNumber),
         status: statusRaw, connected: /connected\(0\)|^0$|^connected$/i.test(statusRaw) && !/not/i.test(statusRaw),
         type: aaaDv(r.rlTacacsServerInetConnectionType), priority: aaaDv(r.rlTacacsServerInetPriority),
         single: r.rlTacacsServerInetConnectionType == null ? null : /single|^0$/i.test(String(aaaDv(r.rlTacacsServerInetConnectionType))),
@@ -337,7 +354,7 @@
   // sub-heading. A row opens the server in the pop-out; Delete asks twice (B8).
   function buildAaaServers(s, body, h, p) {
     const editable = aaaEditable(s);
-    const model = aaaModel(h);
+    const model = aaaModel(s);
     const sc = (k) => (h.scalars && h.scalars[k]);
     const isOn = (k) => sc(k) && /true|enable|1|yes/i.test(String(sc(k).display || sc(k).value));
     const del = (kind, url, payload, addr) => actBtnConfirm('Delete', (e) => {
@@ -350,27 +367,27 @@
         settle: () => aaaRefresh(s)
       });
     }, 'danger', 'Delete server ' + addr);
-    const acts = (kind, addr, delBtn) => ({ cellNode: actGroup([actBtn(editable ? 'Edit' : 'Open', () => openAaaServer(s, kind, addr)), editable ? delBtn : null]), sig: 'a' + (editable ? 1 : 0) });
+    const acts = (kind, id, delBtn) => ({ cellNode: actGroup([actBtn(editable ? 'Edit' : 'Open', () => openAaaServer(s, kind, id)), editable ? delBtn : null]), sig: 'a' + (editable ? 1 : 0) });
     const byOrder = (x, y) => x.order - y.order;
-    // 0 or none of its own: the switch-wide default stands.
+    // None of its own: the switch-wide default stands.
     const bare = (v) => String(v == null ? '' : v).replace(/,/g, '');
-    const dfl = (v) => ({ v: bare(v) === '' || bare(v) === '0' ? 'Default' : bare(v), mono: true });
+    const dfl = (v, none) => ({ v: bare(v) === '' || bare(v) === String(none || 0) ? 'Default' : bare(v), mono: true });
     const keyCell = (r) => ({ v: r.useGlobalKey ? 'Default' : (r.key === 'set' ? 'Set' : 'None') });
     const kinds = [
       { kind: 'radius', title: 'RADIUS Table', add: '+ RADIUS server', on: 'rlAAARadiusEnabled', word: 'RADIUS',
         cols: ['Server', 'Priority', 'Key string', 'Timeout for reply', 'Authentication port', 'Accounting port', 'Retries', 'Dead time', 'Usage type', 'Force message authenticator', 'Status', ''],
-        rows: model.radius.map((r) => ({ order: Number(r.priority) || 0, key: 'radius:' + r.addr, cells: [
-          { v: r.addr, click: { open: () => openAaaServer(s, 'radius', r.addr) } },
-          { v: bare(r.priority), mono: true }, keyCell(r), dfl(r.timeout), { v: bare(r.authPort), mono: true }, { v: bare(r.acctPort), mono: true }, dfl(r.retries), dfl(r.deadtime),
+        rows: model.radius.map((r) => ({ order: Number(r.priority) || 0, key: 'radius:' + r.id, cells: [
+          { v: r.shown, click: { open: () => openAaaServer(s, 'radius', r.id) } },
+          { v: bare(r.priority), mono: true }, keyCell(r), dfl(r.timeout), { v: bare(r.authPort), mono: true }, { v: bare(r.acctPort), mono: true }, dfl(r.retries), dfl(r.deadtime, AAA_DEAD_DEFAULT),
           { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, { v: r.forceMsgAuth == null ? '' : onOffWord(r.forceMsgAuth) }, radiusState(r.stats),
-          acts('radius', r.addr, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.addr))] })),
+          acts('radius', r.id, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.shown))] })),
         none: 'No RADIUS server yet. Without one, 802.1X has no one to ask, and admin logins can only use TACACS+ or the switch’s own users.' },
       { kind: 'tacacs', title: 'TACACS+ Server Table', add: '+ TACACS+ server', on: 'rlAAATacacsEnabled', word: 'TACACS+',
         cols: ['Server', 'Priority', 'Key string', 'Timeout for reply', 'Authentication IP port', 'Single connection', 'Status', ''],
-        rows: model.tacacs.map((r) => ({ order: Number(r.priority) || 0, key: 'tacacs:' + r.addr, cells: [
-          { v: r.addr, click: { open: () => openAaaServer(s, 'tacacs', r.addr) } },
+        rows: model.tacacs.map((r) => ({ order: Number(r.priority) || 0, key: 'tacacs:' + r.id, cells: [
+          { v: r.shown, click: { open: () => openAaaServer(s, 'tacacs', r.id) } },
           { v: bare(r.priority), mono: true }, keyCell(r), dfl(r.timeout), { v: bare(r.port), mono: true }, { v: r.single == null ? '' : (r.single ? 'Enabled' : 'Disabled') }, { pill: r.connected ? 'good' : 'idle', v: r.connected ? 'Connected' : 'Not connected' },
-          acts('tacacs', r.addr, del('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.addr))] })),
+          acts('tacacs', r.id, del('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.shown))] })),
         none: 'No TACACS+ server yet. Without one, admin logins use RADIUS or the switch’s own users.' }
     ];
     // A first server added (or the last deleted) is a structural change.
@@ -519,25 +536,25 @@
       { confirm: { when: () => !!key.value && !aaaIsV3Priv(s), confirmText: 'Tap again to send the key as plain text' } });
   }
 
-  // Open a server (addr) or the add form (addr null) in the standard pop-out,
+  // Open a server (its row's index) or the add form (null) in the standard pop-out,
   // read from the current tables so it always shows what the switch holds now.
-  function openAaaServer(s, kind, addr) {
-    const model = aaaModel(s.health);
+  function openAaaServer(s, kind, id) {
+    const model = aaaModel(s);
     const list = kind === 'radius' ? model.radius : model.tacacs;
-    const cur = addr ? list.find((x) => x.addr === addr) : null;
-    if (addr && !cur) return;
+    const cur = id ? list.find((x) => x.id === id) : null;
+    if (id && !cur) return;
     const label = kind === 'radius' ? 'RADIUS' : 'TACACS+';
-    const title = cur ? label + ' \u00b7 ' + cur.addr : 'Add ' + label + ' server';
+    const title = cur ? label + ' \u00b7 ' + cur.shown : 'Add ' + label + ' server';
     const tabs = [];
     if (aaaEditable(s)) tabs.push({ label: 'Server', fill: (pane, close) => aaaServerForm(s, kind, cur, pane, close) });
     else {
       tabs.push({ label: 'Server', fill: (pane) => {
         const dl = el('dl', 'port-detail-grid');
         const pairs = kind === 'radius'
-          ? [['Address', cur.addr], ['Auth port', cur.authPort], ['Acct port', cur.acctPort], ['Priority', cur.priority],
+          ? [['Address', cur.shown], ['Auth port', cur.authPort], ['Acct port', cur.acctPort], ['Priority', cur.priority],
             ['Usage', cur.usage], ['Timeout (s)', cur.timeout], ['Retries', cur.retries], ['Deadtime (min)', cur.deadtime],
             ['Source', cur.source], ['Shared key', cur.key]]
-          : [['Address', cur.addr], ['Port', cur.port], ['Connection', cur.status], ['Type', cur.type],
+          : [['Address', cur.shown], ['Port', cur.port], ['Connection', cur.status], ['Type', cur.type],
             ['Priority', cur.priority], ['Timeout (s)', cur.timeout], ['Shared key', cur.key]];
         for (const [k, v] of pairs) { if (v === undefined || v === null || v === '') continue; dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', enumWord(String(v)))); }
         pane.appendChild(dl);
@@ -559,6 +576,40 @@
     openTabbedPopout(s, title, tabs, []);
   }
 
+  // How the switch's page names a server: by IP address or name, the IP
+  // version, and for IPv6 whether the address is link local (then on which
+  // interface) or global. put adds a labelled field to the form.
+  function aaaServerHost(s, put) {
+    const by = choicePick([{ label: 'By IP address', value: 'ip' }, { label: 'By name', value: 'name' }], 'ip', 'Server definition');
+    const ver = choicePick([{ label: 'Version 6', value: '6' }, { label: 'Version 4', value: '4' }], '4', 'IP version');
+    const type = choicePick([{ label: 'Link Local', value: 'll' }, { label: 'Global', value: 'global' }], 'global', 'IPv6 address type');
+    const ifaces = v6Interfaces(s).map((x) => ({ label: x.name, value: String(x.ifIndex) }));
+    const ll = selectInput(ifaces, ifaces.length ? ifaces[0].value : '');
+    const box = textInput(''); box.maxLength = 158;
+    put('Server definition', by.node);
+    const verF = put('IP version', ver.node), typeF = put('IPv6 address type', type.node), llF = put('Link local interface', ll, el('span', 'set-hint', 'The interface the server is reached through.'));
+    const boxF = put('Server IP address/name', box);
+    const byName = () => by.value() === 'name', six = () => !byName() && ver.value() === '6', local = () => six() && type.value() === 'll';
+    const sync = () => {
+      verF.hidden = byName(); typeF.hidden = !six(); llF.hidden = !local();
+      box.placeholder = byName() ? 'radius.example.com' : local() ? 'fe80::1' : six() ? '2001:db8::1' : '192.0.2.1';
+      boxF.firstChild.textContent = byName() ? 'Server name' : 'Server IP address';
+    };
+    for (const c of [by, ver, type]) c.onChange(sync);
+    sync();
+    const text = () => box.value.trim();
+    const isLocal = (a) => /^fe[89ab]/.test(ipv6ToHex(a) || '');
+    return { box, value: () => text() + (local() ? '%' + ll.value : ''),
+      bad: () => {
+        const a = text();
+        if (byName()) return !a ? 'Enter the server\u2019s name.' : /^[\d.]+$|[:%\s]/.test(a) && 'Enter a name, or pick By IP address.';
+        if (!six()) return !/^\d{1,3}(\.\d{1,3}){3}$/.test(a) && 'Enter a valid IPv4 address.';
+        if (!ipv6ToHex(a)) return 'Enter a valid IPv6 address.';
+        if (local() !== isLocal(a)) return local() ? 'A link local address starts with fe80.' : 'This is a link local address. Pick Link Local and its interface.';
+        return local() && !ll.value && 'The switch has no interface to pick for a link local address.';
+      } };
+  }
+
   // The add/edit form (A5/B6/B8): one tap to save, except that a shared key
   // which would travel in cleartext asks for a second tap first.
   function aaaServerForm(s, kind, cur, pane, close) {
@@ -573,11 +624,10 @@
       return i;
     };
     const sec = formSection('Server');
-    const addr = textInput(cur ? cur.addr : '', 'e.g. 192.168.1.3');
-    if (cur) addr.disabled = true;   // the address is the row's identity
     sec.body.classList.add('form-col');
-    const put = (label, ctl, hint) => { const fl = field(label, ctl); if (hint) fl.appendChild(hint); sec.body.appendChild(fl); };
-    put('Server IP address', addr);
+    const put = (label, ctl, hint) => { const fl = field(label, ctl); if (hint) fl.appendChild(hint); sec.body.appendChild(fl); return fl; };
+    const host = cur ? null : aaaServerHost(s, put);
+    if (cur) { const a = textInput(cur.shown); a.disabled = true; put('Server IP address/name', a); }   // the row's identity
     const prio = num(cur ? cur.priority : 0); put('Priority', prio, rangeHint(0, 65535));
     if (!v3Priv) pane.appendChild(el('div', 'sw-warn', 'This session is not SNMPv3 with privacy, so a shared key entered here is sent in cleartext.'));
     const key = el('input'); key.type = 'password'; key.placeholder = cur ? '(unchanged)' : 'shared secret'; key.setAttribute('aria-label', 'Key string, user defined');
@@ -588,14 +638,32 @@
     const keyPick = choicePick([{ label: 'Use Default', value: 'default' }, { label: 'User Defined', value: 'user' }], cur && cur.useGlobalKey ? 'default' : 'user', 'Key string');
     keyPick.node.appendChild(keyRow);
     const gk = { get checked() { return keyPick.value() === 'default'; } };
-    const syncKey = () => { key.disabled = gk.checked; show.disabled = gk.checked; };
+    const syncKey = () => { keyRow.hidden = gk.checked; };
     keyPick.onChange(syncKey); syncKey();
     put('Key string', keyPick.node);
-    const timeout = num(cur ? cur.timeout : '', 'default'); put('Timeout for reply (sec)', timeout, rangeHint(1, 30));
+    // One of the switch's Use Default / User Defined numbers. `none` is what
+    // the row holds when the switch-wide default stands.
+    const own = (label, val, none, min, max, dflt, note) => {
+      const now = String(val == null || val === '' ? none : val).replace(/,/g, ''), mine = !!cur && now !== String(none);
+      const pick = choicePick([{ label: 'Use Default', value: 'default' }, { label: 'User Defined', value: 'user' }], mine ? 'user' : 'default', label);
+      const line = el('div', 'key-row'), box = numberBox(mine ? now : dflt, min, max, label + ', user defined');
+      line.appendChild(box); line.appendChild(rangeHint(min, max, dflt)); pick.node.appendChild(line);
+      const sync = () => { line.hidden = pick.value() !== 'user'; };
+      pick.onChange(sync); sync();
+      put(label, pick.node, note && el('span', 'set-hint', note));
+      return { value: () => (pick.value() === 'user' ? Number(box.value) : none),
+        bad: () => pick.value() === 'user' && (box.value === '' || !box.checkValidity()) && label + ' must be a whole number from ' + min + ' to ' + max + '.', box };
+    };
+    const nums = { timeout: own('Timeout for reply (sec)', cur && cur.timeout, 0, 1, 30, kind === 'radius' ? 3 : 5) };
+    // An empty box is the usual port; 0 is a port of its own (no accounting, say).
+    const portOr = (box, usual) => { const n = parseInt(box.value, 10); return Number.isNaN(n) ? usual : n; };
     let authPort, acctPort, port, usageSel;
     if (kind === 'radius') {
       authPort = num(cur ? cur.authPort : 1812); put('Authentication port', authPort, rangeHint(0, 65535, 1812));
-      acctPort = num(cur ? cur.acctPort : 1813); put('Accounting port', acctPort, rangeHint(0, 65535, 1813));
+      acctPort = num(cur ? cur.acctPort : 1813); const acctF = put('Accounting port', acctPort, rangeHint(0, 65535, 1813));
+      if (cur) acctF.appendChild(el('span', 'set-hint', 'To change a port the switch has to remove the server and add it again. Sign-ins that use it pause for a moment.'));
+      nums.retries = own('Retries', cur && cur.retries, 0, 1, 15, 3, 'How many times this server is asked before the next one is.');
+      nums.deadtime = own('Dead time (min)', cur && cur.deadtime, AAA_DEAD_DEFAULT, 0, 2000, 0, 'How long a server that does not answer is passed over.');
       const want = String((cur && cur.usage) || 'all').toLowerCase();
       const uses = [{ label: 'Login', value: 'login' }, { label: '802.1x', value: '802.1X' }, { label: 'All', value: 'all' }].concat(want === 'wireless' ? [{ label: 'Wireless', value: 'wireless' }] : []);
       const usage = choicePick(uses, (uses.find((u) => u.value.toLowerCase() === want) || uses[2]).value, 'Usage type');
@@ -615,14 +683,21 @@
     const { actions, apply, msg } = applyActions('Apply');
     withConfirm(apply, (ev) => {
       clear(msg);
-      const a = (addr.value || '').trim();
-      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(a)) { msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
-      const payload = { address: a, edit: !!cur, priority: parseInt(prio.value, 10),
-        timeout: timeout.value === '' ? undefined : parseInt(timeout.value, 10),
+      const bad = (host && host.bad()) || Object.values(nums).map((n) => n.bad()).find(Boolean);
+      if (bad) { msg.appendChild(errLine(bad)); return; }
+      // The ports are part of what names a server on the switch (its row's
+      // index): for other ones it is removed and made again, and the switch
+      // gives no key back.
+      const ports = kind === 'radius' ? { authPort: portOr(authPort, 1812), acctPort: portOr(acctPort, 1813) } : null;
+      const moved = !!cur && !!ports && (ports.authPort !== Number(cur.authPort) || ports.acctPort !== Number(cur.acctPort));
+      if (ports && !ports.authPort && !ports.acctPort) { msg.appendChild(errLine('The authentication and accounting ports must not both be 0.')); return; }
+      if (moved && !gk.checked && !key.value) { msg.appendChild(errLine('To change the ports, type the key string again: the switch does not give it back.')); key.focus(); return; }
+      if (moved && gk.checked && !cur.useGlobalKey) { msg.appendChild(errLine('This server has a key string of its own, which the switch does not give back. Set the key string to Use Default first, then change the ports.')); return; }
+      const payload = { address: host ? host.value() : cur.addr, edit: !!cur, priority: parseInt(prio.value, 10), timeout: nums.timeout.value(),
         useGlobalKey: gk.checked, key: gk.checked ? undefined : (key.value || undefined),
         confirm: warned || (keyTyped() && !v3Priv) };
-      if (kind === 'radius') Object.assign(payload, { authPort: parseInt(authPort.value, 10) || 1812, acctPort: parseInt(acctPort.value, 10) || 1813, usage: usageSel.value, forceMsgAuth: extraBox.checked });
-      else Object.assign(payload, { port: parseInt(port.value, 10) || 49, singleConnection: extraBox.checked });
+      if (kind === 'radius') Object.assign(payload, ports, moved ? { from: { authPort: Number(cur.authPort), acctPort: Number(cur.acctPort) } } : {}, { retries: nums.retries.value(), deadtime: nums.deadtime.value(), usage: usageSel.value, forceMsgAuth: extraBox.checked });
+      else Object.assign(payload, { port: portOr(port, 49), singleConnection: extraBox.checked });
       const label = (cur ? 'Save ' : 'Add ') + (kind === 'radius' ? 'RADIUS' : 'TACACS+') + ' server';
       runButtonAction(ev.currentTarget, {
         failLabel: label, spinLabel: cur ? 'Saving\u2026' : 'Adding\u2026',
@@ -641,5 +716,5 @@
     apply.dataset.restLabel = 'Apply';
     form.appendChild(actions); form.appendChild(msg);
     pane.appendChild(form);
-    if (!cur) addr.focus();
+    if (host) host.box.focus();
   }

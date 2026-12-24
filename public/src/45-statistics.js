@@ -11,8 +11,9 @@
   // Keyed panels drawn from server-side readers (standard B1 family b2):
   // the counters from SERVER_PANELS.stats (go/internal/reads/stats.go),
   // read with every full collection because they move. Port Utilization
-  // is a health-data panel: health.Collect works it out from each port's
-  // byte counters between two full reads (s.health.portUtilization).
+  // is worked out from each port's byte counters between two reads: by
+  // health.Collect between full reads (s.health.portUtilization), or by the
+  // page between its own (currentUtil, 52-stats-refresh.js).
   // Buffer Statistics draws from the capture list (s._capture), the policer
   // cards also read the QoS mode (SERVER_PANELS.qos).
   //
@@ -22,7 +23,7 @@
   //   rmon: [{ ifIndex, octets, dropEvents, packets, ..., pkts64, ..., pkts1024up }],
   //   eap: { on, ports: [{ ifIndex, eapRx, ..., lastVersion, lastSource, ..., mkaNoCknTx }] },
   //   gvrp: { on, ports: [{ ifIndex, rx: {...}, tx: {...}, errors: {...} }] },
-  //   sflow: [{ ifIndex, samples, datagrams }],
+  //   sflow: [{ ifIndex, samples, datagrams }], poe: [...] (52-stats-pages.js), upTime,
   //   policers: { single: [{ ifIndex, policer, inProfile, outProfile }], aggregate: [{ policer, inProfile, outProfile }] } }
 
   // A counter as the switch's page shows it: the whole number, grouped.
@@ -46,42 +47,58 @@
    * A statistics page as the switch has it: an Interface picker and that
    * interface's counters under their headings, with "View All Interfaces
    * Statistics" for the same counters as tables, a row per interface.
-   * sections: [title, note, id, [[label, field]], pick, extra]; `extra`
-   * gives an interface's rows that are not counters ([label, value]).
+   * sections: [title, note, id, [[label, field]], pick, extra, cell]; `extra`
+   * gives an interface's rows that are not counters ([label, value]), `cell`
+   * draws a value that is not a count.
+   * opts: history (View Interface History Graph), graph (Graphic View: the
+   * counters as bars), total { row, label } (every interface together, first
+   * in the picker), clear { label, title, run(ifIndex) } (instead of Clear
+   * Interface Counters).
    */
-  function statSections(s, body, p, rows, sections, history) {
+  function statSections(s, body, p, rows, sections, opts) {
+    const { history, graph, total, clear: clr } = opts || {};
     const all = !!p._statAll;
-    if (!rows.some((r) => r.ifIndex === p._statIf)) p._statIf = rows[0].ifIndex;
+    const picks = total ? [total.row].concat(rows) : rows;
+    const nameOf = (r) => (total && r === total.row ? total.label : portNameOf(s, r.ifIndex));
+    if (!picks.some((r) => r.ifIndex === p._statIf)) p._statIf = picks[0].ifIndex;
+    const bars = graph && !all && !!p._statGraph;
     const again = () => repaintPanel(s, p.key);
     if (!s._ktReconcile) {
       const bar = el('div', 'stat-bar');
       if (!all) {
-        const sel = selectInput(rows.map((r) => ({ value: String(r.ifIndex), label: portNameOf(s, r.ifIndex) })), String(p._statIf));
+        const sel = selectInput(picks.map((r) => ({ value: String(r.ifIndex), label: nameOf(r) })), String(p._statIf));
         sel.setAttribute('aria-label', 'Interface');
         sel.addEventListener('change', () => { p._statIf = Number(sel.value); again(); });
         bar.appendChild(field('Interface', sel));
-        if (s.target) bar.appendChild(headBtn('Clear Interface Counters', (e) => runButtonAction(e.currentTarget, {
-          failLabel: 'Clear Interface Counters', run: () => clearPortCounters(s, p._statIf),
+        const wipe = clr || { label: 'Clear Interface Counters', title: 'Set this interface’s counters back to zero', run: (ifIndex) => clearPortCounters(s, ifIndex) };
+        if (s.target) bar.appendChild(headBtn(wipe.label, (e) => runButtonAction(e.currentTarget, {
+          failLabel: wipe.label, run: () => wipe.run(p._statIf),
           ok: (r) => r && r.ok !== false, error: (r) => (r && r.error) || 'the switch gave no reason', settle: () => panelLoad(s, 'stats')
-        }), 'Set this interface’s counters back to zero'));
+        }), wipe.title));
         if (history) bar.appendChild(headBtn('View Interface History Graph', () => openPortGraph(s, p._statIf)));
+        if (graph) bar.appendChild(headBtn(bars ? 'Table View' : 'Graphic View', () => { p._statGraph = !bars; again(); }));
       }
       bar.appendChild(headBtn(all ? 'View Interface Statistics' : 'View All Interfaces Statistics', () => { p._statAll = !all; again(); }));
       body.appendChild(bar);
     }
-    const one = rows.find((r) => r.ifIndex === p._statIf);
-    for (const [title, note, id, cols, pick, extra] of sections) {
+    const one = picks.find((r) => r.ifIndex === p._statIf);
+    for (const [title, note, id, cols, pick, extra, cell] of sections) {
+      const draw = cell || countCell;
       if (title && !s._ktReconcile) body.appendChild(subHead(title, note || '').node);
       const val = pick || ((r) => r);
+      if (bars) {
+        statBars(s, body, p, id, cols.filter(([, k]) => !graph.skip.includes(k)).map(([label, k]) => [label, val(one)[k]]));
+        continue;
+      }
       if (!all) {
-        mountSettings(body, s, p, id + ':one', cols.map(([label, k]) => settingRow(k, label, '', countCell(val(one)[k])))
+        mountSettings(body, s, p, id + ':one', cols.map(([label, k]) => settingRow(k, label, '', draw(val(one)[k])))
           .concat(extra ? extra(one).map(([label, v]) => settingRow('x:' + label, label, '', { v })) : []));
         continue;
       }
       const more = extra ? extra(rows[0]).map((x) => x[0]) : [];
       mountInto(body, s, p, id, ['Interface'].concat(cols.map((c) => c[0]), more), rows.map((r) => ({
         key: id + ':' + r.ifIndex,
-        cells: [ifCell(s, r.ifIndex, history)].concat(cols.map((c) => countCell(val(r)[c[1]])), extra ? extra(r).map(([, v]) => ({ v, mono: true })) : [])
+        cells: [ifCell(s, r.ifIndex, history)].concat(cols.map((c) => draw(val(r)[c[1]])), extra ? extra(r).map(([, v]) => ({ v, mono: true })) : [])
       })), { pageSize: 30 });
     }
   }
@@ -95,20 +112,21 @@
   // ---- Port Utilization ----
 
   function paintPortUtilPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const u = s.health && s.health.portUtilization;
+    if (!s._ktReconcile) { clear(body); if (s.target) { s._stats = s._stats || {}; panelEnsure(s, 'stats'); } }
+    refreshBar(s, body, p);
+    const u = currentUtil(s);
     const shape = !u ? 'wait' : 'ready';
     if (s._ktReconcile && p._puShape !== shape) { s._ktStructural = true; return; }
     p._puShape = shape;
     if (!u) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Port Utilization needs two full reads of the switch: it is worked out from the bytes each port moved between them. It shows after the next full read.'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Port Utilization needs two reads of the switch: it is worked out from the bytes each port moved between them. It shows after the next full read, or after Refresh.'));
       return;
     }
     const rows = (u.ports || []).map((r) => Object.assign({ ifIndex: Number(r.index) }, r));
-    const mins = Math.max(1, Math.round((u.seconds || 0) / 60));
+    const span = u.seconds < 90 ? nOf(u.seconds, 'second') : nOf(Math.round(u.seconds / 60), 'minute');
     const pct = (v) => (v == null ? { v: '—' } : { v: (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + '%', mono: true, pill: v >= 80 ? 'warn' : undefined });
-    statCard(s, body, p, rows, 'No port with a link moved traffic between the last two full reads.',
-      'How much of each port’s speed it sent (Tx) and received (Rx), averaged over the ' + nOf(mins, 'minute') + ' between the last two full reads. A port that is down is not listed. Select an interface to open its Interface History Graph.',
+    statCard(s, body, p, rows, 'No port with a link moved traffic between the last two reads.',
+      'How much of each port’s speed it sent (Tx) and received (Rx), averaged over the ' + span + ' between the last two reads. A port that is down is not listed. Select an interface to open its Interface History Graph.',
       () => mountInto(body, s, p, 'stats:util', ['Interface', 'Tx Utilization', 'Rx Utilization'], rows.sort(byIfIndex).map((r) => ({
         key: 'pu:' + r.ifIndex,
         cells: [ifCell(s, r.ifIndex, true), pct(r.tx), pct(r.rx)]
@@ -122,12 +140,13 @@
 
   function paintIfStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the interface counters');
     if (!d) return;
     const rows = d.interfaces || [];
     statCard(s, body, p, rows, 'The switch reports no interface counters.',
       'What each port and port channel received and sent since the switch started or its counters were cleared.',
-      () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Receive Statistics', '', 'stats:ifrx', IF_RX], ['Transmit Statistics', '', 'stats:iftx', IF_TX]], true));
+      () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Receive Statistics', '', 'stats:ifrx', IF_RX], ['Transmit Statistics', '', 'stats:iftx', IF_TX]], { history: true }));
   }
 
   // ---- Etherlike ----
@@ -138,6 +157,7 @@
 
   function paintEtherlikePanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the Etherlike counters');
     if (!d) return;
     const rows = d.etherlike || [];
@@ -154,6 +174,7 @@
 
   function paintGvrpStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the GVRP counters');
     if (!d) return;
     const g = d.gvrp || {};
@@ -177,6 +198,7 @@
 
   function paintEapStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the 802.1x EAP counters');
     if (!d) return;
     const e = d.eap || {};
@@ -198,19 +220,21 @@
 
   function paintRmonStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the RMON statistics');
     if (!d) return;
     const rows = d.rmon || [];
     statCard(s, body, p, rows, 'The switch reports no RMON statistics.',
       'What RMON counted on each port: everything received, with errors and frame sizes. History, Events and Alarms are under Maintain, Diagnostics, RMON.',
       () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Packets and errors', '', 'stats:rmon', RMON_PKTS],
-        ['Frame sizes', 'Frames received and sent, by size.', 'stats:rmonsz', RMON_SIZES]]));
+        ['Frame sizes', 'Frames received and sent, by size.', 'stats:rmonsz', RMON_SIZES]], { graph: { skip: ['octets'] } }));
   }
 
   // ---- sFlow Statistics ----
 
   function paintSflowStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the sFlow statistics');
     if (!d) return;
     const rows = d.sflow || [];
@@ -228,6 +252,7 @@
   // page shows both in KB).
   function paintBufStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the capture buffers.')); return; }
     s._capture = s._capture || {};
     if (!s._ktReconcile) sideEnsure(s, s._capture, captureLoad);

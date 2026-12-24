@@ -89,7 +89,7 @@
         const bad = (r.log || []).find((x) => !x.ok);
         return { ok: false, error: (bad && bad.detail) || 'the switch rejected it' };
       }
-      return { ok: true };
+      return { ok: true, found: j.found };
     } catch (e) {
       return { ok: false, error: 'lost contact with the local server: ' + e.message };
     } finally { s.writeBusy = false; }
@@ -105,7 +105,7 @@
     return sentenceCase(r);
   }
 
-  function snmpDeleteCell(s, label, action, payload, sections, title) {
+  function snmpDeleteCell(s, label, action, payload, sections, title, confirm) {
     return { cellNode: actGroup([actBtnConfirm(label === 'Remove row' ? 'Remove' : 'Delete', (e) => {
       runButtonAction(e.currentTarget, {
         failLabel: label,
@@ -115,7 +115,7 @@
         onApplied: () => markConfigDirty(s),
         settle: () => snmpRefresh(s, sections)
       });
-    }, 'danger', title)]), sig: 'del' };
+    }, 'danger', title, confirm)]), sig: 'del' };
   }
 
   // The panel (standard B2): scaffolding on a full paint only; keyed tables
@@ -206,15 +206,14 @@
       return { cellNode: g, sig: (row.inUse ? 'locked' : 'del') + (edit ? 'e' : '') };
     };
 
-    // ---- Views: read only (the switch refuses the view table's writes) ----
+    // ---- Views (49-snmp-views.js) ----
     const vd = d.views;
-    section('view', 'View Table');
+    section('view', 'View Table', 'Add view', () => openSnmpViewForm(s));
     if (!vd || !vd.ok) { note('view', ''); emptyNote('Views unavailable.'); }
     else {
-      sub('view', 'Add and delete views on the switch\u2019s web page: it does not take them over SNMP.');
-      mountInto(body, s, p, 'snmp:view', ['View name', 'Object ID subtree', 'Object ID subtree view'],
-        (vd.table || []).map((v) => ({ key: 'view:' + v.view + ':' + v.subtree, cells: [
-          { v: v.view, mono: true }, { v: v.subtree, mono: true }, { v: v.included ? 'Included' : 'Excluded' }] })));
+      note('view', count((vd.views || []).length, 'view', 'views'));
+      mountInto(body, s, p, 'snmp:view', ['View name', 'Object ID subtree', 'Object ID subtree view'].concat(act), snmpViewRows(s, vd.table || [], editable),
+        { filter: [{ label: 'View Name', kind: 'select', col: 'View name' }] });
     }
 
     // ---- SNMPv3 groups ----
@@ -263,7 +262,8 @@
         comms.map((c) => {
           const key = 'comm:' + (c.key ? c.key.source + ':' + c.key.index : c.community);
           const edit = editable && c.key ? editBtn(() => openSnmpCommunityForm(s, key), 'Change this community’s access') : null;
-          return { key, cells: [{ v: sentenceCase(c.station || 'all') }, { v: c.group ? 'Advanced' : 'Basic' }, { v: c.community, mono: true }, { v: c.access || '\u2014' }, { v: c.view || '\u2014' }, { v: c.group || '' }]
+          return { key, cells: [!c.station || c.station === 'any' ? { v: 'All' } : { v: snmpAddrText(s, c.station, c.ifIndex), mono: true }, { v: c.group ? 'Advanced' : 'Basic' }, { v: c.community, mono: true },
+            { v: c.group ? '' : c.access || '\u2014' }, { v: c.group ? '' : c.view || '\u2014' }, { v: (c.group || '').replace(/^G_/, '') }]
             .concat(editable ? [rowActs(c, edit, c.key ? snmpDeleteCell(s, 'Delete community', 'community-delete-apply', { key: c.key }, ['communities'], 'Delete this community') : null)] : []) };
         }));
     }
@@ -307,11 +307,12 @@
       const odd = recips.some((r) => r.status && !/^active$/i.test(r.status));
       mountInto(body, s, p, 'snmp:' + id, ['Recipients IP', 'UDP port', 'Notification type', 'Timeout', 'Retries'].concat(v3 ? ['User name', 'Security level'] : ['Community string', 'Notification version'], ['Filter name'], odd ? ['Status'] : [], act),
         recips.map((r) => ({ key: 'rcp:' + (r.key ? r.key.source + ':' + r.key.index : r.name), cells: [
-          { v: r.address, mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) },
+          { v: snmpAddrText(s, r.address, r.ifIndex), mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) },
           ...(/inform/.test(r.type) ? [{ v: r.timeout_s == null ? '' : String(r.timeout_s), mono: true }, { v: r.retries == null ? '' : String(r.retries), mono: true }] : [{ v: 'N/A' }, { v: 'N/A' }]),
           { v: r.security_name, mono: true }]
           .concat(v3 ? [{ v: r.security_level }] : [{ v: r.version }], [{ v: r.filter || '' }], odd ? [{ v: sentenceCase(r.status) }] : [])
-          .concat(editable ? [r.key ? snmpDeleteCell(s, 'Delete recipient', 'recipient-delete-apply', { key: r.key }, ['recipients'], 'Delete this recipient') : { v: '' }] : []) })));
+          .concat(editable ? [r.key ? rowActs({}, editBtn(() => openSnmpRecipientForm(s, v3, r.key), 'Change this recipient\u2019s settings'),
+            snmpDeleteCell(s, 'Delete recipient', 'recipient-delete-apply', { key: r.key }, ['recipients'], 'Delete this recipient')) : { v: '' }] : []) })));
     }
   }
 
@@ -341,111 +342,273 @@
       run: () => snmpWrite(s, action, payload),
       ok: (r) => r && r.ok,
       error: (r) => { const e = (r && r.error) || 'the switch rejected it'; clear(msg); msg.appendChild(errLine(failLabel + ' failed: ' + e)); return e; },
-      onApplied: () => markConfigDirty(s),
+      onApplied: (r) => {
+        markConfigDirty(s);
+        if (r.found) toast(r.found.name + ' is ' + r.found.address + ' in ' + r.found.from + '. The switch sends to that address.', 'ok');
+      },
       settle: () => snmpRefresh(s, sections).then(() => close())
     });
   }
   const snmpView = (s) => ((s._snmp && s._snmp.data && s._snmp.data.views && s._snmp.data.views.views) || []);
   const SNMP_ACCESS = [{ label: 'Read Only', value: 'read-only' }, { label: 'Read Write', value: 'read-write' }, { label: 'SNMP Admin', value: 'snmp-admin' }];
 
-  // ---- Add recipient ----
-  function openSnmpRecipientForm(s, v3Page) {
-    snmpForm(s, 'Add notification recipient', 'Recipient', (pane, close) => {
-      const form = el('div', 'snmp-form acl-form');
-      const comms = ((s._snmp.data.comms && s._snmp.data.comms.communities) || []).map((c) => c.community).filter(Boolean);
-      const ip = textInput('', '192.168.1.50');
-      const port = textInput('162');
-      const ntype = wordsInput([{ label: 'Traps', value: 'trap' }, { label: 'Informs', value: 'inform' }], 'trap');
-      const version = wordsInput(v3Page ? [{ label: 'SNMPv3', value: '3' }] : [{ label: 'SNMPv1', value: '1' }, { label: 'SNMPv2', value: '2c' }], v3Page ? '3' : '2c');
-      const community = selectInput(comms.length ? comms.map((c) => ({ label: c, value: c })) : [{ label: '(no communities found)', value: '' }], comms[0] || '');
-      const user = textInput('', 'existing SNMPv3 user');
-      const level = wordsInput([{ label: 'authPriv', value: 'authPriv' }, { label: 'authNoPriv', value: 'authNoPriv' }, { label: 'noAuthNoPriv', value: 'noAuthNoPriv' }], 'authPriv');
-      const timeout = textInput('15'); const retries = textInput('3');
+  /** A section of these forms, one field under another on a phone. */
+  const snmpSection = (title) => { const f = formSection(title); f.body.classList.add('form-col'); return f; };
+  /** A field with its help line under it. */
+  function snmpField(label, node, hint) {
+    const f = field(label, node);
+    if (hint) f.appendChild(el('span', 'set-hint', hint));
+    return f;
+  }
 
-      const where = formSection('Recipient');
-      where.body.appendChild(field('Recipient IP address', ip));
-      where.body.appendChild(field('UDP port', port));
+  /**
+   * The address of a recipient or a management station, as the switch's
+   * pages ask for it: IP version, IPv6 address type, link local interface,
+   * then the address. opts: { title } the address field's label; { names }
+   * adds Server definition, by IP address or by name (looked up when added).
+   * Returns { nodes, box, show(on), read() } - read() gives { cfg } with the
+   * server's by, ip, ipVersion and ifIndex, or { error }.
+   */
+  function snmpAddress(s, opts) {
+    const by = wordsInput([{ label: 'By IP address', value: 'ip' }, { label: 'By name', value: 'name' }], 'ip');
+    const ver = wordsInput([{ label: 'Version 6', value: '6' }, { label: 'Version 4', value: '4' }], '4');
+    const type = wordsInput([{ label: 'Link Local', value: 'll' }, { label: 'Global', value: 'global' }], 'global');
+    const ll = selectInput(v6Interfaces(s).map((x) => ({ label: x.name, value: String(x.ifIndex) })), '');
+    const box = textInput('');
+    box.maxLength = 158; box.autocomplete = 'off';
+    const byF = opts.names ? field('Server definition', by) : null;
+    const verF = field('IP version', ver), typeF = field('IPv6 address type', type);
+    const llF = snmpField('Link local interface', ll, 'The interface the address is on.');
+    const boxF = snmpField(opts.title, box, 'The switch keeps the address it finds, not the name. The name is looked up when you add it: first in the switch\u2019s host mapping, then by the computer this app runs on.');
+    const nameHint = boxF.lastChild;
+    let shown = true;
+    const sync = () => {
+      const name = by.value === 'name', six = ver.value === '6' && !name, local = six && type.value === 'll';
+      if (byF) byF.hidden = !shown;
+      verF.hidden = !shown || name; typeF.hidden = !shown || !six; llF.hidden = !shown || !local; boxF.hidden = !shown;
+      nameHint.hidden = !name;
+      box.placeholder = name ? 'nms.example.com' : (six ? (local ? 'fe80::1' : '2001:db8::1') : '192.0.2.50');
+    };
+    for (const x of [by, ver, type]) x.addEventListener('change', sync);
+    sync();
+    return {
+      nodes: [byF, verF, typeF, llF, boxF].filter(Boolean), box,
+      show: (on) => { shown = on; sync(); },
+      read: () => {
+        const ip = box.value.trim();
+        if (by.value === 'name') return ip ? { cfg: { by: 'name', ip } } : { error: 'Enter the recipient\u2019s name.' };
+        if (ver.value !== '6') return ipv4ToHex(ip) ? { cfg: { ip } } : { error: 'Enter a valid IPv4 address.' };
+        if (!ipv6ToHex(ip)) return { error: 'Enter a valid IPv6 address.' };
+        const isLocal = /^fe[89ab]/i.test(ip), local = type.value === 'll';
+        if (isLocal !== local) return { error: local ? 'A link local address starts with fe80.' : 'That is a link local address: choose Link Local, and its interface.' };
+        if (local && !ll.value) return { error: 'Choose the interface the link local address is on.' };
+        return { cfg: Object.assign({ ip, ipVersion: 6 }, local ? { ifIndex: Number(ll.value) } : {}) };
+      }
+    };
+  }
+
+  /** snmpAddress for a row being edited: its address shown, not changed. */
+  function snmpFixed(title, text) {
+    const box = textInput(text);
+    box.disabled = true;
+    return { nodes: [snmpField(title, box, 'To send to another address, add a recipient.')], box, read: () => ({ cfg: {} }) };
+  }
+
+  /** An address of a row: a link-local one with its interface. */
+  const snmpAddrText = (s, addr, ifIndex) => addr + (ifIndex ? ' (' + l3Iface(s, ifIndex).name + ')' : '');
+
+  /**
+   * Notification filter: Enable, then the filter's name, picked from the ones
+   * on the Notification Filter page. Returns { nodes, read() }.
+   */
+  function snmpFilterPick(s, current) {
+    const on = enableBox(!!current, 'Notification filter');
+    const pick = selectInput([], '');
+    const nameF = snmpField('Filter name', pick, 'Filters are made on the Notification Filter page.');
+    const fill = () => {
+      const all = ((s._snmpFilters && s._snmpFilters.data && s._snmpFilters.data.filters) || []).map((f) => f.name);
+      const names = Array.from(new Set(all.concat(current || []))).sort();
+      const keep = pick.value || current;
+      clear(pick);
+      for (const n of names) { const o = el('option', '', n); o.value = n; pick.appendChild(o); }
+      if (names.includes(keep)) pick.value = keep;
+    };
+    on.onChange(() => { nameF.hidden = !on.on(); });
+    fill();
+    if (s.target) panelLoad(s, 'snmpfilters').then(fill);
+    return {
+      nodes: [snmpField('Notification filter', on.node, 'Sends the recipient only the notifications the filter lets through.'), nameF],
+      read: () => {
+        if (!on.on()) return { filter: '' };
+        return pick.value ? { filter: pick.value } : { error: 'There is no notification filter to use. Add one on the Notification Filter page first.' };
+      }
+    };
+  }
+
+  // ---- Add / edit recipient ----
+  // rowKey names the row to edit: everything but its address.
+  function openSnmpRecipientForm(s, v3Page, rowKey) {
+    const r = rowKey && s._snmp.data.recips.recipients.find((x) => x.key && x.key.index === rowKey.index);
+    if (rowKey && !r) return;
+    const at = r && snmpAddrText(s, r.address, r.ifIndex);
+    snmpForm(s, r ? 'Recipient \u00b7 ' + at : 'Add notification recipient', 'Recipient', (pane, close) => {
+      const form = el('div', 'snmp-form acl-form');
+      const comms = Array.from(new Set(((s._snmp.data.comms && s._snmp.data.comms.communities) || []).map((c) => c.community).concat(r && !v3Page ? r.security_name : []).filter(Boolean)));
+      const addr = r ? snmpFixed('Recipient IP address/name', at) : snmpAddress(s, { title: 'Recipient IP address/name', names: true });
+      const informs = !!r && /inform/.test(r.type);
+      const port = numberBox((r && Number(r.port)) || 162, 1, 65535);
+      const ntype = wordsInput([{ label: 'Traps', value: 'trap' }, { label: 'Informs', value: 'inform' }], informs ? 'inform' : 'trap');
+      const version = wordsInput(v3Page ? [{ label: 'SNMPv3', value: '3' }] : [{ label: 'SNMPv1', value: '1' }, { label: 'SNMPv2', value: '2c' }], v3Page ? '3' : (r && /1/.test(r.version) ? '1' : '2c'));
+      const community = selectInput(comms.length ? comms.map((c) => ({ label: c, value: c })) : [{ label: '(no communities found)', value: '' }], (r && r.security_name) || comms[0] || '');
+      const users = (s._snmp.data.users && s._snmp.data.users.users) || [];
+      const userNames = Array.from(new Set(users.map((u) => u.name).concat(r && v3Page ? r.security_name : []).filter(Boolean)));
+      const user = selectInput(userNames.length ? userNames.map((u) => ({ label: u, value: u })) : [{ label: '(no SNMPv3 users found)', value: '' }], (r && v3Page && r.security_name) || userNames[0] || '');
+      const level = wordsInput([{ label: 'No authentication', value: 'noAuthNoPriv' }, { label: 'Authentication', value: 'authNoPriv' }, { label: 'Privacy', value: 'authPriv' }], (r && v3Page && r.security_level) || 'authPriv');
+      const timeout = numberBox(informs ? r.timeout_s : 15, 1, 300), retries = numberBox(informs ? r.retries : 3, 0, 255);
+      const filter = snmpFilterPick(s, (r && r.filter) || '');
+
+      const where = snmpSection('Recipient');
+      for (const n of addr.nodes) where.body.appendChild(n);
+      where.body.appendChild(numberField('UDP port', port, 162));
       where.body.appendChild(field('Notification type', ntype));
       where.body.appendChild(field('Notification version', version));
-      const sec = formSection('Security');
+      const sec = snmpSection('Security');
       const commField = field('Community string', community);
-      const userField = field('SNMPv3 user (must exist on the switch)', user);
+      const userField = field('User name', user);
       const levelField = field('Security level', level);
       sec.body.appendChild(commField); sec.body.appendChild(userField); sec.body.appendChild(levelField);
-      const inform = formSection('Inform');
-      inform.body.appendChild(field('Timeout (sec)', timeout));
-      inform.body.appendChild(field('Retries', retries));
-      form.appendChild(where.sec); form.appendChild(sec.sec); form.appendChild(inform.sec);
+      const inform = snmpSection('Inform');
+      inform.body.appendChild(numberField('Timeout (sec)', timeout, 15));
+      inform.body.appendChild(numberField('Retries', retries, 3));
+      const filt = snmpSection('Filter');
+      for (const n of filter.nodes) filt.body.appendChild(n);
+      form.appendChild(where.sec); form.appendChild(sec.sec); form.appendChild(inform.sec); form.appendChild(filt.sec);
       const sync = () => {
         const v3 = version.value === '3';
         commField.style.display = v3 ? 'none' : '';
         userField.style.display = v3 ? '' : 'none';
         levelField.style.display = v3 ? '' : 'none';
         inform.sec.style.display = ntype.value === 'inform' ? '' : 'none';
+        // Informs are SNMPv2's and SNMPv3's.
+        const v1 = Array.from(version.options).find((o) => o.value === '1');
+        if (v1) {
+          if (ntype.value === 'inform' && version.value === '1') version.value = '2c';
+          v1.disabled = ntype.value === 'inform';
+        }
+        // A level the user has no authentication or privacy for is not offered.
+        const u = v3 && users.find((x) => x.name === user.value);
+        const most = !u || u.priv !== 'none' ? 2 : (u.auth !== 'none' ? 1 : 0);
+        Array.from(level.options).forEach((o, i) => { o.disabled = i > most; });
+        if (level.selectedIndex > most) level.value = level.options[most].value;
       };
+      user.addEventListener('change', sync);
       version.addEventListener('change', sync); ntype.addEventListener('change', sync); sync();
 
-      const { actions, apply, msg } = applyActions('Add recipient');
-      apply.addEventListener('click', (ev) => {
-        clear(msg);
-        const cfg = { ip: ip.value.trim(), port: port.value.trim(), ntype: ntype.value, version: version.value };
-        if (!ipv4ToHex(cfg.ip)) { msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
+      // What the form asks for, or { error }.
+      const read = () => {
+        const a = addr.read();
+        if (a.error) return a;
+        const cfg = Object.assign({ port: port.value.trim(), ntype: ntype.value, version: version.value }, a.cfg);
         if (version.value === '3') {
-          cfg.user = user.value.trim(); cfg.level = level.value;
-          if (!cfg.user) { msg.appendChild(errLine('Enter the SNMPv3 user.')); return; }
+          cfg.user = user.value; cfg.level = level.value;
+          if (!cfg.user) return { error: 'Add an SNMPv3 user on the switch\u2019s web page first.' };
         } else {
           cfg.community = community.value;
-          if (!cfg.community) { msg.appendChild(errLine('Add a community first.')); return; }
+          if (!cfg.community) return { error: 'Add a community first.' };
         }
         if (ntype.value === 'inform') { cfg.timeout = timeout.value; cfg.retries = retries.value; }
-        snmpSubmit(s, ev, msg, 'Add recipient', 'Adding\u2026', 'recipient-add-apply', { cfg }, ['recipients'], close);
+        const f = filter.read();
+        if (f.error) return f;
+        if (f.filter || r) cfg.filter = f.filter;
+        return { cfg };
+      };
+      const before = r && JSON.stringify(read());
+      const label = r ? 'Save recipient' : 'Add recipient';
+      const { actions, apply, msg } = applyActions(r ? 'Save' : label);
+      apply.addEventListener('click', (ev) => {
+        clear(msg);
+        const { cfg, error } = read();
+        if (error) { msg.appendChild(errLine(error)); return; }
+        if (r && JSON.stringify({ cfg }) === before) { close(); return; }
+        snmpSubmit(s, ev, msg, label, r ? 'Saving\u2026' : 'Adding\u2026', r ? 'recipient-modify-apply' : 'recipient-add-apply',
+          r ? { key: r.key, cfg } : { cfg }, ['recipients'], close);
       });
       form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
-      ip.focus();
+      if (!r) addr.box.focus();
     });
   }
 
   // ---- Add / edit community ----
-  // Editing changes only the access mode and view: the community string and
-  // station are part of the row's identity, so they are shown but fixed.
+  // Editing changes only the access: the community string and station are
+  // part of the row's identity, so they are shown but fixed.
   function openSnmpCommunityForm(s, rowKey) {
-    const comms = (s._snmp.data.comms && s._snmp.data.comms.communities) || [];
+    const cd = s._snmp.data.comms || {};
+    const comms = cd.communities || [];
     const c = rowKey ? comms.find((x) => 'comm:' + (x.key ? x.key.source + ':' + x.key.index : x.community) === rowKey) : null;
     if (rowKey && !c) return;
     snmpForm(s, c ? 'Community \u00b7 ' + c.community : 'Add SNMP community', 'Community', (pane, close) => {
       const form = el('div', 'snmp-form acl-form');
       const views = snmpView(s);
-      const sec = formSection('Community');
+      const where = snmpSection('SNMP management station');
+      const sec = snmpSection('Community');
+      const station = wordsInput([{ label: 'All', value: 'all' }, { label: 'User Defined', value: 'one' }], 'all');
+      const addr = snmpAddress(s, { title: 'IP address' });
+      if (c) {
+        const box = textInput(c.station === 'any' ? 'All' : snmpAddrText(s, c.station, c.ifIndex)); box.disabled = true;
+        where.body.appendChild(field('SNMP management station', box));
+      } else {
+        where.body.appendChild(snmpField('SNMP management station', station, 'Who may use the community: every device, or the one at this address.'));
+        for (const n of addr.nodes) where.body.appendChild(n);
+        const sync = () => addr.show(station.value === 'one');
+        station.addEventListener('change', sync); sync();
+      }
       const name = textInput(c ? c.community : '', 'community string');
+      if (!c) name.maxLength = 32;
       // A new community string is a secret sent to the switch.
       const warn = c ? null : cleartextWarning(s, 'the community string');
       if (warn) sec.body.appendChild(warn);
       sec.body.appendChild(field('Community string', name));
-      if (c) {
-        name.disabled = true;
-        const station = textInput(c.station || 'any'); station.disabled = true;
-        sec.body.appendChild(field('Station', station));
-      }
+      if (c) name.disabled = true;
+
+      // Basic: its own access mode and view. Advanced: a group's.
+      const curGroup = c && c.group ? c.group.replace(/^G_/, '') : '';
+      const groups = Array.from(new Set((cd.groups || []).concat(curGroup || [])));
+      const type = wordsInput([{ label: 'Basic', value: 'basic' }, { label: 'Advanced', value: 'advanced' }], curGroup ? 'advanced' : 'basic');
       const cur = c ? (/admin/i.test(c.access || '') ? 'snmp-admin' : (/write/i.test(c.access || '') ? 'read-write' : 'read-only')) : 'read-only';
-      const access = selectInput(SNMP_ACCESS, cur);
+      const access = wordsInput(SNMP_ACCESS, cur);
       const curView = c && c.view && c.view !== '\u2014' ? c.view : '';
       const viewOpts = [{ label: '(default for the mode)', value: '' }].concat(views.map((v) => ({ label: v, value: v })));
       if (curView && views.indexOf(curView) === -1) viewOpts.push({ label: curView + ' (current)', value: curView });
       const view = selectInput(viewOpts, curView);
-      sec.body.appendChild(field('Access mode', access));
-      sec.body.appendChild(field('View', view));
+      const group = selectInput(groups.map((g) => ({ label: g, value: g })), curGroup);
+      const accessF = field('Access mode', access), viewF = field('View name', view);
+      const groupF = snmpField('Group name', group, groups.length ? 'The group\u2019s views say what the community may read and change.'
+        : 'No group on the switch takes SNMPv1 or SNMPv2. Add one on the switch\u2019s web page, under SNMP, Groups.');
+      sec.body.appendChild(snmpField('Community type', type, 'Basic sets the access here. Advanced takes it from a group.'));
+      for (const n of [accessF, viewF, groupF]) sec.body.appendChild(n);
+      const sync = () => { const adv = type.value === 'advanced'; accessF.hidden = viewF.hidden = adv; groupF.hidden = !adv; };
+      type.addEventListener('change', sync); sync();
       if (c) sec.body.appendChild(el('div', 'card-sub', 'To change the community string or station, delete the community and add it again.'));
-      form.appendChild(sec.sec);
+      form.appendChild(where.sec); form.appendChild(sec.sec);
 
       const { actions, apply, msg } = applyActions(c ? 'Save' : 'Add community');
       apply.addEventListener('click', (ev) => {
         clear(msg);
+        const no = (t) => msg.appendChild(errLine(t));
         const community = c ? c.community : name.value.trim();
-        if (!community) { msg.appendChild(errLine('Enter a community string.')); return; }
-        if (!c && comms.some((x) => x.community === community)) { msg.appendChild(errLine('A community named \u201c' + community + '\u201d already exists.')); return; }
-        const cfg = { community, access: access.value, view: view.value };
-        if (c) snmpSubmit(s, ev, msg, 'Save community', 'Saving\u2026', 'community-modify-apply', { cfg }, ['communities'], close);
+        const cfg = { community };
+        if (!c && station.value === 'one') {
+          const a = addr.read();
+          if (a.error) { no(a.error); return; }
+          Object.assign(cfg, { station: 'one' }, a.cfg);
+        }
+        if (!community) { no('Enter a community string.'); return; }
+        if (type.value === 'advanced') {
+          if (!group.value) { no('An Advanced community needs a group.'); return; }
+          Object.assign(cfg, { type: 'advanced', group: group.value });
+        } else Object.assign(cfg, { access: access.value, view: view.value });
+        if (c) snmpSubmit(s, ev, msg, 'Save community', 'Saving\u2026', 'community-modify-apply', { key: c.key, cfg }, ['communities'], close);
         else snmpSubmit(s, ev, msg, 'Add community', 'Adding\u2026', 'community-add-apply', { cfg }, ['communities'], close);
       });
       form.appendChild(actions); form.appendChild(msg);

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"log"
 	"math"
 	"net/http"
@@ -9,16 +10,13 @@ import (
 
 	"github.com/josvitt/sbs-management-tool/go/internal/cfgcopy"
 	"github.com/josvitt/sbs-management-tool/go/internal/reads"
-	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
 )
 
 // ---- reboot and the next boot image ----
 
 const (
-	rebootDelayOID = "1.3.6.1.4.1.9.6.1.101.1.10.0" // rlRebootDelay (TimeTicks)
-	rndActionOID   = "1.3.6.1.4.1.9.6.1.101.1.2.0"  // rndAction
-	noReboot       = 4294967295
-	activeImageT   = "1.3.6.1.4.1.9.6.1.101.2.13.1.1"
+	rndActionOID = "1.3.6.1.4.1.9.6.1.101.1.2.0" // rndAction
+	activeImageT = "1.3.6.1.4.1.9.6.1.101.2.13.1.1"
 )
 
 var timedOut = regexp.MustCompile(`(?i)timed? ?out`)
@@ -50,48 +48,39 @@ func (s *Server) maintRoute(what string, fn func(b map[string]any, r *reads.R) (
 	}
 }
 
-// scheduleReboot: rlRebootDelay in seconds (at least 2), or for "now" on a
-// switch that refuses it, rndAction reset, whose answer may never come.
+// scheduleReboot is the Reboot page's three choices: now (seconds 0), in a
+// while (seconds) or on a date of the switch's own clock (at: month, day,
+// hour, minute). For "now" on a switch that refuses rlRebootDelay it is
+// rndAction reset, whose answer may never come.
 func scheduleReboot(b map[string]any, r *reads.R) (reads.M, error) {
-	n := reads.Number(arg(b, "seconds"))
-	if math.IsNaN(n) {
-		n = 0
+	if at, ok := b["at"].(map[string]any); ok {
+		return r.ScheduleRebootAt(at)
 	}
-	secs := math.Max(0, math.Floor(n))
-	if secs > 24*3600 {
-		return nil, reads.Fail("A reboot can be scheduled at most 24 hours ahead.")
+	// Only what says "now" restarts it now: not a time that did not parse.
+	if b["at"] != nil {
+		return nil, reads.Fail("The date must give a month, a day, an hour and a minute.")
 	}
-	ticks := math.Max(secs, 2) * 100
-	err := r.SetVarbinds(snmpx.SetVB{OID: rebootDelayOID, Type: 67, Value: int64(ticks)})
-	if err == nil {
-		return reads.M{"via": "rlRebootDelay", "inSeconds": ticks / 100}, nil
+	secs, ok := b["seconds"].(float64)
+	if !ok || secs < 0 || secs != math.Floor(secs) || math.IsInf(secs, 0) {
+		return nil, reads.Fail("seconds must be a whole number, 0 for now.")
 	}
-	if secs > 0 {
-		return nil, err
+	out, err := r.RebootIn(secs)
+	if err == nil || secs > 0 {
+		return out, err
 	}
 	log.Printf("[maint] rlRebootDelay refused; rebooting with rndAction reset: %s", err.Error())
 	if e2 := r.SetVarbinds(reads.I(rndActionOID, 1)); e2 != nil && !timedOut.MatchString(e2.Error()) {
+		var gone *reads.RebootGone
+		if errors.As(err, &gone) {
+			e2 = &reads.RebootGone{Err: e2}
+		}
 		return nil, e2
 	}
 	return reads.M{"via": "rndAction", "inSeconds": 0}, nil
 }
 
-// cancelReboot sets rlRebootDelay to "none" and checks it took.
-func cancelReboot(_ map[string]any, r *reads.R) (reads.M, error) {
-	if err := r.SetVarbinds(snmpx.SetVB{OID: rebootDelayOID, Type: 67, Value: int64(noReboot)}); err != nil {
-		return nil, err
-	}
-	vbs, err := r.GetChunk([]string{rebootDelayOID})
-	if err != nil {
-		return nil, err
-	}
-	if len(vbs) > 0 && !vbs[0].IsErr() {
-		if v := reads.Number(vbs[0].Value); v != noReboot {
-			return nil, reads.Fail("The switch still reports a reboot in " + reads.NumStr(math.Floor(v/100+0.5)) + " s.")
-		}
-	}
-	return reads.M{"cancelled": true}, nil
-}
+// cancelReboot calls off the scheduled reboot, however it was set.
+func cancelReboot(_ map[string]any, r *reads.R) (reads.M, error) { return r.CancelReboot() }
 
 // setNextBoot: the image a unit boots next.
 func setNextBoot(b map[string]any, r *reads.R) (reads.M, error) {

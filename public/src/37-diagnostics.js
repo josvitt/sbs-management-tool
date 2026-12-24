@@ -45,7 +45,7 @@
         { v: r.vlan ? vlanLabel(s, cellValue(r.vlan)) : cellValue(r.iface, '—') },
         { v: r.port ? cellValue(r.port) : '—' },
         { v: ARP_TYPE_WORDS[type] || cellValue(r.ipNetToMediaType, '—') }] };
-    }), { pageSize: 50 });
+    }), { pageSize: 50, filter: [{ label: 'Interface', kind: 'select', col: 'VLAN' }] });
   }
 
   // ---------- Ping from the switch ----------
@@ -82,14 +82,18 @@
    * The fields the switch's Ping and Traceroute pages share: Host Definition,
    * IP Version, Source IP, the link local interface and the address or name.
    * was: what was sent last time; linkLocal: the page takes a link-local
-   * address (Ping's does, Traceroute's does not). Returns { rows, payload(), box }.
+   * address (Ping's does, Traceroute's does not). opts.server: the fields of a
+   * copy's TFTP or SCP server, which has no Source IP. Returns { rows,
+   * payload(), box, reset() }.
    */
-  function diagHost(s, was, targetTitle, linkLocal) {
+  function diagHost(s, was, targetTitle, linkLocal, opts) {
     was = was || {};
-    const by = choicePick([{ label: 'By IP address', value: 'address' }, { label: 'By name', value: 'name' }], was.by || 'address', 'Host definition');
+    const server = !!(opts && opts.server);
+    const definition = server ? 'Server definition' : 'Host definition', typeTitle = server ? 'IPv6 address type' : 'Destination IPv6 address type';
+    const by = choicePick([{ label: 'By IP address', value: 'address' }, { label: 'By name', value: 'name' }], was.by || 'address', definition);
     const ver = choicePick([{ label: 'Version 6', value: '6' }, { label: 'Version 4', value: '4' }], String(was.version || 4), 'IP version');
     const src = selectInput([{ label: 'Auto', value: '' }], ''); src.setAttribute('aria-label', 'Source IP');
-    const type = choicePick([{ label: 'Link Local', value: 'll' }, { label: 'Global', value: 'global' }], was.ifIndex ? 'll' : 'global', 'Destination IPv6 address type');
+    const type = choicePick([{ label: 'Link Local', value: 'll' }, { label: 'Global', value: 'global' }], was.ifIndex ? 'll' : 'global', typeTitle);
     const ll = selectInput([], ''); ll.setAttribute('aria-label', 'Link local interface');
     const box = textInput(was.address || ''); box.maxLength = 158; box.size = 32; box.setAttribute('aria-label', targetTitle);
     const put = (n, desc, title) => { const c = el('span', 'set-ctl'); c.appendChild(n); return settingRow('d:' + title, title, desc, { cellNode: c, sig: 'keep' }); };
@@ -117,8 +121,9 @@
     const row = (title, node, desc) => put(node, desc || '', title);
     return {
       box,
-      rows: [row('Host definition', by.node), row('IP version', ver.node), row('Source IP', src, 'The address it is sent from. Auto lets the switch pick.'),
-        linkLocal && row('Destination IPv6 address type', type.node), linkLocal && row('Link local interface', ll), row(targetTitle, box, linkLocal ? 'With a source picked, a name is looked up by the computer this app runs on.' : 'A name is looked up by the computer this app runs on.')].filter(Boolean),
+      reset: () => { by.set('address'); ver.set('4'); type.set('global'); box.value = ''; moved(); },
+      rows: [row(definition, by.node), row('IP version', ver.node), !server && row('Source IP', src, 'The address it is sent from. Auto lets the switch pick.'),
+        linkLocal && row(typeTitle, type.node), linkLocal && row('Link local interface', ll), row(targetTitle, box, linkLocal && !server ? 'With a source picked, a name is looked up by the computer this app runs on.' : 'A name is looked up by the computer this app runs on.')].filter(Boolean),
       payload: () => {
         const six = ver.value() === '6', b = { address: box.value.trim(), by: by.value(), version: Number(ver.value()) };
         if (src.value) b.source = src.value;

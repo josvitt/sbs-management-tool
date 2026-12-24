@@ -212,3 +212,13 @@ func (r *R) StopPing(ping any) (M, error) {
 	}
 	return M{"ping": ix, "removed": true}, nil
 }
+
+// HostFrom is a server as a page names it ({ address, by, version, ifIndex }):
+// its InetAddressType and bytes, a name looked up from this computer.
+func HostFrom(p M) (kind int, addr []byte, err error) {
+	h, err := diagTarget(p)
+	if err == nil && h.kind == 16 {
+		h, err = lookUpHost(h.text, Number(p["version"]) == 6)
+	}
+	return h.kind, h.bytes, err
+}

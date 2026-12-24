@@ -43,8 +43,17 @@ func (s *Server) snmpConfig(w http.ResponseWriter, r *http.Request, b map[string
 		return
 	}
 	defer sess.Close()
+	meta := reads.SnmpMeta{Version: t["version"], Community: t["community"]}
+	if v3, ok := t["v3"].(map[string]any); ok {
+		meta.User = v3["username"]
+	}
 	if apply {
-		out, known, err := reads.New(sess, s.MIB).SnmpConfigApply(action, b)
+		// What this app signs in with, so a change cannot shut it out.
+		self := reads.SnmpSelf{Address: appAddress(b)}
+		if v, _ := t["version"].(string); v != "3" {
+			self.Community, _ = t["community"].(string)
+		}
+		out, known, err := reads.New(sess, s.MIB).SnmpConfigApplyAs(action, b, self, meta)
 		if !known {
 			fail(w, 404, "Unknown action: "+action)
 			return
@@ -60,10 +69,6 @@ func (s *Server) snmpConfig(w http.ResponseWriter, r *http.Request, b map[string
 		}
 		writeJSON(w, 200, res)
 		return
-	}
-	meta := reads.SnmpMeta{Version: t["version"], Community: t["community"]}
-	if v3, ok := t["v3"].(map[string]any); ok {
-		meta.User = v3["username"]
 	}
 	out, known := reads.New(sess, s.MIB).SnmpConfigAction(action, meta, b["all"])
 	if !known {

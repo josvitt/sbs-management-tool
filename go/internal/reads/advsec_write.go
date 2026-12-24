@@ -1,7 +1,10 @@
 package reads
 
 import (
+	"bytes"
+	"crypto/x509"
 	"encoding/hex"
+	"fmt"
 	"net"
 	"regexp"
 	"strconv"
@@ -219,18 +222,22 @@ func (r *R) rowWithKey(table string, keyCol, statusCol, useDefCol int, ix string
 
 // deleteRow destroys a row by its RowStatus and reads that it is gone.
 func (r *R) deleteRow(statusOID, what string) (M, error) {
-	if r.Int(statusOID) == nil {
+	return r.deleteRowSeenBy(statusOID, statusOID, what)
+}
+
+// deleteRowSeenBy is deleteRow, the row looked for by another of its columns.
+func (r *R) deleteRowSeenBy(statusOID, col, what string) (M, error) {
+	there, err := r.There(col)
+	if err == nil && !there {
 		return M{"deleted": true, "via": "not there", "refused": L{}}, nil
 	}
-	t, err := r.TryForms([]Form{{"destroy", [][]SetVBAlias{{I(statusOID, RowDestroy)}}}}, func() (bool, error) {
-		return r.Int(statusOID) == nil, nil
-	}, nil, false)
+	if err == nil {
+		err = r.destroySeenBy(statusOID, col)
+	}
 	if err != nil {
 		return nil, Fail(what + ": " + err.Error())
 	}
-	out := t.M()
-	out["deleted"] = true
-	return out, nil
+	return M{"deleted": true, "via": "destroy", "refused": L{}}, nil
 }
 
 // SetVlanAuth is the VLAN Authentication Table's Edit: on means 802.1X asks
@@ -479,11 +486,15 @@ func (r *R) DeleteRadiusServerUser(b map[string]any) (M, error) {
 var RadiusServerClears = map[string]string{"accounting": radServ + ".12.0", "rejected": radServ + ".13.0",
 	"statistics": radServ + ".14.0", "unknownNas": radServ + ".20.0"}
 
-// ClearRadiusServer clears one of the RADIUS server's logs or its counters.
-func (r *R) ClearRadiusServer(what any) (M, error) {
+// ClearRadiusServer clears one of the RADIUS server's logs or its counters;
+// "nas" clears the counters of the one NAS at address.
+func (r *R) ClearRadiusServer(what, address any) (M, error) {
+	if jsOrEmpty(what) == "nas" {
+		return r.clearRadiusNas(address)
+	}
 	oid, ok := RadiusServerClears[jsOrEmpty(what)]
 	if !ok {
-		return nil, Fail("what must be accounting, rejected, unknownNas or statistics.")
+		return nil, Fail("what must be accounting, rejected, unknownNas, statistics or nas.")
 	}
 	if err := r.SetVarbinds(I(oid, 1)); err != nil {
 		return nil, err
@@ -1075,4 +1086,223 @@ func (r *R) DeleteRevocation(b map[string]any) (M, error) {
 		return nil, Fail("Give the issuer and the serial number.")
 	}
 	return r.deleteRow(caRevoke+".3."+NameIndex(issuer)+"."+NameIndex(serial), "Delete the revocation")
+}
+
+// ---- 802.1X: Locked Clients ----
+
+// UnlockClient lets a client that failed web authentication too often try
+// again at once: its row of the locked clients table is destroyed. A client
+// whose quiet period has run out meanwhile is unlocked already.
+func (r *R) UnlockClient(b map[string]any) (M, error) {
+	ifx, err := CheckIfIndex(b["ifIndex"], false)
+	if err != nil {
+		return nil, err
+	}
+	mac, err := net.ParseMAC(strings.TrimSpace(jsOrEmpty(b["mac"])))
+	if err != nil || len(mac) != 6 {
+		return nil, Fail("The MAC address must be six pairs of hexadecimal digits.")
+	}
+	ix := strconv.Itoa(ifx) + "." + joinInts(bytesToInts(mac), ".")
+	// The row is looked for by the seconds it still has to wait.
+	out, err := r.deleteRowSeenBy(lockedTable+".4."+ix, lockedTable+".3."+ix, "Unlock "+mac.String())
+	if err != nil {
+		return nil, err
+	}
+	delete(out, "deleted")
+	out["unlocked"] = true
+	return out, nil
+}
+
+// ---- Certificate Settings: CA Certificate Settings ----
+
+const (
+	caInstall  = V + ".100.12.1" // INDEX { type, owner, name, fragment }, fragments from 1
+	caFragment = 160             // characters of PEM text a fragment holds
+	caStatic   = 2               // RlCaCertificateInstallType: signer, static, dynamic
+)
+
+// caOwner is the owner a certificate added here is filed under. .253 took a
+// root one under "static", "", its own name and "user" alike (24 Dec 2026).
+const caOwner = "static"
+
+func caIndex(kind int, owner, name string) string {
+	return strconv.Itoa(kind) + "." + NameIndex(owner) + "." + NameIndex(name)
+}
+
+// caShown is whether the CA certificate table lists the row, and whether it
+// lists it as an intermediate one.
+func (r *R) caShown(ix string) (shown, intermediate bool, err error) {
+	at := caDisplay + ".17." + ix
+	if shown, err = r.There(at); !shown || err != nil {
+		return false, false, err
+	}
+	return true, IntIs(r.Int(at), 1), nil
+}
+
+// caWait polls the table for up to 5 s until the row is there, or is gone.
+func (r *R) caWait(ix string, there bool) (bool, error) {
+	for i := 0; ; i++ {
+		if shown, _, err := r.caShown(ix); err != nil || shown == there {
+			return err == nil, err
+		}
+		if i == 5 {
+			return false, nil
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+// caRows are the fragments of a certificate the switch holds, in order.
+func (r *R) caRows(ix string) ([]int, error) {
+	var out []int
+	rows, err := r.Walk(caInstall + ".6." + ix)
+	for _, vb := range rows {
+		if n, err := strconv.Atoi(vb.OID[strings.LastIndex(vb.OID, ".")+1:]); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out, err
+}
+
+// caRemove takes a certificate's fragments off the switch, and says whether
+// it held any. The first fragment may take the rest with it, and an answer may
+// be lost, so the answers do not decide: the table does.
+func (r *R) caRemove(ix string) (was bool, err error) {
+	frags, err := r.caRows(ix)
+	if err != nil {
+		return false, err
+	}
+	if len(frags) == 0 {
+		if shown, _, err := r.caShown(ix); err != nil || !shown {
+			return false, err
+		}
+		frags = []int{1}
+	}
+	var refused error
+	for _, f := range frags {
+		if err := r.SetVarbinds(I(caInstall+".6."+ix+"."+strconv.Itoa(f), RowDestroy)); err != nil && refused == nil {
+			refused = err
+		}
+	}
+	gone, err := r.caWait(ix, false)
+	if err == nil {
+		frags, err = r.caRows(ix)
+	}
+	switch {
+	case err != nil:
+		return true, fmt.Errorf("%w %w", err, ErrNotKnown)
+	case gone && len(frags) == 0:
+		return true, nil
+	case refused != nil:
+		return true, refused
+	}
+	return true, Fail("The switch took the change, but it does not read back.")
+}
+
+// AddCaCertificate adds a certificate authority the switch trusts: its name,
+// whether it is a root or an intermediate one, and its PEM text, sent a
+// fragment of 160 characters at a time as the switch keeps it. The switch
+// checks the certificate when the last fragment comes.
+func (r *R) AddCaCertificate(b map[string]any) (M, error) {
+	name := strings.TrimSpace(jsOrEmpty(b["name"]))
+	if name == "" || len(name) > 160 {
+		return nil, Fail("The certificate name must be 1 to 160 characters.")
+	}
+	if _, err := secretText(name, "The certificate name", 160); err != nil {
+		return nil, err
+	}
+	kind := jsOrEmpty(b["caType"])
+	if kind != "root" && kind != "intermediate" {
+		return nil, Fail("The CA type must be root or intermediate.")
+	}
+	text, cert, err := certificatePem(b["certificate"])
+	if err != nil {
+		return nil, err
+	}
+	// .253 refuses one that signs itself as an intermediate (24 Dec 2026).
+	if kind == "intermediate" && signsItself(cert) {
+		return nil, Fail("An intermediate certificate must be signed by another CA. This one signs itself, so its CA type is Root.")
+	}
+	rows, err := r.Walk(caDisplay + ".17." + strconv.Itoa(caStatic))
+	if err != nil {
+		return nil, err
+	}
+	for _, vb := range rows {
+		if strings.HasSuffix(vb.OID, "."+NameIndex(name)) {
+			return nil, Fail("The certificate name must be a new one: " + name + " is on the switch already.")
+		}
+	}
+	truth := map[bool]int{true: 1, false: 2}
+	ix := caIndex(caStatic, caOwner, name)
+	frags := chunksOf(text, caFragment)
+	for i, f := range frags {
+		at := ix + "." + strconv.Itoa(i+1)
+		if err = r.SetVarbinds(OCT(caInstall+".5."+at, []byte(f)), I(caInstall+".7."+at, truth[i == len(frags)-1]),
+			I(caInstall+".8."+at, truth[kind == "intermediate"]), I(caInstall+".6."+at, RowCreateAndGo)); err != nil {
+			break
+		}
+	}
+	if err == nil {
+		var shown bool
+		if shown, err = r.caWait(ix, true); shown {
+			var inter bool
+			if _, inter, err = r.caShown(ix); err == nil && inter == (kind == "intermediate") {
+				return M{"name": name, "owner": caOwner}, nil
+			}
+		}
+		if err == nil {
+			err = Fail("The switch took the certificate, but it does not read back.")
+		}
+	}
+	err = caRefusal(name, err)
+	if _, left := r.caRemove(ix); left != nil {
+		err = Fail(err.Error() + " Part of it may still be on the switch.")
+	}
+	return nil, err
+}
+
+// caRefusal is why a certificate was not added. A root one sent as an
+// intermediate one, and the reverse, answer "Validation of certificate named
+// '...' failed" (24 Dec 2026).
+func caRefusal(name string, err error) error {
+	why := ""
+	if strings.Contains(err.Error(), "Validation of certificate") {
+		why = "The CA type may not match the certificate: Root is one that signs itself, Intermediate one that another CA signed. "
+	}
+	return Fail("Add " + name + ": " + why + err.Error())
+}
+
+// signsItself is whether a certificate is signed with its own key, as a
+// root one is.
+func signsItself(c *x509.Certificate) bool {
+	return bytes.Equal(c.RawIssuer, c.RawSubject) && c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature) == nil
+}
+
+// DeleteCaCertificate takes a certificate off the switch by its type, owner
+// and name. As on the switch's own page only a static one can go: the signer
+// and the dynamic ones are the switch's own.
+func (r *R) DeleteCaCertificate(b map[string]any) (M, error) {
+	kind := 0
+	for n, w := range caTypeWords {
+		if strings.EqualFold(w, jsOrEmpty(b["type"])) {
+			kind = n
+		}
+	}
+	name, owner := jsOrEmpty(b["name"]), jsOrEmpty(b["owner"])
+	if kind == 0 || name == "" {
+		return nil, Fail("Give the certificate's type and name.")
+	}
+	if kind != caStatic {
+		return nil, Fail("The certificate must be a static one: the signer and the dynamic ones are the switch's own.")
+	}
+	ix := caIndex(kind, owner, name)
+	was, err := r.caRemove(ix)
+	if err != nil {
+		return nil, Fail("Delete " + name + ": " + err.Error())
+	}
+	via := "destroy each fragment"
+	if !was {
+		via = "not there"
+	}
+	return M{"deleted": true, "via": via, "refused": L{}}, nil
 }

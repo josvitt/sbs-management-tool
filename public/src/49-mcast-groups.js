@@ -89,7 +89,7 @@
           actBtnConfirm('Delete', (e) => panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/mac/remove', { vlan: g.vlan, mac: g.mac }, 'Delete'),
             'danger', 'Delete this MAC group address', { confirmText: 'Tap again to delete' })]),
         sig: 'm:' + JSON.stringify([g.static, g.forbidden]) }]
-    })));
+    })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'MAC Group Address', kind: 'mac' }] });
   }
 
   // ---- IP Multicast Group Address ----
@@ -108,7 +108,6 @@
     sec.body.appendChild(field('IP Multicast Group Address', group));
     sec.body.appendChild(field('Source IP Address (blank for any)', src));
     sec.body.appendChild(el('div', 'card-sub', 'A source takes effect when the VLAN forwards by Source Specific IP Group Address (Multicast > Properties).'));
-    if (!g) sec.body.appendChild(el('div', 'card-sub', 'IPv4 groups only. The switch makes IPv6 groups but never lists them over SNMP, so the app could not show or remove them.'));
     const members = mcMembership(s, pane, g);
     const { actions, apply } = applyActions(g ? 'Apply' : 'Add');
     apply.addEventListener('click', (e) => {
@@ -142,7 +141,7 @@
       return v ? (MC_METHOD_WORDS[g.family === 'ipv6' ? v.ipv6 : v.ipv4] || '') : '';
     };
     mountInto(body, s, p, 'mcip:rows', ['VLAN ID', 'IP Multicast Group Address', 'Source IP Address', 'Static Ports', 'Forbidden Ports', 'VLAN Forwards By', ''], list.map((g) => ({
-      key: g.vlan + ':' + g.group + ':' + g.source,
+      key: g.vlan + ':' + g.group + ':' + g.source, v6: g.family === 'ipv6',
       cells: [{ v: String(g.vlan) }, { v: g.group, mono: true }, { v: g.source || 'Any', mono: !!g.source },
         { v: mcPortsText(s, g.static) }, { v: mcPortsText(s, g.forbidden) }, { v: method(g) },
         { cellNode: actGroup([
@@ -151,7 +150,8 @@
           actBtnConfirm('Delete', (e) => panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/ip/remove',
             { vlan: g.vlan, group: g.group, source: g.source }, 'Delete'), 'danger', 'Delete this IP multicast group address', { confirmText: 'Tap again to delete' })]),
         sig: 'i:' + JSON.stringify([g.static, g.forbidden]) }]
-    })));
+    })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'IP Version', kind: 'select', of: (r) => (r.v6 ? 'Version 6' : 'Version 4'), options: ['Version 4', 'Version 6'] },
+      { label: 'IP Multicast Group Address', kind: 'text' }, { label: 'Source IP Address', kind: 'text' }] });
   }
 
   function paintMcastGroupsPanel(s, body, p, key) {

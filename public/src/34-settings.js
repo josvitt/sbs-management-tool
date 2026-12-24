@@ -137,7 +137,12 @@
     shut.addEventListener('click', () => { const x = pane.closest('.port-detail'); const b = x && x.querySelector('.port-detail-x'); if (b) b.click(); });
     last.parentNode.appendChild(shut);
   }
-  function syncApplyBars() { paintApplyBars(); }
+  // A control on the page changed. An Apply waiting for its second tap goes
+  // back to rest, since its warning was about what was picked before.
+  function syncApplyBars() {
+    for (const b of document.querySelectorAll('.apply-bar .btn.primary')) if (b._disarm) b._disarm();
+    paintApplyBars();
+  }
 
   /**
    * An on/off setting, as the switch's page has it: a tick box named Enable.
@@ -261,6 +266,12 @@
     if (title) b.title = title;
     b.addEventListener('click', (e) => { e.stopPropagation(); onClick(e); });
     return b;
+  }
+
+  // The "Restore default ..." button of a table's heading; it asks twice.
+  function restoreBtn(label, explain, run) {
+    const b = el('button', 'btn head-btn', label); b.type = 'button';
+    return withConfirm(b, run, { label, danger: true, confirmText: 'Tap again to restore', explain });
   }
 
   /**

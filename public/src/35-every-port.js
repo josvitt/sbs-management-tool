@@ -91,11 +91,11 @@
   }
 
   /**
-   * The interfaces the switch lists below 2000 (front ports and the like),
-   * with every port channel (lagIfxs) in place of only the listed ones.
+   * The front-panel ports (the switch also lists an interface of its own,
+   * 1800, which its web pages leave out), with every port channel (lagIfxs) in place of only the listed ones.
    */
   function portLagIfxs(s) {
-    const own = ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 2000 && !isLagIfx(i));
+    const own = ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 1000);
     return own.concat(lagIfxs(s)).sort((a, b) => a - b);
   }
 
@@ -193,6 +193,12 @@
     return x.st.up ? 'Something is plugged in' : 'Nothing plugged in';
   }
 
+  /** Every VLAN a port carries, untagged or tagged. */
+  function portVlansOf(x) {
+    const sw = x.detail.sw || {};
+    return (sw.untagged || []).concat(sw.tagged || []);
+  }
+
   /** The VLAN a port is in, in words: "Access 10", "Trunk 998 + 3", "Routed". */
   function vlanWords(x) {
     const sw = x.detail.sw || {};
@@ -223,7 +229,7 @@
       arptrust: { cols: ['Trusted Interface'] },
       ipsgport: { cols: ['IP Source Guard', 'DHCP Snooping Trusted Interface'] },
       dot1x: { cols: ['Current Port Control', 'Administrative Port Control', 'Control Direction', 'RADIUS VLAN Assignment', 'Guest VLAN', 'Open Access', '802.1x Based Authentication', 'MAC Based Authentication', 'Web Based Authentication',
-        'Periodic Reauthentication', 'Reauthentication Period', 'Authenticator State', 'Time Range', 'Maximum WBA Login Attempts', 'WBA Silence Period', 'Max Hosts', 'Quiet Period', 'Resending EAP', 'Max. EAP Requests', 'Supplicant Timeout', 'Server Timeout'] },
+        'Periodic Reauthentication', 'Reauthentication Period', 'Authenticator State', 'Time Range', 'Supplicant', 'Credentials', 'Maximum WBA Login Attempts', 'WBA Silence Period', 'Max Hosts', 'Quiet Period', 'Resending EAP', 'Max. EAP Requests', 'Supplicant Timeout', 'Server Timeout'] },
       dot1xhost: { cols: ['Host Authentication', 'Action on Violation', 'Traps', 'Trap Frequency', 'Number of Violations'], groups: [['', 1], ['Single Host', 4]] },
       storm: { cols: ['State', 'Rate Threshold', 'Trap', 'Shutdown', 'State', 'Type', 'Rate Threshold', 'Trap', 'Shutdown', 'State', 'Rate Threshold', 'Trap', 'Shutdown'],
         groups: [['Unknown Unicast', 4], ['Multicast', 5], ['Broadcast', 4]] },
@@ -386,6 +392,7 @@
           cell((y) => ({ v: D1X_DIRECTION[y.direction] || '—' })), cell((y) => ({ v: D1X_RADIUS_VLAN[y.radiusVlan] || '—' })), enWord(portBitSet(guestHex, x.ifx)), cell((y) => enWord(y.openAccess)),
           has('eapol'), has('mac'), has('web'),
           cell((y) => enWord(y.reauth)), cell((y) => num(y.reauthSec)), cell((y) => ({ v: camelWords(y.state || '') || '—' })), cell((y) => ({ v: y.timeRange ? y.timeRange + (y.timeRangeActive ? ', active' : ', inactive') : '' })),
+          cell((y) => enWord(!!y.credential)), cell((y) => ({ v: y.credential || '', mono: true })),
           cell((y) => num(y.maxLogins, 'Infinite')), cell((y) => num(y.silenceSec, 'Infinite')), cell((y) => num(y.maxHosts, 'Infinite')), cell((y) => num(y.quietSec)), cell((y) => num(y.txSec)), cell((y) => num(y.maxReq)), cell((y) => num(y.suppSec)), cell((y) => num(y.serverSec))];
       }
     }
@@ -412,10 +419,12 @@
     // Opens the same form from the row and from the Edit button.
     const open = (x) => openPortDetail(s, x.detail, { focus: view.focus || view.key });
     mountInto(body, s, p, 'ep:' + view.key, [view.lags === 'only' ? 'LAG' : (view.lags ? 'Interface' : 'Port')].concat(spec.cols, s.target ? [''] : []), list.map((x) => ({
-      key: 'p:' + x.ifx,
+      key: 'p:' + x.ifx, vlans: portVlansOf(x),
       cells: [{ v: x.name, click: { open: () => open(x) } }].concat(epCells(s, view.key, x),
         s.target ? [{ cellNode: actGroup([actBtn('Edit', () => open(x), '', 'Edit ' + x.name)]), sig: 'e' }] : [])
     })), {
+      // The switch's Port to VLAN page: the ports in one VLAN.
+      filter: view.key === 'vlans' ? [{ label: 'VLAN ID', kind: 'select', of: (r) => r.vlans, options: (h.vlans || []).map((v) => String(v.index)) }] : null,
       groups: spec.groups ? [['', 1]].concat(spec.groups, s.target ? [['', 1]] : []) : null,
       editMany: (keys) => {
         const by = new Map(from(epPorts(s)).map((x) => ['p:' + x.ifx, x]));
@@ -484,7 +493,7 @@
     { id: 'linkTrap', label: 'Link Status SNMP Traps', opts: [['1', 'Enable'], ['2', 'Disable']] },
     { id: 'range', label: 'Time Range Name', ranges: true },
     { id: 'autoneg', label: 'Auto Negotiation', opts: [['1', 'Enable'], ['2', 'Disable']] },
-    { id: 'speed', label: 'Administrative Port Speed', opts: [['100', '100M'], ['1000', '1000M'], ['2500', '2.5G'], ['5000', '5G'], ['10', '10G']], live: 'Operational Port Speed' },
+    { id: 'speed', label: 'Administrative Port Speed', opts: [['10m', '10M'], ['100', '100M'], ['1000', '1000M'], ['2500', '2.5G'], ['5000', '5G'], ['10', '10G']], live: 'Operational Port Speed' },
     { id: 'duplex', label: 'Administrative Duplex Mode', opts: [['2', 'Half'], ['3', 'Full']] },
     { id: 'msPref', label: 'Preference Mode', opts: [['2', 'Slave'], ['1', 'Master']] },
     { id: 'backPressure', label: 'Back Pressure', opts: [['1', 'Enable'], ['2', 'Disable']] },
@@ -536,7 +545,11 @@
       fetchIfSettings(s, one.ifx).then((st) => {
         for (const k of PORT_EDIT_IF.concat(PORT_EDIT_LINK)) {
           const f = PORT_EDIT_FIELDS.find((x) => x.id === k);
-          const hit = f.opts.find(([v]) => Number(v) === st[k]);
+          // 10 is 10M on a gigabit port and 10G on a faster one.
+          const ten = k === 'speed' && tenIsMegabits(st.speeds, one.name);
+          const hit = f.opts.find(([v]) => (st[k] === 10 && k === 'speed' ? v === (ten ? '10m' : '10') : Number(v) === st[k]));
+          // Offer only the speeds this port runs at.
+          if (k === 'speed' && st.speeds) for (const o of Array.from(ctl.speed.options || [])) if (o.value && !(o.value === '10m' ? ten : st.speeds.has(Number(o.value)) && !(ten && o.value === '10'))) o.remove();
           if (hit && ctl[k].options && ctl[k].options[0]) ctl[k].options[0].textContent = 'Leave as it is: ' + hit[1];
         }
         if (st.autoneg === 1 && !ctl.autoneg.value) { ctl.speed.disabled = true; ctl.duplex.disabled = true; }
@@ -562,11 +575,15 @@
         let bad;
         if (want.alias != null && (bad = await step('description', snmpSetResult(s, { oid: IFSET.alias.oid + '.' + x.ifx, type: 'OctetString', value: want.alias })))) return bad;
         if (want.admin && (bad = await step('status', apiPost('/api/port/admin', { target: s.target, ifIndex: x.ifx, action: want.admin })))) return bad;
+        if (want.speed === '10m' || want.speed === '10') {
+          const ten = tenIsMegabits((await fetchIfSettings(s, x.ifx, ['caps'])).speeds, x.name);
+          if (ten !== (want.speed === '10m')) return { ok: false, error: 'does not run at ' + (ten ? '10G' : '10M') };
+        }
         // Auto negotiation first: it decides whether a speed and duplex hold.
         for (const k of PORT_EDIT_IF) {
           if (!want[k]) continue;
           const label = PORT_EDIT_FIELDS.find((f) => f.id === k).label.toLowerCase();
-          if ((bad = await step(label, snmpSetResult(s, { oid: IFSET[k].oid + '.' + x.ifx, type: 'Integer', value: Number(want[k]) })))) return bad;
+          if ((bad = await step(label, snmpSetResult(s, { oid: IFSET[k].oid + '.' + x.ifx, type: 'Integer', value: parseInt(want[k], 10) })))) return bad;
         }
         for (const k of PORT_EDIT_LINK) {
           if (!want[k]) continue;
@@ -687,8 +704,11 @@
     { id: 'quietSec', label: 'Quiet period', min: 10, max: 65535, hint: 'sec (Range: 10 - 65535, Default: 60)' },
     { id: 'txSec', label: 'Resending EAP', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' },
     { id: 'maxReq', label: 'Max EAP requests', min: 1, max: 10, hint: '(Range: 1 - 10, Default: 2)' },
+    { id: 'eapRetries', label: 'EAP max retries', min: 1, max: 10, hint: '(Range: 1 - 10, Default: 2)' },
+    { id: 'eapTimeoutSec', label: 'EAP timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' },
     { id: 'suppSec', label: 'Supplicant timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' },
-    { id: 'serverSec', label: 'Server timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' }
+    { id: 'serverSec', label: 'Server timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' },
+    { id: 'heldSec', label: 'Supplicant held timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 60)' }
   ];
   const LLDP_MGMT_OPTS = [{ label: LLDP_MGMT_WORDS.auto, value: 'auto' }, { label: LLDP_MGMT_WORDS.none, value: 'none' }];
   // The picked 802.1X port settings as /api/ports/dot1x takes them.

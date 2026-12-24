@@ -210,12 +210,6 @@ func (r *R) SetIpGroup(p M) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	if strings.Contains(g, ":") {
-		// On 4.1.9.92 the switch makes the row (GET finds it, running shows
-		// "ipv6 mld snooping vlan N static ...") but GETNEXT and GETBULK skip
-		// every IPv6 row of the table, so the app could never list it again.
-		return nil, Fail("IPv6 groups can't be added here: the switch makes them but never lists them over SNMP, so the app could not show or remove them afterwards. Use an IPv4 group such as 239.255.0.250.")
-	}
 	if _, err := r.mcVlanOf(vlan); err != nil {
 		return nil, err
 	}
@@ -227,8 +221,26 @@ func (r *R) SetIpGroup(p M) (M, error) {
 	if err != nil {
 		return nil, err
 	}
+	// On 15 Dec 2026 .253 made an IPv6 group and left it out of every walk;
+	// on 24 Dec it listed one. A group the pages could never show again is
+	// taken back.
+	if out["made"] == true && strings.Contains(g, ":") && !r.mcListed(idx) {
+		_ = r.SetVarbinds(I(mcInet+".8."+idx, RowDestroy))
+		return nil, Fail("The switch made that group but does not list it over SNMP, so the app can't be sure to show or remove it later. The group was removed again.")
+	}
 	out["vlan"], out["group"], out["source"] = vlan, g, src
 	return out, nil
+}
+
+// mcListed says whether a walk of the group table lists the row.
+func (r *R) mcListed(idx string) bool {
+	rows, err := r.WalkColumns(mcInet, []int{8})
+	for _, w := range rows {
+		if err == nil && w.Key == idx {
+			return true
+		}
+	}
+	return false
 }
 
 // RemoveIpGroup removes an IP multicast group (vlan, group, source).

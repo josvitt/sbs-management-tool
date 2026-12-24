@@ -62,8 +62,10 @@ const (
 	// (vlanMappingTunnelNniPortConfigEthTypeValue; DEFVAL 8100, and .253
 	// reads 0 for the default).
 	portEthertype = V + ".48.76.1"
-	lacpSysPrio   = V + ".65.11.0"
-	queueStats    = V + ".233.2.1"
+	// vlanMappingEthType: Global Ethertype Tagging.
+	globalEthertype = V + ".48.74.0"
+	lacpSysPrio     = V + ".65.11.0"
+	queueStats      = V + ".233.2.1"
 )
 
 var portScalars = []KV{
@@ -108,6 +110,7 @@ var portScalars = []KV{
 	{"greenSavedWh", green + ".5.0"},
 	// rlGreenEthMaskLedStatus: the Green Ethernet Properties page's Port LEDs.
 	{"greenLeds", green + ".10.0"},
+	{"globalEthertype", globalEthertype},
 	// rlDot3adAggLacpSystemPriority: the LACP page's system priority.
 	{"lacpSystemPriority", lacpSysPrio},
 }
@@ -776,13 +779,16 @@ func (r *R) ReadPorts() (any, error) {
 		"green": r.greenOf(s, greenRows),
 		"lacp":  M{"systemPriority": Num(s["lacpSystemPriority"]), "ports": lacpL},
 		// VLAN Interface Settings: each port's frame type and ingress filtering.
-		"vlanIf": vlanIfL,
-		"links":  r.readLinks(withLags),
+		"globalEthertype": globalEthertypeOf(s["globalEthertype"]),
+		"vlanIf":          vlanIfL,
+		"links":           r.readLinks(withLags),
 		// The names to pick a port's Time Range from.
 		"timeRanges": r.timeRangeNames(),
 		// VLAN Settings: each VLAN interface's Link Status SNMP Traps.
 		"vlanTraps": r.readVlanTraps(),
 		"dot1x":     r.readDot1xPorts(front),
+		// The names Port Authentication's Supplicant picks from.
+		"credentials": r.credentialNames(),
 	}, nil
 }
 
@@ -925,23 +931,24 @@ func (r *R) readLldpDot1(front []int) map[int]M {
 	return out
 }
 
-// ethertypeOf names an Ethertype Tagging value: "8100" (802.1Q, the
-// default, read 0), "88a8", "9100" or "9200". The switch may hold the hex
-// digits as the number itself (8100) or the Ethertype (0x8100).
+// The Ethertype Tagging choices, by the name the routes use.
+var ethertypes = map[string]int{"8100": 0x8100, "88a8": 0x88a8, "9100": 0x9100, "9200": 0x9200}
+
+// ethertypeOf names an Ethertype Tagging value: "8100" (802.1Q), "88a8",
+// "9100" or "9200", or "global" for an interface that uses the switch-wide
+// setting (0, the default).
 func ethertypeOf(v any) any {
 	if v == nil {
 		return nil
 	}
 	n := int(Number(v))
-	switch n {
-	case 0, 8100, 0x8100:
-		return "8100"
-	case 0x88a8:
-		return "88a8"
-	case 9100, 0x9100:
-		return "9100"
-	case 9200, 0x9200:
-		return "9200"
+	if n == 0 {
+		return "global"
+	}
+	for name, x := range ethertypes {
+		if n == x {
+			return name
+		}
 	}
 	return strconv.FormatInt(int64(n), 16)
 }

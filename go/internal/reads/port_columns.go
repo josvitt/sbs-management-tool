@@ -17,8 +17,14 @@ const (
 	// dot1xPaePortReauthenticate: true signs the port's devices in again
 	// now; it always reads false.
 	dot1xReauthNow = "1.0.8802.1.1.1.1.1.2.1.5"
-	lldpMgmtMode   = V + ".110.1.1.6.1"
-	eeeLldp        = V + ".149.3.1"
+	// The port as a supplicant: the credential it signs in to the switch
+	// above it with, and its own timers. The two of the IEEE table are the
+	// page's EAP Max Retries and Supplicant Held Timeout by their defaults
+	// (2 and 60), which no other object of the port has.
+	dot1xSuppCfg = V + ".95.34.1"
+	dot1xSuppPae = "1.3.111.2.802.1.1.15.1.4.1.1"
+	lldpMgmtMode = V + ".110.1.1.6.1"
+	eeeLldp      = V + ".149.3.1"
 )
 
 var (
@@ -88,6 +94,13 @@ func (r *R) readDot1xPorts(front []int) L {
 	for _, w := range orEmpty(r.GetRows(swIf, []int{31, 33, 35, 36}, Keys(front))) {
 		host[w.Index[0]] = w.Cols
 	}
+	supp, suppPae := map[int]map[int]any{}, map[int]map[int]any{}
+	for _, w := range orEmpty(r.GetRows(dot1xSuppCfg, []int{1, 2}, Keys(front))) {
+		supp[w.Index[0]] = w.Cols
+	}
+	for _, w := range orEmpty(r.GetRows(dot1xSuppPae, []int{4, 5}, Keys(front))) {
+		suppPae[w.Index[0]] = w.Cols
+	}
 	out := L{}
 	for _, w := range orEmpty(r.GetRows(dot1xPortCfg, []int{2, 4, 5, 6, 7, 8, 9, 11, 14}, Keys(front))) {
 		p := w.Index[0]
@@ -98,6 +111,7 @@ func (r *R) readDot1xPorts(front []int) L {
 			"timeRange": textOrNil(w.Cols[4]), "timeRangeActive": Truth(w.Cols[5]),
 			"maxLogins": Num(w.Cols[8]), "silenceSec": Num(w.Cols[9]), "maxHosts": Num(w.Cols[7]),
 			"quietSec": Num(a[7]), "txSec": Num(a[8]), "maxReq": Num(a[11]), "suppSec": Num(a[9]), "serverSec": Num(a[10]),
+			"credential": Text(supp[p][1]), "eapTimeoutSec": Num(supp[p][2]), "eapRetries": Num(suppPae[p][5]), "heldSec": Num(suppPae[p][4]),
 			"violation": Named(lockAction, h[31]), "violationTrap": Truth(h[33]), "violationTrapSec": Num(h[36]), "violations": Num(h[35]),
 		})
 	}
@@ -151,27 +165,7 @@ func (r *R) SetDot1xPort(p M) (M, error) {
 			}
 		}
 	}
-	again := Truthy(p["reauthNow"])
-	if again && len(p) == 2 {
-		if err := r.SetVarbinds(I(dot1xReauthNow+at, 1)); err != nil {
-			return nil, err
-		}
-		return M{"ifIndex": ifx, "via": "one SET", "refused": L{}}, nil
-	}
-	// Time Range: the port authenticates only inside it; empty for none.
-	if v, ok := p["timeRange"]; ok {
-		name := strings.TrimSpace(jsOrEmpty(v))
-		if name != "" && r.timeRangeNamed(name) == nil {
-			return nil, Fail("There is no time range named " + name + ".")
-		}
-		if err := r.SetVarbinds(OCT(rl(4), name)); err != nil {
-			return nil, err
-		}
-		if len(p) == 2 {
-			return M{"ifIndex": ifx, "via": "one SET", "refused": L{}}, nil
-		}
-	}
-	m, err := r.setNumbers(p, []scalarField{
+	fields := []scalarField{
 		{"reauthSec", std(12), 300, 2147483647, "The reauthentication period (seconds)"},
 		{"maxLogins", rl(8), 0, 10, "The maximum WBA login attempts"},
 		{"silenceSec", rl(9), 0, 65535, "The WBA silence period (seconds)"},
@@ -181,8 +175,50 @@ func (r *R) SetDot1xPort(p M) (M, error) {
 		{"maxReq", std(11), 1, 10, "The maximum EAP requests"},
 		{"suppSec", std(9), 1, 65535, "The supplicant timeout (seconds)"},
 		{"serverSec", std(10), 1, 65535, "The server timeout (seconds)"},
+		{"eapRetries", dot1xSuppPae + ".5" + at, 1, 10, "The EAP max retries"},
+		{"eapTimeoutSec", dot1xSuppCfg + ".2" + at, 1, 65535, "The EAP timeout (seconds)"},
+		{"heldSec", dot1xSuppPae + ".4" + at, 1, 65535, "The supplicant held timeout (seconds)"},
 		{"violationTrapSec", sw(36), 1, 1000000, "The trap frequency (seconds)"},
-	}, vbs...)
+	}
+	// The time range and the credential go out before the numbers, so
+	// everything is checked first.
+	if err := checkNumbers(p, fields); err != nil {
+		return nil, err
+	}
+	timeRange := strings.TrimSpace(jsOrEmpty(p["timeRange"]))
+	if timeRange != "" && r.timeRangeNamed(timeRange) == nil {
+		return nil, Fail("There is no time range named " + timeRange + ".")
+	}
+	credential := strings.TrimSpace(jsOrEmpty(p["credential"]))
+	if credential != "" && !r.credentialNamed(credential) {
+		return nil, Fail("There is no credential named " + credential + ".")
+	}
+	again := Truthy(p["reauthNow"])
+	if again && len(p) == 2 {
+		if err := r.SetVarbinds(I(dot1xReauthNow+at, 1)); err != nil {
+			return nil, err
+		}
+		return M{"ifIndex": ifx, "via": "one SET", "refused": L{}}, nil
+	}
+	// Time Range: the port authenticates only inside it; empty for none.
+	if _, ok := p["timeRange"]; ok {
+		if err := r.SetVarbinds(OCT(rl(4), timeRange)); err != nil {
+			return nil, err
+		}
+		if len(p) == 2 {
+			return M{"ifIndex": ifx, "via": "one SET", "refused": L{}}, nil
+		}
+	}
+	// Supplicant: the port signs in with this credential; empty for off.
+	if _, ok := p["credential"]; ok {
+		if err := r.setPortCredential(ifx, credential); err != nil {
+			return nil, err
+		}
+		if len(p) == 2 {
+			return M{"ifIndex": ifx, "via": "one SET", "refused": L{}}, nil
+		}
+	}
+	m, err := r.setNumbers(p, fields, vbs...)
 	if err != nil {
 		return nil, err
 	}
@@ -193,6 +229,38 @@ func (r *R) SetDot1xPort(p M) (M, error) {
 	}
 	m["ifIndex"] = ifx
 	return m, nil
+}
+
+// credentialNames are the Supplicant Credentials' names.
+func (r *R) credentialNames() L {
+	out := L{}
+	rows, _ := r.WalkColumns(suppActive, []int{2})
+	for _, w := range rows {
+		if name, _, ok := lenString(w.Index, 0); ok {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func (r *R) credentialNamed(name string) bool {
+	for _, x := range r.credentialNames() {
+		if x == name {
+			return true
+		}
+	}
+	return false
+}
+
+// setPortCredential makes a port sign in to the switch above it with a
+// credential of the Supplicant Credentials page, or with none.
+func (r *R) setPortCredential(ifx int, name string) error {
+	oid := dot1xSuppCfg + ".1." + strconv.Itoa(ifx)
+	was := Text(r.valueOf(oid))
+	_, err := r.TryForms([]Form{{"the credential's name", [][]SetVBAlias{{OCT(oid, name)}}}}, func() (bool, error) {
+		return Text(r.valueOf(oid)) == name, nil
+	}, r.UndoPDU(OCT(oid, was)), false)
+	return err
 }
 
 // SetLldpPortExtras is LLDP Port Settings' SNMP Notification and its

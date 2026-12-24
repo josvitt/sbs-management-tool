@@ -175,7 +175,9 @@ func (r *R) StartTrace(p M) (M, error) {
 	vbs := []SetVBAlias{I(traceCtlOid(3, test), h.kind), OCT(traceCtlOid(4, test), h.bytes),
 		G(traceCtlOid(7, test), wait), G(traceCtlOid(8, test), 3), G(traceCtlOid(10, test), hops)}
 	if src != nil {
-		vbs = append(vbs, I(traceCtlOid(14, test), srcKind), OCT(traceCtlOid(15, test), src))
+		// traceRouteCtlSourceAddressType and SourceAddress. 14 and 15 are the
+		// interface and other options, where .253 took them and used no source.
+		vbs = append(vbs, I(traceCtlOid(12, test), srcKind), OCT(traceCtlOid(13, test), src))
 	}
 	vbs = append(vbs, I(traceCtlOid(21, test), 1), I(status, RowCreateAndGo))
 	tried, err := r.TryForms([]Form{{Name: "every option, enabled and createAndGo in one PDU", Steps: [][]SetVBAlias{vbs}}},

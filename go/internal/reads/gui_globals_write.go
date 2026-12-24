@@ -66,7 +66,18 @@ type scalarField struct {
 // unsignedCol says whether a number is Unsigned32 in the MIB: the switch
 // refuses an INTEGER there with wrongType (.253, 23 December 2026).
 func unsignedCol(oid string) bool {
-	return strings.HasPrefix(oid, dot1xAuthCfg+".") || strings.HasPrefix(oid, dot1xPortCfg+".7.")
+	return strings.HasPrefix(oid, dot1xAuthCfg+".") || strings.HasPrefix(oid, dot1xPortCfg+".7.") || strings.HasPrefix(oid, dot1xSuppPae+".")
+}
+
+// checkNumbers refuses what setNumbers would, before anything is sent: for a
+// change that writes something else first.
+func checkNumbers(p M, fields []scalarField) error {
+	for _, f := range fields {
+		if _, _, err := numberIn(p, f.key, f.lo, f.hi, f.what); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *R) setNumbers(p M, fields []scalarField, extra ...SetVBAlias) (M, error) {

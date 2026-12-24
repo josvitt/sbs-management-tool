@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Cisco Plug and Play settings (the switch's Administration > PNP > PNP
@@ -255,5 +256,61 @@ func (r *R) SetPnp(b map[string]any) (M, error) {
 	}
 	out := tr.M()
 	out["setting"] = setting
+	return out, nil
+}
+
+// rlPNPResume (CISCOSB-pnp-MIB): "take out immediately the PnP agent from
+// waiting state", which rlPNPState has two of: discoveryWait(2) and
+// sessionWait(4). While it was looking for its server .253 refused it
+// (commitFailed, 9 Dec 2026).
+const (
+	pnpResumeOID = "1.3.6.1.4.1.9.6.1.101.234.2.0"
+	pnpStateOID  = "1.3.6.1.4.1.9.6.1.101.234.4.0"
+	pnpTimerOID  = "1.3.6.1.4.1.9.6.1.101.234.5.0"
+)
+
+// ResumePnp is the PNP Session page's Resume: Plug and Play stops waiting
+// and looks for, or talks to, its server at once. The switch takes it only
+// while Plug and Play waits, so it is asked only then.
+func (r *R) ResumePnp() (M, error) {
+	read := func() (state int, timer float64, err error) {
+		vbs, err := r.GetChunk([]string{pnpStateOID, pnpTimerOID})
+		if err != nil {
+			return 0, 0, err
+		}
+		if len(vbs) < 2 || vbs[0].IsErr() {
+			return 0, 0, Fail("The switch does not say what Plug and Play is doing.")
+		}
+		return int(Number(vbs[0].Value)), nanZero(Number(vbs[1].Value)), nil
+	}
+	was, left, err := read()
+	if err != nil {
+		return nil, err
+	}
+	if was != 2 && was != 4 {
+		return nil, Fail("Plug and Play must be waiting to be resumed. It is " + pnpStateNames[was] + " now.")
+	}
+	now := was
+	t, err := r.TryForms([]Form{{"resume on (1)", [][]SetVBAlias{{I(pnpResumeOID, 1)}}}}, func() (bool, error) {
+		for i := 0; ; i++ {
+			st, timer, err := read()
+			if err != nil {
+				return false, err
+			}
+			// Another state, or a new wait that began after the resume.
+			if now = st; st != was || timer > left {
+				return true, nil
+			}
+			if i == 7 {
+				return false, nil
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+	}, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	out := t.M()
+	out["was"], out["state"] = pnpStateNames[was], pnpStateNames[now]
 	return out, nil
 }

@@ -231,20 +231,22 @@
     }
     thead.appendChild(htr); t.appendChild(thead);
     const tb = el('tbody'); t.appendChild(tb);
-    // The switch's way with a table (05-table-tools.js): a filter by interface
-    // type above it, and one set of buttons for the row chosen.
+    // The switch's way with a table (05-table-tools.js): a filter above
+    // it (opts.filter names its fields), and one set of buttons for the row chosen.
     const store = opts.store || {};
-    const filter = opts.tools ? ifaceFilter(cols, rows, store, () => { page = 0; syncRows(); renderControls(); }) : null;
+    const filter = opts.tools ? tableFilter(cols, rows, opts.filter, store, () => { page = 0; syncRows(); renderControls(); }) : null;
     if (filter) wrap.appendChild(filter.node);
-    const tools = opts.tools ? tableTools({ wrap, tb, htr, gtr, rows: () => allRows, editMany: opts.editMany }) : null;
+    let editMany = opts.editMany;   // each paint brings one that knows the values it painted
+    const tools = opts.tools ? tableTools({ wrap, tb, htr, gtr, rows: () => allRows, editMany: opts.editMany && ((keys) => editMany(keys)) }) : null;
     wrap._tools = tools;
     const lead = () => (tools && tools.on ? 1 : 0);
     const controls = el('div', 'kt-controls');   // pager / show-all live here
-    wrap.appendChild(t); wrap.appendChild(controls);
+    const none = el('div', 'card-sub', 'No row matches the filter.'); none.hidden = true;
+    wrap.appendChild(t); wrap.appendChild(none); wrap.appendChild(controls);
     // Legacy snmpTable exposed these for editor-row anchoring; keep them.
     wrap._tbody = tb; wrap._colspan = cols.length;
 
-    let everyRow = rows.slice();  // before the interface type filter
+    let everyRow = rows.slice();  // before the filter
     let allRows = rows.slice();   // the full logical row set (reconcile replaces it)
     // A list repainted whole (Events) keeps its page: it passes the page it
     // was on and hears of each move.
@@ -327,6 +329,8 @@
     // new, remove gone, reorder. The engine's core.
     const syncRows = () => {
       allRows = filter ? everyRow.filter(filter.keep) : everyRow;
+      if (filter) filter.node.hidden = !everyRow.length;
+      none.hidden = !(filter && filter.active() && everyRow.length && !allRows.length);
       const slice = visibleSlice();
       const existing = new Map();
       for (const tr of Array.from(tb.children)) { if (tr._ktKey !== undefined) existing.set(tr._ktKey, tr); }
@@ -354,8 +358,10 @@
     renderControls();
 
     // Public reconcile: swap in a fresh full row set and re-render.
-    function reconcile(newRows) {
+    function reconcile(newRows, now) {
+      if (now && now.editMany) editMany = now.editMany;
       everyRow = newRows.slice();
+      if (filter) filter.offer(everyRow);
       allRows = filter ? everyRow.filter(filter.keep) : everyRow;
       if (pageSize > 0) { const pc = Math.max(1, Math.ceil(allRows.length / pageSize)); if (page > pc - 1) page = pc - 1; }
       syncRows();
@@ -388,7 +394,7 @@
       // change - signal a full repaint rather than an in-place patch.
       if (!mounted || (p._kt[id].cols || 0) !== cols.length) s._ktStructural = true;
       if (mounted && (p._kt[id].cols || 0) === cols.length) {
-        p._kt[id].reconcile(rows);
+        p._kt[id].reconcile(rows, opts);
         return p._kt[id].node;
       }
     }

@@ -698,7 +698,8 @@
   // screen reader: a title tooltip is never seen on touch or keyboard, so a
   // risk that matters (shutting the port this PC reaches the switch through)
   // must be visible text. An explained confirm stays armed longer, so there is
-  // time to read it.
+  // time to read it. A control that changes what the second tap would do calls
+  // btn._disarm(), so the button never does something else than it says.
   function withConfirm(btn, run, opts) {
     opts = opts || {};
     // A form's own button is always Apply (applyActions).
@@ -714,6 +715,7 @@
       btn.textContent = label;
       if (btn._explainEl) { btn._explainEl.remove(); btn._explainEl = null; }
     };
+    btn._disarm = () => { if (btn._armed) disarm(); };
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (!btn._armed && opts.when && !opts.when()) { run(e); return; }
@@ -759,6 +761,15 @@
     withConfirm(b, (e) => onClick(e), b._sure);
     return b;
   }
+  // A table action for every row ticked (Unlock), done at the first tap: the
+  // table's button runs it for each row in turn. run returns what
+  // runButtonAction does, as a Delete's does.
+  function actBtnEach(label, run, title) {
+    const b = actBtn(label, run, null, title);
+    b.dataset.act = label;
+    b._sure = { label, run, oneTap: true };
+    return b;
+  }
   // A right-aligned group of row-action buttons, as a DOM node for a table cell.
   function actGroup(buttons) {
     const g = el('span', 'tbl-acts');
@@ -784,6 +795,8 @@
     if (v >= 1024) return (v / 1024).toFixed(0) + ' KB';
     return v + ' B';
   }
+  /** A size the switch gives in KB (its flash and its USB drive). */
+  const fmtKB = (n) => fmtBytes(Number(n) * 1024);
   function download(name, text) {
     const blob = new Blob([text], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);

@@ -129,6 +129,31 @@
     return t;
   }
 
+  /**
+   * The switch's PNP Session page: what Plug and Play is doing, how it
+   * reaches its server, and Resume, which ends a wait at once. The switch
+   * takes Resume only while Plug and Play waits, so it is greyed otherwise.
+   */
+  function paintPnpSession(s, body, p, pnp, sub) {
+    sub('PNP Session', 'What Cisco Plug and Play is doing now. While it waits, Resume makes it try at once.');
+    const tr = pnp.transport || {}, u = pnp.user || {};
+    const waiting = pnp.on !== false && /^waiting/.test(pnp.state || '');
+    const btn = actBtn('Resume', (e) => panelWrite('system', e.currentTarget, s, '/api/system/pnp/resume', {}, 'Resume Plug and Play'), 'primary',
+      waiting ? 'Stop waiting and try now' : 'Only while Plug and Play is waiting');
+    btn.disabled = !waiting;
+    const from = 'From DHCP option 43';
+    mountSettings(body, s, p, 'system:pnpsession', [
+      settingRow('resume', 'Resume', waiting ? 'Ends the wait: the switch tries its Plug and Play server now.' : 'Can be used only while Plug and Play is waiting to try again.', { cellNode: btn, sig: 'resume:' + waiting }),
+      settingRow('admin', 'Administrative status', 'Whether Plug and Play is turned on, on PNP Settings.', { v: pnp.on == null ? 'Not reported' : (pnp.on ? 'Enabled' : 'Disabled') }),
+      settingRow('oper', 'Operational status', 'Whether it is running.', { v: !pnp.state ? 'Not reported' : (pnp.state === 'off' ? 'Disabled' : (pnp.state === 'not ready' ? 'Not ready' + (pnp.notReady ? ': ' + pnp.notReady : '') : 'Enabled')) }),
+      settingRow('agent', 'PNP agent state', 'The step it is at.', { v: (sentenceCase(pnp.state) || 'Not reported') + (pnp.nextTrySec != null ? ', next try in ' + durWords(pnp.nextTrySec) : '') }),
+      settingRow('proto', 'Transport protocol', 'How it reaches its server.', { v: tr.manual ? String(tr.protocol || '').toUpperCase() : from }),
+      settingRow('tcp', 'TCP port', 'The server’s port.', { v: tr.manual ? String(tr.port) : from, mono: !!tr.manual }),
+      settingRow('srv', 'Server IP address', 'The server’s address or name.', { v: (tr.manual ? tr.server : pnp.server) || 'None yet', mono: !!(tr.manual ? tr.server : pnp.server) }),
+      settingRow('usr', 'Username', 'The user name it gives its server.', { v: u.manual ? u.name : from })
+    ]);
+  }
+
   // "HTTPS to pnp.example.com, port 8443", or where it comes from by default.
   function pnpTransportWords(tr) {
     if (!tr.manual) return 'From DHCP option 43';
@@ -206,15 +231,16 @@
     } };
   }
 
-  // A password box with a Show button; returns { row, input }.
+  // A password box with a Show button; returns { row, input, show(on) }.
   function passwordBox(placeholder) {
     const input = el('input'); input.type = 'password'; input.autocomplete = 'new-password';
     if (placeholder) input.placeholder = placeholder;
     const row = el('div', 'key-row');
     const show = el('button', 'btn btn-small', 'Show'); show.type = 'button';
-    show.addEventListener('click', () => { const shown = input.type === 'text'; input.type = shown ? 'password' : 'text'; show.textContent = shown ? 'Show' : 'Hide'; });
+    const set = (on) => { input.type = on ? 'text' : 'password'; show.textContent = on ? 'Hide' : 'Show'; };
+    show.addEventListener('click', () => set(input.type !== 'text'));
     row.appendChild(input); row.appendChild(show);
-    return { row, input };
+    return { row, input, show: set };
   }
 
   // Both boxes filled and the same, else a toast saying which.
@@ -301,29 +327,27 @@
   // Add a local user: name, password twice, privilege.
   function addUserRow(s, body) {
     const name = textInput('', ''); name.size = 20; name.maxLength = 20; name.autocomplete = 'off'; name.setAttribute('aria-label', 'User name');
-    const pw = passwordBox('');
-    const again = passwordBox('');
+    const pw = passwordFields(s, () => name.value.trim());
+    name.addEventListener('input', pw.paint);
     const priv = choicePick(PRIVILEGES, '1', 'User level');
-    addDialog(s, body, 'Add user account', [['User name', name, '(1 to 20 characters)'], ['Password', pw.row], ['Confirm password', again.row], ['User level', priv.node]], (btn) => {
+    addDialog(s, body, 'Add user account', [['User name', name, '(1 to 20 characters)'], ...pw.rows, ['User level', priv.node]], (btn) => {
       if (!name.value.trim()) { toast('Enter a user name.', 'error'); return; }
-      if (!passwordsMatch(pw.input, again.input)) return;
+      if (!passwordsMatch(pw.input, pw.again)) return;
       panelWrite('system', btn, s, '/api/system/user/add',
-        { name: name.value.trim(), password: pw.input.value, privilege: Number(priv.value()) }, 'Add user');
-    }, { warn: cleartextWarning(s) });
+        { name: name.value.trim(), password: pw.input.value, privilege: Number(priv.value()) }, 'Add user', pw.reset);
+    }, { warn: cleartextWarning(s), onOpen: () => { name.value = ''; pw.reset(); } });
   }
 
   // Edit a user: a new password, a level, or both. The only admin keeps its level.
   function openUserEdit(s, u, only) {
-    const pw = passwordBox(''), again = passwordBox('');
-    pw.input.placeholder = '(unchanged)';
+    const pw = passwordFields(s, () => u.name, true);
     const priv = choicePick(PRIVILEGES, String(u.privilege), 'User level');
     if (only) for (const b of priv.node.querySelectorAll('input')) b.disabled = true;
-    fieldsDialog(s, 'Edit user account', [['User name', el('span', 'mono', u.name)],
-      ['Password', pw.row, passwordRulesWords(((s._system.data || {}).users || {}).rules)], ['Confirm password', again.row],
+    fieldsDialog(s, 'Edit user account', [['User name', el('span', 'mono', u.name)], ...pw.rows,
       ['User level', priv.node, only ? 'The only admin keeps its level.' : null]], (btn) => {
       const steps = [];
-      if (pw.input.value || again.input.value) {
-        if (!passwordsMatch(pw.input, again.input)) return;
+      if (pw.input.value || pw.again.value) {
+        if (!passwordsMatch(pw.input, pw.again)) return;
         steps.push(['/api/system/user/password', { name: u.name, password: pw.input.value }]);
       }
       if (!only && Number(priv.value()) !== u.privilege) steps.push(['/api/system/user/privilege', { name: u.name, privilege: Number(priv.value()) }]);
@@ -497,10 +521,8 @@
 
     // ---- SNTP Unicast (the switch's SNTP Unicast page) ----
     if (!s._ktReconcile) {
-      const restore = el('button', 'btn head-btn', 'Restore default servers'); restore.type = 'button';
-      withConfirm(restore, (e) => panelWrite('system', e.currentTarget, s, '/api/system/sntp/restore-defaults', {}, 'Restore the default time servers'),
-        { label: 'Restore default servers', danger: true, confirmText: 'Tap again to restore',
-          explain: 'Removes every time server added by hand and puts back the switch’s own.' });
+      const restore = restoreBtn('Restore default servers', 'Removes every time server added by hand and puts back the switch’s own.',
+        (e) => panelWrite('system', e.currentTarget, s, '/api/system/sntp/restore-defaults', {}, 'Restore the default time servers'));
       sub('SNTP Unicast', '');
       p._sntpRestore = restore;
     }
@@ -747,6 +769,7 @@
       }
       mountSettings(body, s, p, 'system:pnp', rows);
       if (pnpOff && !s._ktReconcile) body.appendChild(offNote('Turn on Plug and Play to set its transport, user and timers', pnpKept));
+      paintPnpSession(s, body, p, pnp, sub);
     }
 
     // ---- Management access list rules ----
@@ -758,17 +781,17 @@
       mountInto(body, s, p, 'system:mgmtacl', ['Access profile name', 'Priority', 'Management method', 'Action', 'Interface', 'Source IP address', 'Prefix length', ''], rules.map((r) => {
         const inUse = !!acl.enabled && acl.active === r.list;
         return {
-          key: 'mng:' + r.list + ':' + r.priority,
+          key: 'mng:' + r.list + ':' + r.priority, list: r.list,
           cells: [{ v: r.list + (inUse ? ' (in use)' : ''), mono: true }, { v: String(r.priority), mono: true },
             { v: r.service === 'any' ? 'Any' : r.service.toUpperCase() },
             { pill: r.action === 'deny' ? 'crit' : 'good', v: sentenceCase(r.action) },
-            { v: r.portIfIndex ? portNameOf(s, r.portIfIndex) : 'Any', mono: !!r.portIfIndex },
+            { v: ruleIface(r) ? ruleIfaceName(s, ruleIface(r)) : 'Any', mono: !!ruleIface(r) },
             { v: r.address || 'Any address', mono: !!r.address }, { v: r.address && r.prefix != null ? String(r.prefix) : '', mono: true },
             r.list === 'console-only' ? { v: 'The switch’s own list' }
-              : { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
-                '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove profile rule'), 'danger', 'Remove this rule')]), sig: 'del' }]
+              : { cellNode: actGroup([actBtn('Edit', () => editMgmtRule(s, r), '', 'Change this rule'), actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
+                '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove profile rule'), 'danger', 'Remove this rule')]), sig: 'del:' + JSON.stringify(r) }]
         };
-      }));
+      }), { filter: [{ label: 'Access Profile Name', kind: 'select', of: (r) => r.list }] });
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No access profile is set up.'));
     if (!s._ktReconcile) addMgmtRuleRow(s, body, lists);
   }
@@ -787,29 +810,96 @@
       v ? 'Put ' + v + ' in use' : 'Turn the access profile off'), 'Active access profile'), sig: 'acl:' + current + ':' + names.join(',') };
   }
 
-  // The physical ports, for a rule tied to one port.
-  function mgmtPortOptions(s) {
-    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 1000).sort((x, y) => x - y);
-    return [{ label: 'Any port', value: '0' }].concat(ports.map((i) => ({ label: portNameOf(s, i), value: String(i) })));
+  /**
+   * Applies to interface, as the switch's rule pages ask for it: All, or a
+   * port, any port channel (used or not) or a VLAN. now: the ifIndex the
+   * rule has, 0 for All. Returns { node, value() } - the ifIndex, 0 for All,
+   * or null with nothing to pick.
+   */
+  function ruleIfacePick(s, now) {
+    now = Number(now) || 0;
+    const kindOf = (i) => (!i ? 'all' : i >= 100000 ? 'vlan' : isLagIfx(i) ? 'lag' : 'port');
+    const opts = {
+      port: portLagOptions(s).filter((o) => !isLagIfx(o.value)),
+      lag: lagIfxs(s).map((i) => ({ label: portNameOf(s, i), value: String(i) })),
+      vlan: ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((v) => v > 0).sort((x, y) => x - y)
+        .map((v) => ({ label: 'VLAN ' + vlanLabel(s, v), value: String(99999 + v) }))
+    };
+    if (now && !opts[kindOf(now)].some((o) => Number(o.value) === now)) opts[kindOf(now)].push({ label: ruleIfaceName(s, now), value: String(now) });
+    const kind = choicePick([{ label: 'All', value: 'all' }, { label: 'Port', value: 'port' }, { label: 'LAG', value: 'lag' }, { label: 'VLAN', value: 'vlan' }], kindOf(now), 'Applies to interface');
+    const sels = {};
+    for (const [k, word] of [['port', 'Port'], ['lag', 'LAG'], ['vlan', 'VLAN']]) {
+      sels[k] = selectInput(opts[k], String(now)); sels[k].setAttribute('aria-label', word);
+      kind.node.appendChild(sels[k]);
+    }
+    const sync = () => { for (const k of Object.keys(sels)) sels[k].hidden = kind.value() !== k; };
+    kind.onChange(sync); sync();
+    return { node: kind.node, value: () => (kind.value() === 'all' ? 0 : Number(sels[kind.value()].value) || null) };
   }
 
-  // Add a management access rule: list, action, service, address, port.
-  function addMgmtRuleRow(s, body, lists, label) {
-    const list = textInput(lists.filter((n) => n !== 'console-only')[0] || '', ''); list.size = 20; list.maxLength = 32; list.autocomplete = 'off'; list.setAttribute('aria-label', 'Access profile name');
-    const action = choicePick([{ label: 'Permit', value: 'permit' }, { label: 'Deny', value: 'deny' }], 'permit', 'Action');
-    const service = choicePick([['any', 'All'], ['telnet', 'Telnet'], ['ssh', 'Secure Telnet (SSH)'], ['http', 'HTTP'], ['https', 'Secure HTTP (HTTPS)'], ['snmp', 'SNMP']].map(([value, label]) => ({ label, value })), 'any', 'Management method');
-    const addr = textInput('', '192.0.2.0/24'); addr.size = 22; addr.autocomplete = 'off'; addr.setAttribute('aria-label', 'Source IP address, user defined');
-    const from = choicePick([{ label: 'All', value: 'all' }, { label: 'User Defined', value: 'user' }], 'all', 'Applies to source IP address');
+  /** A rule's interface by name: a port, a port channel or a VLAN. */
+  const ruleIfaceName = (s, ifx) => (Number(ifx) >= 100000 ? 'VLAN ' + (Number(ifx) - 99999) : portNameOf(s, ifx));
+  const ruleIface = (r) => Number(r.portIfIndex) || Number(r.ifIndex) || 0;
+
+  /**
+   * The fields of a profile rule, for Add and Edit: { fields, read() }.
+   * r: the rule to change, none for a new one. read() gives { list, rule }
+   * or { error }.
+   */
+  function mgmtRuleFields(s, r, lists) {
+    const list = textInput(r ? r.list : lists.filter((n) => n !== 'console-only')[0] || '', ''); list.size = 20; list.maxLength = 32; list.autocomplete = 'off'; list.setAttribute('aria-label', 'Access profile name');
+    if (r) list.disabled = true;
+    const rulesOf = (n) => (((((s._system || {}).data || {}).access || {}).mgmtAcl || {}).rules || []).filter((x) => x.list === n);
+    const prio = numberBox(r ? r.priority : '', 1, 65535, 'Rule priority');
+    const free = () => { prio.placeholder = String(Math.max(0, ...rulesOf(list.value.trim()).map((x) => Number(x.priority))) + 1); };
+    if (!r) { list.addEventListener('input', free); free(); }
+    const action = choicePick([{ label: 'Permit', value: 'permit' }, { label: 'Deny', value: 'deny' }], r ? r.action : 'permit', 'Action');
+    const service = choicePick([['any', 'All'], ['telnet', 'Telnet'], ['ssh', 'Secure Telnet (SSH)'], ['http', 'HTTP'], ['https', 'Secure HTTP (HTTPS)'], ['snmp', 'SNMP']].map(([value, label]) => ({ label, value })), r ? r.service : 'any', 'Management method');
+    const addr = textInput(r && r.address ? r.address + (r.prefix != null ? '/' + r.prefix : '') : '', '192.0.2.0/24'); addr.size = 22; addr.autocomplete = 'off'; addr.setAttribute('aria-label', 'Source IP address, user defined');
+    const from = choicePick([{ label: 'All', value: 'all' }, { label: 'User Defined', value: 'user' }], r && r.address ? 'user' : 'all', 'Applies to source IP address');
     from.node.appendChild(addr);
-    const sync = () => { addr.disabled = from.value() !== 'user'; };
+    const sync = () => { addr.hidden = from.value() !== 'user'; };
     from.onChange(sync); sync();
-    const port = selectInput(mgmtPortOptions(s), '0'); port.setAttribute('aria-label', 'Applies to interface');
-    addDialog(s, body, label || 'Add profile rule', [['Access profile name', list], ['Management method', service.node], ['Action', action.node],
-      ['Applies to interface', port], ['Applies to source IP address', from.node]], (btn) => {
-      if (!list.value.trim()) { toast('Enter an access profile name.', 'error'); return; }
-      if (from.value() === 'user' && !addr.value.trim()) { toast('Enter the source IP address, or choose All.', 'error'); return; }
-      panelWrite('system', btn, s, '/api/system/mgmt-acl/rule/add',
-        { list: list.value.trim(), rule: { action: action.value(), service: service.value(), address: from.value() === 'user' ? addr.value.trim() : '', portIfIndex: Number(port.value) } },
-        'Add profile rule');
-    });
+    const iface = ruleIfacePick(s, r ? ruleIface(r) : 0);
+    return {
+      fields: [['Access profile name', list],
+        ['Rule priority', prio, r ? '1 to 65535. The rule with the lowest number is checked first.' : '1 to 65535, the lowest number checked first. Left empty, the rule goes after the others.'],
+        ['Management method', service.node], ['Action', action.node],
+        ['Applies to interface', iface.node], ['Applies to source IP address', from.node]],
+      read: () => {
+        const name = list.value.trim(), n = prio.value === '' ? null : Number(prio.value);
+        if (!name) return { error: 'Enter an access profile name.' };
+        if ((r && n == null) || !prio.checkValidity()) return { error: 'The rule priority must be a whole number from 1 to 65535.' };
+        if (n != null && rulesOf(name).some((x) => Number(x.priority) === n && !(r && Number(r.priority) === n))) return { error: name + ' already has a rule with priority ' + n + '.' };
+        if (iface.value() == null) return { error: 'Choose the interface, or All.' };
+        if (from.value() === 'user' && !addr.value.trim()) return { error: 'Enter the source IP address, or choose All.' };
+        const rule = { action: action.value(), service: service.value(), address: from.value() === 'user' ? addr.value.trim() : '', portIfIndex: iface.value() };
+        if (n != null) rule.priority = n;
+        return { list: name, rule };
+      }
+    };
+  }
+
+  /** Add profile rule, and Add access profile, which is its first rule. */
+  function addMgmtRuleRow(s, body, lists, label) {
+    if (s._ktReconcile) return;
+    const slot = el('span', 'add-slot');
+    slot.appendChild(headBtn('+ ' + (label || 'Add profile rule'), () => {
+      const f = mgmtRuleFields(s, null, lists);
+      fieldsDialog(s, label || 'Add profile rule', f.fields, (btn) => {
+        const x = f.read();
+        if (x.error) { toast(x.error, 'error'); return; }
+        panelWrite('system', btn, s, '/api/system/mgmt-acl/rule/add', x, 'Add profile rule');
+      }, { tab: 'Add' });
+    }));
+    body.appendChild(slot);
+  }
+
+  function editMgmtRule(s, r) {
+    const f = mgmtRuleFields(s, r, []);
+    fieldsDialog(s, 'Edit profile rule', f.fields, (btn) => {
+      const x = f.read();
+      if (x.error) { toast(x.error, 'error'); return; }
+      panelWrite('system', btn, s, '/api/system/mgmt-acl/rule/set', Object.assign({ priority: r.priority }, x), 'Change profile rule');
+    }, { tab: 'Rule' });
   }

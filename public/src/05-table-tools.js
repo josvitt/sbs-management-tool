@@ -3,7 +3,8 @@
   // web page has them. A row is chosen with the tick box (or radio button)
   // at its start, and Edit, Delete and the rest sit once, beside Add at the
   // table's heading, for the row or rows chosen. A table of every port and
-  // LAG has the page's "Interface Type equals to" filter.
+  // LAG has the page's "Interface Type equals to" filter, and a page can name
+  // more fields to filter by (tableFilter).
   // The rows still build their own actions (actGroup in the last cell);
   // keyedTable (05-keyed-table.js) hands them to the pieces here.
   // =================================================================
@@ -68,7 +69,7 @@
     function start() {
       api.on = true;
       kt.wrap.classList.add('has-tools');
-      multi = !!kt.editMany || kt.rows().some((r) => (rowActsOf(r) || []).some((b) => actLabelOf(b) === 'Delete'));
+      multi = !!kt.editMany || kt.rows().some((r) => (rowActsOf(r) || []).some((b) => actLabelOf(b) === 'Delete' || (b._sure && b._sure.oneTap)));
       const th = el('th', 'tbl-pick-h');
       if (multi) {
         headBox = el('input'); headBox.type = 'checkbox'; headBox.setAttribute('aria-label', 'Choose every row');
@@ -104,7 +105,7 @@
         const b = btns.get(w);
         if (b._busy) continue;
         const acts = sel.map((tr) => actsIn(tr).find((x) => actLabelOf(x) === w));
-        const many = w === 'Delete' || (w === 'Edit' && !!kt.editMany);
+        const many = w === 'Delete' || (w === 'Edit' && !!kt.editMany) || (acts.length > 0 && acts.every((x) => x && x._sure && x._sure.oneTap));
         const ok = sel.length > 0 && acts.every((x) => x && !x.disabled) && (many || sel.length === 1);
         b.disabled = !ok;
         b.title = !sel.length ? 'Choose a row first' : (!acts.every(Boolean) ? 'Not for ' + (sel.length > 1 ? 'every row chosen' : nameOf(sel[0]))
@@ -132,7 +133,7 @@
         b._busy = false;
         sync();
       }, {
-        label: word, when: () => { const x = first(); return !!(x && x.act._sure); },
+        label: word, when: () => { const x = first(); return !!(x && x.act._sure && !x.act._sure.oneTap); },
         get danger() { const x = first(); return !!(x && x.act._sure && x.act._sure.danger); },
         confirmText: () => { const l = acts(); const o = l[0].act._sure; const t = textOf(o.confirmText); return l.length > 1 ? 'Tap again to ' + word.toLowerCase() + ' ' + l.length + ' rows' : (t || tapAgainText(word)); },
         explain: () => { const l = acts(); return l.length === 1 ? textOf(l[0].act._sure.explain) : Array.from(new Set(l.map((x) => textOf(x.act._sure.explain)).filter(Boolean))).join(' '); }
@@ -257,26 +258,106 @@
     return /^[A-Za-z]{2,}\d+$/.test(t) ? 'Port of Unit 1' : '';
   }
 
-  /**
-   * The filter above a table of interfaces, or null when the table is not
-   * one: "Filter: Interface Type equals to [Port of Unit 1] Go". store keeps
-   * the choice across paints; onGo() redraws the rows.
-   */
-  function ifaceFilter(cols, rows, store, onGo) {
+  // The interface type field, or null when the table is not one of interfaces.
+  function ifaceTypeField(cols, rows) {
     const col = cols.findIndex((c) => IFACE_COL.test(c));
     if (col < 0 || rows.length < 12) return null;
-    const typeOf = (r) => { const c = r.cells[col]; return ifaceTypeOf(c && typeof c === 'object' ? c.v : c); };
-    const types = Array.from(new Set(rows.map(typeOf)));
+    const of = (r) => ifaceTypeOf(cellWords(r.cells[col]));
+    const types = Array.from(new Set(rows.map(of)));
     if (types.includes('') || types.length < 2) return null;
     types.sort((a, b) => (a === 'LAG') - (b === 'LAG') || a.localeCompare(b));
-    if (!types.includes(store.type)) store.type = '';
+    return { label: 'Interface Type', kind: 'select', of, options: types };
+  }
+
+  // ---------- the filter above a table ----------
+
+  const cellWords = (c) => { const v = c && typeof c === 'object' && !(c instanceof Node) ? c.v : c; return v == null || v instanceof Node ? '' : String(v).trim(); };
+
+  // How a typed value is checked and compared, by kind.
+  const FILTER_KINDS = {
+    vlan: { same: (x) => x.trim(), bad: (x) => (/^\d+$/.test(x) && +x >= 1 && +x <= 4094 ? '' : 'Enter a VLAN ID from 1 to 4094.') },
+    mac: { same: (x) => x.replace(/[^0-9a-f]/gi, '').toLowerCase(), bad: (x) => (x.replace(/[\s:.-]/g, '').match(/^[0-9a-f]{12}$/i) ? '' : 'Enter a whole MAC address, such as 00:11:22:33:44:55.') },
+    text: { same: (x) => x.trim().toLowerCase(), bad: () => '' },
+    select: { same: (x) => x, bad: () => '' }
+  };
+
+  /**
+   * The filter above a table, as the switch's page has it: "Filter: VLAN ID
+   * equals to [ ] MAC Address equals to [ ] Go, Clear Filter". A blank box or
+   * "Any" leaves that field out; Go applies every field together.
+   * fields: [{ label (the switch's words), kind: 'vlan' | 'mac' | 'text' |
+   * 'select', col (the column heading; label when left out), of(row) (the
+   * value, or every value it counts for, when no column holds it), options (a select's list; the values in
+   * the table when left out) }]. A table of every port and LAG gets the
+   * Interface Type field by itself, first, unless a field names the
+   * interface. Null when there is nothing to filter by.
+   * store keeps the choices across paints; onGo() redraws the rows.
+   */
+  function tableFilter(cols, rows, fields, store, onGo) {
+    const named = (fields || []).some((f) => IFACE_COL.test(f.col || f.label));   // the page filters by the interface itself
+    const byType = named ? null : ifaceTypeField(cols, rows);
+    const list = (byType ? [byType] : []).concat(fields || []);
+    if (!list.length) return null;
+    const on = store.on = store.on || {};        // applied with Go
+    const typed = store.typed = store.typed || {}; // on screen
     const node = el('div', 'tbl-filter');
-    const sel = selectInput([{ value: '', label: 'Any' }].concat(types.map((t) => ({ value: t, label: t }))), store.type || '');
-    sel.setAttribute('aria-label', 'Interface Type equals to');
+    node.setAttribute('role', 'group');
+    node.setAttribute('aria-label', 'Filter');
+    const err = el('div', 'tbl-filter-err');
+    err.setAttribute('role', 'alert');
+    const used = list.map((f, i) => {
+      const at = cols.indexOf(f.col || f.label);
+      const of = f.of || ((r) => cellWords(r.cells[at]));
+      const sel = f.kind === 'select';
+      const input = sel ? el('select') : el('input');
+      input.setAttribute('aria-label', f.label + ' equals to');
+      if (!sel) { input.type = 'text'; input.autocomplete = 'off'; input.spellcheck = false; input.value = typed[f.label] || ''; if (f.kind === 'vlan') input.inputMode = 'numeric'; }
+      input.addEventListener(sel ? 'change' : 'input', () => { typed[f.label] = input.value; });
+      if (!sel) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+      const pair = el('span', 'tbl-filter-pair');
+      pair.appendChild(el('span', 'tbl-filter-lab', (i ? '' : 'Filter: ') + f.label + ' equals to'));
+      pair.appendChild(input);
+      node.appendChild(pair);
+      return { f, of, sel, input, kind: FILTER_KINDS[f.kind] || FILTER_KINDS.text };
+    });
+    const valuesOf = (u, r) => [].concat(u.of(r)).map(String);
     const go = el('button', 'btn head-btn', 'Go'); go.type = 'button';
-    go.addEventListener('click', () => { store.type = sel.value; onGo(); });
-    node.appendChild(el('span', 'tbl-filter-lab', 'Filter: Interface Type equals to'));
-    node.appendChild(sel);
-    node.appendChild(go);
-    return { node, keep: (r) => !store.type || typeOf(r) === store.type };
+    const off = el('button', 'btn head-btn', 'Clear Filter'); off.type = 'button';
+    node.appendChild(go); node.appendChild(off); node.appendChild(err);
+
+    function apply() {
+      const bad = used.find((u) => !u.sel && u.input.value.trim() && u.kind.bad(u.input.value.trim()));
+      err.textContent = bad ? bad.kind.bad(bad.input.value.trim()) : '';
+      for (const u of used) u.input.setAttribute('aria-invalid', String(u === bad));
+      if (bad) { bad.input.focus(); return; }
+      for (const u of used) on[u.f.label] = u.input.value.trim();
+      onGo(); paint();
+    }
+    go.addEventListener('click', apply);
+    off.addEventListener('click', () => {
+      for (const u of used) { u.input.value = ''; typed[u.f.label] = ''; }
+      apply();
+      used[0].input.focus();
+    });
+    const paint = () => { off.disabled = !used.some((u) => on[u.f.label]); };
+
+    /** A fresh set of rows: the lists offer the values the table has now. */
+    function offer(now) {
+      for (const u of used) {
+        if (!u.sel) continue;
+        const have = u.f.options || Array.from(new Set(now.flatMap((r) => valuesOf(u, r)).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+        const keep = [on[u.f.label], typed[u.f.label]].filter((v) => v && !have.includes(v));
+        const opts = [''].concat(have, Array.from(new Set(keep)));
+        const sig = opts.join('\n');
+        if (u.sig !== sig) {
+          u.sig = sig; clear(u.input);
+          for (const v of opts) { const o = el('option', '', v || 'Any'); o.value = v; u.input.appendChild(o); }
+        }
+        u.input.value = typed[u.f.label] || '';
+      }
+    }
+    offer(rows); paint();
+    const active = () => used.some((u) => on[u.f.label]);
+    const keep = (r) => used.every((u) => { const want = on[u.f.label]; return !want || valuesOf(u, r).some((v) => u.kind.same(v) === u.kind.same(want)); });
+    return { node, keep, offer, active };
   }

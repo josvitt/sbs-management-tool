@@ -31,6 +31,9 @@ var (
 	// emptyLog is the "newest row" of a log with none: the switch numbers
 	// rows downward from 2147483647, so every row is newer.
 	emptyLog = 1 << 31
+	// maxHeard is how many syslog messages are remembered: anyone on the
+	// network can send one, from any address and with any mnemonic.
+	maxHeard = 500
 )
 
 // collectorEnvMs is a duration in ms from the environment, or def.
@@ -80,8 +83,27 @@ func (w *logWatch) heard(host, mnemonic string) {
 		return
 	}
 	w.mu.Lock()
-	w.recent[host+"|"+strings.ToUpper(mnemonic)] = time.Now()
-	w.mu.Unlock()
+	defer w.mu.Unlock()
+	key := host + "|" + strings.ToUpper(mnemonic)
+	oldest := w.forgetOld()
+	if _, ok := w.recent[key]; !ok && len(w.recent) >= maxHeard {
+		delete(w.recent, oldest)
+	}
+	w.recent[key] = time.Now()
+}
+
+// forgetOld drops the messages heard longer than heardFor ago and answers
+// the oldest one left. The caller holds the lock.
+func (w *logWatch) forgetOld() (oldest string) {
+	now := time.Now()
+	for k, at := range w.recent {
+		if now.Sub(at) > heardFor {
+			delete(w.recent, k)
+		} else if oldest == "" || at.Before(w.recent[oldest]) {
+			oldest = k
+		}
+	}
+	return oldest
 }
 
 // heardRecently is whether a syslog message of this kind re-read host's
@@ -89,12 +111,7 @@ func (w *logWatch) heard(host, mnemonic string) {
 func (w *logWatch) heardRecently(host, mnemonic string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	now := time.Now()
-	for k, at := range w.recent {
-		if now.Sub(at) > heardFor {
-			delete(w.recent, k)
-		}
-	}
+	w.forgetOld()
 	_, ok := w.recent[host+"|"+strings.ToUpper(mnemonic)]
 	return ok
 }

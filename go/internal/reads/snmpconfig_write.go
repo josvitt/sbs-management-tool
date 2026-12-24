@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf16"
 
@@ -44,6 +45,12 @@ type scStep struct {
 	title    string
 	required bool
 	vbs      []snmpx.SetVB
+	// undo takes the step back when a later one is refused; none for a step
+	// that has nothing to put back.
+	undo []snmpx.SetVB
+	// late and lateUndo, when set, see the step's or the undo's varbinds as
+	// they are about to be sent: some name a number only known then.
+	late, lateUndo func([]snmpx.SetVB) []snmpx.SetVB
 }
 
 func vbOctet(oid string, b []byte) snmpx.SetVB { return snmpx.SetVB{OID: oid, Type: 4, Value: b} }
@@ -242,15 +249,29 @@ func SnmpConfigUnsupported(action string, body map[string]any) bool {
 	case "status-set-apply":
 		return nonPlain(cfg, "oid", "value") || objKeys.MatchString(String(cfg["oid"]))
 	case "community-add-apply", "community-modify-apply":
-		return nonPlain(cfg, "community") || badKey(or(prop(cfg, "access"), "read-only")) || str(cfg, "view")
+		return nonPlain(cfg, "community", "ip", "ipVersion", "ifIndex") || badKey(or(prop(cfg, "access"), "read-only")) ||
+			str(cfg, "view", "group", "station", "type", "by") || nonPlain(key, "index")
+	case "recipient-modify-apply":
+		if nonPlain(key, "index") || nonPlain(cfg, "port", "timeout", "retries") || str(cfg, "filter", "community", "user") ||
+			badKey(or(prop(cfg, "version"), "2c")) || badKey(or(prop(cfg, "level"), "authPriv")) {
+			return true
+		}
+		// What is not sent stays; a number must fit.
+		for _, k := range []string{"timeout", "retries"} {
+			if v := prop(cfg, k); v != Undefined && Truthy(v) && !int32ish(jsRound(jsParseFloat(String(v))*100)) {
+				return true
+			}
+		}
 	case "group-add-apply":
 		return str(cfg, "group") || levelsNeed()
 	case "group-modify-apply":
 		return nonPlain(cfg, "group") || levelsNeed()
-	case "recipient-delete-apply", "community-delete-apply", "user-delete-apply":
+	case "view-add-apply":
+		return str(cfg, "view", "subtree")
+	case "recipient-delete-apply", "community-delete-apply", "user-delete-apply", "view-delete-apply":
 		return nonPlain(key, "index")
 	case "recipient-add-apply":
-		if nonPlain(cfg, "ip", "port", "timeout", "retries") || str(cfg, "community", "user") ||
+		if nonPlain(cfg, "ip", "port", "timeout", "retries", "ipVersion", "ifIndex") || str(cfg, "community", "user", "filter", "by") ||
 			badKey(or(prop(cfg, "version"), "2c")) || badKey(or(prop(cfg, "level"), "authPriv")) {
 			return true
 		}
@@ -263,16 +284,27 @@ func SnmpConfigUnsupported(action string, body map[string]any) bool {
 	return false
 }
 
-// applyPlan runs each step's varbinds as one SET: { ok, log }.
+// applyPlan runs each step's varbinds as one SET: { ok, log }. When the
+// switch refuses a step the change cannot do without, what the steps before
+// it made is taken out again.
 func (b *scBundle) applyPlan(steps []scStep) M {
 	log := L{}
+	var done []scStep
 	for _, st := range steps {
-		err := b.r.SetVarbinds(st.vbs...)
+		vbs := st.vbs
+		if st.late != nil {
+			vbs = st.late(vbs)
+		}
+		err, known := b.set(vbs)
 		if err == nil {
+			done = append(done, st)
 			log = append(log, M{"title": st.title, "ok": true, "detail": "SET accepted"})
 			continue
 		}
 		e := err.Error()
+		if !known { // it may be done: undone with the others
+			done = append(done, st)
+		}
 		if !st.required {
 			log = append(log, M{"title": st.title, "ok": true, "detail": "Skipped (" + e + "). Not required; continuing."})
 			continue
@@ -280,12 +312,77 @@ func (b *scBundle) applyPlan(steps []scStep) M {
 		if noWriteView.MatchString(e) {
 			log = append(log, M{"title": st.title, "ok": false,
 				"detail": "The switch refused it (" + e + "): this SNMP credential may only read. Connect with a read-write credential, one whose group has a write view such as DefaultSuper."})
-			return M{"ok": false, "log": log}
+			return M{"ok": false, "log": append(log, b.undoSteps(done)...)}
 		}
 		log = append(log, M{"title": st.title, "ok": false, "detail": "SET failed: " + e})
-		return M{"ok": false, "log": log}
+		return M{"ok": false, "log": append(log, b.undoSteps(done)...)}
 	}
 	return M{"ok": true, "log": log}
+}
+
+// set sends vbs and goes by what the switch then has where it answers with
+// an error: an answer can be lost with the change made. known is false when
+// the switch does not say.
+func (b *scBundle) set(vbs []snmpx.SetVB) (err error, known bool) {
+	if err = b.r.SetVarbinds(vbs...); err == nil {
+		return nil, true
+	}
+	has, readErr := b.holds(vbs)
+	if readErr != nil {
+		return Fail(err.Error() + " The switch did not say whether it was done"), false
+	}
+	if has {
+		return nil, true
+	}
+	return err, true
+}
+
+// scStatus is the RowStatus column of each table the plans write.
+var scStatus = []string{scTargetAddr + ".9.", scTargetParams + ".7.", scNotify + ".5.", scFilterProfile + ".3.",
+	scCommunity + ".8.", scVacmS2G + ".5.", scVacmAccess + ".9.", scUsmUser + ".13."}
+
+// holds says whether the switch has what vbs would set: each value, a row
+// in use, or a row that is gone.
+func (b *scBundle) holds(vbs []snmpx.SetVB) (bool, error) {
+	oids := make([]string, len(vbs))
+	for i, vb := range vbs {
+		oids[i] = vb.OID
+	}
+	got, err := b.get(oids)
+	if err != nil {
+		return false, err
+	}
+	if len(got) != len(vbs) {
+		return false, nil
+	}
+	for i, vb := range vbs {
+		now := got[i].Value
+		status := slices.ContainsFunc(scStatus, func(p string) bool { return strings.HasPrefix(vb.OID, p) })
+		invalid := strings.HasPrefix(vb.OID, scRndCommV4+".5.") || strings.HasPrefix(vb.OID, scRndCommInet+".6.")
+		switch {
+		case status && String(vb.Value) == "6" || invalid && String(vb.Value) == "2":
+			if now != nil {
+				return false, nil
+			}
+		case now == nil:
+			return false, nil
+		case status:
+			if !valInt(now).is(1) {
+				return false, nil
+			}
+		case vb.Type == 4:
+			if want, ok := vb.Value.([]byte); !ok || !bytes.Equal(valBytes(now), want) {
+				return false, nil
+			}
+		case vb.Type == 6:
+			if valOidStr(now) != String(vb.Value) {
+				return false, nil
+			}
+		case String(now) != String(vb.Value):
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // engineID is the local snmpEngineID, or no bytes.
@@ -350,82 +447,6 @@ func communityViews(r map[string]any) (readV, writeV string) {
 		return chosen, chosen
 	}
 	return chosen, ""
-}
-
-// ---- community add ----
-func (b *scBundle) planAddCommunity(r map[string]any) ([]scStep, error) {
-	name, err := communityName(r)
-	if err != nil {
-		return nil, err
-	}
-	engine := b.engineID()
-	cb := latin1Of(name)
-	z4 := make([]byte, 4)
-	sec := cat([]byte("SNR-"), cb, z4)
-	vGroup := cat([]byte("V_SNR-"), cb, z4)
-	ci := idxStr(cat([]byte("SSNR-"), cb, z4))
-	tag := padTo(cat([]byte("InR-"), cb), 48)
-
-	cvb := []snmpx.SetVB{vbOctet(scCommunity+".2."+ci, cb), vbOctet(scCommunity+".3."+ci, sec)}
-	if len(engine) > 0 {
-		cvb = append(cvb, vbOctet(scCommunity+".4."+ci, engine))
-	}
-	cvb = append(cvb, vbOctet(scCommunity+".6."+ci, tag), vbInt(scCommunity+".7."+ci, 3), vbInt(scCommunity+".8."+ci, 4))
-	steps := []scStep{{title: "Create the community row (snmpCommunityTable)", required: true, vbs: cvb}}
-
-	for _, model := range []int{1, 2} {
-		gi := lenIdx([]int{model}, sec)
-		v := "v1"
-		if model == 2 {
-			v = "v2c"
-		}
-		steps = append(steps, scStep{title: "Map security name to group, SNMP " + v + " (vacmSecurityToGroupTable)", required: true,
-			vbs: []snmpx.SetVB{vbOctet(scVacmS2G+".3."+gi, vGroup), vbInt(scVacmS2G+".4."+gi, 3), vbInt(scVacmS2G+".5."+gi, 4)}})
-	}
-
-	readV, writeV := communityViews(r)
-	ag := idxStr(cat([]byte{byte(len(vGroup))}, vGroup, []byte{0, 2, 1}))
-	acc := []snmpx.SetVB{vbInt(scVacmAccess+".4."+ag, 1), vbOctet(scVacmAccess+".5."+ag, latin1Of(readV))}
-	if writeV != "" {
-		acc = append(acc, vbOctet(scVacmAccess+".6."+ag, latin1Of(writeV)))
-	}
-	acc = append(acc, vbOctet(scVacmAccess+".7."+ag, latin1Of(readV)), vbInt(scVacmAccess+".8."+ag, 3), vbInt(scVacmAccess+".9."+ag, 4))
-	steps = append(steps, scStep{title: "Grant the group its views (vacmAccessTable) — may be read-only on this switch", vbs: acc})
-
-	link := cat([]byte("InR-"), z4, cb)
-	ai := idxStr(link)
-	steps = append(steps, scStep{title: "Allow management stations to poll with this community (snmpTargetAddrTable InR- + mask)", required: true,
-		vbs: []snmpx.SetVB{
-			vbOid(scTargetAddr+".2."+ai, scUDPDomain),
-			vbOctet(scTargetAddr+".3."+ai, []byte{0, 0, 0, 0, 0, 161}),
-			vbInt(scTargetAddr+".4."+ai, 1500),
-			vbInt(scTargetAddr+".5."+ai, 3),
-			vbOctet(scTargetAddr+".6."+ai, padTo(tag, 48)),
-			vbOctet(scTargetAddr+".7."+ai, link),
-			vbInt(scTargetAddr+".8."+ai, 3),
-			vbOctet(scTargetAddrExt+".1."+ai, []byte{0, 0, 0, 0, 0xFF, 0xFF}),
-			vbInt(scTargetAddrExt+".2."+ai, 484),
-			vbInt(scTargetAddr+".9."+ai, 4),
-		}})
-	return steps, nil
-}
-
-// ---- community modify: its access row only ----
-func planModifyCommunity(r map[string]any) ([]scStep, error) {
-	name, err := communityName(r)
-	if err != nil {
-		return nil, err
-	}
-	vGroup := cat([]byte("V_SNR-"), latin1Of(name), make([]byte, 4))
-	readV, writeV := communityViews(r)
-	ag := idxStr(cat([]byte{byte(len(vGroup))}, vGroup, []byte{0, 2, 1}))
-	return []scStep{{title: "Update community access mode and view (vacmAccessTable)", vbs: []snmpx.SetVB{
-		vbInt(scVacmAccess+".4."+ag, 1),
-		vbOctet(scVacmAccess+".5."+ag, latin1Of(readV)),
-		vbOctet(scVacmAccess+".6."+ag, latin1Of(writeV)),
-		vbOctet(scVacmAccess+".7."+ag, latin1Of(readV)),
-		vbInt(scVacmAccess+".8."+ag, 3),
-	}}}, nil
 }
 
 // levelCount is Object.keys(levels).length.
@@ -574,35 +595,32 @@ func ipv4Packed(ip any) ([]byte, error) {
 	return out, nil
 }
 
-// nativeTag: "TR-" + 8 zero bytes + each IP octet as 8 big-endian bytes + the security name.
-func nativeTag(ip, secName []byte) []byte {
-	out := cat([]byte("TR-"), make([]byte, 8))
-	for _, o := range ip {
-		out = append(out, 0, 0, 0, 0, 0, 0, 0, o)
-	}
-	return append(out, secName...)
+// recipientSet is a recipient's settings, but for its address.
+type recipientSet struct {
+	port, mp, sm, level, nt int
+	timeout, retries        int // hundredths of a second, tries; 0 for traps
+	sec, filter             string
 }
 
-func (b *scBundle) planAddRecipient(r map[string]any) ([]scStep, error) {
-	ipBuf, err := ipv4Packed(prop(r, "ip"))
-	if err != nil {
-		return nil, err
-	}
-	ip := idxStr(ipBuf)
+// community says an SNMPv1 or v2c recipient, whose sec is a community.
+func (r recipientSet) community() bool { return r.mp != 3 }
+
+// recipientSetOf reads the settings of a request, but for the filter.
+func recipientSetOf(r map[string]any) (set recipientSet, err error) {
 	port := jsParseInt(String(or(prop(r, "port"), 162.0)))
 	if !(port >= 1 && port <= 65535) {
-		return nil, Fail("UDP port must be 1-65535.")
+		return set, Fail("UDP port must be 1-65535.")
 	}
 	ntype := or(prop(r, "ntype"), "trap")
 	ver := or(prop(r, "version"), "2c")
 	vk, _ := scKeyOf(ver)
 	mpsm, known := addVersions[vk]
 	if !known {
-		return nil, Fail("Unknown SNMP version.")
+		return set, Fail("Unknown SNMP version.")
 	}
 	v1or2 := ver == "1" || ver == "2c"
 	if ntype == "inform" && ver == "1" {
-		return nil, Fail("SNMPv1 cannot send informs. Choose traps or SNMPv2c/v3.")
+		return set, Fail("SNMPv1 cannot send informs. Choose traps or SNMPv2c/v3.")
 	}
 	var secName []byte
 	level := 1
@@ -610,7 +628,7 @@ func (b *scBundle) planAddRecipient(r map[string]any) ([]scStep, error) {
 		c, _ := textOr(prop(r, "community"))
 		secName = latin1Of(c)
 		if len(secName) == 0 {
-			return nil, Fail("Enter the community string the switch should use in notifications.")
+			return set, Fail("Enter the community string the switch should use in notifications.")
 		}
 	} else {
 		u, _ := textOr(prop(r, "user"))
@@ -621,97 +639,202 @@ func (b *scBundle) planAddRecipient(r map[string]any) ([]scStep, error) {
 			level = n
 		}
 		if len(secName) == 0 {
-			return nil, Fail("Enter the SNMPv3 user the switch should use (it must already exist on the switch).")
+			return set, Fail("Enter the SNMPv3 user the switch should use (it must already exist on the switch).")
 		}
 	}
 	timeout, retries := 0, 0
 	if ntype == "inform" {
 		timeout = int(jsRound(jsParseFloat(String(or(prop(r, "timeout"), 15.0))) * 100))
 		retries = int(jsParseInt(String(or(prop(r, "retries"), 3.0))))
+		if !(timeout >= 100 && timeout <= 30000) {
+			return set, Fail("The timeout must be 1 to 300 seconds.")
+		}
+		if !(retries >= 0 && retries <= 255) {
+			return set, Fail("The number of retries must be 0 to 255.")
+		}
 	}
 
-	name := cat([]byte("TR-"), ipBuf)
-	idx := idxStr(name)
-	tag := nativeTag(ipBuf, secName)
-	mp, sm := mpsm[0], mpsm[1]
+	nt := 2
+	if ntype == "trap" {
+		nt = 1
+	}
+	return recipientSet{port: int(port), mp: mpsm[0], sm: mpsm[1], level: level, nt: nt, timeout: timeout, retries: retries, sec: string(secName)}, nil
+}
 
+func (b *scBundle) planAddRecipient(r map[string]any) ([]scPlan, error) {
+	dest, err := b.destOf(r)
+	if err != nil {
+		return nil, err
+	}
+	filter, err := b.filterName(prop(r, "filter"))
+	if err != nil {
+		return nil, err
+	}
+	set, err := recipientSetOf(r)
+	if err != nil {
+		return nil, err
+	}
+	set.filter = filter
+	if err := b.noSuchRecipient(dest, set, ""); err != nil {
+		return nil, err
+	}
+	var plans []scPlan
+	for _, w := range recipientWays(dest, set) {
+		pl, err := b.recipientPlan(w)
+		if err != nil {
+			if len(plans) > 0 {
+				break // the second name is another recipient's
+			}
+			return nil, err
+		}
+		plans = append(plans, pl)
+	}
+	return plans, nil
+}
+
+// noSuchRecipient refuses a second recipient of one kind at one address: the
+// switch's page takes an address once for traps and once for informs, on
+// each of its two pages (SNMPv1 and v2, SNMPv3). but is the row a change is
+// made to.
+func (b *scBundle) noSuchRecipient(dest scDest, set recipientSet, but string) error {
+	for _, row := range tableRows(b.walk(scTargetAddr), scTargetAddr) {
+		ta := valBytes(row.cols[3])
+		if idx := joinIdx(row.idx); idx == but || len(ta) != len(dest.bytes)+2 || !bytes.Equal(ta[:len(dest.bytes)], dest.bytes) {
+			continue
+		}
+		params := rowAt(tableRows(b.walk(scTargetParams), scTargetParams), idxStr(valBytes(row.cols[7])))
+		for _, n := range tableRows(b.walk(scNotify), scNotify) {
+			if !n.has(2) || !containsStr(tagsOf(row.latin1(6)), n.latin1(2)) || !valInt(n.cols[3]).is(float64(set.nt)) ||
+				params != nil && valInt(params.cols[2]).is(3) == set.community() {
+				continue
+			}
+			_, at, _ := readDest(valOidStr(row.cols[2]), ta)
+			what := map[bool]string{true: "SNMPv1/v2 ", false: "SNMPv3 "}[set.community()] + map[int]string{1: "traps", 2: "informs"}[set.nt]
+			return Fail("The switch already sends " + what + " to " + dest.text + " (port " + at + "). Edit or delete that recipient.")
+		}
+	}
+	return nil
+}
+
+// recipientWays is the rows to try for a recipient, named and tagged as the
+// switch's own page and configuration lines do (lab, 24 Dec 2026): I for an
+// inform or T for a trap, 3 for SNMPv3, V6 for an address that is not IPv4,
+// "R-" and the address. An SNMPv3 one ends in its user. Two are not plain:
+// SNMPv1 and v2c traps by IPv6 are TV6R-, and how the switch names SNMPv2
+// informs by IPv6 is not proven, so TV6R-, which it takes, is tried after.
+func recipientWays(dest scDest, set recipientSet) []recipientRows {
+	named := func(way, prefix string) recipientRows {
+		name, sec := cat([]byte(prefix), dest.id), []byte(set.sec)
+		w := recipientRows{recipientSet: set, dest: dest, way: way, name: name, taddr: dest.taddress(set.port), tag: cat(name, sec)}
+		if dest.v4() {
+			w.tag = cat([]byte(prefix), octetTag(dest.id), sec)
+		}
+		if !set.community() {
+			w.name = cat(name, sec)
+		}
+		return w
+	}
+	prefix := map[int]string{1: "T", 2: "I"}[set.nt]
+	if !set.community() {
+		prefix += "3"
+	}
+	if !dest.v4() {
+		prefix += "V6"
+	}
+	if prefix == "IV6" {
+		return []recipientRows{named("named IV6R-", "IV6R-"), named("named TV6R-", "TV6R-")}
+	}
+	return []recipientRows{named("", prefix+"R-")}
+}
+
+// recipientRows is what a recipient's rows hold.
+type recipientRows struct {
+	recipientSet
+	dest             scDest
+	way              string
+	name, taddr, tag []byte
+}
+
+// recipientPlan is the rows of one recipient under one row name.
+func (b *scBundle) recipientPlan(r recipientRows) (scPlan, error) {
+	idx := idxStr(r.name)
 	for _, t := range []struct {
 		base string
 		col  string
 	}{{scTargetAddr, ".9."}, {scTargetParams, ".7."}, {scNotify, ".5."}} {
 		vbs, err := b.get([]string{t.base + t.col + idx})
 		if err == nil && len(vbs) > 0 && vbs[0].Value != nil && !valInt(vbs[0].Value).null {
-			return nil, Fail("A recipient row for " + ip + " already exists. Remove it first.")
+			return scPlan{}, Fail("A recipient row for " + r.dest.text + " already exists. Remove it first.")
 		}
 	}
-	for _, row := range tableRows(b.walk(scTargetAddr), scTargetAddr) {
-		if !row.has(3) {
-			continue
+	pl := scPlan{name: r.way, steps: b.recipientSteps(r, nil), check: func() error {
+		if err := b.rowActive(scTargetAddr+".9."+idx, "the recipient"); err != nil {
+			return err
 		}
-		ta := valBytes(row.cols[3])
-		if bytes.Equal(sliceBytes(ta, 0, 4), ipBuf) {
-			at := func(i int) int {
-				if i < len(ta) {
-					return int(ta[i])
-				}
-				return 0
-			}
-			return nil, Fail("The switch already has a target row for " + ip + " (port " + itoa(at(4)<<8|at(5)) + "). Remove it first.")
+		if r.filter != "" {
+			return b.octetsAre(scFilterProfile+".1."+idx, []byte(r.filter), "the filter")
 		}
-	}
+		return nil
+	}}
+	return pl, nil
+}
 
-	p := int(port)
-	taddr := cat(ipBuf, []byte{byte(p >> 8), byte(p)})
-	pSec := secName
-	if v1or2 {
-		pSec = name
-	}
-	nt := 2
-	if ntype == "trap" {
-		nt = 1
+// recipientSteps makes a recipient's rows. gone is the varbinds of a change
+// that takes rows away first: a mapping it removes is made again.
+func (b *scBundle) recipientSteps(r recipientRows, gone []scStep) []scStep {
+	idx, tag := idxStr(r.name), r.tag
+	pSec := []byte(r.sec)
+	if r.community() {
+		pSec = r.name
 	}
 	var steps []scStep
-	if v1or2 {
+	if r.community() {
 		// "snmp-server host" maps the recipient's security name to
 		// v1v2SuperGroup, and .253 (4.1.9.92) sends traps only to a target
 		// made after that mapping exists (lab, 17 Dec 2026).
-		gi := lenIdx([]int{sm}, pSec)
-		if vbs, err := b.get([]string{scVacmS2G + ".5." + gi}); err != nil || len(vbs) == 0 || vbs[0].Value == nil || valInt(vbs[0].Value).null {
+		gi := lenIdx([]int{r.sm}, pSec)
+		if vbs, err := b.get([]string{scVacmS2G + ".5." + gi}); err != nil || len(vbs) == 0 || vbs[0].Value == nil || valInt(vbs[0].Value).null || removes(gone, scVacmS2G+".5."+gi) {
 			steps = append(steps, scStep{title: "Map the recipient to the notification group (vacmSecurityToGroupTable)", required: true,
-				vbs: []snmpx.SetVB{vbOctet(scVacmS2G+".3."+gi, []byte(trapGroup)), vbInt(scVacmS2G+".4."+gi, 3), vbInt(scVacmS2G+".5."+gi, 4)}})
+				vbs:  []snmpx.SetVB{vbOctet(scVacmS2G+".3."+gi, []byte(trapGroup)), vbInt(scVacmS2G+".4."+gi, 3), vbInt(scVacmS2G+".5."+gi, 4)},
+				undo: destroy(scVacmS2G + ".5." + gi)})
 		}
 	}
 	steps = append(steps, []scStep{
 		{title: "Create the security parameters row (snmpTargetParamsTable)", required: true, vbs: []snmpx.SetVB{
-			vbInt(scTargetParams+".2."+idx, mp), vbInt(scTargetParams+".3."+idx, sm),
-			vbOctet(scTargetParams+".4."+idx, pSec), vbInt(scTargetParams+".5."+idx, level),
-			vbInt(scTargetParams+".6."+idx, 3), vbInt(scTargetParams+".7."+idx, 4)}},
+			vbInt(scTargetParams+".2."+idx, r.mp), vbInt(scTargetParams+".3."+idx, r.sm),
+			vbOctet(scTargetParams+".4."+idx, pSec), vbInt(scTargetParams+".5."+idx, r.level),
+			vbInt(scTargetParams+".6."+idx, 3), vbInt(scTargetParams+".7."+idx, 4)}, undo: destroy(scTargetParams + ".7." + idx)},
 		{title: "Create the target address row (snmpTargetAddrTable)", required: true, vbs: []snmpx.SetVB{
-			vbOid(scTargetAddr+".2."+idx, scUDPDomain), vbOctet(scTargetAddr+".3."+idx, taddr),
-			vbInt(scTargetAddr+".4."+idx, timeout), vbInt(scTargetAddr+".5."+idx, retries),
-			vbOctet(scTargetAddr+".6."+idx, tag), vbOctet(scTargetAddr+".7."+idx, name),
+			vbOid(scTargetAddr+".2."+idx, r.dest.domain()), vbOctet(scTargetAddr+".3."+idx, r.taddr),
+			vbInt(scTargetAddr+".4."+idx, r.timeout), vbInt(scTargetAddr+".5."+idx, r.retries),
+			vbOctet(scTargetAddr+".6."+idx, tag), vbOctet(scTargetAddr+".7."+idx, r.name),
 			vbInt(scTargetAddr+".8."+idx, 3),
 			// The two extension rows "snmp-server host" makes beside the
-			// target row: no address mapping, no mask, MMS 484. Without
+			// target row: the number of an address that is not IPv4, no mask,
+			// MMS 484. Without
 			// them the row differs from the one the CLI makes.
-			vbOctet(scRlTargetAddrExt+".1."+idx, []byte{}),
+			vbOctet(scRlTargetAddrExt+".1."+idx, cat(r.dest.magic)),
 			vbOctet(scTargetAddrExt+".1."+idx, []byte{}), vbInt(scTargetAddrExt+".2."+idx, 484),
-			vbInt(scTargetAddr+".9."+idx, 4)}},
+			vbInt(scTargetAddr+".9."+idx, 4)}, undo: destroy(scTargetAddr + ".9." + idx)},
 		{title: "Create the notification row (snmpNotifyTable)", required: true, vbs: []snmpx.SetVB{
-			vbOctet(scNotify+".2."+idx, tag), vbInt(scNotify+".3."+idx, nt),
-			vbInt(scNotify+".4."+idx, 3), vbInt(scNotify+".5."+idx, 4)}},
+			vbOctet(scNotify+".2."+idx, tag), vbInt(scNotify+".3."+idx, r.nt),
+			vbInt(scNotify+".4."+idx, 3), vbInt(scNotify+".5."+idx, 4)}, undo: destroy(scNotify + ".5." + idx)},
 	}...)
-	if v1or2 {
+	if r.community() {
 		engine := b.engineID()
-		cvb := []snmpx.SetVB{vbOctet(scCommunity+".2."+idx, secName), vbOctet(scCommunity+".3."+idx, pSec)}
+		cvb := []snmpx.SetVB{vbOctet(scCommunity+".2."+idx, []byte(r.sec)), vbOctet(scCommunity+".3."+idx, pSec)}
 		if len(engine) > 0 {
 			cvb = append(cvb, vbOctet(scCommunity+".4."+idx, engine))
 		}
 		cvb = append(cvb, vbOctet(scCommunity+".5."+idx, []byte{}), vbOctet(scCommunity+".6."+idx, tag),
 			vbInt(scCommunity+".7."+idx, 3), vbInt(scCommunity+".8."+idx, 4))
-		steps = append(steps, scStep{title: "Create the community mapping row (snmpCommunityTable)", required: true, vbs: cvb})
+		steps = append(steps, scStep{title: "Create the community mapping row (snmpCommunityTable)", required: true, vbs: cvb,
+			undo: destroy(scCommunity + ".8." + idx)})
 	}
-	return steps, nil
+	if r.filter != "" {
+		steps = append(steps, filterStep(idx, r.filter))
+	}
+	return steps
 }
 
 func destroy(oid string) []snmpx.SetVB { return []snmpx.SetVB{vbInt(oid, 6)} }
@@ -790,13 +913,16 @@ func (b *scBundle) planDeleteRecipient(key map[string]any) ([]scStep, error) {
 			}
 		}
 		if !shared {
+			if rowAt(tableRows(b.walk(scFilterProfile), scFilterProfile), pIdx) != nil {
+				steps = append(steps, scStep{title: "Stop using the filter (snmpNotifyFilterProfileTable)", vbs: destroy(scFilterProfile + ".3." + pIdx)})
+			}
 			steps = append(steps, scStep{title: "Remove the security parameters row (snmpTargetParamsTable)",
 				required: rowAt(paramRows, pIdx) != nil, vbs: destroy(scTargetParams + ".7." + pIdx)})
 			// The group mapping planAddRecipient (or "snmp-server host")
 			// made for a v1/v2c recipient goes last.
 			if p := rowAt(paramRows, pIdx); p != nil && p.has(3) && p.has(4) {
 				sm, sec := valInt(p.cols[3]), valBytes(p.cols[4])
-				if k, ok := sm.key(); ok && (k == 1 || k == 2) && bytes.HasPrefix(sec, []byte("TR-")) {
+				if k, ok := sm.key(); ok && (k == 1 || k == 2) && bytes.Equal(sec, pName) {
 					gi := lenIdx([]int{k}, sec)
 					if vbs, err := b.get([]string{scVacmS2G + ".3." + gi}); err == nil && len(vbs) > 0 && vbs[0].Value != nil &&
 						string(valBytes(vbs[0].Value)) == trapGroup {
@@ -811,7 +937,7 @@ func (b *scBundle) planDeleteRecipient(key map[string]any) ([]scStep, error) {
 }
 
 // ---- community delete ----
-func (b *scBundle) planDeleteCommunity(key map[string]any) ([]scStep, error) {
+func (b *scBundle) planDeleteCommunity(key map[string]any, self SnmpSelf) ([]scStep, error) {
 	src := prop(key, "source")
 	idx := keyIndex(key)
 	if idx == "" {
@@ -830,6 +956,9 @@ func (b *scBundle) planDeleteCommunity(key map[string]any) ([]scStep, error) {
 		if row.has(3) {
 			sec = valBytes(row.cols[3])
 		}
+		if self.Community != "" && snmpx.JSUTF8(name) == self.Community {
+			return nil, Fail("This app is connected with this community, so it cannot be deleted here." + stopFirst)
+		}
 		var secs [][]byte
 		for _, s := range [][]byte{sec, name} {
 			if len(s) > 0 {
@@ -843,9 +972,14 @@ func (b *scBundle) planDeleteCommunity(key map[string]any) ([]scStep, error) {
 		del := map[string]bool{}
 		var s2gToDel []*scRow
 		for _, gc := range s2g {
-			gb := bufOf(gc.idx)
+			// Index: model, the name's length, the name. Only this community's
+			// own name, for SNMPv1 and v2c: another community's name can hold
+			// it, and an SNMPv3 user can have the same one.
+			if m := At(gc.idx, 0); m != 1 && m != 2 {
+				continue
+			}
 			for _, sn := range secs {
-				if bytes.Contains(gb, sn) {
+				if bytes.Equal(bufOf(sliceTo(gc.idx, 2, -1)), sn) {
 					s2gToDel = append(s2gToDel, gc)
 					del[joinIdx(gc.idx)] = true
 					if gc.has(3) {
@@ -867,7 +1001,8 @@ func (b *scBundle) planDeleteCommunity(key map[string]any) ([]scStep, error) {
 		var steps []scStep
 		for _, ac := range access {
 			g := latin1Str(prefixName(ac.idx))
-			if groups[g] && !shared[g] {
+			// An Advanced community's group is a group of its own page's.
+			if groups[g] && !shared[g] && strings.HasPrefix(g, "V_") {
 				steps = append(steps, scStep{title: "Remove group access (vacmAccessTable, " + g + ")",
 					vbs: destroy(scVacmAccess + ".9." + joinIdx(ac.idx))})
 			}
@@ -876,6 +1011,7 @@ func (b *scBundle) planDeleteCommunity(key map[string]any) ([]scStep, error) {
 			steps = append(steps, scStep{title: "Remove security-to-group mapping (vacmSecurityToGroupTable)",
 				vbs: destroy(scVacmS2G + ".5." + joinIdx(gc.idx))})
 		}
+		tag := row.latin1(6)
 		for _, ar := range tableRows(b.walk(scTargetAddr), scTargetAddr) {
 			nm := bufOf(ar.idx)
 			pfx := -1
@@ -884,7 +1020,13 @@ func (b *scBundle) planDeleteCommunity(key map[string]any) ([]scStep, error) {
 			} else if latin1Str(sliceBytes(nm, 0, 6)) == "InV6R-" {
 				pfx = 6
 			}
-			if pfx >= 0 && bytes.Equal(sliceBytes(nm, pfx+4, len(nm)), name) {
+			if pfx < 0 {
+				continue
+			}
+			// The same community can be there for other stations: its own rows
+			// carry its tag, or its name and its security name's address.
+			ownName := bytes.Equal(sliceBytes(nm, pfx+4, len(nm)), name) && bytes.HasSuffix(sec, sliceBytes(nm, pfx, pfx+4))
+			if ownName || tag != "" && containsStr(tagsOf(ar.latin1(6)), tag) {
 				steps = append(steps, scStep{title: "Remove the manager binding (snmpTargetAddrTable, " + showName(nm) + ")",
 					vbs: destroy(scTargetAddr + ".9." + joinIdx(ar.idx))})
 			}
@@ -931,17 +1073,31 @@ func (b *scBundle) planDeleteUser(key map[string]any) ([]scStep, error) {
 // SnmpConfigApply is one *-apply action of POST /api/snmp-config/:action:
 // { applied: { ok, log } }, or the error Node throws (a 400); known false
 // for an action that is not one.
-func (r *R) SnmpConfigApply(action string, body map[string]any) (out M, known bool, err error) {
+func (r *R) SnmpConfigApply(action string, body map[string]any, meta ...SnmpMeta) (out M, known bool, err error) {
+	return r.SnmpConfigApplyAs(action, body, SnmpSelf{}, meta...)
+}
+
+// SnmpConfigApplyAs is SnmpConfigApply with what this app signs in with, so
+// that a change that would shut it out is refused.
+func (r *R) SnmpConfigApplyAs(action string, body map[string]any, self SnmpSelf, meta ...SnmpMeta) (out M, known bool, err error) {
 	b := &scBundle{r: r}
 	cfg, key := obj(body["cfg"]), obj(body["key"])
 	var steps []scStep
+	var plans []scPlan
+	var found M // the address of a name
+	// after checks what the switch then holds, once every step is taken.
+	var after func() error
+	var who SnmpMeta
+	if len(meta) > 0 {
+		who = meta[0]
+	}
 	switch action {
 	case "target-row-delete-apply":
 		oid := String(or(prop(key, "destroyOid"), ""))
 		if !strings.HasPrefix(oid, "1.3.6.1.6.3.12.1.2.1.9.") {
 			return nil, true, Fail("Invalid target-row reference.")
 		}
-		e := r.SetVarbinds(vbInt(oid, 6))
+		e, _ := b.set([]snmpx.SetVB{vbInt(oid, 6)})
 		entry := M{"title": "Remove malformed target row", "ok": e == nil, "detail": "destroyed"}
 		if e != nil {
 			entry["detail"] = e.Error()
@@ -950,26 +1106,55 @@ func (r *R) SnmpConfigApply(action string, body map[string]any) (out M, known bo
 	case "status-set-apply":
 		steps, err = planSetSystem(cfg)
 	case "recipient-add-apply":
-		steps, err = b.planAddRecipient(cfg)
+		if cfg["by"] == "name" {
+			cfg, found, err = b.recipientByName(cfg)
+		}
+		if err == nil {
+			plans, err = b.planAddRecipient(cfg)
+		}
+	case "recipient-modify-apply":
+		plans, err = b.planModifyRecipient(key, cfg)
 	case "recipient-delete-apply":
 		steps, err = b.planDeleteRecipient(key)
 	case "community-modify-apply":
-		steps, err = planModifyCommunity(cfg)
+		plans, err = b.planModifyCommunity(key, cfg, self)
 	case "community-add-apply":
-		steps, err = b.planAddCommunity(cfg)
+		plans, err = b.planAddCommunity(cfg, self)
 	case "community-delete-apply":
-		steps, err = b.planDeleteCommunity(key)
+		steps, err = b.planDeleteCommunity(key, self)
 	case "group-add-apply":
 		steps, err = b.planAddGroup(cfg)
 	case "group-modify-apply":
 		steps, err = b.planModifyGroup(cfg)
 	case "user-delete-apply":
 		steps, err = b.planDeleteUser(key)
+	case "view-add-apply":
+		b.walks = map[string][]VB{}
+		steps, after, err = b.planAddView(cfg, who)
+	case "view-delete-apply":
+		b.walks = map[string][]VB{}
+		steps, after, err = b.planDeleteView(key, who)
 	default:
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, true, err
 	}
-	return M{"applied": b.applyPlan(steps)}, true, nil
+	switch {
+	case len(plans) > 0:
+		out := M{"applied": b.runPlans(plans)}
+		if found != nil {
+			out["found"] = found
+		}
+		return out, true, nil
+	case len(steps) == 0:
+		return M{"applied": M{"ok": true, "log": L{}}}, true, nil
+	}
+	applied := b.applyPlan(steps)
+	if after != nil && applied["ok"] == true {
+		if err := after(); err != nil {
+			applied = M{"ok": false, "log": append(applied["log"].(L), M{"title": "Read it back", "ok": false, "detail": err.Error()})}
+		}
+	}
+	return M{"applied": applied}, true, nil
 }

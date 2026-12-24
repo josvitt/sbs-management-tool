@@ -25,7 +25,7 @@ const (
 	mcStaticMac = "1.3.6.1.2.1.17.7.1.3.2.1"
 	mcInet      = V + ".116.5.1"
 	mcFilter    = V + ".55.1.0"
-	mcInetMode  = V + ".117.2.1.3"
+	mcInetMode  = V + ".117.2.1.3" // index: 1 IPv4 | 2 IPv6, then the VLAN
 )
 
 // mcMethod is rlBrgMulticastInetManagerAdminVlanMode.
@@ -75,7 +75,7 @@ func (r *R) ReadMcastGroups() (any, error) {
 	}
 	oids := []string{mcFilter}
 	for _, v := range vlans {
-		oids = append(oids, mcInetMode+"."+strconv.Itoa(v)+".1", mcInetMode+"."+strconv.Itoa(v)+".2")
+		oids = append(oids, mcInetMode+".1."+strconv.Itoa(v), mcInetMode+".2."+strconv.Itoa(v))
 	}
 	got, err := r.getAll(oids)
 	if err != nil {
@@ -84,7 +84,7 @@ func (r *R) ReadMcastGroups() (any, error) {
 	vl := L{}
 	for _, v := range vlans {
 		x := strconv.Itoa(v)
-		vl = append(vl, M{"vlan": v, "ipv4": NamedOrNil(mcMethod, got[mcInetMode+"."+x+".1"]), "ipv6": NamedOrNil(mcMethod, got[mcInetMode+"."+x+".2"])})
+		vl = append(vl, M{"vlan": v, "ipv4": NamedOrNil(mcMethod, got[mcInetMode+".1."+x]), "ipv6": NamedOrNil(mcMethod, got[mcInetMode+".2."+x])})
 	}
 	macRows, _ := r.WalkColumns(mcStaticMac, []int{3, 4, 5})
 	macs := L{}

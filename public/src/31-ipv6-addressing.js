@@ -261,7 +261,7 @@
                 { address: a.address, eui64: from === 'eui64' }, 'Delete'), 'danger')]), sig: 'rm'
             }]
         };
-      }));
+      }), { filter: [{ label: 'Interface Name', kind: 'select', col: 'Interface' }] });
       if (!s._ktReconcile) {
         const ifs = summary.filter((r) => r.on).map((r) => ({ label: v6Name(s, r.ifIndex), value: String(r.ifIndex) }));
         if (ifs.length) {

@@ -276,7 +276,7 @@
         { cellNode: actGroup([actBtn('Edit', () => v6cPrefixForm(s, d, x), null, 'Change this prefix'),
           x.isDefault ? null : actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix/delete', { ifIndex: x.ifIndex, prefix: x.prefix, length: x.length },
             'Delete the prefix'), 'danger', 'Delete this prefix', { confirmText: 'Tap again to delete' })]), sig: 'a:' + JSON.stringify(x) }]
-    })));
+    })), { filter: [{ label: 'Interface', kind: 'select' }] });
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub set-foot', 'The Default row is what each interface advertises for its own addresses’ prefixes; it can be changed but not deleted.'));
   }
 
@@ -377,7 +377,7 @@
       cells: [{ v: v6cName(s, n.ifIndex) }, { v: n.address, mono: true }, { v: n.mac || '', mono: true }, { v: word(n.type) }, { v: word(n.state) }, { v: v6cYes(n.router, 'Yes', 'No') },
         { cellNode: n.type === 'static' ? actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'neighbor/delete', { key: n.key }, 'Delete the neighbor'),
           'danger', 'Delete this neighbor', { confirmText: 'Tap again to delete' })]) : el('span'), sig: 't:' + n.type }]
-    })));
+    })), { filter: [{ label: 'Interface', kind: 'select' }] });
   }
 
   function v6cNeighborForm(s, d) {
@@ -425,7 +425,7 @@
         { cellNode: actGroup([actBtn('Edit', () => v6cPrefixListForm(s, d, x.list, r), null, 'Change this rule'),
           actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix-list/delete', { name, seq: r.seq }, 'Delete the rule'),
             'danger', 'Delete this rule', { confirmText: 'Tap again to delete' })]), sig: 'r:' + JSON.stringify(r) }] };
-    }));
+    }), { filter: [{ label: 'List Name', kind: 'select' }] });
   }
 
   function v6cPrefixListForm(s, d, list, r) {
@@ -489,7 +489,7 @@
       cells: [{ v: x.name }, { v: x.a.any ? 'Any' : x.a.prefix, mono: !x.a.any }, { v: x.a.any ? '' : String(x.a.length) }, { v: x.a.action === 'permit' ? 'Permit' : 'Deny' },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'access-list/delete', { name: x.name, ace: x.a.ace }, 'Delete the rule'),
           'danger', 'Delete this rule', { confirmText: 'Tap again to delete' })]), sig: 'a:' + JSON.stringify(x.a) }]
-    })));
+    })), { filter: [{ label: 'Access List Name', kind: 'select' }] });
   }
 
   function v6cAccessListForm(s, d) {
@@ -591,7 +591,7 @@
       cells: [{ v: v6cName(s, x.ifIndex) }, { v: dst ? dst.address : 'Global destinations only', mono: !!dst }, { v: dst && dst.ifIndex ? v6cName(s, dst.ifIndex) : '' },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'relay/interface/delete', dst ? { key: x.ifIndex + '.' + dst.key } : { ifIndex: x.ifIndex },
           'Delete the relay setting'), 'danger', dst ? 'Delete this destination' : 'Stop relaying on this interface', { confirmText: 'Tap again to delete' })]), sig: 'd' }]
-    })));
+    })), { filter: [{ label: 'Interface', kind: 'select' }] });
   }
 
   function v6cRelayIfForm(s, d) {

@@ -84,8 +84,8 @@ var aaaDefaultOIDs = map[string]map[string]string{
 // SetAaaDefaults is RADIUS Client's and TACACS+ Client's Use Default
 // Parameters; only the keys given. source is one of the switch's own IPv4
 // addresses, or 0.0.0.0 for Auto; source6 one of its IPv6 addresses, or ::
-// for Auto. The key is not read back: it is never
-// shown.
+// for Auto. The key is not read back: it is never shown. Every value is
+// checked before the first is sent.
 func (r *R) SetAaaDefaults(kind any, p M) (M, error) {
 	name, _ := kind.(string)
 	o, ok := aaaDefaultOIDs[name]
@@ -97,15 +97,17 @@ func (r *R) SetAaaDefaults(kind any, p M) (M, error) {
 	if name == "radius" {
 		fields = append(fields, scalarField{"retries", o["retries"], 1, 15, "The retries"}, scalarField{"deadtimeMin", o["deadtimeMin"], 0, 2000, "The dead time (minutes)"})
 	}
+	if err := checkNumbers(p, fields); err != nil {
+		return nil, err
+	}
 	did := M{"kind": name}
+	var vbs []SetVBAlias
 	if set(p, "key") {
-		k := String(p["key"])
-		if len(k) > 128 {
-			return nil, Fail("The key string is at most 128 characters.")
-		}
-		if err := r.SetVarbinds(OCT(o["key"], k)); err != nil {
+		k, err := secretText(p["key"], "The key string", 128)
+		if err != nil {
 			return nil, err
 		}
+		vbs = append(vbs, OCT(o["key"], k))
 		did["key"] = true
 	}
 	if set(p, "source") {
@@ -113,9 +115,7 @@ func (r *R) SetAaaDefaults(kind any, p M) (M, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := r.SetVarbinds(ipVB(o["source"], a)); err != nil {
-			return nil, err
-		}
+		vbs = append(vbs, ipVB(o["source"], a))
 		did["source"] = a
 	}
 	if set(p, "source6") {
@@ -127,10 +127,13 @@ func (r *R) SetAaaDefaults(kind any, p M) (M, error) {
 		for i, n := range b {
 			oct[i] = byte(n)
 		}
-		if err := r.SetVarbinds(OCT(o["source6"], oct)); err != nil {
+		vbs = append(vbs, OCT(o["source6"], oct))
+		did["source6"] = p["source6"]
+	}
+	for _, vb := range vbs {
+		if err := r.SetVarbinds(vb); err != nil {
 			return nil, err
 		}
-		did["source6"] = p["source6"]
 	}
 	if is(p, "timeoutSec") || is(p, "retries") || is(p, "deadtimeMin") {
 		out, err := r.setNumbers(p, fields)

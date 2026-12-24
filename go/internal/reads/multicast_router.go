@@ -10,9 +10,8 @@ import "strconv"
 // on while rlIpmRouterEnable (rlIpmv6RouterEnable for MLD) is igmp-proxy
 // (3); a downstream row names its upstream interface in ProxyIfIndex, and
 // its downstream protection is rlMgmdRouterInterfaceExtProxyDownProtected.
-// The global downstream protection and SSM settings
-// (rlIgmpProxyDownOnly .. rlMldProxySsmAcl) and the TTL threshold are not
-// in 4.1.9.92's agent (noSuchObject), so the pages leave them out.
+// The settings for the whole switch, the TTL thresholds and the routes are
+// in multicast_proxy.go.
 
 const (
 	mcRouterTable = "1.3.6.1.2.1.185.1.2.1" // mgmdRouterInterfaceEntry
@@ -38,7 +37,7 @@ const (
 
 // mcRouterDefaults are what a row the switch makes holds (createAndGo
 // alone on .253, 15 Dec 2026), the GUI's defaults.
-var mcRouterDefaults = map[string]int{"version": 3, "robustness": 2, "queryInterval": 125, "maxResponse": 10, "lastMemberInterval": 1000}
+var mcRouterDefaults = map[string]int{"ttlThreshold": 0, "version": 3, "robustness": 2, "queryInterval": 125, "maxResponse": 10, "lastMemberInterval": 1000}
 
 // McProtection are the downstream protection values by the page's words.
 var McProtection = map[string]int{"global": -1, "enabled": 1, "disabled": 2}
@@ -63,7 +62,8 @@ func mcVersionOut(fam int, v int) int {
 	return v
 }
 
-func (r *R) readMcRouter() M {
+// readMcRouter is both families' settings; vlans are the switch's VLANs.
+func (r *R) readMcRouter(vlans []int) M {
 	s, _ := r.GetScalars([]KV{{"ipm4", mcIpm4OID}, {"ipm6", mcIpm6OID}}, 0)
 	rows := noErr(r.WalkColumns(mcRouterTable, []int{mcColQuery, mcColStatus, mcColVersion, mcColMaxResp, mcColProxy, mcColRobust, mcColLastMbr}))
 	prot := map[string]any{}
@@ -72,6 +72,7 @@ func (r *R) readMcRouter() M {
 			prot[w.Key] = w.Cols[mcExtProtected]
 		}
 	}
+	extras := r.readMcProxyExtras(vlans)
 	out := M{}
 	for fam, name := range map[int]string{1: "igmp", 2: "mld"} {
 		mode := s["ipm4"]
@@ -100,7 +101,11 @@ func (r *R) readMcRouter() M {
 			def[k] = v
 		}
 		def["version"] = mcVersionOut(fam, mcRouterDefaults["version"])
-		out[name] = M{"proxyRouting": routing, "routerMode": Num(mode), "interfaces": ifs, "proxies": proxies, "defaults": def}
+		m := M{"proxyRouting": routing, "routerMode": Num(mode), "interfaces": ifs, "proxies": proxies, "defaults": def}
+		for k, v := range extras[fam] {
+			m[k] = v
+		}
+		out[name] = m
 	}
 	return out
 }

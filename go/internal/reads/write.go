@@ -2,6 +2,7 @@ package reads
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 
@@ -64,8 +65,79 @@ func (r *R) Int(oid string) *float64 {
 	return &n
 }
 
+// RowThere says whether the row whose status is oid is there. An error is a
+// switch that did not answer, which Int cannot tell from a row that is gone.
+func (r *R) RowThere(oid string) (bool, error) {
+	vbs, err := r.GetChunk([]string{oid})
+	if err != nil {
+		return false, err
+	}
+	return len(vbs) > 0 && !vbs[0].IsErr(), nil
+}
+
+// destroyRow takes a row out and goes by what the switch then has: the
+// answer to the SET can be lost, and the row gone all the same. known is
+// false when the switch does not say.
+func (r *R) destroyRow(status string) (gone, known bool, why string) {
+	err := r.SetVarbinds(I(status, RowDestroy))
+	if err != nil {
+		why = err.Error()
+	}
+	there, readErr := r.RowThere(status)
+	if readErr != nil {
+		if why == "" {
+			why = readErr.Error()
+		}
+		return false, false, why
+	}
+	if there && why == "" {
+		why = "it is still there after removing it"
+	}
+	return !there, true, why
+}
+
 // IntIs says whether p holds n (getInt(...) === n).
 func IntIs(p *float64, n float64) bool { return p != nil && *p == n }
+
+// There is whether the switch holds an object. Unlike Int it tells one that is
+// not there from a read that got no answer, which is an error.
+func (r *R) There(oid string) (bool, error) {
+	vbs, err := r.GetChunk([]string{oid})
+	var se *snmpx.StatusError
+	if errors.As(err, &se) {
+		if se.Status == 2 { // noSuchName, an SNMPv1 agent's "not there"
+			return false, nil
+		}
+		return false, err
+	}
+	if err != nil {
+		return false, Fail("The switch did not answer (" + err.Error() + ").")
+	}
+	return len(vbs) > 0 && !vbs[0].IsErr(), nil
+}
+
+// ErrNotKnown is a change whose outcome no answer told.
+var ErrNotKnown = errors.New("It is not known whether the row is gone. Refresh the page.")
+
+// Destroy deletes a row by its RowStatus. The table decides, not the answer to
+// the SET, which may be lost although the row is gone. When the table does not
+// answer either, the error is ErrNotKnown.
+func (r *R) Destroy(statusOID string) error { return r.destroySeenBy(statusOID, statusOID) }
+
+// destroySeenBy is Destroy, the row looked for by another of its columns.
+func (r *R) destroySeenBy(statusOID, col string) error {
+	err := r.SetVarbinds(I(statusOID, RowDestroy))
+	there, unread := r.There(col)
+	switch {
+	case unread != nil:
+		return fmt.Errorf("%w %w", unread, ErrNotKnown)
+	case !there:
+		return nil
+	case err != nil:
+		return err
+	}
+	return Fail("The switch took the change, but it does not read back.")
+}
 
 // RowStatusIs is rowStatusIs.
 func (r *R) RowStatusIs(oid string, want float64) bool { return IntIs(r.Int(oid), want) }

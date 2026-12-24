@@ -38,7 +38,7 @@ const (
 )
 
 var (
-	transferTimeout = 60 * time.Second
+	transferTimeout = 60 * time.Second // without a new block
 	readResend      = 2 * time.Second
 	readRetries     = 6
 	completedTTL    = 2 * time.Minute
@@ -423,6 +423,9 @@ func (s *Server) onMessage(msg []byte, addr *net.UDPAddr) {
 			}
 			x.chunks = append(x.chunks, data)
 			x.block = blk
+			// The time limit is for a switch that goes silent, not for the
+			// whole file: a 65 MB firmware image takes minutes.
+			x.timer.Reset(transferTimeout)
 		}
 		s.sendAck(addr, blk)
 		// Only the block that comes next can be the last: a short block

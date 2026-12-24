@@ -43,6 +43,7 @@ type aclRule struct {
 	action, service      string
 	family, address      string
 	prefix               *float64
+	mask                 string // as the switch has it; "" for one to be worked out
 	ifIndex, portIfIndex float64
 }
 
@@ -97,17 +98,47 @@ func checkRule(r map[string]any) (aclRule, error) {
 	} else {
 		prefix = nil
 	}
+	// The interface: portIfIndex, or ifIndex, either of any kind.
 	port := nanZero(Number(r["portIfIndex"]))
-	if port < 0 || !isWhole(port) {
+	if port == 0 {
+		port = nanZero(Number(r["ifIndex"]))
+	}
+	if port < 0 || !isWhole(port) || port != 0 && aclIfKind(port) == "" {
 		return out, Fail("That port is not a valid interface.")
 	}
-	out.family, out.address, out.prefix, out.portIfIndex = family, address, prefix, port
+	out.family, out.address, out.prefix = family, address, prefix
+	out.onInterface(port, aclIfKind(port) == "vlan")
 	return out, nil
+}
+
+// aclIfKind is the kind of interface a rule can be for: a port, a LAG
+// (ifIndex 1000 on) or a VLAN (100000 on); "" for any other number.
+func aclIfKind(ifx float64) string {
+	switch {
+	case ifx >= 1 && ifx < 1000:
+		return "port"
+	case ifx >= 1000 && ifx < 2000:
+		return "lag"
+	case ifx >= 100000 && ifx < 104094:
+		return "vlan"
+	}
+	return ""
+}
+
+// onInterface puts the rule on one interface: in rlMngInfListInetIfIndex
+// (column 3) or rlMngInfListInetPortIfIndex (column 11). .253 keeps a
+// port and a LAG in the second and a VLAN in the first (24 Dec 2026); the
+// writes try the other column after, for a firmware that does not.
+func (r *aclRule) onInterface(ifx float64, inIfIndex bool) {
+	r.ifIndex, r.portIfIndex = 0, ifx
+	if inIfIndex {
+		r.ifIndex, r.portIfIndex = ifx, 0
+	}
 }
 
 func ruleFrom(m M) aclRule {
 	r := aclRule{priority: int(Number(m["priority"])), action: String(m["action"]), service: String(m["service"]),
-		family: String(m["family"]), address: String(m["address"]), ifIndex: Number(m["ifIndex"]), portIfIndex: Number(m["portIfIndex"])}
+		family: String(m["family"]), address: String(m["address"]), mask: strOr(m["mask"]), ifIndex: Number(m["ifIndex"]), portIfIndex: Number(m["portIfIndex"])}
 	if m["prefix"] != nil {
 		p := Number(m["prefix"])
 		r.prefix = &p
@@ -277,6 +308,15 @@ func (r *R) AddMgmtRule(list any, rule any, app *string) (M, error) {
 	if err := r.aclGuard(app, name, append(append([]aclRule{}, mine...), ru)); err != nil {
 		return nil, err
 	}
+	t, err := r.createRule(name, ru)
+	if err != nil {
+		return nil, Fail("The switch did not add the rule. " + err.Error())
+	}
+	return M{"list": name, "priority": pr, "via": t.Via}, nil
+}
+
+// columns is every column of the rule's row but its status.
+func (ru aclRule) columns(name string) []SetVBAlias {
 	v4 := ru.family == "ipv4"
 	var bytes []int
 	switch {
@@ -293,10 +333,13 @@ func (r *R) AddMgmtRule(list any, rule any, app *string) (M, error) {
 		bytes = ipv6Groups(ru.address)
 	}
 	mask := "255.255.255.255"
-	if v4 && ru.address != "" {
+	switch {
+	case v4 && ru.address != "" && ru.mask != "":
+		mask = ru.mask
+	case v4 && ru.address != "":
 		mask = prefixToMask(int(*ru.prefix))
 	}
-	o := func(c int) string { return ruleOID(c, name, pr) }
+	o := func(c int) string { return ruleOID(c, name, ru.priority) }
 	fam, act, pl := 1, 0, 32
 	if !v4 {
 		fam = 2
@@ -304,24 +347,184 @@ func (r *R) AddMgmtRule(list any, rule any, app *string) (M, error) {
 	if ru.action == "deny" {
 		act = 1
 	}
-	if ru.address != "" {
+	if ru.address != "" && ru.prefix != nil {
 		pl = int(*ru.prefix)
 	}
-	pdu := []SetVBAlias{
-		G(o(3), 0), I(o(4), fam), OCT(o(5), intsToBytes(bytes)), {OID: o(6), Type: 64, Value: mask},
-		I(o(7), serviceCode[ru.service]), I(o(8), act), I(o(10), pl), G(o(11), int(ru.portIfIndex)), I(o(9), RowCreateAndGo),
+	return []SetVBAlias{
+		G(o(3), int(ru.ifIndex)), I(o(4), fam), OCT(o(5), intsToBytes(bytes)), {OID: o(6), Type: 64, Value: mask},
+		I(o(7), serviceCode[ru.service]), I(o(8), act), I(o(10), pl), G(o(11), int(ru.portIfIndex)),
 	}
-	t, err := r.TryForms([]Form{{"all columns and createAndGo", [][]SetVBAlias{pdu}}},
-		func() (bool, error) { return IntIs(r.Int(o(9)), RowActive), nil },
-		func() {
-			if r.Int(o(9)) != nil {
-				_ = r.SetVarbinds(I(o(9), RowDestroy))
+}
+
+// ways is the rule as it can be written: one for all interfaces or a port,
+// and for a LAG or a VLAN with its number in one column, then the other.
+func (ru aclRule) ways() []aclRule {
+	ifx := math.Max(ru.ifIndex, ru.portIfIndex)
+	if k := aclIfKind(ifx); k != "lag" && k != "vlan" {
+		return []aclRule{ru}
+	}
+	other := ru
+	other.onInterface(ifx, ru.ifIndex == 0)
+	return []aclRule{ru, other}
+}
+
+func (ru aclRule) wayName(name string, n int) string {
+	switch {
+	case n == 1:
+		return name
+	case ru.ifIndex != 0:
+		return name + ", the interface in column 3"
+	}
+	return name + ", the interface in column 11"
+}
+
+// ruleReads says the rule's row is in use and reads back as ru.
+func (r *R) ruleReads(name string, ru aclRule) func() (bool, error) {
+	return func() (bool, error) {
+		if !IntIs(r.Int(ruleOID(9, name, ru.priority)), RowActive) {
+			return false, nil
+		}
+		mine, err := r.rulesOf(name)
+		if err != nil {
+			return false, err
+		}
+		for _, x := range mine {
+			if x.priority != ru.priority {
+				continue
 			}
-		}, false)
-	if err != nil {
-		return nil, Fail("The switch did not add the rule. " + err.Error())
+			same := x.address == ru.address || ru.address != "" && x.address != "" && x.family == ru.family && addrBits(x.family, x.address) == addrBits(ru.family, ru.address)
+			return same && x.action == ru.action && x.service == ru.service && x.ifIndex == ru.ifIndex && x.portIfIndex == ru.portIfIndex, nil
+		}
+		return false, nil
 	}
-	return M{"list": name, "priority": pr, "via": t.Via}, nil
+}
+
+func (r *R) createRule(name string, ru aclRule) (Tried, error) {
+	st := ruleOID(9, name, ru.priority)
+	var t Tried
+	var err error
+	var refused []string
+	ways := ru.ways()
+	for _, w := range ways {
+		t, err = r.TryForms([]Form{{w.wayName("all columns and createAndGo", len(ways)), [][]SetVBAlias{append(w.columns(name), I(st, RowCreateAndGo))}}},
+			r.ruleReads(name, w), func() {
+				if r.Int(st) != nil {
+					_ = r.SetVarbinds(I(st, RowDestroy))
+				}
+			}, false)
+		if err == nil {
+			t.Refused = append(refused, t.Refused...)
+			return t, nil
+		}
+		refused = append(refused, err.Error())
+	}
+	if len(refused) > 1 {
+		return t, Fail(strings.Join(refused, " "))
+	}
+	return t, err
+}
+
+// SetMgmtRule changes a rule where it stands, or moves it to another
+// priority: the new rule is made before the old one goes, so the list in
+// use is never short of both.
+func (r *R) SetMgmtRule(list, priority, rule any, app *string) (M, error) {
+	name, err := checkListName(list)
+	if err != nil {
+		return nil, err
+	}
+	rm, _ := rule.(map[string]any)
+	ru, err := checkRule(rm)
+	if err != nil {
+		return nil, err
+	}
+	mine, err := r.rulesOf(name)
+	if err != nil {
+		return nil, err
+	}
+	var old *aclRule
+	var others []aclRule
+	for i, x := range mine {
+		if priority != nil && float64(x.priority) == Number(priority) {
+			old = &mine[i]
+		} else {
+			others = append(others, x)
+		}
+	}
+	if old == nil {
+		return nil, Fail(name + " has no rule with priority " + str(priority) + ".")
+	}
+	to := float64(old.priority)
+	if rm["priority"] != nil && rm["priority"] != "" {
+		to = Number(rm["priority"])
+	}
+	if !isWhole(to) || to < 1 || to > 65535 {
+		return nil, Fail("The priority must be 1 to 65535.")
+	}
+	ru.priority = int(to)
+	for _, x := range others {
+		if x.priority == ru.priority {
+			return nil, Fail(name + " already has a rule with priority " + itoa(ru.priority) + ".")
+		}
+	}
+	with := func(more ...aclRule) []aclRule { return append(append([]aclRule{}, others...), more...) }
+	if err := r.aclGuard(app, name, with(ru)); err != nil {
+		return nil, err
+	}
+	oldSt := ruleOID(9, name, old.priority)
+	if ru.priority != old.priority {
+		if err := r.aclGuard(app, name, with(*old, ru)); err != nil {
+			return nil, err
+		}
+		t, err := r.createRule(name, ru)
+		if err != nil {
+			return nil, Fail("The switch did not change the rule. " + err.Error())
+		}
+		gone, known, why := r.destroyRow(oldSt)
+		was, now := itoa(old.priority), itoa(ru.priority)
+		switch {
+		case !known:
+			// Never take the new rule out on a guess: the old one may be gone.
+			return nil, Fail("The rule is there at priority " + now + ", but the switch did not answer when the old one was taken out (" + why +
+				"), so it is not known whether the one at priority " + was + " is still there. Refresh the page, and delete that one if it is.")
+		case !gone:
+			if back, sure, _ := r.destroyRow(ruleOID(9, name, ru.priority)); !back || !sure {
+				return nil, Fail("The switch did not move the rule: " + why + ". It has the old one at priority " + was + ", and may have the new one at priority " + now + " too: refresh the page, and delete the one you do not want.")
+			}
+			return nil, Fail("The switch did not move the rule: " + why + ". Nothing was changed.")
+		}
+		return M{"list": name, "priority": ru.priority, "via": t.Via}, nil
+	}
+	again := append(old.columns(name), I(oldSt, RowCreateAndGo))
+	putBack := func() {
+		there, err := r.RowThere(oldSt)
+		if err == nil && !there {
+			_ = r.SetVarbinds(again...)
+			return
+		}
+		if r.SetVarbinds(old.columns(name)...) != nil && err != nil {
+			_ = r.SetVarbinds(again...) // not known to be there, and it was not
+		}
+	}
+	// Without the rule for a moment only where that cannot shut the app out.
+	mayRemake := r.aclGuard(app, name, with()) == nil
+	var refused []string
+	ways := ru.ways()
+	for _, w := range ways {
+		forms := []Form{{w.wayName("every column in place", len(ways)), [][]SetVBAlias{w.columns(name)}}}
+		if mayRemake {
+			forms = append(forms, Form{w.wayName("the rule made again", len(ways)), [][]SetVBAlias{{I(oldSt, RowDestroy)}, append(w.columns(name), I(oldSt, RowCreateAndGo))}})
+		}
+		t, err := r.TryForms(forms, r.ruleReads(name, w), putBack, false)
+		if err == nil {
+			return M{"list": name, "priority": ru.priority, "via": t.Via}, nil
+		}
+		refused = append(refused, err.Error())
+	}
+	why := "The switch did not change the rule. " + strings.Join(refused, " ")
+	if same, err := r.ruleReads(name, *old)(); err != nil || !same {
+		why += " The rule does not read back as it was before either: refresh the page and check it."
+	}
+	return nil, Fail(why)
 }
 
 // DeleteMgmtRule is deleteRule.
@@ -354,11 +557,12 @@ func (r *R) DeleteMgmtRule(list, priority any, app *string) (M, error) {
 		return nil, err
 	}
 	o := ruleOID(9, name, int(p))
-	if err := r.SetVarbinds(I(o, RowDestroy)); err != nil {
-		return nil, err
-	}
-	if r.Int(o) != nil {
-		return nil, Fail("The switch still lists that rule after removing it.")
+	gone, known, why := r.destroyRow(o)
+	switch {
+	case !known:
+		return nil, Fail("The switch did not answer (" + why + "), so it is not known whether the rule is gone. Refresh the page.")
+	case !gone:
+		return nil, Fail("The switch still has that rule: " + why + ".")
 	}
 	return M{"list": name, "removed": p}, nil
 }
@@ -381,17 +585,12 @@ func (r *R) DeleteMgmtList(list any) (M, error) {
 	if len(mine) == 0 {
 		return nil, Fail("There is no list called " + name + ".")
 	}
-	for _, x := range mine {
-		if err := r.SetVarbinds(I(ruleOID(9, name, x.priority), RowDestroy)); err != nil {
-			return nil, err
+	for i, x := range mine {
+		if gone, known, why := r.destroyRow(ruleOID(9, name, x.priority)); !known {
+			return nil, Fail("The switch stopped answering (" + why + "), so it is not known how much of " + name + " is gone. Refresh the page.")
+		} else if !gone {
+			return nil, Fail("The switch still has " + itoa(len(mine)-i) + " of the " + itoa(len(mine)) + " rule(s) of " + name + ": " + why + ".")
 		}
-	}
-	left, err := r.rulesOf(name)
-	if err != nil {
-		return nil, err
-	}
-	if len(left) > 0 {
-		return nil, Fail("The switch still lists " + itoa(len(left)) + " rule(s) of " + name + " after deleting it.")
 	}
 	return M{"deleted": name, "rules": len(mine)}, nil
 }

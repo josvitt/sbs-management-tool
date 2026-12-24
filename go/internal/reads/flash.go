@@ -10,6 +10,8 @@ const (
 	flashFileT     = "1.3.6.1.4.1.9.6.1.101.96.2.1" // rlFileEntry
 	flashTotalOID  = "1.3.6.1.4.1.9.6.1.101.96.4.0"
 	flashFreeOID   = "1.3.6.1.4.1.9.6.1.101.96.5.0"
+	usbTotalOID    = "1.3.6.1.4.1.9.6.1.101.96.7.0"
+	usbFreeOID     = "1.3.6.1.4.1.9.6.1.101.96.8.0"
 	flashColPerm   = 2
 	flashColSize   = 3
 	flashColDate   = 4
@@ -36,7 +38,20 @@ func latin1Index(s string) string {
 	return strings.Join(parts, ".")
 }
 
-// ListFlash is listFlash: the files on flash and its capacity.
+// driveOf is the File Directory drive a file is on, from its name or its
+// full path (flash://a, usb://a).
+func driveOf(names ...string) string {
+	for _, n := range names {
+		if strings.HasPrefix(strings.ToLower(n), "usb:") {
+			return "usb"
+		}
+	}
+	return "flash"
+}
+
+// ListFlash is File Directory: the files on flash and on a USB drive in the
+// switch (each row says which), and the size and free space of both, in KB
+// as the switch gives them. usb is nil with no drive in.
 func (r *R) ListFlash() (M, error) {
 	cols := []string{}
 	for _, c := range []int{flashColSize, flashColDate, flashColTime, flashColFlash, flashColFullNm} {
@@ -122,8 +137,14 @@ func (r *R) ListFlash() (M, error) {
 	for _, nm := range order {
 		files = append(files, byName[nm])
 	}
-	var flash any
-	if vbs, err := r.GetChunk([]string{flashTotalOID, flashFreeOID}); err == nil {
+	usbFiles := false
+	for _, nm := range order {
+		f := byName[nm]
+		f["drive"] = driveOf(nm, String(f["fullName"]))
+		usbFiles = usbFiles || f["drive"] == "usb"
+	}
+	var flash, usb any
+	if vbs, err := r.GetChunk([]string{flashTotalOID, flashFreeOID, usbTotalOID, usbFreeOID}); err == nil {
 		num := func(k int) any {
 			if k >= len(vbs) || vbs[k].IsErr() {
 				return nil
@@ -131,6 +152,10 @@ func (r *R) ListFlash() (M, error) {
 			return jnum(Number(vbs[k].Value))
 		}
 		flash = M{"total": num(0), "free": num(1)}
+		// No drive in reads 0 of 0.
+		if t := Number(num(2)); t > 0 || usbFiles {
+			usb = M{"total": num(2), "free": num(3)}
+		}
 	}
 	// File Directory's Auto Mirror Configuration (rlCopyMirrorEnable:
 	// 1 on, 2 off): the switch copies startup to a mirror copy by itself.
@@ -138,7 +163,7 @@ func (r *R) ListFlash() (M, error) {
 	if v := r.GetInt(copyMirrorOID); v != nil {
 		mirror = Number(v) == 1
 	}
-	return M{"ok": true, "files": files, "flash": flash, "autoMirror": mirror}, nil
+	return M{"ok": true, "files": files, "flash": flash, "usb": usb, "autoMirror": mirror}, nil
 }
 
 const copyMirrorOID = V + ".87.13.1.0"

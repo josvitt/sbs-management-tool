@@ -1,77 +1,61 @@
   // =================================================================
-  // 26-maint.js: The Firmware and Reboot cards.
+  // 26-maint.js: The Firmware Operations card (Reboot is in 26-reboot.js).
   // =================================================================
 
   // A keyed panel with a server-side reader (standard B1 family b2), like
   // Flash files. Its actions are server operations, not single SETs: a
   // firmware install has the switch pull the image from this app over TFTP
-  // (switch-maint.js pushFile), and a reboot can drop the app's own SNMP
+  // (cfgcopy CopyFile), and a reboot can drop the app's own SNMP
   // path. The view joins the reboot schedule and two image tables per unit.
   // The data rides the server collection as `maint` (module-collection.js).
   //
   // s._maint = { data, fetchedAt, loading, liveAt, collected, file, staged }
   // data is /api/maint/status's reply; data.error is set when it failed.
 
-  // How long until a reboot, in words.
-  function inWords(secs) {
-    if (secs < 90) return secs + ' seconds';
-    if (secs < 5400) return Math.round(secs / 60) + ' minutes';
-    const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60);
-    return h + ' h' + (m ? ' ' + m + ' min' : '');
-  }
-
-  const REBOOT_DELAYS = [
-    { label: 'In 5 minutes', value: '300' },
-    { label: 'In 15 minutes', value: '900' },
-    { label: 'In 30 minutes', value: '1800' },
-    { label: 'In 1 hour', value: '3600' },
-    { label: 'In 2 hours', value: '7200' },
-    { label: 'In 4 hours', value: '14400' },
-    { label: 'In 8 hours', value: '28800' }
-  ];
-
   function switchLabel(s) { return s.sysName || s.host; }
 
-  function rebootAction(btn, s, seconds) {
-    return runButtonAction(btn, {
-      failLabel: 'Reboot',
-      spinLabel: seconds ? 'Scheduling…' : 'Rebooting…',
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost('/api/maint/reboot', { target: s.target, seconds }); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'the switch gave no reason',
-      onApplied: (r) => {
-        appLog('warn', 'Reboot requested', { host: s.host, inSeconds: r.inSeconds });
-        toast(seconds ? switchLabel(s) + ' will reboot in ' + inWords(r.inSeconds) + '.'
-          : switchLabel(s) + ' is rebooting. It is usually back in two to three minutes.', 'ok');
-      },
-      settle: () => (seconds ? panelLoad(s, 'maint') : null)
-    });
+  const imageWord = (slot) => (slot === 'image1' ? 'Image 1' : (slot === 'image2' ? 'Image 2' : 'Unknown'));
+  const imageFile = (img) => String((img && img.name) || '').split('/').pop();
+
+  // Swap Image's own fields: which image starts after the next reboot, on
+  // each unit of a stack.
+  function swapFields(s, units) {
+    const unitSel = selectInput(units.map((u) => ({ label: 'Unit ' + u.unit, value: String(u.unit) })), String(units[0].unit));
+    unitSel.setAttribute('aria-label', 'Unit');
+    const img = el('select'); img.setAttribute('aria-label', 'Active image after reboot');
+    const ver = el('span', 'set-value mono', '');
+    const wrap = (n) => { const w = el('span', 'set-ctl'); w.appendChild(n); return w; };
+    const unit = () => units.find((u) => String(u.unit) === unitSel.value) || units[0];
+    const show = () => { const x = unit().images.find((i) => i.slot === img.value); ver.textContent = (x && x.version) || 'Not reported'; };
+    const fill = () => {
+      clear(img);
+      for (const x of unit().images) { const o = el('option', '', imageWord(x.slot) + ': ' + (imageFile(x) || 'no name')); o.value = x.slot; img.appendChild(o); }
+      if (unit().nextBoot) img.value = unit().nextBoot;
+      show();
+    };
+    unitSel.addEventListener('change', fill); img.addEventListener('change', show); fill();
+    const row = (title, n, desc) => settingRow('swap:' + title, title, desc || '', { cellNode: wrap(n), sig: 'keep' });
+    return {
+      rows: (units.length > 1 ? [row('Unit', unitSel)] : []).concat([row('Active image after reboot', img, 'It starts when the switch next reboots.'),
+        row('Active image version number after reboot', ver)]),
+      value: () => ({ unit: unit().unit, image: img.value }),
+      send: (v) => (v.image === unit().nextBoot ? { ok: false, error: imageWord(v.image) + ' is already the one that starts next.' }
+        : sidePost('/api/maint/next-boot', { target: s.target, unit: v.unit, image: v.image })),
+      reset: () => { unitSel.value = String(units[0].unit); fill(); }
+    };
   }
 
-  // Upload the chosen file to this app, then have the switch pull it.
-  async function installFirmware(s, file) {
-    const st = s._maint;
-    s.writeBusy = true;
-    try {
-      let staged;
-      try {
-        const r = await fetch('/api/firmware/stage?name=' + encodeURIComponent(file.name), {
-          method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file
-        });
-        staged = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-        if (!r.ok || !staged.ok) return { ok: false, error: staged.error || ('HTTP ' + r.status) };
-      } catch (e) { return { ok: false, error: 'lost contact with the local server: ' + e.message }; }
-      appLog('info', 'Firmware uploaded to the app', { host: s.host, name: staged.name, bytes: staged.bytes, sha256: staged.sha256 });
-      const b = await sidePost('/api/firmware/install', { target: s.target, id: staged.id });
-      if (b && b.ok && b.status) { st.data = b.status; st.liveAt = Date.now(); }
-      return b;
-    } finally { s.writeBusy = false; }
-  }
+  // The units of a stack that do not hold the new image yet, in words.
+  const unitsWithout = (r) => {
+    const left = ((r && r.result) || {}).unitsWithout || [];
+    return left.length ? ', but not yet on unit ' + left.join(', ') : '';
+  };
 
+  /**
+   * Firmware Operations, as on the switch's page: the running image, then
+   * Update, Backup or Swap Image (copyForm, 52-file-ops.js). Every image the
+   * switch holds is listed under it.
+   */
   function paintMaintPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the firmware.')); return; }
@@ -80,136 +64,44 @@
     if (!s._ktReconcile) panelEnsure(s, 'maint');
     const d = st.data;
     const units = (d && d.units) || [];
-    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready:' + units.length + ':' + (units.length > 1 ? 'multi' : 'one'));
+    const opts = d && !d.error ? copyOptionsFor(s, 'maint') : null;
+    // What the form's own rows show is in the shape: when it changes the card is drawn again.
+    const shape = !d ? 'wait' : (d.error ? 'error' : (!opts ? 'wait' : (opts.error ? 'no form:' : 'ready:') + units.map((u) => [u.unit, u.active, u.nextBoot].concat(u.images.map((i) => i.name + i.version)).join()).join(';')));
     if (s._ktReconcile && p._maintShape !== shape) { s._ktStructural = true; return; }
     p._maintShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the firmware and reboot state: ' + d.error))); return; }
 
-    // ---- Firmware (design v3: sub-heading, then the install as a setting row) ----
-    if (!s._ktReconcile) {
-      p._maintFwNote = el('div', 'card-sub fw-now', '');
-      body.appendChild(p._maintFwNote);
-    }
     const multi = units.length > 1;
-    const u1 = units[0] || {};
-    const slotWord = (x) => (x === 'image1' ? 'image 1' : (x === 'image2' ? 'image 2' : (x || 'unknown')));
-    p._maintFwNote.textContent = units.length
-      ? (multi ? units.length + ' units.' : 'Running ' + slotWord(u1.active) + '. ' + sentenceCase(slotWord(u1.nextBoot)) + ' starts after the next reboot.')
-      : 'The switch did not report its images.';
+    if (!s._ktReconcile && opts.error) body.appendChild(copyOptionsFailed(opts));
+    else if (!s._ktReconcile && units.length) {
+      const u1 = units[0], run = u1.images.find((i) => i.slot === u1.active);
+      copyForm(s, body, p, 'maint:copy', {
+        lead: [settingRow('file', 'Active firmware file', '', { v: imageFile(run) || 'Not reported', mono: true }), settingRow('ver', 'Active firmware version', '', { v: (run && run.version) || 'Not reported', mono: true })],
+        ops: opts.firmware, accept: '.bin,.ros,application/octet-stream', swap: swapFields(s, units),
+        word: (v) => ({ update: 'Update firmware', backup: 'Backup firmware', swap: 'Swap image' })[v.op],
+        warn: (v) => (v.op === 'update' ? { explain: 'The file goes into the image the switch is not running and starts after the next reboot. The running image stays as a fallback.' } : null),
+        saveAs: () => imageFile(run) || 'image-' + safeHost(s.host) + '.bin',
+        done: (v, r) => toast(v.op === 'swap' ? imageWord(v.swap.image) + ' starts after the next reboot.'
+          : (v.op === 'backup' ? 'Firmware saved to ' + (v.method === 'app' ? 'this computer' : v.name) + '.' : 'Firmware installed on ' + switchLabel(s) + unitsWithout(r) + '. Check which image starts next, then reboot.'), 'ok'),
+        settle: (v) => (v.op === 'backup' ? null : panelLoad(s, 'maint'))
+      });
+    }
     const rows = [];
     for (const u of units) {
       for (const img of u.images) {
         const running = img.slot === u.active, next = img.slot === u.nextBoot;
         const status = running && next ? 'Running, starts next' : (running ? 'Running' : (next ? 'Starts next' : 'Stored'));
-        const btns = [];
-        if (!next) {
-          btns.push(actBtnConfirm('Start this next', (e) => runButtonAction(e.currentTarget, {
-            failLabel: 'Start this next',
-            run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/next-boot', { target: s.target, unit: u.unit, image: img.slot }); } finally { s.writeBusy = false; } },
-            ok: (r) => r && r.ok,
-            error: (r) => (r && r.error) || 'the switch gave no reason',
-            settle: () => panelLoad(s, 'maint')
-          }), null, 'Make this the image the switch starts after its next reboot'));
-        }
         const cells = [];
         if (multi) cells.push({ v: String(u.unit) });
-        cells.push({ v: img.slot === 'image1' ? 'Image 1' : 'Image 2' },
+        cells.push({ v: imageWord(img.slot) },
           { v: img.version || '—', mono: true }, { v: img.name || '—', mono: true }, { v: img.date || '—' },
-          { pill: running ? 'good' : (next ? 'warn' : 'idle'), v: status },
-          { cellNode: actGroup(btns), sig: next ? 'n' : 'b' });
+          { pill: running ? 'good' : (next ? 'warn' : 'idle'), v: status });
         rows.push({ key: 'img:' + u.unit + ':' + img.slot, cells });
       }
     }
-    const cols = (multi ? ['Unit'] : []).concat(['Image', 'Version', 'File', 'Built', 'Status', '']);
+    const cols = (multi ? ['Unit'] : []).concat(['Image', 'Version', 'File', 'Built', 'Status']);
+    if (!s._ktReconcile) body.appendChild(subHead('Images on the switch', '', []).node);
     if (rows.length) mountInto(body, s, p, 'maint:images', cols, rows);
     else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any images.'));
-
-    if (!s._ktReconcile) {
-      const ctl = el('span', 'set-ctl');
-      const file = el('input'); file.type = 'file'; file.accept = '.bin,.ros,application/octet-stream';
-      file.setAttribute('aria-label', 'Firmware file');
-      const go = el('button', 'btn head-btn', 'Install');
-      go.type = 'button'; go.disabled = true;
-      file.addEventListener('change', () => { go.disabled = !file.files.length; });
-      withConfirm(go, (e) => runButtonAction(e.currentTarget, {
-        failLabel: 'Install firmware',
-        spinLabel: 'Installing… this takes several minutes',
-        minSpinMs: 0,
-        run: () => installFirmware(s, file.files[0]),
-        ok: (r) => r && r.ok,
-        error: (r) => (r && r.error) || 'the switch gave no reason',
-        onApplied: () => { file.value = ''; go.disabled = true; toast('Firmware installed on ' + switchLabel(s) + '. Check which image starts next, then reboot.', 'ok'); },
-        settle: () => { sideRepaint(s, 'maint'); return null; }
-      }), { danger: false, confirmText: () => 'Tap again to install on ' + switchLabel(s) });
-      ctl.appendChild(file); ctl.appendChild(go);
-      p._maintInstall = ctl;
-    }
-    mountSettings(body, s, p, 'maint:install', [settingRow('install', 'Install firmware',
-      'The switch copies the file from this computer over TFTP into the image it is not running, and starts it after the next reboot. The running image stays as a fallback.',
-      { cellNode: p._maintInstall, sig: 'install' })]);
   }
-
-  /**
-   * The Reboot card: reboot now, later, and the reboot the switch has
-   * scheduled. Read with the firmware (the maint reader); it has a card of
-   * its own because restarting the switch is not a file or firmware task.
-   */
-  function paintRebootPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to reboot the switch.')); return; }
-    s._maint = s._maint || {};
-    if (!s._ktReconcile) panelEnsure(s, 'maint');
-    const d = s._maint.data;
-    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready');
-    if (s._ktReconcile && p._rbShape !== shape) { s._ktStructural = true; return; }
-    p._rbShape = shape;
-    if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
-    if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the reboot schedule: ' + d.error))); return; }
-    if (!s._ktReconcile) {
-      p._maintUnsaved = el('div', 'sw-warn', '');
-      body.appendChild(p._maintUnsaved);
-      const now = el('button', 'btn head-btn btn-danger', 'Reboot now');
-      now.type = 'button';
-      withConfirm(now, (e) => rebootAction(e.currentTarget, s, 0),
-        { danger: true, confirmText: () => 'Tap again to reboot ' + switchLabel(s) });
-      p._maintNow = now;
-      const when = selectInput(REBOOT_DELAYS, '3600');
-      when.setAttribute('aria-label', 'Reboot in');
-      const later = el('button', 'btn head-btn btn-danger', 'Schedule');
-      later.type = 'button';
-      withConfirm(later, (e) => rebootAction(e.currentTarget, s, Number(when.value)),
-        { danger: true, confirmText: () => 'Tap again to schedule ' + switchLabel(s) });
-      p._maintLater = el('span', 'set-ctl');
-      p._maintLater.appendChild(when); p._maintLater.appendChild(later);
-    }
-    const rb = d.reboot || {};
-    const cancelCell = () => {
-      const b = headBtn('Cancel it', (e) => runButtonAction(e.currentTarget, {
-        failLabel: 'Cancel reboot',
-        run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/reboot/cancel', { target: s.target }); } finally { s.writeBusy = false; } },
-        ok: (r) => r && r.ok,
-        error: (r) => (r && r.error) || 'the switch gave no reason',
-        settle: () => panelLoad(s, 'maint')
-      }));
-      const w = el('span', 'set-ctl');
-      w.appendChild(el('span', 'set-value', 'In about ' + inWords(rb.inSeconds)));
-      w.appendChild(b);
-      return { cellNode: w, sig: 'c:' + Math.round((rb.inSeconds || 0) / 60) };
-    };
-    mountSettings(body, s, p, 'maint:reboot', [
-      settingRow('now', 'Reboot now', 'Every port drops for a few minutes while the switch starts again.', { cellNode: p._maintNow, sig: 'now' }),
-      settingRow('later', 'Reboot later', 'For a quiet hour. The switch counts down on its own.', { cellNode: p._maintLater, sig: 'later' }),
-      settingRow('sched', 'Scheduled reboot', '', !rb.readable ? { v: 'Not reported' } : (rb.scheduled ? cancelCell() : { v: 'None' })),
-      // The switch's Reboot page also offers these two (GUI-PAGES). The app
-      // leaves them out: either one erases the SNMP settings the app reads
-      // the switch with, so the switch would drop out of the app. Find sends
-      // "factory reset" here, so the answer is on the page.
-      settingRow('factory', 'Restore to factory defaults', 'The switch\u2019s own web page does this, and clears the startup configuration file, under Administration > Reboot. This app leaves both out: they erase the SNMP settings it reads the switch with, so the switch would drop out of the app.', { v: 'Not from this app', sig: 'factory' })
-    ]);
-    const unsaved = switchSaysUnsaved(s);
-    p._maintUnsaved.textContent = unsaved
-      ? 'The running configuration has unsaved changes. A reboot loses them unless you save first.' : '';
-    p._maintUnsaved.hidden = !unsaved;
-  }
-

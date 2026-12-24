@@ -97,7 +97,7 @@ func (r *R) ReadMulticast() (any, error) {
 		vlans = append(vlans, row)
 	}
 	out := M{"bridgeFiltering": Truth(s["bridge"]), "vlans": vlans, "unregFiltering": PortList(s["unreg"])}
-	for k, v := range r.readMcRouter() {
+	for k, v := range r.readMcRouter(vlanIds) {
 		out[k] = v
 	}
 	return out, nil

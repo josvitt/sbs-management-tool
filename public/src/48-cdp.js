@@ -50,6 +50,13 @@
     } };
   }
 
+  function openCdpPorts(s, rows) {
+    const ids = [['enabled', 'CDP Status'], ['logVoice', 'Syslog Voice VLAN Mismatch'], ['logNative', 'Syslog Native VLAN Mismatch'], ['logDuplex', 'Syslog Duplex Mismatch']];
+    editSeveral(s, 'cdpsettings', 'Edit CDP Interface Settings', 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), ids.map(([id, label]) => ({ id, label, opts: ON_OFF })),
+      (want) => rows.map((r) => [r, onOffDiff(r, want, ids.map(([id]) => id))]).filter(([, b]) => Object.keys(b).length)
+        .map(([r, b]) => ['/api/cdp/interface', Object.assign({ ifIndex: r.ifIndex }, b)]));
+  }
+
   function paintCdpIfPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'cdpsettings', 'the CDP interface settings');
@@ -65,7 +72,7 @@
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · CDP', [cdpInterfaceTab(s, r, name)], []), null, 'Change CDP on ' + name)]),
             sig: 'ci:' + JSON.stringify([r.enabled, r.logVoice, r.logNative, r.logDuplex]) }]
       };
-    }));
+    }), { editMany: (keys) => openCdpPorts(s, rowsOf(d.ports, keys, (r) => 'ci:' + r.ifIndex)) });
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reporting conflicts with CDP neighbours: the switch writes a syslog message for each mismatch that is enabled.'));
   }
 

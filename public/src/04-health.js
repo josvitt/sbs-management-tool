@@ -49,7 +49,7 @@
     // plugged in (Optical Module Status, from the watch reader, 39-drops.js)
     // and the stack.
     { key: 'hardware', title: 'Health and Power', page: 'home', size: 'half',
-      also: ['System Summary', 'Optical Module Status'], words: 'hardware',
+      also: ['System Summary', 'Firmware MD5 Checksum', 'Optical Module Status'], words: 'hardware',
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
         s.health.sensors.length || s.health.stack.length || s.health.inventory.length ||
         sfpRows(s).length) },
@@ -75,11 +75,15 @@
     { key: 'etherlike', title: 'Etherlike', page: 'etherlike', untitled: true, needs: () => true },
     { key: 'gvrpstats', title: 'GVRP', page: 'gvrpstats', untitled: true, needs: () => true },
     { key: 'eapstats', title: '802.1x EAP', page: 'eapstats', untitled: true, needs: () => true },
+    { key: 'acldenies', title: 'ACL', page: 'aclstats', untitled: true, needs: () => true },
+    { key: 'optical', title: 'Optical Module Status', page: 'optical', untitled: true, needs: () => true },
     { key: 'rmonstats', title: 'RMON Statistics', page: 'rmonstats', untitled: true, needs: () => true },
     { key: 'sflowstats', title: 'sFlow Statistics', page: 'sflowstats', untitled: true, needs: () => true },
     { key: 'bufstats', title: 'Buffer Statistics', page: 'bufstats', untitled: true, needs: () => true },
+    { key: 'poestats', title: 'PoE Statistics', page: 'poestats', untitled: true, needs: () => true },
     { key: 'singlepol', title: 'Single Policer Statistics', page: 'qosstats', needs: () => true },
     { key: 'aggpol', title: 'Aggregate Policer Statistics', page: 'qosstats', needs: () => true },
+    { key: 'healthpower', title: 'Health and Power', page: 'healthpower', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
     // ---- Administration ----
@@ -114,6 +118,8 @@
     { key: 'bluetooth', title: 'Bluetooth Settings', page: 'bluetooth', needs: () => true },
     { key: 'cbd', title: 'Cisco Business Dashboard Settings', page: 'cbd', needs: () => true },
     { key: 'bonjour', title: 'Discovery - Bonjour', page: 'bonjour', needs: () => true },
+    // Hardware Resources, from the hardware reader (45-hardware.js).
+    { key: 'hwres', title: 'Hardware Resources', page: 'hwres', needs: () => true },
     // Smartport: Properties, Smartport Type Settings and Interface Settings (50-smartport.js).
     { key: 'sptprops', title: 'Properties', page: 'sptprops', untitled: true, needs: () => true },
     { key: 'spttypes', title: 'Smartport Type Settings', page: 'spttypes', untitled: true, needs: () => true },
@@ -129,7 +135,8 @@
         mgmtrules: { title: 'Profile Rules', sections: ['Profile Rule Table'] },
         tcpudp: { title: 'TCP/UDP Services', sections: ['TCP/UDP Services'] },
         autoupd: { title: 'DHCP Auto Update', sections: ['DHCP Auto Update'] },
-        pnp: { title: 'PNP Settings', sections: ['PNP Settings'] } } },
+        pnp: { title: 'PNP Settings', sections: ['PNP Settings'] },
+        pnpsession: { title: 'PNP Session', sections: ['PNP Session'] } } },
     // Sign-in lockout, timeouts, sign-in methods, login banners, the HTTPS
     // certificates and the SSH server (40-access.js), each on the page the
     // switch's own web page has it on.
@@ -165,7 +172,7 @@
         errrec: { title: 'Error Recovery Settings', sections: ['', 'Automatic ErrDisable Recovery', 'Suspended (errDisabled) Interface Table'] },
         loopback: { title: 'Loopback Detection Settings', sections: ['Loopback Detection Settings', 'Loopback Detection Port Setting Table'] },
         lacp: { title: 'LACP', sections: ['LACP', 'LACP Interface Table'] },
-        vlanif: { title: 'Interface Settings', sections: ['Interface Settings Table'], empty: 'This switch did not report its ports’ frame types and ingress filtering.' },
+        vlanif: { title: 'Interface Settings', sections: ['Interface Settings', 'Interface Settings Table'], empty: 'This switch did not report its ports’ frame types and ingress filtering.' },
         udld: { title: 'UDLD Global Settings', sections: ['UDLD Global Settings', 'Fiber Port Settings'] },
         green: { title: 'Properties', sections: ['Green Ethernet Properties'] },
         ports: { title: 'Port Settings', sections: ['Port Settings'] },
@@ -433,7 +440,6 @@
     { key: 'aclbind', title: 'ACL Binding', page: 'aclbindvlan', needs: () => true,
       pages: { aclbindvlan: { title: 'ACL Binding (VLAN) Table', view: 'vlan' }, aclbindport: { title: 'ACL Binding (Port) Table', view: 'port' } } },
     // What the deny rules dropped, from the Drops reader (39-drops.js).
-    { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
     // The IPv4 rules in force on one port (49-acl-if.js).
     { key: 'aclif', title: 'IPv4 per interface ACL table', page: 'aclif', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
@@ -481,6 +487,7 @@
     { key: 'backup', title: 'Backup and tech-support', page: 'cfgdl', needs: () => true },
     // Firmware: the images and installing one (26-maint.js, key 'maint').
     { key: 'maint', title: 'Firmware Operations', page: 'firmware', needs: () => true },
+    { key: 'fileops', title: 'File Operations', page: 'fileops', needs: () => true },
     { key: 'flash', title: 'File Directory', page: 'flash', needs: () => true },
     // Reboot is read with the firmware (the maint reader) but is its own page.
     { key: 'reboot', title: 'Reboot', page: 'reboot', needs: () => true },
@@ -1674,6 +1681,7 @@
     // Firmware has its own loaders too; the saved-state scalar
     // drives its "unsaved changes" warning, so a scalar refresh reconciles it.
     maint: [],
+    fileops: [],
     flash: [],
     reboot: ['scalars'],
     // System has its own loader (27-system.js); no health table feeds it.
@@ -1731,7 +1739,7 @@
     nbchecks: ['lldp', 'interfaces'],
     stackmgmt: ['stack', 'interfaces'],
     locate: ['stack'],
-    acldenies: ['interfaces'],
+    acldenies: ['interfaces', 'vlans'],
     aclif: ['aclNames', 'aclAces', 'aclTuples', 'interfaces'],
     mcmac: ['interfaces'],
     mcip: ['interfaces'],
@@ -1747,6 +1755,8 @@
     etherlike: ['interfaces'],
     gvrpstats: ['interfaces'],
     eapstats: ['interfaces'],
+    poestats: ['interfaces'],
+    optical: ['interfaces'],
     rmonstats: ['interfaces'],
     sflowstats: ['interfaces'],
     bufstats: [],
@@ -1793,6 +1803,8 @@
     bluetooth: [],
     cbd: [],
     bonjour: ['sviAddrs', 'interfaces'],
+    hwres: [],
+    healthpower: [],
     autovoice: ['voiceLocalSrc', 'scalars'],
     asvgen: ['vlans'],
     asvif: [],

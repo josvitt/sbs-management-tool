@@ -23,7 +23,8 @@ var (
 	singlePolice = V + ".88.35.2.1"               // rlQosSinglePolicerStatisticsEntry: ifIndex, policer
 	aggPolice    = V + ".88.35.3.1"               // rlQosAggregatePolicerStatisticsEntry: policer
 	dot1xAuthOn  = "1.0.8802.1.1.1.1.1.1.0"       // dot1xPaeSystemAuthControl: 1 enabled
-	gvrpOn       = "1.3.6.1.2.1.17.7.1.1.5.0"     // dot1qGvrpStatus: 1 enabled
+	sysUpTimeOID = "1.3.6.1.2.1.1.3.0"
+	gvrpOn       = "1.3.6.1.2.1.17.7.1.1.5.0" // dot1qGvrpStatus: 1 enabled
 )
 
 // A column and the name it has in the answer.
@@ -227,7 +228,7 @@ func (r *R) ReadStats() (any, error) {
 	ports, lags := r.statIfs()
 	all := Keys(append(append([]int{}, ports...), lags...))
 	pk := Keys(ports)
-	on, _ := r.GetScalars([]KV{{"dot1x", dot1xAuthOn}, {"gvrp", gvrpOn}}, 0)
+	on, _ := r.GetScalars([]KV{{"dot1x", dot1xAuthOn}, {"gvrp", gvrpOn}, {"upTime", sysUpTimeOID}}, 0)
 	if on == nil {
 		on = M{}
 	}
@@ -242,6 +243,9 @@ func (r *R) ReadStats() (any, error) {
 		gv["ports"] = r.readGvrpStats(pk)
 	}
 	return M{
+		// The switch's own clock (hundredths of a second) as the interface
+		// counters are read: Port Utilization is worked out between two reads.
+		"upTime":     Num(on["upTime"]),
 		"interfaces": r.readIfStats(all),
 		"etherlike":  r.readEtherlike(all),
 		"rmon":       r.readRmonStats(all),
@@ -249,5 +253,6 @@ func (r *R) ReadStats() (any, error) {
 		"gvrp":       gv,
 		"sflow":      r.readSflowStats(),
 		"policers":   r.readPolicerStats(),
+		"poe":        r.readPoeStats(),
 	}, nil
 }

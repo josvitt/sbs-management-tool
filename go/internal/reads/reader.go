@@ -142,10 +142,11 @@ func (r *R) WalkSubtree(base string, maxRows int) ([]VB, error) {
 	return out, nil
 }
 
-// WalkRawAll is raw values, 4000 rows, OIDs of
-// 64 arcs at most, never an error (what came back).
+// WalkRawAll is raw values, 4000 rows, OIDs of 128 arcs at most (SNMP's own
+// limit: a long view name with a long subtree passes 64, and a shorter limit
+// would end the walk there), never an error (what came back).
 func (r *R) WalkRawAll(base string) []VB {
-	rows, _, _ := snmpx.WalkRaw(r.S, base, snmpx.WalkOpts{MaxRows: 4000, MaxOIDLength: 64})
+	rows, _, _ := snmpx.WalkRaw(r.S, base, snmpx.WalkOpts{MaxRows: 4000, MaxOIDLength: 128})
 	out := make([]VB, len(rows))
 	for i, vb := range rows {
 		out[i] = VB{vb.OID, vb.Type, raw(vb)}

@@ -1,8 +1,8 @@
 // Package cfgcopy is the rlCopyTable half of config-fetch.js and
 // switch-maint.js: the switch copies a configuration to this app's TFTP
 // receiver (FetchConfig), one configuration over another on the switch
-// (CopyConfig, "sync"), and a file from this app into startup or the
-// inactive image slot (PushFile, RestoreStartup).
+// (CopyConfig, "sync"), and a file from this app into startup or
+// running (PushFile, RestoreStartup).
 //
 // There is no MIB object that returns configuration text, so SNMP can only
 // trigger a file transfer: a row in rlCopyTable tells the switch to copy,
@@ -66,6 +66,11 @@ const (
 	FileStartupConfig = 3
 	FileBackupConfig  = 4
 	FileImage         = 8
+	FileLogging       = 11
+	FileMirrorConfig  = 12
+	FileUSB           = 13
+	FileDashboard     = 14 // findit-tech-support
+	FileLanguage      = 16
 )
 
 var stateNames = map[int]string{1: "uploadInProgress", 2: "downloadInProgress", 3: "copyFailed", 4: "copyTimedout", 5: "copyFinished"}
@@ -429,8 +434,13 @@ func isBusy(err error) bool {
 		return false
 	}
 	t := strings.ToLower(err.Error())
-	return strings.Contains(t, "copy utility is being used") || strings.Contains(t, "is being used by nms")
+	return strings.Contains(t, "copy utility is being used") || strings.Contains(t, "is being used by nms") || isTaken(t)
 }
+
+// isTaken is the switch's "Resource running CDB and backup unit currently
+// not available, taken by autosmartports. Please try later" (lower case):
+// it was reacting to a copy into running a moment before (.253, 23 Dec 2026).
+func isTaken(t string) bool { return strings.Contains(t, "currently not available, taken by") }
 
 // isAccessRefusal is an answer that means the credentials may not write.
 func isAccessRefusal(err error) bool {
@@ -451,6 +461,8 @@ func isAccessRefusal(err error) bool {
 func refusal(err error) error {
 	why := strings.TrimRight(err.Error(), ".")
 	switch {
+	case isTaken(strings.ToLower(why)):
+		return errors.New("The switch is still busy (" + why + "). Wait about a minute and try again.")
 	case isBusy(err):
 		return errors.New("The switch is still busy with another copy (" + why + "). Wait for it to finish, about a minute on a stack, and try again.")
 	case isTimeout(err):
@@ -478,6 +490,8 @@ type starter struct {
 	// single tries only the one-PDU createAndGo (the shape the switch takes
 	// for a file pulled from the app).
 	single bool
+	// table is the copy table the row goes in (rlCopyTable when empty).
+	table rowTable
 	// busyFor is how long a busy copy utility is waited for (default 2 min);
 	// silentFor how long a switch that went silent after the SET is waited
 	// for (default 3 min).
@@ -563,7 +577,8 @@ func (st starter) start(index int, columns []snmpx.SetVB) (string, error) {
 	if logf == nil {
 		logf = func(string, error) {}
 	}
-	rs := func(v int) snmpx.SetVB { return ii(oid(colRowStatus, index), v) }
+	status := st.table.status(index)
+	rs := func(v int) snmpx.SetVB { return ii(status, v) }
 	type form struct {
 		name string
 		run  func() error
@@ -639,7 +654,7 @@ func (st starter) settle(index int) string {
 				return "the switch reports it done"
 			}
 		}
-		_, err := st.get(oid(colRowStatus, index))
+		_, err := st.get(st.table.status(index))
 		if err == nil {
 			return "the row is there"
 		}
@@ -980,21 +995,21 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 // of two saved in about 30 s on .253, silent the whole time.
 const DefaultCopyTimeout = 120 * time.Second
 
-// Push is what PushFile sends: to "startup", "image", or "running" (the
-// lines merged into the running configuration, as the lab tests clean up).
+// Push is what PushFile sends: to "startup", or to "running" (the lines
+// merged into the running configuration, as the lab tests clean up). An
+// image goes with CopyFile, which proves it landed.
 type Push struct {
-	Dest     string
-	Buffer   []byte
-	FileName string // an image keeps its uploaded name; a configuration never does
-	Timeout  time.Duration
-	Unit     int
+	Dest    string
+	Buffer  []byte
+	Timeout time.Duration
+	Unit    int
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]`)
 var leadDots = regexp.MustCompile(`^[._]+`)
 
 // PushFile is pushFile: the switch copies Buffer from this app's TFTP
-// server into startup or its inactive image slot. Returns { finished,
+// server into startup or running. Returns { finished,
 // shape, state, served, via }.
 func (c *Copier) PushFile(p Push) (reads.M, error) {
 	destType := 0
@@ -1003,10 +1018,8 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 		destType = FileStartupConfig
 	case "running":
 		destType = FileRunningConfig
-	case "image":
-		destType = FileImage
 	default:
-		return nil, errors.New("dest must be startup, running or image.")
+		return nil, errors.New("dest must be startup or running.")
 	}
 	if len(p.Buffer) == 0 {
 		return nil, errors.New("Nothing to send.")
@@ -1023,28 +1036,10 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 	if err != nil {
 		return nil, err
 	}
-	given := ""
-	if p.Dest == "image" && p.FileName != "" {
-		given = leadDots.ReplaceAllString(unsafeName.ReplaceAllString(p.FileName, "_"), "")
-		if len(given) > 120 {
-			given = given[:120]
-		}
-	}
-	fileName := given
-	if fileName == "" {
-		if p.Dest != "image" {
-			fileName = "restore-" + base36Now() + "-" + randHex(6) + ".cfg"
-		} else {
-			fileName = "image-" + base36Now() + "-" + randHex(6) + ".bin"
-		}
-	}
+	fileName := "restore-" + base36Now() + "-" + randHex(6) + ".cfg"
 	timeout := p.Timeout
 	if timeout <= 0 {
-		if p.Dest == "image" {
-			timeout = 20 * time.Minute
-		} else {
-			timeout = 120 * time.Second
-		}
+		timeout = 120 * time.Second
 	}
 	release, err := claim(c.Host)
 	if err != nil {
@@ -1225,7 +1220,9 @@ func WithoutBanners(text string) (string, []string) {
 }
 
 // RestoreStartup is restoreStartup: text, without its banners, copied into
-// startup over TFTP, then startup read back and compared.
+// startup over TFTP, then startup read back and compared. A text stored
+// without its passwords and keys takes the switch's present ones along
+// (CarrySecrets); when they don't arrive, startup is put back.
 func (c *Copier) RestoreStartup(text string, settle time.Duration) (reads.M, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, errors.New("That version is empty.")
@@ -1234,7 +1231,14 @@ func (c *Copier) RestoreStartup(text string, settle time.Duration) (reads.M, err
 		return nil, errors.New("That version is too large to be a switch configuration.")
 	}
 	sent, banners := WithoutBanners(text)
-	pushed, err := c.PushFile(Push{Dest: "startup", Buffer: []byte(sent)})
+	whole, secrets, err := c.withSecrets(sent)
+	if err != nil {
+		return nil, err
+	}
+	if secrets != nil {
+		whole = strings.ReplaceAll(whole, "\n", "\r\n")
+	}
+	pushed, err := c.PushFile(Push{Dest: "startup", Buffer: []byte(whole)})
 	if err != nil {
 		return nil, err
 	}
@@ -1255,9 +1259,39 @@ func (c *Copier) RestoreStartup(text string, settle time.Duration) (reads.M, err
 			return nil, err
 		}
 	}
-	dropped, added := ConfigChanges(sent, back["text"].(string))
-	return reads.M{"restored": true, "shape": pushed["shape"], "lines": back["lines"], "dropped": dropped, "added": added,
-		"same": len(dropped) == 0 && len(added) == 0, "bannersLeftOut": banners}, nil
+	if len(secrets) > 0 {
+		now, err := c.FetchWithSecrets("startup")
+		if n := missing(secrets, now); err != nil || n > 0 {
+			why := "The switch left out some of its passwords and keys."
+			if err != nil {
+				why = "Startup could not be read back with its passwords and keys: " + err.Error()
+			}
+			if _, err := c.CopyConfig("running", "startup", 0, 0); err != nil {
+				return nil, errors.New(why + " Do not restart the switch: saving the running configuration in its place failed: " + err.Error())
+			}
+			return nil, errors.New(why + " So the restore was undone: the running configuration is saved to startup.")
+		}
+	}
+	res := reads.M{"restored": true, "shape": pushed["shape"], "lines": back["lines"], "bannersLeftOut": banners,
+		"secretsKept": len(secrets) > 0, "secretsDiffer": 0}
+	got := back["text"].(string)
+	if strings.Contains(sent, ssdEncrypted) {
+		// It brought its own: compared with them, and any that differ counted,
+		// not shown.
+		if got, err = c.FetchWithSecrets("startup"); err != nil {
+			return nil, errors.New("Startup was replaced but could not be read back with its passwords and keys, so check it before you restart the switch. " + err.Error())
+		}
+	}
+	dropped, added := ConfigChanges(sent, got)
+	for _, l := range LostLines(dropped, added) {
+		if !MaySay(l) {
+			res["secretsDiffer"] = res["secretsDiffer"].(int) + 1
+		}
+	}
+	dropped, added = showable(dropped), showable(added)
+	res["dropped"], res["added"] = dropped, added
+	res["same"] = len(dropped) == 0 && len(added) == 0 && res["secretsDiffer"] == 0
+	return res, nil
 }
 
 const filePcap = 15

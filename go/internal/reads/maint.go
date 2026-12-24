@@ -15,6 +15,8 @@ const (
 	noReboot     = 4294967295
 	activeImageT = "1.3.6.1.4.1.9.6.1.101.2.13.1.1"
 	imageInfoT   = "1.3.6.1.4.1.9.6.1.101.2.16.1.1"
+	unitParamT   = "1.3.6.1.4.1.9.6.1.101.53.14.1" // rlPhdUnitGenParamEntry
+	md5Image1Col = 13                              // rlPhdUnitGenParamMd5ChksumImage1, Image2 after it
 )
 
 var imageNames = map[int]string{1: "image1", 2: "image2", 3: "invalidImage"}
@@ -27,17 +29,9 @@ func jsRound(f float64) float64 { return math.Floor(f + 0.5) }
 
 // ReadMaint is readMaint.
 func (r *R) ReadMaint() (any, error) {
-	vbs, err := r.GetChunk([]string{rebootDelay})
+	reboot, err := r.readReboot()
 	if err != nil {
 		return nil, err
-	}
-	readable := len(vbs) > 0 && !vbs[0].IsErr()
-	reboot := M{"scheduled": false, "inSeconds": nil, "readable": readable}
-	if readable {
-		ticks := Number(vbs[0].Value)
-		if !math.IsNaN(ticks) && !math.IsInf(ticks, 0) && ticks != noReboot {
-			reboot = M{"scheduled": true, "inSeconds": jsRound(ticks / 100), "readable": true}
-		}
 	}
 	type unit struct {
 		n int
@@ -104,6 +98,7 @@ func (r *R) ReadMaint() (any, error) {
 	}
 	for _, in := range infos {
 		u := unitOf(in.n)
+		sums := r.imageMD5s(in.n)
 		for _, slot := range []int{1, 2} {
 			name, okN := in.cols[1+slot]
 			version, okV := in.cols[3+slot]
@@ -122,7 +117,7 @@ func (r *R) ReadMaint() (any, error) {
 			if !presentInfo(version, okV) {
 				version = ""
 			}
-			u.m["images"] = append(u.m["images"].(L), M{"slot": "image" + itoa(slot), "name": name, "version": version, "date": strings.Join(date, " ")})
+			u.m["images"] = append(u.m["images"].(L), M{"slot": "image" + itoa(slot), "name": name, "version": version, "date": strings.Join(date, " "), "md5": sums[slot-1]})
 		}
 	}
 	sort.SliceStable(units, func(i, j int) bool { return units[i].n < units[j].n })
@@ -131,4 +126,25 @@ func (r *R) ReadMaint() (any, error) {
 		out = append(out, u.m)
 	}
 	return M{"reboot": reboot, "units": out}, nil
+}
+
+var md5Re = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// imageMD5s is System Summary's Firmware MD5 Checksum for a unit's image 1
+// and image 2, "" for one the switch does not give (blank or all zeros).
+func (r *R) imageMD5s(unit int) [2]string {
+	var out [2]string
+	vbs, err := r.GetChunk([]string{unitParamT + "." + itoa(md5Image1Col) + "." + itoa(unit), unitParamT + "." + itoa(md5Image1Col+1) + "." + itoa(unit)})
+	if err != nil {
+		return out
+	}
+	for i := range out {
+		if i >= len(vbs) || vbs[i].IsErr() {
+			continue
+		}
+		if s := strings.ToLower(Text(vbs[i].Value)); md5Re.MatchString(s) && strings.Trim(s, "0") != "" {
+			out[i] = s
+		}
+	}
+	return out
 }

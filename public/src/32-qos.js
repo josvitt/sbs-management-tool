@@ -183,7 +183,8 @@
       if (!s._ktReconcile) body.appendChild(offNote('Turn on iSCSI to set its priority and the targets it serves', [flows.length && nOf(flows.length, 'target')]));
       return;
     }
-    if (!s._ktReconcile) body.appendChild(subHead('iSCSI Flow Table', '').node);
+    if (!s._ktReconcile) body.appendChild(subHead('iSCSI Flow Table', '', s.target ? [restoreBtn('Restore Default Flows', 'Removes every target added by hand and puts back the switch’s own: TCP 860 and 3260 at any address.',
+      (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/iscsi/flow/restore-defaults', {}, 'Restore the default iSCSI flows'))] : []).node);
     if (flows.length) {
       mountInto(body, s, p, 'qos:iscsi-flows', ['TCP port', 'Target IP address', 'Flow type', ''], flows.map((f) => ({
         key: 'f:' + f.index,

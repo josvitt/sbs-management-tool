@@ -16,7 +16,12 @@
   //   igmp: { proxyRouting, routerMode, defaults: {...},
   //     interfaces: [{ ifIndex, version, robustness, queryInterval,
   //       maxResponse, lastMemberInterval }],
-  //     proxies: [{ upstream, downstream, protection }] }, mld: { ... } }
+  //     ttlThresholds: [{ ifIndex, ttlThreshold }],
+  //     proxies: [{ upstream, downstream, protection }],
+  //     downstreamProtection, ssm: 'off' | 'default' | 'list',
+  //     ssmAccessList, accessLists: [name],
+  //     routes: [{ group, source, incoming, outgoing: [ifIndex], since,
+  //       expirySec }] }, mld: { ... } }
 
   const MC_PAGES = ['mcprops', 'mcrouter', 'mcfwdall', 'mcunreg', 'igmpif', 'mldif', 'igmpproxy', 'mldproxy'];
   for (const k of MC_PAGES) { SHARES_READER[k] = ['mcastcfg']; KEYED_PANELS.add(k); }
@@ -178,10 +183,16 @@
     ['robustness', 'Query Robustness', 1, 7, ''],
     ['queryInterval', 'Query Interval', 30, 18000, 'sec'],
     ['maxResponse', 'Query Max Response Interval', 5, 20, 'sec'],
-    ['lastMemberInterval', 'Last Member Query Interval', 100, 25500, 'mS', 100]
+    ['lastMemberInterval', 'Last Member Query Interval', 100, 25500, 'mS', 100],
+    ['ttlThreshold', 'Multicast TTL Threshold', 0, 256, 'Hops']
   ];
-  // An interface's settings: its row on the switch, or the defaults.
-  const mcIfSettings = (fd, ifx) => (fd.interfaces || []).find((x) => x.ifIndex === ifx) || Object.assign({ isDefault: true }, fd.defaults || {});
+  // An interface's settings: its row on the switch, or the defaults. The TTL
+  // threshold is a table of its own with a row for every interface.
+  const mcIfSettings = (fd, ifx) => {
+    const own = (fd.interfaces || []).find((x) => x.ifIndex === ifx) || Object.assign({ isDefault: true }, fd.defaults || {});
+    const ttl = (fd.ttlThresholds || []).find((x) => x.ifIndex === ifx);
+    return Object.assign({}, own, { ttlThreshold: ttl ? ttl.ttlThreshold : null });
+  };
 
   function mcInterfaceTab(s, fam, ifx, cur) {
     const pr = MC_PROTO[fam];
@@ -191,6 +202,7 @@
       sec.body.appendChild(field('Router ' + pr.name + ' Version', ver.node));
       const ins = {};
       for (const [k, label, lo, hi, unit, step] of MC_IF_FIELDS) {
+        if (k === 'ttlThreshold' && cur[k] == null) continue; // the switch did not report it
         const i = el('input'); i.type = 'number'; i.min = String(lo); i.max = String(hi); i.step = String(step || 1);
         i.value = cur[k] == null ? '' : String(cur[k]);
         i.setAttribute('aria-label', label);
@@ -205,7 +217,7 @@
       apply.addEventListener('click', (e) => {
         const body = { family: fam, ifIndex: ifx };
         if (Number(ver.value()) !== cur.version) body.version = Number(ver.value());
-        for (const [k] of MC_IF_FIELDS) {
+        for (const [k] of MC_IF_FIELDS.filter((f) => ins[f[0]])) {
           const v = ins[k].value.trim();
           if (v !== '' && Number(v) !== cur[k]) body[k] = Number(v);
         }
@@ -213,7 +225,7 @@
         panelWrite('mcastcfg', e.currentTarget, s, '/api/multicast/interface', body, 'Change the ' + pr.name + ' settings of ' + mcIfName(s, ifx), closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'These settings apply when the switch is the ' + pr.name + ' querier or proxy on the interface. The Multicast TTL Threshold is not offered: the switch does not answer for it over SNMP.'));
+      pane.appendChild(el('div', 'card-sub', 'These settings apply when the switch is the ' + pr.name + ' querier or proxy on the interface. Multicast with a TTL below the Multicast TTL Threshold is not forwarded out of it: 0 forwards everything, 256 nothing.'));
     } };
   }
 
@@ -229,18 +241,25 @@
     if (!s._ktReconcile) body.appendChild(subHead(pr.name + ' Settings Table', '').node);
     const list = vlans ? (d.vlans || []).map((v) => ({ value: String(99999 + v.vlan), label: 'VLAN ' + v.vlan })) : vgInterfaces(s);
     mountInto(body, s, p, fam + 'if:' + kind, ['Interface Name', 'Router ' + pr.name + ' Version', 'Query Robustness', 'Query Interval (sec)',
-      'Query Max Response Interval (sec)', 'Last Member Query Interval (msec)', ''], list.map((x) => {
+      'Query Max Response Interval (sec)', 'Last Member Query Interval (msec)', 'Multicast TTL Threshold', ''], list.map((x) => {
       const ifx = Number(x.value);
       const c = mcIfSettings(fd, ifx);
       const num = (v) => (v == null ? '' : String(v));
       return {
         key: fam + ':' + ifx,
         cells: [{ v: x.label }, { v: c.version ? pr.versions[c.version - 1] || ('version ' + c.version) : '' }, { v: num(c.robustness) }, { v: num(c.queryInterval) },
-          { v: num(c.maxResponse) }, { v: num(c.lastMemberInterval) },
+          { v: num(c.maxResponse) }, { v: num(c.lastMemberInterval) }, { v: c.ttlThreshold == null ? 'Not reported' : num(c.ttlThreshold) },
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, x.label + ' · ' + pr.name, [mcInterfaceTab(s, fam, ifx, c)], []), null,
             'Change the ' + pr.name + ' settings of ' + x.label)]), sig: fam + 'if:' + JSON.stringify(c) }]
       };
-    }));
+    }), { editMany: (keys) => {
+      const rows = rowsOf(list, keys, (x) => fam + ':' + Number(x.value)).map((x) => ({ label: x.label, cur: mcIfSettings(fd, Number(x.value)), ifIndex: Number(x.value) }));
+      editSeveral(s, 'mcastcfg', 'Edit ' + pr.name + ' ' + (vlans ? 'VLAN' : 'Interface') + ' Settings', vlans ? 'VLAN ID' : 'Interface Name', rows.map((r) => r.label), [
+        { id: 'version', label: 'Router ' + pr.name + ' Version', opts: pr.versions.map((v, i) => ({ value: String(i + 1), label: v })) }]
+        .concat(MC_IF_FIELDS.map(([id, label, min, max, unit, step]) => ({ id, label: label + (unit ? ' (' + unit + ')' : ''), min, max, step, dflt: (fd.defaults || {})[id] }))),
+      (want) => rows.map((r) => [r, Object.fromEntries(Object.entries(want).filter(([k, v]) => Number(v) !== r.cur[k]).map(([k, v]) => [k, Number(v)]))])
+        .filter(([, b]) => Object.keys(b).length).map(([r, b]) => ['/api/multicast/interface', Object.assign({ family: fam, ifIndex: r.ifIndex }, b)]));
+    } });
   }
 
   // ---- IGMP and MLD Proxy ----
@@ -276,6 +295,56 @@
     } };
   }
 
+  // Source Specific Multicast and its access list: on the switch's page an
+  // Enable box, then "Default list" or "User defined access list". One value
+  // on the switch, so the two rows are one change.
+  function mcSsmRows(s, fam, fd) {
+    const pr = MC_PROTO[fam];
+    const title = 'SSM ' + pr.ip + ' Access List';
+    if (fd.ssm == null) return [settingRow('ssm', 'Source Specific Multicast', '', { v: 'Not reported' })];
+    const names = (fd.accessLists || []).slice();
+    if (fd.ssmAccessList && !names.includes(fd.ssmAccessList)) names.unshift(fd.ssmAccessList);
+    const on = enableBox(fd.ssm !== 'off', 'Source Specific Multicast');
+    const list = selectInput(names.length ? names.map((n) => ({ value: n, label: n })) : [{ value: '', label: 'No access lists' }], fd.ssmAccessList || '');
+    list.setAttribute('aria-label', title);
+    const pick = radioPick([{ value: 'default', label: 'Default list' }, { value: 'list', label: 'User defined access list', extra: list }],
+      fd.ssm === 'list' ? 'list' : 'default', title);
+    const sync = () => {
+      for (const r of pick.node.querySelectorAll('input[type=radio]')) r.disabled = !on.on() || (r.value === 'list' && !names.length);
+      list.disabled = !on.on() || pick.value() !== 'list' || !names.length;
+    };
+    pick.onChange(sync);
+    on.onChange(sync);
+    const was = { ssm: fd.ssm, accessList: fd.ssmAccessList || '' };
+    stagedTogether([on.node, pick.node], {
+      value: () => ({ ssm: on.on() ? pick.value() : 'off', accessList: on.on() && pick.value() === 'list' ? list.value : '' }),
+      send: (v, btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-global', Object.assign({ family: fam }, v), 'Change Source Specific Multicast'),
+      reset: () => { on.set(was.ssm !== 'off'); pick.set(was.ssm === 'list' ? 'list' : 'default'); if (was.accessList) list.value = was.accessList; sync(); }
+    });
+    const sig = 'ssm:' + JSON.stringify([was, names]);
+    return [
+      settingRow('ssm', 'Source Specific Multicast', 'Lets hosts join a group from one sender only, for the groups the access list below permits.', { cellNode: on.node, sig }),
+      settingRow('ssmacl', title, 'The groups it covers. Default list is the switch’s own; lists of yours are on ' +
+        (fam === 'igmp' ? 'IPv4 Configuration > Access List.' : 'IPv6 Configuration > IPv6 Access List.'), { cellNode: pick.node, sig })
+    ];
+  }
+
+  function paintMcRoutes(s, body, p, fam, fd) {
+    const pr = MC_PROTO[fam];
+    if (!s._ktReconcile) body.appendChild(subHead(pr.ip + ' MRoute Table', '').node);
+    const now = uptimeTicks(s);
+    const list = fd.routes || [];
+    mountInto(body, s, p, fam + 'proxy:routes', ['Source Address', 'Group Address', 'Incoming Interface', 'Outgoing Interfaces', 'Uptime', 'Expiry Time'], list.map((x) => ({
+      key: 'mr:' + x.group + ':' + x.source,
+      cells: [{ v: x.source || 'Any', mono: !!x.source }, { v: x.group, mono: true }, { v: x.incoming ? mcIfName(s, x.incoming) : '' },
+        { v: (x.outgoing || []).length ? x.outgoing.map((i) => mcIfName(s, i)).join(', ') : 'None' },
+        { v: now != null && x.since != null && now >= x.since ? durWords(Math.round((now - x.since) / 100)) : '' },
+        { v: x.expirySec == null ? 'Never' : durWords(Math.round(x.expirySec)) }]
+    })));
+    if (!s._ktReconcile) { p._mrNone = el('div', 'card-sub', 'The switch forwards no ' + pr.ip + ' multicast between interfaces now.'); body.appendChild(p._mrNone); }
+    if (p._mrNone) p._mrNone.hidden = list.length > 0;
+  }
+
   function paintMcProxyPanel(s, body, p, fam) {
     const pr = MC_PROTO[fam];
     const d = mcastReady(s, body, p, 'the ' + pr.name + ' proxy');
@@ -291,11 +360,13 @@
       settingRow('routing', what, 'Runs the ' + pr.name + ' proxy, which forwards multicast between the upstream and downstream interfaces below.',
         on == null ? { v: 'Not reported' } : toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-routing', { family: fam, enabled: !on },
           (on ? 'Turn off ' : 'Turn on ') + pr.name + ' multicast routing'),
-        { label: what, danger: true, confirmText: 'Tap again to turn the proxy off', explain: 'Hosts behind the downstream interfaces stop getting their streams.' }))
-    ]);
+        { label: what, danger: true, confirmText: 'Tap again to turn the proxy off', explain: 'Hosts behind the downstream interfaces stop getting their streams.' })),
+      settingRow('protection', 'Downstream Protection', 'Drops multicast that hosts send up through a downstream interface, for each one below set to Use global.',
+        fd.downstreamProtection == null ? { v: 'Not reported' } : toggleCell(fd.downstreamProtection, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-global',
+          { family: fam, downstreamProtection: !fd.downstreamProtection }, 'Change downstream protection'), { label: 'Downstream Protection' }))
+    ].concat(mcSsmRows(s, fam, fd)));
     const list = fd.proxies || [];
     if (!s._ktReconcile) {
-      body.appendChild(el('div', 'card-sub', 'Downstream Protection and Source Specific Multicast for the whole switch, and the ' + pr.ip + ' MRoute Table, are not offered: the switch does not answer for them over SNMP.'));
       body.appendChild(subHead(pr.name + ' Proxy Table', '', s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add ' + pr.name + ' proxy', [mcProxyTab(s, fam, d)], []),
         'Add a downstream interface to the ' + pr.name + ' proxy')] : []).node);
     }
@@ -309,4 +380,5 @@
     })));
     if (!s._ktReconcile) { p._pxNone = el('div', 'card-sub', '0 results found.'); body.appendChild(p._pxNone); }
     if (p._pxNone) p._pxNone.hidden = list.length > 0;
+    paintMcRoutes(s, body, p, fam, fd);
   }

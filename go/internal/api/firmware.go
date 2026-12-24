@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/josvitt/sbs-management-tool/go/internal/cfgcopy"
 	"github.com/josvitt/sbs-management-tool/go/internal/reads"
 )
 
@@ -43,7 +42,7 @@ type stagedImage struct {
 	timer  *time.Timer
 }
 
-// staging holds the images the browser uploaded, the oldest first.
+// staging holds the files the browser uploaded, the oldest first.
 type staging struct {
 	mu    sync.Mutex
 	order []string
@@ -65,11 +64,9 @@ func (st *staging) drop(id string) {
 
 var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9._-]`)
 
-func (s *Server) firmwareRoutes() {
-	st := &staging{m: map[string]*stagedImage{}}
-	// Hold a firmware image the browser uploaded, until it is installed or
-	// half an hour passes. The body is the raw file; ?name= is its name.
-	s.mux.HandleFunc("POST /api/firmware/stage", func(w http.ResponseWriter, r *http.Request) {
+// stage takes a file the browser uploads.
+func (st *staging) stage() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		var buf []byte
 		if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt == "application/octet-stream" {
 			max := maxImageBytes()
@@ -84,8 +81,8 @@ func (s *Server) firmwareRoutes() {
 			}
 			buf = b
 		}
-		if len(buf) < minImageBytes {
-			fail(w, 400, "That file is too small to be a firmware image.")
+		if len(buf) == 0 {
+			fail(w, 400, "That file is empty.")
 			return
 		}
 		name := r.URL.Query().Get("name")
@@ -112,47 +109,14 @@ func (s *Server) firmwareRoutes() {
 		})}
 		st.order = append(st.order, id)
 		st.mu.Unlock()
-		log.Printf("[maint] Firmware image staged: %s (%d bytes, sha256 %s)", name, len(buf), sha)
+		log.Printf("[maint] File staged: %s (%d bytes, sha256 %s)", name, len(buf), sha)
 		writeJSON(w, 200, map[string]any{"ok": true, "id": id, "name": name, "bytes": len(buf), "sha256": sha})
-	})
-	// Have the switch pull a staged image into its inactive slot, then read
-	// the images back. Body: { target, id }
-	s.mux.HandleFunc("POST /api/firmware/install", s.post(func(w http.ResponseWriter, b map[string]any) {
-		end := s.hold(b)
-		defer end()
-		t, ok := targetOf(b)
-		if !ok {
-			fail(w, 400, "target.host is required.")
-			return
-		}
-		id := reads.String(b["id"])
-		st.mu.Lock()
-		img := st.m[id]
-		st.mu.Unlock()
-		if img == nil {
-			fail(w, 404, "That upload has expired. Choose the file again.")
-			return
-		}
-		host := t["host"].(string)
-		pushed, err := s.copier(t, tftpPort(nil)).PushFile(cfgcopy.Push{Dest: "image", Buffer: img.buf, FileName: img.name, Unit: int(reads.Number(b["unit"]))})
-		if err != nil {
-			log.Printf("[maint] Firmware install failed: %s %s %s", host, img.name, err.Error())
-			fail(w, 502, err.Error())
-			return
-		}
-		st.mu.Lock()
-		st.drop(id)
-		st.mu.Unlock()
-		var status any
-		if out, err := s.withWriteSession(t, func(r *reads.R) (reads.M, error) {
-			v, err := r.ReadMaint()
-			return reads.M{"v": v}, err
-		}); err == nil {
-			status = out["v"]
-		}
-		log.Printf("[maint] Firmware image installed: %s %s (sha256 %s, %s)", host, img.name, img.sha256, pushed["shape"])
-		writeJSON(w, 200, map[string]any{"ok": true, "shape": pushed["shape"], "status": status})
-	}))
+	}
+}
+
+func (s *Server) firmwareRoutes() {
+	st := &staging{m: map[string]*stagedImage{}}
+	s.fileRoutes(st)
 	// Copy a file on flash to this app over TFTP and return it.
 	// Body: { target, flashFileName, tftpPort }
 	s.mux.HandleFunc("POST /api/opc/fetch-flash", s.post(func(w http.ResponseWriter, b map[string]any) {

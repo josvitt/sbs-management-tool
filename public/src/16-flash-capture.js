@@ -27,14 +27,15 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], vlans: ['portfeatures'], stpports: ['stpsettings'], qosports: ['qos'], trustports: ['portfeatures', 'security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], logset: ['logs'], logservers: ['logs'], restarts: ['logs', 'flash'], signins: ['logs', 'access'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsattvlan: ['fhs'], fhsattport: ['fhs'], fhsbind: ['fhs'], fhsstatus: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], arpset: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
+  const SHARES_READER = { multicast: ['security'], vlans: ['portfeatures'], stpports: ['stpsettings'], qosports: ['qos'], trustports: ['portfeatures', 'security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], logset: ['logs'], logservers: ['logs'], restarts: ['logs', 'flash'], signins: ['logs', 'access'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsattvlan: ['fhs'], fhsattport: ['fhs'], fhsbind: ['fhs'], fhsstatus: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], hwres: ['hardware'], healthpower: ['hardware'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], arpset: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
-  // the reader's keys. Hardware shows the SFP modules from the watch reader;
+  // the reader's keys. Hardware shows the SFP modules from the watch reader
+  // and the firmware images from the maint reader;
   // Events lists the switch's own log from the logs reader.
   // The panel repaints when that reader lands, and its Refresh re-reads the
   // reader as well as its own tables (refreshPanel).
-  const ALSO_READS = { hardware: ['watch'], events: ['logs'], security: ['dhcp'], access: ['system'], routing: ['ipv6'], aaa: ['ipv6'], portfeatures: ['vlanmore'], logservers: ['ipv6'], snmpcfg: ['ipv6'] };
+  const ALSO_READS = { hardware: ['watch', 'maint'], events: ['logs'], security: ['dhcp'], access: ['system'], routing: ['ipv6'], aaa: ['ipv6'], portfeatures: ['vlanmore'], logservers: ['ipv6'], snmpcfg: ['ipv6'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -97,6 +98,8 @@
     mcastgroups: { state: '_mcg', url: '/api/mcast-groups/status', collected: 'mcastGroups', words: 'the static multicast groups' },
     // No panel of its own: Bluetooth Settings, Cisco Business Dashboard Settings and Discovery - Bonjour draw from it.
     adminextras: { state: '_adminx', url: '/api/admin-extras/status', collected: 'adminExtras', words: 'the Bluetooth, Dashboard and Bonjour settings' },
+    // No panel of its own: Hardware Resources and Health and Power draw from it (45-hardware.js).
+    hardware: { state: '_hw', url: '/api/hardware/status', collected: 'hardware', words: 'the hardware settings' },
     // No panel of its own: the Smartport Properties, Smartport Type Settings and Interface Settings pages draw from it.
     smartport: { state: '_smartport', url: '/api/smartport/status', collected: 'smartport', words: 'the Smartport settings' },
     ipv6cfg: { state: '_v6cfg', url: '/api/ipv6-config/status', collected: 'ipv6cfg', words: 'the IPv6 configuration' },
@@ -186,8 +189,8 @@
   // the config is marked unsaved and the panel re-reads; onApplied gets the
   // last reply. Every settings write changes the running config, so every one
   // marks it unsaved - except the few in CLEAN_WRITES, which change something
-  // the config does not hold (the clock, the dashboard probe's database).
-  const CLEAN_WRITES = ['/api/system/clock', '/api/dashboard/clear-probe'];
+  // the config does not hold (the clock, a counter or log, the dashboard probe's database).
+  const CLEAN_WRITES = ['/api/system/clock', '/api/advsec/locked/unlock', '/api/advsec/radius-server/clear', '/api/dashboard/clear-probe'];
   function panelWriteAll(key, btn, s, steps, failLabel, onApplied) {
     return runButtonAction(btn, {
       failLabel,
@@ -244,12 +247,14 @@
     if (v >= 1024) return (v / 1024).toFixed(1) + ' KB';
     return v + ' B';
   };
-  const bareFlashName = (n) => String(n || '').replace(/^flash:\/\//i, '').replace(/^flash:/i, '');
+  const bareFlashName = (n) => String(n || '').replace(/^(flash|usb):(\/\/)?/i, '');
 
   // ---- Flash files ----
   // Lists the switch's flash; any file can be downloaded (TFTP to this app,
   // then to the browser) and a writable one deleted (rlFileRowStatus destroy).
   // Delete is not offered for directories or files the switch marks read-only.
+  // Drive picks whose files show, as File Directory's own Drive does: flash,
+  // or the USB drive in the switch (its files are not offered for download).
 
   // Read the listing and reconcile. highlight (a file name) flashes that row
   // once, so a capture exported from the Packet capture panel is easy to spot.
@@ -298,22 +303,25 @@
     if (!s._ktReconcile) sideEnsure(s, s._flash, flashLoad);
     const d = s._flash.data;
     // The shape: waiting, an error, no files, or the table.
-    const shape = !d ? 'wait' : (d.error ? 'error' : ((d.files || []).length ? 'files' : 'empty'));
+    const usb = s._flash.drive === 'usb';
+    const files = d && !d.error ? (d.files || []).filter((f) => (f.drive === 'usb') === usb) : [];
+    const space = d && (usb ? d.usb : d.flash);
+    const shape = !d ? 'wait' : (d.error ? 'error' : (usb ? 'usb:' : 'flash:') + (usb && !space ? 'none' : (files.length ? 'files' : 'empty')));
     if (s._ktReconcile && p._flashShape !== shape) { s._ktStructural = true; return; }
     p._flashShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not list flash: ' + d.error))); return; }
 
-    const files = d.files || [];
     if (!s._ktReconcile) {
-      p._flashNote = el('div', 'card-sub flash-free', '');
-      body.appendChild(p._flashNote);
+      const pick = choicePick([{ label: 'Flash', value: 'flash' }, { label: 'USB', value: 'usb' }], usb ? 'usb' : 'flash', 'Drive');
+      pick.onChange((v) => { s._flash.drive = v; repaintPanel(s, 'flash'); });
+      p._flashDrive = pick.node;
     }
-    p._flashNote.textContent = (d.flash && d.flash.free != null ? fmtFlashSize(d.flash.free) + ' free of ' + fmtFlashSize(d.flash.total) : '');
+    const rows = [];
     // File Directory's Auto Mirror Configuration.
     if (d.autoMirror != null) {
       const on = !!d.autoMirror;
-      mountSettings(body, s, p, 'flash:mirror', [settingRow('mirror', 'Auto mirror configuration',
+      rows.push(settingRow('mirror', 'Auto mirror configuration',
         'Keeps a mirror copy of the startup configuration, made by the switch a day after the last change, to fall back on if startup is lost.',
         toggleCell(on, (btn) => runButtonAction(btn, {
           failLabel: on ? 'Turn off auto mirror' : 'Turn on auto mirror',
@@ -322,16 +330,20 @@
           error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => markConfigDirty(s),
           settle: () => flashLoad(s)
-        }), { label: 'Auto mirror configuration' }))]);
+        }), { label: 'Auto mirror configuration' })));
     }
-    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No files found.')); return; }
+    if (shape !== 'usb:none') rows.push(settingRow('free', 'Free space', '', { v: space && space.free != null ? fmtKB(space.free) + ' of ' + fmtKB(space.total) : 'Not reported' }));
+    rows.push(settingRow('drive', 'Drive', 'Whose files are listed: the switch’s own flash, or a USB drive plugged into it.', { cellNode: p._flashDrive, sig: 'drive' }));
+    mountSettings(body, s, p, 'flash:settings', rows);
+    if (shape === 'usb:none') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No USB drive is connected.')); return; }
+    if (!files.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No files found.')); return; }
 
     const hl = s._flash.highlight; s._flash.highlight = null;
     mountInto(body, s, p, 'flash:files', ['File name', 'Permissions', 'Size', 'Last modified', 'Full path', ''], files.map((f) => {
       const permKnown = f.permByte !== undefined && f.permByte !== null;
       const deletable = !f.isDir && !(permKnown && f.writable === false);
       const btns = [];
-      if (!f.isDir) {
+      if (!f.isDir && !usb) {
         btns.push(actBtn('Download', (e) => runButtonAction(e.currentTarget, {
           failLabel: 'Download', spinLabel: 'Fetching\u2026',
           run: () => flashDownload(s, f.name),
@@ -352,10 +364,10 @@
       if (f.isDir) actCell.appendChild(el('span', 'pill idle', 'Folder'));
       else if (!deletable) actCell.appendChild(el('span', 'pill idle', 'Read-only'));
       return { key: 'file:' + f.name, cells: [
-        { v: f.isDir ? f.name + '/' : f.name, mono: true, _flash: !!hl && bareFlashName(f.name) === hl },
+        { v: bareFlashName(f.name) + (f.isDir ? '/' : ''), mono: true, _flash: !!hl && bareFlashName(f.name) === hl },
         { v: !permKnown ? '' : (['Read', 'Write', 'Execute'].filter((w, i) => f.permByte & (1 << i)).join(', ') || 'None') },
         { v: f.isDir ? '\u2014' : (f.size !== undefined ? fmtFlashSize(f.size) : '\u2014') },
-        { v: [f.date, f.time].filter(Boolean).join(' ') }, { v: f.fullName || '', mono: true },
+        { v: [f.date, f.time].filter(Boolean).join(' ') }, { v: bareFlashName(f.fullName), mono: true },
         { cellNode: actCell, sig: (f.isDir ? 'd' : 'f') + (deletable ? 'w' : 'r') }] };
     }));
   }

@@ -52,6 +52,7 @@ func (s *Server) readRoutes() {
 	s.readRoute("/api/dhcp-server/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadDhcpServer() })
 	s.readRoute("/api/multicast/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadMulticast() })
 	s.readRoute("/api/cdp/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadCdp() })
+	s.readRoute("/api/hardware/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadHardware() })
 	s.readRoute("/api/admin-extras/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadAdminExtras() })
 	s.readRoute("/api/smartport/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadSmartport() })
 	s.readRoute("/api/asv/status", func(r *reads.R, b map[string]any) (any, error) { return r.ReadAsv() })

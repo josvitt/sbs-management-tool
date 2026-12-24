@@ -410,11 +410,15 @@
     if (key === 'eapstats') { paintEapStatsPanel(s, body, p); return; }
     if (key === 'rmonstats') { paintRmonStatsPanel(s, body, p); return; }
     if (key === 'sflowstats') { paintSflowStatsPanel(s, body, p); return; }
+    if (key === 'poestats') { paintPoeStatsPanel(s, body, p); return; }
+    if (key === 'optical') { paintOpticalPanel(s, body, p); return; }
     if (key === 'bufstats') { paintBufStatsPanel(s, body, p); return; }
     if (key === 'singlepol') { paintPolicerStatsPanel(s, body, p, 'single'); return; }
     if (key === 'aggpol') { paintPolicerStatsPanel(s, body, p, 'aggregate'); return; }
     if (key === 'sysset') { paintSysSettingsPanel(s, body, p); return; }
     if (key === 'consoleset') { paintConsolePanel(s, body, p); return; }
+    if (key === 'hwres') { paintHardwareResourcesPanel(s, body, p); return; }
+    if (key === 'healthpower') { paintHealthPowerPanel(s, body, p); return; }
     if (key === 'macaging') { paintAgingPanel(s, body, p); return; }
     if (key === 'macreserved') { paintReservedPanel(s, body, p); return; }
     if (key === 'lldpmedport') { paintLldpMedPortPanel(s, body, p); return; }
@@ -551,6 +555,9 @@
               { v: dv(r.entPhysicalSerialNum) }, { v: dv(r.entPhysicalHardwareRev) },
               { v: dv(r.entPhysicalSoftwareRev) }]), rows, (r) => r.index));
         }
+
+        // Both firmware images and their checksums (26-reboot.js).
+        paintSoftwareSection(s, body, p, section);
 
         if (h.psus.length) {
           section('Power supplies');
@@ -888,7 +895,8 @@
                   'Forget this neighbor; the switch lists it again when it next hears from it')]), sig: 'del' }]
               : [mono(r.cdpCacheDeviceId), { v: dv(r.cdpCacheSysName) || '—' }, { v: dv(r.localPort, r.index) },
                 { v: dv(r.rlCdpCacheCdpVersion) ? 'v' + dv(r.rlCdpCacheCdpVersion) : '—' }, mono(r.rlCdpCacheTimeToLive),
-                { v: cdpCapWords(dv(r.cdpCacheCapabilities)) }, { v: dv(r.cdpCachePlatform) || '—' }, { v: dv(r.cdpCacheDevicePort) || '—' }] })));
+                { v: cdpCapWords(dv(r.cdpCacheCapabilities)) }, { v: dv(r.cdpCachePlatform) || '—' }, { v: dv(r.cdpCacheDevicePort) || '—' }] })),
+            { filter: [{ label: proto === 'lldp' ? 'Local Port' : 'Local interface', kind: 'select', col: proto === 'lldp' ? 'Local port' : 'Local interface' }] });
           } else if (!s._ktReconcile) {
             body.appendChild(el('div', 'card-sub', 'No port hears a neighbor over ' + proto.toUpperCase() + '.'));
           }
@@ -1034,7 +1042,8 @@
               return { key: 'mac:' + vlanStr + '|' + macStr, cells: cells };
             });
             // The FDB can be thousands of entries - paginate at 50 via the engine.
-            mountInto(body, s, p, 'macTable' + (macView || ''), cols, krows, { pageSize: 50 });
+            mountInto(body, s, p, 'macTable' + (macView || ''), cols, krows, { pageSize: 50,
+              filter: macView === 'dynamic' ? [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'MAC Address', kind: 'mac', col: 'MAC address' }, { label: 'Interface', kind: 'select' }] : null });
           }
           // (empty / loading text handled by p._macNote above)
         }
@@ -1449,7 +1458,7 @@
               { v: dv(ss.rldot1xAuthMultiSessionId) || dv(r.rldot1xAuthMultiSessionId), mono: true },
               { v: dv(r.rldot1xAuthMultiSessionTime) }
             ];
-          }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
+          }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))), { filter: [{ label: 'Interface', kind: 'select', col: 'Port' }] });
         return hosts.length;
       }
       mountInto(body, s, p, 'dot1xHosts', ['User name', 'Port', 'Session time', 'Authentication method', 'MAC address', 'VLAN ID', ''],

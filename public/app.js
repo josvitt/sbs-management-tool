@@ -710,7 +710,8 @@
   // screen reader: a title tooltip is never seen on touch or keyboard, so a
   // risk that matters (shutting the port this PC reaches the switch through)
   // must be visible text. An explained confirm stays armed longer, so there is
-  // time to read it.
+  // time to read it. A control that changes what the second tap would do calls
+  // btn._disarm(), so the button never does something else than it says.
   function withConfirm(btn, run, opts) {
     opts = opts || {};
     // A form's own button is always Apply (applyActions).
@@ -726,6 +727,7 @@
       btn.textContent = label;
       if (btn._explainEl) { btn._explainEl.remove(); btn._explainEl = null; }
     };
+    btn._disarm = () => { if (btn._armed) disarm(); };
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (!btn._armed && opts.when && !opts.when()) { run(e); return; }
@@ -771,6 +773,15 @@
     withConfirm(b, (e) => onClick(e), b._sure);
     return b;
   }
+  // A table action for every row ticked (Unlock), done at the first tap: the
+  // table's button runs it for each row in turn. run returns what
+  // runButtonAction does, as a Delete's does.
+  function actBtnEach(label, run, title) {
+    const b = actBtn(label, run, null, title);
+    b.dataset.act = label;
+    b._sure = { label, run, oneTap: true };
+    return b;
+  }
   // A right-aligned group of row-action buttons, as a DOM node for a table cell.
   function actGroup(buttons) {
     const g = el('span', 'tbl-acts');
@@ -796,6 +807,8 @@
     if (v >= 1024) return (v / 1024).toFixed(0) + ' KB';
     return v + ' B';
   }
+  /** A size the switch gives in KB (its flash and its USB drive). */
+  const fmtKB = (n) => fmtBytes(Number(n) * 1024);
   function download(name, text) {
     const blob = new Blob([text], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
@@ -1164,7 +1177,7 @@
   /** Show the topology, as a tab rather than as an overlay over a switch. */
   function selectTopology() {
     const prev = activeId && switches.get(activeId);
-    if (prev) { prev.tab.classList.remove('active'); prev.pane.classList.remove('active'); }
+    if (prev) { prev.tab.classList.remove('active'); prev.pane.classList.remove('active'); rateStop(prev); }
     document.getElementById('mib-panel').classList.remove('open');
     topoTab.classList.add('active');
     topoTabActive = true;
@@ -1382,11 +1395,12 @@
     if (id !== activeId) setTimeout(saveState, 0);
     leaveTopology();
     const prev = activeId && switches.get(activeId);
-    if (prev) { prev.tab.classList.remove('active'); prev.pane.classList.remove('active'); }
+    if (prev) { prev.tab.classList.remove('active'); prev.pane.classList.remove('active'); rateStop(prev); }
     activeId = id;
     const s = switches.get(id);
     s.tab.classList.add('active');
     s.pane.classList.add('active');
+    rateResume(s);
     if (s.view === 'ssh' && s.fit) fitTerm(s);
   }
 
@@ -1614,6 +1628,7 @@
     paintRail(s);
     if (page === 'cli') { openCli(s); }
     if (!changed && !force) return;
+    rateStop(s);
     s.renderedIds = null;
     if (page === 'config' || page === 'cfghist') loadConfigPage(s);
     renderSwitch(s);
@@ -1785,7 +1800,7 @@
     // plugged in (Optical Module Status, from the watch reader, 39-drops.js)
     // and the stack.
     { key: 'hardware', title: 'Health and Power', page: 'home', size: 'half',
-      also: ['System Summary', 'Optical Module Status'], words: 'hardware',
+      also: ['System Summary', 'Firmware MD5 Checksum', 'Optical Module Status'], words: 'hardware',
       needs: (s) => s.health && (s.health.psus.length || s.health.fans.length ||
         s.health.sensors.length || s.health.stack.length || s.health.inventory.length ||
         sfpRows(s).length) },
@@ -1811,11 +1826,15 @@
     { key: 'etherlike', title: 'Etherlike', page: 'etherlike', untitled: true, needs: () => true },
     { key: 'gvrpstats', title: 'GVRP', page: 'gvrpstats', untitled: true, needs: () => true },
     { key: 'eapstats', title: '802.1x EAP', page: 'eapstats', untitled: true, needs: () => true },
+    { key: 'acldenies', title: 'ACL', page: 'aclstats', untitled: true, needs: () => true },
+    { key: 'optical', title: 'Optical Module Status', page: 'optical', untitled: true, needs: () => true },
     { key: 'rmonstats', title: 'RMON Statistics', page: 'rmonstats', untitled: true, needs: () => true },
     { key: 'sflowstats', title: 'sFlow Statistics', page: 'sflowstats', untitled: true, needs: () => true },
     { key: 'bufstats', title: 'Buffer Statistics', page: 'bufstats', untitled: true, needs: () => true },
+    { key: 'poestats', title: 'PoE Statistics', page: 'poestats', untitled: true, needs: () => true },
     { key: 'singlepol', title: 'Single Policer Statistics', page: 'qosstats', needs: () => true },
     { key: 'aggpol', title: 'Aggregate Policer Statistics', page: 'qosstats', needs: () => true },
+    { key: 'healthpower', title: 'Health and Power', page: 'healthpower', needs: () => true },
 
     // ---- Configure (the switch's own chapters: 36-pages.js NAV) ----
     // ---- Administration ----
@@ -1850,6 +1869,8 @@
     { key: 'bluetooth', title: 'Bluetooth Settings', page: 'bluetooth', needs: () => true },
     { key: 'cbd', title: 'Cisco Business Dashboard Settings', page: 'cbd', needs: () => true },
     { key: 'bonjour', title: 'Discovery - Bonjour', page: 'bonjour', needs: () => true },
+    // Hardware Resources, from the hardware reader (45-hardware.js).
+    { key: 'hwres', title: 'Hardware Resources', page: 'hwres', needs: () => true },
     // Smartport: Properties, Smartport Type Settings and Interface Settings (50-smartport.js).
     { key: 'sptprops', title: 'Properties', page: 'sptprops', untitled: true, needs: () => true },
     { key: 'spttypes', title: 'Smartport Type Settings', page: 'spttypes', untitled: true, needs: () => true },
@@ -1865,7 +1886,8 @@
         mgmtrules: { title: 'Profile Rules', sections: ['Profile Rule Table'] },
         tcpudp: { title: 'TCP/UDP Services', sections: ['TCP/UDP Services'] },
         autoupd: { title: 'DHCP Auto Update', sections: ['DHCP Auto Update'] },
-        pnp: { title: 'PNP Settings', sections: ['PNP Settings'] } } },
+        pnp: { title: 'PNP Settings', sections: ['PNP Settings'] },
+        pnpsession: { title: 'PNP Session', sections: ['PNP Session'] } } },
     // Sign-in lockout, timeouts, sign-in methods, login banners, the HTTPS
     // certificates and the SSH server (40-access.js), each on the page the
     // switch's own web page has it on.
@@ -1901,7 +1923,7 @@
         errrec: { title: 'Error Recovery Settings', sections: ['', 'Automatic ErrDisable Recovery', 'Suspended (errDisabled) Interface Table'] },
         loopback: { title: 'Loopback Detection Settings', sections: ['Loopback Detection Settings', 'Loopback Detection Port Setting Table'] },
         lacp: { title: 'LACP', sections: ['LACP', 'LACP Interface Table'] },
-        vlanif: { title: 'Interface Settings', sections: ['Interface Settings Table'], empty: 'This switch did not report its ports’ frame types and ingress filtering.' },
+        vlanif: { title: 'Interface Settings', sections: ['Interface Settings', 'Interface Settings Table'], empty: 'This switch did not report its ports’ frame types and ingress filtering.' },
         udld: { title: 'UDLD Global Settings', sections: ['UDLD Global Settings', 'Fiber Port Settings'] },
         green: { title: 'Properties', sections: ['Green Ethernet Properties'] },
         ports: { title: 'Port Settings', sections: ['Port Settings'] },
@@ -2169,7 +2191,6 @@
     { key: 'aclbind', title: 'ACL Binding', page: 'aclbindvlan', needs: () => true,
       pages: { aclbindvlan: { title: 'ACL Binding (VLAN) Table', view: 'vlan' }, aclbindport: { title: 'ACL Binding (Port) Table', view: 'port' } } },
     // What the deny rules dropped, from the Drops reader (39-drops.js).
-    { key: 'acldenies', title: 'Packets denied', page: 'acl', size: 'half', needs: () => true },
     // The IPv4 rules in force on one port (49-acl-if.js).
     { key: 'aclif', title: 'IPv4 per interface ACL table', page: 'aclif', needs: () => true },
     // Who is on the switch now: this app's sessions, the switch's management
@@ -2217,6 +2238,7 @@
     { key: 'backup', title: 'Backup and tech-support', page: 'cfgdl', needs: () => true },
     // Firmware: the images and installing one (26-maint.js, key 'maint').
     { key: 'maint', title: 'Firmware Operations', page: 'firmware', needs: () => true },
+    { key: 'fileops', title: 'File Operations', page: 'fileops', needs: () => true },
     { key: 'flash', title: 'File Directory', page: 'flash', needs: () => true },
     // Reboot is read with the firmware (the maint reader) but is its own page.
     { key: 'reboot', title: 'Reboot', page: 'reboot', needs: () => true },
@@ -3410,6 +3432,7 @@
     // Firmware has its own loaders too; the saved-state scalar
     // drives its "unsaved changes" warning, so a scalar refresh reconciles it.
     maint: [],
+    fileops: [],
     flash: [],
     reboot: ['scalars'],
     // System has its own loader (27-system.js); no health table feeds it.
@@ -3467,7 +3490,7 @@
     nbchecks: ['lldp', 'interfaces'],
     stackmgmt: ['stack', 'interfaces'],
     locate: ['stack'],
-    acldenies: ['interfaces'],
+    acldenies: ['interfaces', 'vlans'],
     aclif: ['aclNames', 'aclAces', 'aclTuples', 'interfaces'],
     mcmac: ['interfaces'],
     mcip: ['interfaces'],
@@ -3483,6 +3506,8 @@
     etherlike: ['interfaces'],
     gvrpstats: ['interfaces'],
     eapstats: ['interfaces'],
+    poestats: ['interfaces'],
+    optical: ['interfaces'],
     rmonstats: ['interfaces'],
     sflowstats: ['interfaces'],
     bufstats: [],
@@ -3529,6 +3554,8 @@
     bluetooth: [],
     cbd: [],
     bonjour: ['sviAddrs', 'interfaces'],
+    hwres: [],
+    healthpower: [],
     autovoice: ['voiceLocalSrc', 'scalars'],
     asvgen: ['vlans'],
     asvif: [],
@@ -4248,20 +4275,22 @@
     }
     thead.appendChild(htr); t.appendChild(thead);
     const tb = el('tbody'); t.appendChild(tb);
-    // The switch's way with a table (05-table-tools.js): a filter by interface
-    // type above it, and one set of buttons for the row chosen.
+    // The switch's way with a table (05-table-tools.js): a filter above
+    // it (opts.filter names its fields), and one set of buttons for the row chosen.
     const store = opts.store || {};
-    const filter = opts.tools ? ifaceFilter(cols, rows, store, () => { page = 0; syncRows(); renderControls(); }) : null;
+    const filter = opts.tools ? tableFilter(cols, rows, opts.filter, store, () => { page = 0; syncRows(); renderControls(); }) : null;
     if (filter) wrap.appendChild(filter.node);
-    const tools = opts.tools ? tableTools({ wrap, tb, htr, gtr, rows: () => allRows, editMany: opts.editMany }) : null;
+    let editMany = opts.editMany;   // each paint brings one that knows the values it painted
+    const tools = opts.tools ? tableTools({ wrap, tb, htr, gtr, rows: () => allRows, editMany: opts.editMany && ((keys) => editMany(keys)) }) : null;
     wrap._tools = tools;
     const lead = () => (tools && tools.on ? 1 : 0);
     const controls = el('div', 'kt-controls');   // pager / show-all live here
-    wrap.appendChild(t); wrap.appendChild(controls);
+    const none = el('div', 'card-sub', 'No row matches the filter.'); none.hidden = true;
+    wrap.appendChild(t); wrap.appendChild(none); wrap.appendChild(controls);
     // Legacy snmpTable exposed these for editor-row anchoring; keep them.
     wrap._tbody = tb; wrap._colspan = cols.length;
 
-    let everyRow = rows.slice();  // before the interface type filter
+    let everyRow = rows.slice();  // before the filter
     let allRows = rows.slice();   // the full logical row set (reconcile replaces it)
     // A list repainted whole (Events) keeps its page: it passes the page it
     // was on and hears of each move.
@@ -4344,6 +4373,8 @@
     // new, remove gone, reorder. The engine's core.
     const syncRows = () => {
       allRows = filter ? everyRow.filter(filter.keep) : everyRow;
+      if (filter) filter.node.hidden = !everyRow.length;
+      none.hidden = !(filter && filter.active() && everyRow.length && !allRows.length);
       const slice = visibleSlice();
       const existing = new Map();
       for (const tr of Array.from(tb.children)) { if (tr._ktKey !== undefined) existing.set(tr._ktKey, tr); }
@@ -4371,8 +4402,10 @@
     renderControls();
 
     // Public reconcile: swap in a fresh full row set and re-render.
-    function reconcile(newRows) {
+    function reconcile(newRows, now) {
+      if (now && now.editMany) editMany = now.editMany;
       everyRow = newRows.slice();
+      if (filter) filter.offer(everyRow);
       allRows = filter ? everyRow.filter(filter.keep) : everyRow;
       if (pageSize > 0) { const pc = Math.max(1, Math.ceil(allRows.length / pageSize)); if (page > pc - 1) page = pc - 1; }
       syncRows();
@@ -4405,7 +4438,7 @@
       // change - signal a full repaint rather than an in-place patch.
       if (!mounted || (p._kt[id].cols || 0) !== cols.length) s._ktStructural = true;
       if (mounted && (p._kt[id].cols || 0) === cols.length) {
-        p._kt[id].reconcile(rows);
+        p._kt[id].reconcile(rows, opts);
         return p._kt[id].node;
       }
     }
@@ -4456,7 +4489,8 @@
   // web page has them. A row is chosen with the tick box (or radio button)
   // at its start, and Edit, Delete and the rest sit once, beside Add at the
   // table's heading, for the row or rows chosen. A table of every port and
-  // LAG has the page's "Interface Type equals to" filter.
+  // LAG has the page's "Interface Type equals to" filter, and a page can name
+  // more fields to filter by (tableFilter).
   // The rows still build their own actions (actGroup in the last cell);
   // keyedTable (05-keyed-table.js) hands them to the pieces here.
   // =================================================================
@@ -4521,7 +4555,7 @@
     function start() {
       api.on = true;
       kt.wrap.classList.add('has-tools');
-      multi = !!kt.editMany || kt.rows().some((r) => (rowActsOf(r) || []).some((b) => actLabelOf(b) === 'Delete'));
+      multi = !!kt.editMany || kt.rows().some((r) => (rowActsOf(r) || []).some((b) => actLabelOf(b) === 'Delete' || (b._sure && b._sure.oneTap)));
       const th = el('th', 'tbl-pick-h');
       if (multi) {
         headBox = el('input'); headBox.type = 'checkbox'; headBox.setAttribute('aria-label', 'Choose every row');
@@ -4557,7 +4591,7 @@
         const b = btns.get(w);
         if (b._busy) continue;
         const acts = sel.map((tr) => actsIn(tr).find((x) => actLabelOf(x) === w));
-        const many = w === 'Delete' || (w === 'Edit' && !!kt.editMany);
+        const many = w === 'Delete' || (w === 'Edit' && !!kt.editMany) || (acts.length > 0 && acts.every((x) => x && x._sure && x._sure.oneTap));
         const ok = sel.length > 0 && acts.every((x) => x && !x.disabled) && (many || sel.length === 1);
         b.disabled = !ok;
         b.title = !sel.length ? 'Choose a row first' : (!acts.every(Boolean) ? 'Not for ' + (sel.length > 1 ? 'every row chosen' : nameOf(sel[0]))
@@ -4585,7 +4619,7 @@
         b._busy = false;
         sync();
       }, {
-        label: word, when: () => { const x = first(); return !!(x && x.act._sure); },
+        label: word, when: () => { const x = first(); return !!(x && x.act._sure && !x.act._sure.oneTap); },
         get danger() { const x = first(); return !!(x && x.act._sure && x.act._sure.danger); },
         confirmText: () => { const l = acts(); const o = l[0].act._sure; const t = textOf(o.confirmText); return l.length > 1 ? 'Tap again to ' + word.toLowerCase() + ' ' + l.length + ' rows' : (t || tapAgainText(word)); },
         explain: () => { const l = acts(); return l.length === 1 ? textOf(l[0].act._sure.explain) : Array.from(new Set(l.map((x) => textOf(x.act._sure.explain)).filter(Boolean))).join(' '); }
@@ -4710,28 +4744,108 @@
     return /^[A-Za-z]{2,}\d+$/.test(t) ? 'Port of Unit 1' : '';
   }
 
-  /**
-   * The filter above a table of interfaces, or null when the table is not
-   * one: "Filter: Interface Type equals to [Port of Unit 1] Go". store keeps
-   * the choice across paints; onGo() redraws the rows.
-   */
-  function ifaceFilter(cols, rows, store, onGo) {
+  // The interface type field, or null when the table is not one of interfaces.
+  function ifaceTypeField(cols, rows) {
     const col = cols.findIndex((c) => IFACE_COL.test(c));
     if (col < 0 || rows.length < 12) return null;
-    const typeOf = (r) => { const c = r.cells[col]; return ifaceTypeOf(c && typeof c === 'object' ? c.v : c); };
-    const types = Array.from(new Set(rows.map(typeOf)));
+    const of = (r) => ifaceTypeOf(cellWords(r.cells[col]));
+    const types = Array.from(new Set(rows.map(of)));
     if (types.includes('') || types.length < 2) return null;
     types.sort((a, b) => (a === 'LAG') - (b === 'LAG') || a.localeCompare(b));
-    if (!types.includes(store.type)) store.type = '';
+    return { label: 'Interface Type', kind: 'select', of, options: types };
+  }
+
+  // ---------- the filter above a table ----------
+
+  const cellWords = (c) => { const v = c && typeof c === 'object' && !(c instanceof Node) ? c.v : c; return v == null || v instanceof Node ? '' : String(v).trim(); };
+
+  // How a typed value is checked and compared, by kind.
+  const FILTER_KINDS = {
+    vlan: { same: (x) => x.trim(), bad: (x) => (/^\d+$/.test(x) && +x >= 1 && +x <= 4094 ? '' : 'Enter a VLAN ID from 1 to 4094.') },
+    mac: { same: (x) => x.replace(/[^0-9a-f]/gi, '').toLowerCase(), bad: (x) => (x.replace(/[\s:.-]/g, '').match(/^[0-9a-f]{12}$/i) ? '' : 'Enter a whole MAC address, such as 00:11:22:33:44:55.') },
+    text: { same: (x) => x.trim().toLowerCase(), bad: () => '' },
+    select: { same: (x) => x, bad: () => '' }
+  };
+
+  /**
+   * The filter above a table, as the switch's page has it: "Filter: VLAN ID
+   * equals to [ ] MAC Address equals to [ ] Go, Clear Filter". A blank box or
+   * "Any" leaves that field out; Go applies every field together.
+   * fields: [{ label (the switch's words), kind: 'vlan' | 'mac' | 'text' |
+   * 'select', col (the column heading; label when left out), of(row) (the
+   * value, or every value it counts for, when no column holds it), options (a select's list; the values in
+   * the table when left out) }]. A table of every port and LAG gets the
+   * Interface Type field by itself, first, unless a field names the
+   * interface. Null when there is nothing to filter by.
+   * store keeps the choices across paints; onGo() redraws the rows.
+   */
+  function tableFilter(cols, rows, fields, store, onGo) {
+    const named = (fields || []).some((f) => IFACE_COL.test(f.col || f.label));   // the page filters by the interface itself
+    const byType = named ? null : ifaceTypeField(cols, rows);
+    const list = (byType ? [byType] : []).concat(fields || []);
+    if (!list.length) return null;
+    const on = store.on = store.on || {};        // applied with Go
+    const typed = store.typed = store.typed || {}; // on screen
     const node = el('div', 'tbl-filter');
-    const sel = selectInput([{ value: '', label: 'Any' }].concat(types.map((t) => ({ value: t, label: t }))), store.type || '');
-    sel.setAttribute('aria-label', 'Interface Type equals to');
+    node.setAttribute('role', 'group');
+    node.setAttribute('aria-label', 'Filter');
+    const err = el('div', 'tbl-filter-err');
+    err.setAttribute('role', 'alert');
+    const used = list.map((f, i) => {
+      const at = cols.indexOf(f.col || f.label);
+      const of = f.of || ((r) => cellWords(r.cells[at]));
+      const sel = f.kind === 'select';
+      const input = sel ? el('select') : el('input');
+      input.setAttribute('aria-label', f.label + ' equals to');
+      if (!sel) { input.type = 'text'; input.autocomplete = 'off'; input.spellcheck = false; input.value = typed[f.label] || ''; if (f.kind === 'vlan') input.inputMode = 'numeric'; }
+      input.addEventListener(sel ? 'change' : 'input', () => { typed[f.label] = input.value; });
+      if (!sel) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+      const pair = el('span', 'tbl-filter-pair');
+      pair.appendChild(el('span', 'tbl-filter-lab', (i ? '' : 'Filter: ') + f.label + ' equals to'));
+      pair.appendChild(input);
+      node.appendChild(pair);
+      return { f, of, sel, input, kind: FILTER_KINDS[f.kind] || FILTER_KINDS.text };
+    });
+    const valuesOf = (u, r) => [].concat(u.of(r)).map(String);
     const go = el('button', 'btn head-btn', 'Go'); go.type = 'button';
-    go.addEventListener('click', () => { store.type = sel.value; onGo(); });
-    node.appendChild(el('span', 'tbl-filter-lab', 'Filter: Interface Type equals to'));
-    node.appendChild(sel);
-    node.appendChild(go);
-    return { node, keep: (r) => !store.type || typeOf(r) === store.type };
+    const off = el('button', 'btn head-btn', 'Clear Filter'); off.type = 'button';
+    node.appendChild(go); node.appendChild(off); node.appendChild(err);
+
+    function apply() {
+      const bad = used.find((u) => !u.sel && u.input.value.trim() && u.kind.bad(u.input.value.trim()));
+      err.textContent = bad ? bad.kind.bad(bad.input.value.trim()) : '';
+      for (const u of used) u.input.setAttribute('aria-invalid', String(u === bad));
+      if (bad) { bad.input.focus(); return; }
+      for (const u of used) on[u.f.label] = u.input.value.trim();
+      onGo(); paint();
+    }
+    go.addEventListener('click', apply);
+    off.addEventListener('click', () => {
+      for (const u of used) { u.input.value = ''; typed[u.f.label] = ''; }
+      apply();
+      used[0].input.focus();
+    });
+    const paint = () => { off.disabled = !used.some((u) => on[u.f.label]); };
+
+    /** A fresh set of rows: the lists offer the values the table has now. */
+    function offer(now) {
+      for (const u of used) {
+        if (!u.sel) continue;
+        const have = u.f.options || Array.from(new Set(now.flatMap((r) => valuesOf(u, r)).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+        const keep = [on[u.f.label], typed[u.f.label]].filter((v) => v && !have.includes(v));
+        const opts = [''].concat(have, Array.from(new Set(keep)));
+        const sig = opts.join('\n');
+        if (u.sig !== sig) {
+          u.sig = sig; clear(u.input);
+          for (const v of opts) { const o = el('option', '', v || 'Any'); o.value = v; u.input.appendChild(o); }
+        }
+        u.input.value = typed[u.f.label] || '';
+      }
+    }
+    offer(rows); paint();
+    const active = () => used.some((u) => on[u.f.label]);
+    const keep = (r) => used.every((u) => { const want = on[u.f.label]; return !want || valuesOf(u, r).some((v) => u.kind.same(v) === u.kind.same(want)); });
+    return { node, keep, offer, active };
   }
 
   // =================================================================
@@ -4744,7 +4858,7 @@
   // has no mounted keyed tables yet (caller should fall back to a full repaint).
   // panelIsConverted lists the keys that use keyed tables for every table they
   // render; a converted panel is safe to reconcile without a full repaint.
-  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'ace', 'aclbind', 'stpports', 'qosports', 'trustports', 'dot1xports', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'lagset', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsattvlan', 'fhsattport', 'fhsbind', 'fhsstatus', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'logset', 'logservers', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'arpset', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind', 'dot1xhosts']);
+  const KEYED_PANELS = new Set(['interfaces', 'hardware', 'auth', 'aaa', 'vlans', 'connected', 'routing', 'acl', 'ace', 'aclbind', 'stpports', 'qosports', 'trustports', 'dot1xports', 'snmpcfg', 'stp', 'capture', 'maint', 'system', 'portfeatures', 'stpsettings', 'security', 'multicast', 'qos', 'everyport', 'lagset', 'mirror', 'portchannels', 'flash', 'reboot', 'voice', 'dhcp', 'dos', 'fhs', 'fhspol', 'fhsattvlan', 'fhsattport', 'fhsbind', 'fhsstatus', 'fhsstats', 'rmon', 'sflow', 'arp', 'swlog', 'logset', 'logservers', 'restarts', 'signins', 'conns', 'nbchecks', 'acldenies', 'qdrops', 'stormdrops', 'tcam', 'poedetail', 'access', 'poemain', 'medpolicy', 'portutil', 'ifstats', 'etherlike', 'gvrpstats', 'eapstats', 'rmonstats', 'sflowstats', 'bufstats', 'singlepol', 'aggpol', 'sysset', 'consoleset', 'timerange', 'recurring', 'macaging', 'macreserved', 'cdpif', 'cdplocal', 'cdpstats', 'sptprops', 'spttypes', 'sptif', 'mstpprops', 'mstpinst', 'mstpif', 'mstpvlan', 'bluetooth', 'cbd', 'bonjour', 'hwres', 'healthpower', 'autovoice', 'asvgen', 'asvif', 'qosbw', 'qosqshape', 'snmpfilter', 'ripprops', 'ripset', 'ripstats', 'rippeers', 'stdacl', 'stdaclsrc', 'arpproxy', 'arpset', 'routemaps', 'rmbind', 'pbroutes', 'ipdtmap', 'ipdtset', 'opt82', 'udprelay', 'dhcpsprops', 'dhcpspools', 'dhcpsexcl', 'dhcpshosts', 'dhcpsopts', 'dhcpsbind', 'dot1xhosts', 'fileops']);
   // A converted panel may still have sections built on a full paint only (auth's
   // 802.1X editor). When a refresh changes a table those read, full-repaint
   // instead of reconciling.
@@ -5509,11 +5623,18 @@
   // swIfSpeedAdminMode values. The MIB says "bits per second" but the switch
   // rejects bps values with WrongValue, and notes "A value of 10 is returned
   // for 10G" - so the encoding is Mb/s, with 10G special-cased as the literal
-  // 10. (10 Mb/s is not offered: these switches are GE/2.5GE/10GE, and 10 is
-  // claimed by 10G.)
+  // 10. On a port that runs at 10 Mb/s the same 10 is 10 Mb/s ("speed 10" in
+  // the configuration, .253, 24 Dec 2026): tenIsMegabits says which.
   const SPEED_OPTS = [{ label: 'Not set', value: 0 },
     { label: '100 Mb/s', value: 100 }, { label: '1 Gb/s', value: 1000 },
     { label: '2.5 Gb/s', value: 2500 }, { label: '5 Gb/s', value: 5000 }, { label: '10 Gb/s', value: 10 }];
+  /** Whether an admin speed of 10 is 10 Mb/s on this port (gigabit copper), not 10 Gb/s. */
+  const tenIsMegabits = (speeds, name) => (speeds instanceof Set ? !!speeds.tenMegabit : /^gi|^ge\d/i.test(String(name || '')));
+  /** The speeds to offer for one port, 10 named for what it means there. */
+  function speedOptsFor(speeds, name) {
+    if (!tenIsMegabits(speeds, name)) return SPEED_OPTS;
+    return [SPEED_OPTS[0], { label: '10 Mb/s', value: 10 }].concat(SPEED_OPTS.slice(1).filter((o) => o.value !== 10));
+  }
   const DUPLEX_OPTS = [{ label: 'Half', value: 2 }, { label: 'Full', value: 3 }, { label: 'None', value: 1 }];
   const AUTONEG_OPTS = [{ label: 'Enable', value: 1 }, { label: 'Disable', value: 2 }];
   const FLOW_OPTS = [{ label: 'Enable', value: 1 }, { label: 'Disable', value: 2 }, { label: 'Auto Negotiation', value: 3 }];
@@ -5624,6 +5745,7 @@
         if (set && CAP_BITS[pos] !== undefined) {
           const sp = CAP_BITS[pos];
           speeds.add(sp === '10g' ? 10 : sp);          // 10G admin value is 10
+          if (sp === 10) speeds.tenMegabit = true;
         }
       }
     }
@@ -5705,7 +5827,7 @@
     // Always keep 'auto/unset' (0) and the current value, even if the caps read
     // failed or didn't include it, so the dropdown never hides the real state.
     const supported = st.speeds instanceof Set ? st.speeds : null;
-    const speedOpts = SPEED_OPTS.filter((o) => o.value === 0 || o.value === st.speed ||
+    const speedOpts = speedOptsFor(supported, detail.name || detail.title).filter((o) => o.value === 0 || o.value === st.speed ||
       !supported || supported.has(o.value));
     const speedSel = sel(speedOpts, st.speed);
     const speedField = field(lag ? 'Administrative Speed' : 'Administrative Port Speed', speedSel); grid.appendChild(speedField);
@@ -6400,7 +6522,14 @@
       grid.appendChild(field('Authenticator state', el('span', 'set-value', camelWords(now.state || '') || '\u2014')));
       const tr = timeRangeFields(s, now.timeRange, (l, n) => grid.appendChild(field(l, n)));
       more.timeRange = () => (tr.value() === (now.timeRange || '') ? undefined : tr.value());
-      for (const f of D1X_NUMBERS.slice(1)) grid.appendChild(addNumber(f));
+      for (const f of D1X_NUMBERS.slice(1)) {
+        // The port as a supplicant itself: its credential stands before its held timeout.
+        if (f.id === 'heldSec') {
+          const sp = supplicantFields(s, now.credential, ctlSel, (l, n) => grid.appendChild(field(l, n)));
+          more.credential = () => (sp.value() === (now.credential || '') ? undefined : sp.value());
+        }
+        grid.appendChild(addNumber(f));
+      }
     }
     // Only while Host authentication is Single Host: the switch refuses them otherwise.
     const VIOLATION_KEYS = ['violation', 'violationTrap', 'violationTrapSec'];
@@ -7317,7 +7446,8 @@
       ]);
     }
     sub('Telephony OUI Table', 'A phone whose MAC address starts with one of these goes on the voice VLAN.',
-      s.target ? headBtn('+ Add OUI', () => openVoiceOuiForm(s)) : null);
+      s.target ? [headBtn('+ Add OUI', () => openVoiceOuiForm(s)), restoreBtn('Restore Default OUIs', 'Removes every OUI added by hand and puts back the switch’s own.',
+        (e) => voiceWrite(e.currentTarget, 'Restore the default OUIs', () => sidePost('/api/vlan-more/voice-oui/restore-defaults', { target: s.target })))] : null);
     if (ouis.length) {
       const orows = ouis.map((r) => {
         // Index is the 3-byte OUI prefix (OctetString). Decode to AA-BB-CC.
@@ -7568,6 +7698,7 @@
   // RADIUS, its RFC 4668 counters. The shared key is write-only on the switch,
   // so only whether one is set is ever shown.
   const RADIUS_USAGE = { 1: 'login', 2: '802.1X', 3: 'all', 4: 'wireless' };
+  const AAA_DEAD_DEFAULT = 2001;   // a dead time of the server's own is 0 to 2000 minutes
   const AAA_TABLES = ['radiusServers', 'radiusStats', 'tacacsServers'];
   function aaaDv(cell) {
     return (cell && (cell.display !== undefined && cell.display !== null && cell.display !== ''))
@@ -7584,6 +7715,21 @@
     if (hex.length === 32) return (hex.match(/.{4}/g) || []).join(':').replace(/\b0+(\w)/g, '$1');
     return str;
   }
+  // A server as its row names it (the row's index: InetAddressType, length and
+  // octets): what to show, and the address the app's routes take. A
+  // link-local one carries its interface, fe80::1%100000.
+  function aaaRowAddr(s, index, cell) {
+    const ix = String(index || '').split('.').map(Number), kind = ix[0], b = ix.slice(2, 2 + ix[1]);
+    if (kind === 16 && b.length) { const name = String.fromCharCode(...b); return { addr: name, shown: name }; }
+    if ((kind === 2 || kind === 4) && b.length >= 16) {
+      const ip = hexToIpv6(b.slice(0, 16).map((x) => x.toString(16).padStart(2, '0')).join(''));
+      if (b.length < 20) return { addr: ip, shown: ip };
+      const ifx = b.slice(16, 20).reduce((n, x) => n * 256 + x, 0);
+      return { addr: ip + '%' + ifx, shown: ip + ' (' + v6Name(s, ifx) + ')' };
+    }
+    const ip = aaaInetAddr(cell);
+    return { addr: ip, shown: ip };
+  }
   function aaaKeyStatus(useGlobalCell, keyCell) {
     if (/true|1|yes/i.test(String(aaaDv(useGlobalCell)))) return 'global default';
     const k = aaaDv(keyCell);
@@ -7591,15 +7737,16 @@
     return (k !== '' && k !== null && k !== undefined && !/^0+$/.test(hex)) ? 'set' : 'none';
   }
   // The servers as the table, the pop-out and the writes read them.
-  function aaaModel(h) {
-    h = h || {};
+  function aaaModel(s) {
+    const h = s.health || {};
     const stats = new Map();
     for (const r of (h.radiusStats || [])) { const a = aaaInetAddr(r.radiusAuthServerAddress); if (a) stats.set(String(a), r); }
     const radius = (h.radiusServers || []).map((r) => {
-      const addr = aaaInetAddr(r.rlRadiusServerInetAddress);
-      return { addr, authPort: aaaDv(r.rlRadiusServerInetAuthPortNumber), acctPort: aaaDv(r.rlRadiusServerInetAcctPortNumber),
+      const { addr, shown } = aaaRowAddr(s, r.index, r.rlRadiusServerInetAddress);
+      const [authIx, acctIx] = String(r.index || '').split('.').slice(-2);   // the ports are the end of the row's index
+      return { id: String(r.index || addr), addr, shown, authPort: authIx || aaaDv(r.rlRadiusServerInetAuthPortNumber), acctPort: acctIx || aaaDv(r.rlRadiusServerInetAcctPortNumber),
         priority: aaaDv(r.rlRadiusServerInetPriority),
-        usage: RADIUS_USAGE[Number(aaaDv(r.rlRadiusServerInetUsage))] || aaaDv(r.rlRadiusServerInetUsage),
+        usage: RADIUS_USAGE[acctNum(r.rlRadiusServerInetUsage)] || aaaDv(r.rlRadiusServerInetUsage),
         timeout: aaaDv(r.rlRadiusServerInetTimeout), retries: aaaDv(r.rlRadiusServerInetRetries),
         deadtime: aaaDv(r.rlRadiusServerInetDeadtime), source: aaaDv(r.rlRadiusServerInetSource),
         forceMsgAuth: r.rlRadiusServerInetMessageAuthForceValidation == null ? null : /true|^1$/i.test(String(aaaDv(r.rlRadiusServerInetMessageAuthForceValidation))),
@@ -7609,7 +7756,7 @@
     });
     const tacacs = (h.tacacsServers || []).map((r) => {
       const statusRaw = String(aaaDv(r.rlTacacsServerInetConnectionStatus));
-      return { addr: aaaInetAddr(r.rlTacacsServerInetAddress), port: aaaDv(r.rlTacacsServerInetPortNumber),
+      return { id: String(r.index || ''), ...aaaRowAddr(s, r.index, r.rlTacacsServerInetAddress), port: aaaDv(r.rlTacacsServerInetPortNumber),
         status: statusRaw, connected: /connected\(0\)|^0$|^connected$/i.test(statusRaw) && !/not/i.test(statusRaw),
         type: aaaDv(r.rlTacacsServerInetConnectionType), priority: aaaDv(r.rlTacacsServerInetPriority),
         single: r.rlTacacsServerInetConnectionType == null ? null : /single|^0$/i.test(String(aaaDv(r.rlTacacsServerInetConnectionType))),
@@ -7672,7 +7819,7 @@
   // sub-heading. A row opens the server in the pop-out; Delete asks twice (B8).
   function buildAaaServers(s, body, h, p) {
     const editable = aaaEditable(s);
-    const model = aaaModel(h);
+    const model = aaaModel(s);
     const sc = (k) => (h.scalars && h.scalars[k]);
     const isOn = (k) => sc(k) && /true|enable|1|yes/i.test(String(sc(k).display || sc(k).value));
     const del = (kind, url, payload, addr) => actBtnConfirm('Delete', (e) => {
@@ -7685,27 +7832,27 @@
         settle: () => aaaRefresh(s)
       });
     }, 'danger', 'Delete server ' + addr);
-    const acts = (kind, addr, delBtn) => ({ cellNode: actGroup([actBtn(editable ? 'Edit' : 'Open', () => openAaaServer(s, kind, addr)), editable ? delBtn : null]), sig: 'a' + (editable ? 1 : 0) });
+    const acts = (kind, id, delBtn) => ({ cellNode: actGroup([actBtn(editable ? 'Edit' : 'Open', () => openAaaServer(s, kind, id)), editable ? delBtn : null]), sig: 'a' + (editable ? 1 : 0) });
     const byOrder = (x, y) => x.order - y.order;
-    // 0 or none of its own: the switch-wide default stands.
+    // None of its own: the switch-wide default stands.
     const bare = (v) => String(v == null ? '' : v).replace(/,/g, '');
-    const dfl = (v) => ({ v: bare(v) === '' || bare(v) === '0' ? 'Default' : bare(v), mono: true });
+    const dfl = (v, none) => ({ v: bare(v) === '' || bare(v) === String(none || 0) ? 'Default' : bare(v), mono: true });
     const keyCell = (r) => ({ v: r.useGlobalKey ? 'Default' : (r.key === 'set' ? 'Set' : 'None') });
     const kinds = [
       { kind: 'radius', title: 'RADIUS Table', add: '+ RADIUS server', on: 'rlAAARadiusEnabled', word: 'RADIUS',
         cols: ['Server', 'Priority', 'Key string', 'Timeout for reply', 'Authentication port', 'Accounting port', 'Retries', 'Dead time', 'Usage type', 'Force message authenticator', 'Status', ''],
-        rows: model.radius.map((r) => ({ order: Number(r.priority) || 0, key: 'radius:' + r.addr, cells: [
-          { v: r.addr, click: { open: () => openAaaServer(s, 'radius', r.addr) } },
-          { v: bare(r.priority), mono: true }, keyCell(r), dfl(r.timeout), { v: bare(r.authPort), mono: true }, { v: bare(r.acctPort), mono: true }, dfl(r.retries), dfl(r.deadtime),
+        rows: model.radius.map((r) => ({ order: Number(r.priority) || 0, key: 'radius:' + r.id, cells: [
+          { v: r.shown, click: { open: () => openAaaServer(s, 'radius', r.id) } },
+          { v: bare(r.priority), mono: true }, keyCell(r), dfl(r.timeout), { v: bare(r.authPort), mono: true }, { v: bare(r.acctPort), mono: true }, dfl(r.retries), dfl(r.deadtime, AAA_DEAD_DEFAULT),
           { v: RADIUS_USED_FOR[enumWord(String(r.usage))] || r.usage }, { v: r.forceMsgAuth == null ? '' : onOffWord(r.forceMsgAuth) }, radiusState(r.stats),
-          acts('radius', r.addr, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.addr))] })),
+          acts('radius', r.id, del('radius', '/api/aaa/radius/delete', { address: r.addr, authPort: r.authPort, acctPort: r.acctPort }, r.shown))] })),
         none: 'No RADIUS server yet. Without one, 802.1X has no one to ask, and admin logins can only use TACACS+ or the switch’s own users.' },
       { kind: 'tacacs', title: 'TACACS+ Server Table', add: '+ TACACS+ server', on: 'rlAAATacacsEnabled', word: 'TACACS+',
         cols: ['Server', 'Priority', 'Key string', 'Timeout for reply', 'Authentication IP port', 'Single connection', 'Status', ''],
-        rows: model.tacacs.map((r) => ({ order: Number(r.priority) || 0, key: 'tacacs:' + r.addr, cells: [
-          { v: r.addr, click: { open: () => openAaaServer(s, 'tacacs', r.addr) } },
+        rows: model.tacacs.map((r) => ({ order: Number(r.priority) || 0, key: 'tacacs:' + r.id, cells: [
+          { v: r.shown, click: { open: () => openAaaServer(s, 'tacacs', r.id) } },
           { v: bare(r.priority), mono: true }, keyCell(r), dfl(r.timeout), { v: bare(r.port), mono: true }, { v: r.single == null ? '' : (r.single ? 'Enabled' : 'Disabled') }, { pill: r.connected ? 'good' : 'idle', v: r.connected ? 'Connected' : 'Not connected' },
-          acts('tacacs', r.addr, del('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.addr))] })),
+          acts('tacacs', r.id, del('tacacs', '/api/aaa/tacacs/delete', { address: r.addr }, r.shown))] })),
         none: 'No TACACS+ server yet. Without one, admin logins use RADIUS or the switch’s own users.' }
     ];
     // A first server added (or the last deleted) is a structural change.
@@ -7854,25 +8001,25 @@
       { confirm: { when: () => !!key.value && !aaaIsV3Priv(s), confirmText: 'Tap again to send the key as plain text' } });
   }
 
-  // Open a server (addr) or the add form (addr null) in the standard pop-out,
+  // Open a server (its row's index) or the add form (null) in the standard pop-out,
   // read from the current tables so it always shows what the switch holds now.
-  function openAaaServer(s, kind, addr) {
-    const model = aaaModel(s.health);
+  function openAaaServer(s, kind, id) {
+    const model = aaaModel(s);
     const list = kind === 'radius' ? model.radius : model.tacacs;
-    const cur = addr ? list.find((x) => x.addr === addr) : null;
-    if (addr && !cur) return;
+    const cur = id ? list.find((x) => x.id === id) : null;
+    if (id && !cur) return;
     const label = kind === 'radius' ? 'RADIUS' : 'TACACS+';
-    const title = cur ? label + ' \u00b7 ' + cur.addr : 'Add ' + label + ' server';
+    const title = cur ? label + ' \u00b7 ' + cur.shown : 'Add ' + label + ' server';
     const tabs = [];
     if (aaaEditable(s)) tabs.push({ label: 'Server', fill: (pane, close) => aaaServerForm(s, kind, cur, pane, close) });
     else {
       tabs.push({ label: 'Server', fill: (pane) => {
         const dl = el('dl', 'port-detail-grid');
         const pairs = kind === 'radius'
-          ? [['Address', cur.addr], ['Auth port', cur.authPort], ['Acct port', cur.acctPort], ['Priority', cur.priority],
+          ? [['Address', cur.shown], ['Auth port', cur.authPort], ['Acct port', cur.acctPort], ['Priority', cur.priority],
             ['Usage', cur.usage], ['Timeout (s)', cur.timeout], ['Retries', cur.retries], ['Deadtime (min)', cur.deadtime],
             ['Source', cur.source], ['Shared key', cur.key]]
-          : [['Address', cur.addr], ['Port', cur.port], ['Connection', cur.status], ['Type', cur.type],
+          : [['Address', cur.shown], ['Port', cur.port], ['Connection', cur.status], ['Type', cur.type],
             ['Priority', cur.priority], ['Timeout (s)', cur.timeout], ['Shared key', cur.key]];
         for (const [k, v] of pairs) { if (v === undefined || v === null || v === '') continue; dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', enumWord(String(v)))); }
         pane.appendChild(dl);
@@ -7894,6 +8041,40 @@
     openTabbedPopout(s, title, tabs, []);
   }
 
+  // How the switch's page names a server: by IP address or name, the IP
+  // version, and for IPv6 whether the address is link local (then on which
+  // interface) or global. put adds a labelled field to the form.
+  function aaaServerHost(s, put) {
+    const by = choicePick([{ label: 'By IP address', value: 'ip' }, { label: 'By name', value: 'name' }], 'ip', 'Server definition');
+    const ver = choicePick([{ label: 'Version 6', value: '6' }, { label: 'Version 4', value: '4' }], '4', 'IP version');
+    const type = choicePick([{ label: 'Link Local', value: 'll' }, { label: 'Global', value: 'global' }], 'global', 'IPv6 address type');
+    const ifaces = v6Interfaces(s).map((x) => ({ label: x.name, value: String(x.ifIndex) }));
+    const ll = selectInput(ifaces, ifaces.length ? ifaces[0].value : '');
+    const box = textInput(''); box.maxLength = 158;
+    put('Server definition', by.node);
+    const verF = put('IP version', ver.node), typeF = put('IPv6 address type', type.node), llF = put('Link local interface', ll, el('span', 'set-hint', 'The interface the server is reached through.'));
+    const boxF = put('Server IP address/name', box);
+    const byName = () => by.value() === 'name', six = () => !byName() && ver.value() === '6', local = () => six() && type.value() === 'll';
+    const sync = () => {
+      verF.hidden = byName(); typeF.hidden = !six(); llF.hidden = !local();
+      box.placeholder = byName() ? 'radius.example.com' : local() ? 'fe80::1' : six() ? '2001:db8::1' : '192.0.2.1';
+      boxF.firstChild.textContent = byName() ? 'Server name' : 'Server IP address';
+    };
+    for (const c of [by, ver, type]) c.onChange(sync);
+    sync();
+    const text = () => box.value.trim();
+    const isLocal = (a) => /^fe[89ab]/.test(ipv6ToHex(a) || '');
+    return { box, value: () => text() + (local() ? '%' + ll.value : ''),
+      bad: () => {
+        const a = text();
+        if (byName()) return !a ? 'Enter the server\u2019s name.' : /^[\d.]+$|[:%\s]/.test(a) && 'Enter a name, or pick By IP address.';
+        if (!six()) return !/^\d{1,3}(\.\d{1,3}){3}$/.test(a) && 'Enter a valid IPv4 address.';
+        if (!ipv6ToHex(a)) return 'Enter a valid IPv6 address.';
+        if (local() !== isLocal(a)) return local() ? 'A link local address starts with fe80.' : 'This is a link local address. Pick Link Local and its interface.';
+        return local() && !ll.value && 'The switch has no interface to pick for a link local address.';
+      } };
+  }
+
   // The add/edit form (A5/B6/B8): one tap to save, except that a shared key
   // which would travel in cleartext asks for a second tap first.
   function aaaServerForm(s, kind, cur, pane, close) {
@@ -7908,11 +8089,10 @@
       return i;
     };
     const sec = formSection('Server');
-    const addr = textInput(cur ? cur.addr : '', 'e.g. 192.168.1.3');
-    if (cur) addr.disabled = true;   // the address is the row's identity
     sec.body.classList.add('form-col');
-    const put = (label, ctl, hint) => { const fl = field(label, ctl); if (hint) fl.appendChild(hint); sec.body.appendChild(fl); };
-    put('Server IP address', addr);
+    const put = (label, ctl, hint) => { const fl = field(label, ctl); if (hint) fl.appendChild(hint); sec.body.appendChild(fl); return fl; };
+    const host = cur ? null : aaaServerHost(s, put);
+    if (cur) { const a = textInput(cur.shown); a.disabled = true; put('Server IP address/name', a); }   // the row's identity
     const prio = num(cur ? cur.priority : 0); put('Priority', prio, rangeHint(0, 65535));
     if (!v3Priv) pane.appendChild(el('div', 'sw-warn', 'This session is not SNMPv3 with privacy, so a shared key entered here is sent in cleartext.'));
     const key = el('input'); key.type = 'password'; key.placeholder = cur ? '(unchanged)' : 'shared secret'; key.setAttribute('aria-label', 'Key string, user defined');
@@ -7923,14 +8103,32 @@
     const keyPick = choicePick([{ label: 'Use Default', value: 'default' }, { label: 'User Defined', value: 'user' }], cur && cur.useGlobalKey ? 'default' : 'user', 'Key string');
     keyPick.node.appendChild(keyRow);
     const gk = { get checked() { return keyPick.value() === 'default'; } };
-    const syncKey = () => { key.disabled = gk.checked; show.disabled = gk.checked; };
+    const syncKey = () => { keyRow.hidden = gk.checked; };
     keyPick.onChange(syncKey); syncKey();
     put('Key string', keyPick.node);
-    const timeout = num(cur ? cur.timeout : '', 'default'); put('Timeout for reply (sec)', timeout, rangeHint(1, 30));
+    // One of the switch's Use Default / User Defined numbers. `none` is what
+    // the row holds when the switch-wide default stands.
+    const own = (label, val, none, min, max, dflt, note) => {
+      const now = String(val == null || val === '' ? none : val).replace(/,/g, ''), mine = !!cur && now !== String(none);
+      const pick = choicePick([{ label: 'Use Default', value: 'default' }, { label: 'User Defined', value: 'user' }], mine ? 'user' : 'default', label);
+      const line = el('div', 'key-row'), box = numberBox(mine ? now : dflt, min, max, label + ', user defined');
+      line.appendChild(box); line.appendChild(rangeHint(min, max, dflt)); pick.node.appendChild(line);
+      const sync = () => { line.hidden = pick.value() !== 'user'; };
+      pick.onChange(sync); sync();
+      put(label, pick.node, note && el('span', 'set-hint', note));
+      return { value: () => (pick.value() === 'user' ? Number(box.value) : none),
+        bad: () => pick.value() === 'user' && (box.value === '' || !box.checkValidity()) && label + ' must be a whole number from ' + min + ' to ' + max + '.', box };
+    };
+    const nums = { timeout: own('Timeout for reply (sec)', cur && cur.timeout, 0, 1, 30, kind === 'radius' ? 3 : 5) };
+    // An empty box is the usual port; 0 is a port of its own (no accounting, say).
+    const portOr = (box, usual) => { const n = parseInt(box.value, 10); return Number.isNaN(n) ? usual : n; };
     let authPort, acctPort, port, usageSel;
     if (kind === 'radius') {
       authPort = num(cur ? cur.authPort : 1812); put('Authentication port', authPort, rangeHint(0, 65535, 1812));
-      acctPort = num(cur ? cur.acctPort : 1813); put('Accounting port', acctPort, rangeHint(0, 65535, 1813));
+      acctPort = num(cur ? cur.acctPort : 1813); const acctF = put('Accounting port', acctPort, rangeHint(0, 65535, 1813));
+      if (cur) acctF.appendChild(el('span', 'set-hint', 'To change a port the switch has to remove the server and add it again. Sign-ins that use it pause for a moment.'));
+      nums.retries = own('Retries', cur && cur.retries, 0, 1, 15, 3, 'How many times this server is asked before the next one is.');
+      nums.deadtime = own('Dead time (min)', cur && cur.deadtime, AAA_DEAD_DEFAULT, 0, 2000, 0, 'How long a server that does not answer is passed over.');
       const want = String((cur && cur.usage) || 'all').toLowerCase();
       const uses = [{ label: 'Login', value: 'login' }, { label: '802.1x', value: '802.1X' }, { label: 'All', value: 'all' }].concat(want === 'wireless' ? [{ label: 'Wireless', value: 'wireless' }] : []);
       const usage = choicePick(uses, (uses.find((u) => u.value.toLowerCase() === want) || uses[2]).value, 'Usage type');
@@ -7950,14 +8148,21 @@
     const { actions, apply, msg } = applyActions('Apply');
     withConfirm(apply, (ev) => {
       clear(msg);
-      const a = (addr.value || '').trim();
-      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(a)) { msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
-      const payload = { address: a, edit: !!cur, priority: parseInt(prio.value, 10),
-        timeout: timeout.value === '' ? undefined : parseInt(timeout.value, 10),
+      const bad = (host && host.bad()) || Object.values(nums).map((n) => n.bad()).find(Boolean);
+      if (bad) { msg.appendChild(errLine(bad)); return; }
+      // The ports are part of what names a server on the switch (its row's
+      // index): for other ones it is removed and made again, and the switch
+      // gives no key back.
+      const ports = kind === 'radius' ? { authPort: portOr(authPort, 1812), acctPort: portOr(acctPort, 1813) } : null;
+      const moved = !!cur && !!ports && (ports.authPort !== Number(cur.authPort) || ports.acctPort !== Number(cur.acctPort));
+      if (ports && !ports.authPort && !ports.acctPort) { msg.appendChild(errLine('The authentication and accounting ports must not both be 0.')); return; }
+      if (moved && !gk.checked && !key.value) { msg.appendChild(errLine('To change the ports, type the key string again: the switch does not give it back.')); key.focus(); return; }
+      if (moved && gk.checked && !cur.useGlobalKey) { msg.appendChild(errLine('This server has a key string of its own, which the switch does not give back. Set the key string to Use Default first, then change the ports.')); return; }
+      const payload = { address: host ? host.value() : cur.addr, edit: !!cur, priority: parseInt(prio.value, 10), timeout: nums.timeout.value(),
         useGlobalKey: gk.checked, key: gk.checked ? undefined : (key.value || undefined),
         confirm: warned || (keyTyped() && !v3Priv) };
-      if (kind === 'radius') Object.assign(payload, { authPort: parseInt(authPort.value, 10) || 1812, acctPort: parseInt(acctPort.value, 10) || 1813, usage: usageSel.value, forceMsgAuth: extraBox.checked });
-      else Object.assign(payload, { port: parseInt(port.value, 10) || 49, singleConnection: extraBox.checked });
+      if (kind === 'radius') Object.assign(payload, ports, moved ? { from: { authPort: Number(cur.authPort), acctPort: Number(cur.acctPort) } } : {}, { retries: nums.retries.value(), deadtime: nums.deadtime.value(), usage: usageSel.value, forceMsgAuth: extraBox.checked });
+      else Object.assign(payload, { port: portOr(port, 49), singleConnection: extraBox.checked });
       const label = (cur ? 'Save ' : 'Add ') + (kind === 'radius' ? 'RADIUS' : 'TACACS+') + ' server';
       runButtonAction(ev.currentTarget, {
         failLabel: label, spinLabel: cur ? 'Saving\u2026' : 'Adding\u2026',
@@ -7976,7 +8181,7 @@
     apply.dataset.restLabel = 'Apply';
     form.appendChild(actions); form.appendChild(msg);
     pane.appendChild(form);
-    if (!cur) addr.focus();
+    if (host) host.box.focus();
   }
 
   // =================================================================
@@ -8842,11 +9047,15 @@
     if (key === 'eapstats') { paintEapStatsPanel(s, body, p); return; }
     if (key === 'rmonstats') { paintRmonStatsPanel(s, body, p); return; }
     if (key === 'sflowstats') { paintSflowStatsPanel(s, body, p); return; }
+    if (key === 'poestats') { paintPoeStatsPanel(s, body, p); return; }
+    if (key === 'optical') { paintOpticalPanel(s, body, p); return; }
     if (key === 'bufstats') { paintBufStatsPanel(s, body, p); return; }
     if (key === 'singlepol') { paintPolicerStatsPanel(s, body, p, 'single'); return; }
     if (key === 'aggpol') { paintPolicerStatsPanel(s, body, p, 'aggregate'); return; }
     if (key === 'sysset') { paintSysSettingsPanel(s, body, p); return; }
     if (key === 'consoleset') { paintConsolePanel(s, body, p); return; }
+    if (key === 'hwres') { paintHardwareResourcesPanel(s, body, p); return; }
+    if (key === 'healthpower') { paintHealthPowerPanel(s, body, p); return; }
     if (key === 'macaging') { paintAgingPanel(s, body, p); return; }
     if (key === 'macreserved') { paintReservedPanel(s, body, p); return; }
     if (key === 'lldpmedport') { paintLldpMedPortPanel(s, body, p); return; }
@@ -8983,6 +9192,9 @@
               { v: dv(r.entPhysicalSerialNum) }, { v: dv(r.entPhysicalHardwareRev) },
               { v: dv(r.entPhysicalSoftwareRev) }]), rows, (r) => r.index));
         }
+
+        // Both firmware images and their checksums (26-reboot.js).
+        paintSoftwareSection(s, body, p, section);
 
         if (h.psus.length) {
           section('Power supplies');
@@ -9320,7 +9532,8 @@
                   'Forget this neighbor; the switch lists it again when it next hears from it')]), sig: 'del' }]
               : [mono(r.cdpCacheDeviceId), { v: dv(r.cdpCacheSysName) || '—' }, { v: dv(r.localPort, r.index) },
                 { v: dv(r.rlCdpCacheCdpVersion) ? 'v' + dv(r.rlCdpCacheCdpVersion) : '—' }, mono(r.rlCdpCacheTimeToLive),
-                { v: cdpCapWords(dv(r.cdpCacheCapabilities)) }, { v: dv(r.cdpCachePlatform) || '—' }, { v: dv(r.cdpCacheDevicePort) || '—' }] })));
+                { v: cdpCapWords(dv(r.cdpCacheCapabilities)) }, { v: dv(r.cdpCachePlatform) || '—' }, { v: dv(r.cdpCacheDevicePort) || '—' }] })),
+            { filter: [{ label: proto === 'lldp' ? 'Local Port' : 'Local interface', kind: 'select', col: proto === 'lldp' ? 'Local port' : 'Local interface' }] });
           } else if (!s._ktReconcile) {
             body.appendChild(el('div', 'card-sub', 'No port hears a neighbor over ' + proto.toUpperCase() + '.'));
           }
@@ -9466,7 +9679,8 @@
               return { key: 'mac:' + vlanStr + '|' + macStr, cells: cells };
             });
             // The FDB can be thousands of entries - paginate at 50 via the engine.
-            mountInto(body, s, p, 'macTable' + (macView || ''), cols, krows, { pageSize: 50 });
+            mountInto(body, s, p, 'macTable' + (macView || ''), cols, krows, { pageSize: 50,
+              filter: macView === 'dynamic' ? [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'MAC Address', kind: 'mac', col: 'MAC address' }, { label: 'Interface', kind: 'select' }] : null });
           }
           // (empty / loading text handled by p._macNote above)
         }
@@ -9881,7 +10095,7 @@
               { v: dv(ss.rldot1xAuthMultiSessionId) || dv(r.rldot1xAuthMultiSessionId), mono: true },
               { v: dv(r.rldot1xAuthMultiSessionTime) }
             ];
-          }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))));
+          }), hosts, (r) => String(dv(r.port)) + '|' + String(dv(r.mac))), { filter: [{ label: 'Interface', kind: 'select', col: 'Port' }] });
         return hosts.length;
       }
       mountInto(body, s, p, 'dot1xHosts', ['User name', 'Port', 'Session time', 'Authentication method', 'MAC address', 'VLAN ID', ''],
@@ -10843,7 +11057,7 @@
         repaintConfig(s);
       }
     }), { danger: true, confirmText: 'Tap again to overwrite startup',
-      explain: 'Replaces the startup configuration with the version of ' + dateTimeOf(v.at) + '. The running configuration stays as it is until the switch restarts.' });
+      explain: 'Replaces the startup configuration with the version of ' + dateTimeOf(v.at) + '. The running configuration stays as it is until the switch restarts. Passwords and keys are not in a stored version, so the switch keeps its present ones.' });
     return btn;
   }
 
@@ -10853,7 +11067,9 @@
     const box = el('div', 'card-sub');
     const odd = r.dropped.length + r.added.length;
     box.appendChild(el('div', '', 'Startup now holds the version of ' + r.when + '. It takes effect when the switch restarts.' +
-      (odd ? '' : ' Startup was read back and holds every line of it.')));
+      (odd || r.secretsDiffer ? '' : ' Startup was read back and holds every line of it.')));
+    if (r.secretsKept) box.appendChild(el('div', '', 'The version has no passwords and keys in it, so startup has the ones the switch uses now.'));
+    if (r.secretsDiffer) box.appendChild(el('div', '', 'The switch did not take ' + nOf(r.secretsDiffer, 'line') + ' with passwords or keys as sent. Check that you can still sign in before you restart it.'));
     const banners = r.bannersLeftOut || [];
     if (banners.length) {
       box.appendChild(el('div', '', 'The switch does not take a login banner in a file copied in, so the ' +
@@ -10869,7 +11085,7 @@
     }
     const actions = el('div', 'maint-row');
     const now = el('button', 'btn', 'Restart the switch now'); now.type = 'button';
-    withConfirm(now, (e) => rebootAction(e.currentTarget, s, 0), { danger: true, confirmText: () => 'Tap again to restart ' + switchLabel(s) });
+    withConfirm(now, (e) => rebootAction(e.currentTarget, s, { seconds: 0 }), { danger: true, confirmText: () => 'Tap again to restart ' + switchLabel(s) });
     actions.appendChild(now);
     box.appendChild(actions);
     return box;
@@ -11961,6 +12177,53 @@
     });
   }
 
+  // Edit for several ports or VLANs (ifxs). Each one's binding is read just
+  // before its write, and only a direction that changes is sent.
+  function openAclBinds(s, ifxs, names, vlan) {
+    const acls = aclModel(s.health).acls, type = vlan ? IFTYPE_VLAN : IFTYPE_PORT;
+    const lists = (family) => [{ label: 'None', value: '0' }].concat(acls.filter((a) => a.family === family).map((a) => ({ label: a.name, value: String(a.idx) })));
+    const isMac = (idx) => { const a = acls.find((x) => String(x.idx) === String(idx)); return !!a && a.family === 'mac'; };
+    const dirs = [['in', vlan ? '' : 'Input ', QOS_IFPOL.aclIn, QOS_IFPOL.defIn, QOS_IFPOL.v6In, 'inAcl', 'defIn', 'v6In']]
+      .concat(vlan ? [] : [['out', 'Output ', QOS_IFPOL.aclOut, QOS_IFPOL.defOut, QOS_IFPOL.v6Out, 'outAcl', 'defOut', 'v6Out']]);
+    const vbsOf = (suffix, bind, want) => dirs.flatMap(([d, , aclOid, defOid, v6Oid, a, f, v6]) => {
+      const cur = bind[a] || 0, mac = want[d + 'mac'], ip = want[d + 'ip'];
+      const list = Number(mac > 0 ? mac : ip > 0 ? ip : (isMac(cur) ? mac : ip) === '0' ? 0 : cur);
+      const six = bind[v6] == null ? null : Number(want[d + 'v6'] == null ? bind[v6] : want[d + 'v6']);
+      const def = list || six ? Number(want[d + 'def'] || bind[f] || 1) : bind[f] || 1;
+      if (list === cur && six === bind[v6] && def === (bind[f] || 1)) return [];
+      const vb = (oid, value) => ({ oid: oid + '.' + suffix, type: 'Integer', value });
+      return [vb(aclOid, list), vb(defOid, def)].concat(six == null ? [] : [vb(v6Oid, six)]);
+    });
+    const binds = (want) => dirs.some(([d]) => want[d + 'mac'] > 0 || want[d + 'ip'] > 0 || want[d + 'v6'] > 0 || want[d + 'def'] === '1');
+    editSeveral(s, 'aclbind', 'Edit ACL Binding', vlan ? 'VLAN ID' : 'Interface', names, dirs.flatMap(([d, w]) => [
+      { id: d + 'mac', label: w + 'MAC-based ACL', opts: lists('mac'), list: true }, { id: d + 'ip', label: w + 'IPv4-based ACL', opts: lists('ip'), list: true },
+      { id: d + 'v6', label: w + 'IPv6-based ACL', opts: lists('ipv6'), list: true },
+      { id: d + 'def', label: w + 'default action', opts: [{ label: 'Deny Any', value: '1' }, { label: 'Permit Any', value: '2' }] }]), null, {
+      warn: vlan ? null : farNote(s, ifxs, 'faces another switch. A list that does not permit this app’s traffic there cuts it off from the switch.'),
+      check: (want) => (dirs.some(([d]) => want[d + 'mac'] > 0 && want[d + 'ip'] > 0) ? 'The switch keeps one MAC or IPv4 list each way: choose one of them.' : ''),
+      confirm: { when: binds, explain: 'Traffic here that the lists do not permit can be dropped as soon as this applies.' },
+      run: (btn, want) => {
+        let changed = 0;
+        runButtonAction(btn, {
+          failLabel: 'Edit ACL Binding',
+          run: async () => {
+            for (let i = 0; i < ifxs.length; i++) {
+              const suffix = ifxs[i] + '.' + type;
+              try {
+                const vbs = vbsOf(suffix, await readIfAclBinding(s, ifxs[i], type), want);
+                if (vbs.length) { await setIfAclBinding(s, suffix, vbs); changed++; }
+              } catch (e) { if (changed) { markConfigDirty(s); aclRefresh(s); } return { ok: false, error: names[i] + ': ' + e.message + (changed ? ' (' + changed + ' before it changed)' : '') }; }
+            }
+            return { ok: true };
+          },
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
+          onApplied: () => { if (changed) markConfigDirty(s); else toast('Nothing changed.', 'ok'); },
+          settle: () => aclRefresh(s)
+        });
+      }
+    });
+  }
+
   function paintAclBindPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Add SNMP credentials for this switch first.')); return; }
@@ -11986,7 +12249,7 @@
         const ifx = k.split('.')[0], name = portNameOf(s, ifx).replace(/^vlan\s*/i, '');
         return { key: 'bv:' + k, cells: [{ v: name }].concat(side(b, 'aclIn', 'v6In', 'defIn'),
           [{ cellNode: actGroup([actBtn('Edit', () => openAclVlanForm(s, name), null, 'Change the lists of VLAN ' + name), off(ifx, 'VLAN ' + name)]), sig: 'b' }]) };
-      }));
+      }), { editMany: (keys) => { const ifxs = bound.map(([k]) => k).filter((k) => keys.includes('bv:' + k)).map((k) => Number(k.split('.')[0])); openAclBinds(s, ifxs, ifxs.map((i) => portNameOf(s, i).replace(/^vlan\s*/i, '')), true); } });
       return;
     }
     if (!s._ktReconcile) {
@@ -12001,7 +12264,8 @@
       if (!has) del.disabled = true;
       return { key: 'bp:' + ifx, cells: [{ v: name, mono: true }].concat(side(b, 'aclIn', 'v6In', 'defIn'), side(b, 'aclOut', 'v6Out', 'defOut'),
         [{ cellNode: actGroup([actBtn('Edit', () => openPort(ifx), null, 'Change the lists of ' + name), del]), sig: has ? 'b' : 'n' }]) };
-    }), { groups: [['', 1], ['Input ACL', 4], ['Output ACL', 4], ['', 1]] });
+    }), { editMany: (keys) => { const ifxs = portLagIfxs(s).filter((i) => keys.includes('bp:' + i)); openAclBinds(s, ifxs, ifxs.map((i) => portNameOf(s, i))); },
+      groups: [['', 1], ['Input ACL', 4], ['Output ACL', 4], ['', 1]] });
   }
 
   // The VLAN binding's Add (vlan null) and Edit dialog: the VLAN, then the
@@ -12063,8 +12327,22 @@
   // (SWITCH-NOTES, QoS; gi1/0/4 on .253, 4 Dec 2026), so a refusal is tried
   // once more with the row made active. The first refusal is the one shown
   // when both are refused.
+  // An IPv4 list is not swapped for an IPv6 one in one SET: the switch says
+  // "Can't apply acl since another acl already applied" (.253, 24 Dec 2026).
+  // The lists are taken off first then, and put back if the new ones are refused.
   async function setIfAclBinding(s, suffix, vbs) {
     try { return await snmpSet(s, vbs); } catch (first) {
+      if (/another acl already applied/i.test(first.message)) {
+        const lists = [QOS_IFPOL.aclIn, QOS_IFPOL.aclOut, QOS_IFPOL.v6In, QOS_IFPOL.v6Out].map((o) => o + '.' + suffix);
+        const got = await snmpGet(s, vbs.map((v) => v.oid));
+        const old = vbs.map((v) => { const g = got.find((r) => String(r.oid).replace(/^\./, '') === v.oid); return g && !g.error && g.value != null ? Object.assign({}, v, { value: Number(g.value) }) : null; });
+        if (old.includes(null)) throw first;
+        await snmpSet(s, old.map((v) => (lists.includes(v.oid) ? Object.assign({}, v, { value: 0 }) : v)));
+        try { return await snmpSet(s, vbs); } catch (e) {
+          try { await snmpSet(s, old); } catch (gone) { throw new Error(e.message + ' The lists it had could not be put back: ' + gone.message); }
+          throw e;
+        }
+      }
       try { return await snmpSet(s, vbs.concat([{ oid: QOS_IFPOL.rowStatus + '.' + suffix, type: 'Integer', value: 1 }])); } catch (e) { throw first; }
     }
   }
@@ -13801,14 +14079,15 @@
   // Panels that draw from another panel's reader: panel key -> the reader's
   // keys. Multicast snooping sits with VLANs but is read with security;
   // Every port shows a column or two from each per-port reader.
-  const SHARES_READER = { multicast: ['security'], vlans: ['portfeatures'], stpports: ['stpsettings'], qosports: ['qos'], trustports: ['portfeatures', 'security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], logset: ['logs'], logservers: ['logs'], restarts: ['logs', 'flash'], signins: ['logs', 'access'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsattvlan: ['fhs'], fhsattport: ['fhs'], fhsbind: ['fhs'], fhsstatus: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], arpset: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
+  const SHARES_READER = { multicast: ['security'], vlans: ['portfeatures'], stpports: ['stpsettings'], qosports: ['qos'], trustports: ['portfeatures', 'security'], dos: ['security'], reboot: ['maint'], everyport: ['portfeatures', 'stpsettings', 'security', 'qos'], mirror: ['portfeatures'], rmon: ['monitor'], sflow: ['monitor'], swlog: ['logs'], logset: ['logs'], logservers: ['logs'], restarts: ['logs', 'flash'], signins: ['logs', 'access'], conns: ['logs'], qdrops: ['watch'], stormdrops: ['watch'], tcam: ['watch'], poedetail: ['portfeatures'], poemain: ['phonepower'], medpolicy: ['phonepower'], nbchecks: ['neighbours'], acldenies: ['watch'], fhspol: ['fhs'], fhsattvlan: ['fhs'], fhsattport: ['fhs'], fhsbind: ['fhs'], fhsstatus: ['fhs'], fhsstats: ['fhs'], ifstats: ['stats'], etherlike: ['stats'], gvrpstats: ['stats'], eapstats: ['stats'], rmonstats: ['stats'], sflowstats: ['stats'], bufstats: ['capture'], singlepol: ['stats', 'qos'], aggpol: ['stats', 'qos'], sysset: ['admin'], consoleset: ['admin'], timerange: ['admin'], recurring: ['admin'], macaging: ['mactables'], macreserved: ['mactables'], cdpif: ['cdpsettings'], cdplocal: ['cdpsettings'], cdpstats: ['cdpsettings'], sptprops: ['smartport'], spttypes: ['smartport'], sptif: ['smartport'], mstpprops: ['stpsettings'], mstpinst: ['stpsettings'], mstpif: ['stpsettings'], mstpvlan: ['stpsettings'], bluetooth: ['adminextras'], cbd: ['adminextras'], bonjour: ['adminextras'], hwres: ['hardware'], healthpower: ['hardware'], asvgen: ['asv'], asvif: ['asv'], qosbw: ['qos'], qosqshape: ['qos'], snmpfilter: ['snmpfilters'], ripprops: ['iprouting'], ripset: ['iprouting'], ripstats: ['iprouting'], rippeers: ['iprouting'], stdacl: ['iprouting'], stdaclsrc: ['iprouting'], arpproxy: ['iprouting'], arpset: ['iprouting'], routemaps: ['iprouting'], rmbind: ['iprouting'], pbroutes: ['iprouting'], ipdtmap: ['iprouting'], ipdtset: ['iprouting'], dhcpsprops: ['dhcpserver'], dhcpspools: ['dhcpserver'], dhcpsexcl: ['dhcpserver'], dhcpshosts: ['dhcpserver'], dhcpsopts: ['dhcpserver'], dhcpsbind: ['dhcpserver'], opt82: ['dhcpserver'], udprelay: ['dhcpserver'] };
 
   // Health-data panels that also draw a section from a reader: panel key ->
-  // the reader's keys. Hardware shows the SFP modules from the watch reader;
+  // the reader's keys. Hardware shows the SFP modules from the watch reader
+  // and the firmware images from the maint reader;
   // Events lists the switch's own log from the logs reader.
   // The panel repaints when that reader lands, and its Refresh re-reads the
   // reader as well as its own tables (refreshPanel).
-  const ALSO_READS = { hardware: ['watch'], events: ['logs'], security: ['dhcp'], access: ['system'], routing: ['ipv6'], aaa: ['ipv6'], portfeatures: ['vlanmore'], logservers: ['ipv6'], snmpcfg: ['ipv6'] };
+  const ALSO_READS = { hardware: ['watch', 'maint'], events: ['logs'], security: ['dhcp'], access: ['system'], routing: ['ipv6'], aaa: ['ipv6'], portfeatures: ['vlanmore'], logservers: ['ipv6'], snmpcfg: ['ipv6'] };
 
   // Reconcile a b2 panel after its loader or a write, or repaint it when the
   // pass is structural. Does nothing when the panel is closed or collapsed.
@@ -13871,6 +14150,8 @@
     mcastgroups: { state: '_mcg', url: '/api/mcast-groups/status', collected: 'mcastGroups', words: 'the static multicast groups' },
     // No panel of its own: Bluetooth Settings, Cisco Business Dashboard Settings and Discovery - Bonjour draw from it.
     adminextras: { state: '_adminx', url: '/api/admin-extras/status', collected: 'adminExtras', words: 'the Bluetooth, Dashboard and Bonjour settings' },
+    // No panel of its own: Hardware Resources and Health and Power draw from it (45-hardware.js).
+    hardware: { state: '_hw', url: '/api/hardware/status', collected: 'hardware', words: 'the hardware settings' },
     // No panel of its own: the Smartport Properties, Smartport Type Settings and Interface Settings pages draw from it.
     smartport: { state: '_smartport', url: '/api/smartport/status', collected: 'smartport', words: 'the Smartport settings' },
     ipv6cfg: { state: '_v6cfg', url: '/api/ipv6-config/status', collected: 'ipv6cfg', words: 'the IPv6 configuration' },
@@ -13960,8 +14241,8 @@
   // the config is marked unsaved and the panel re-reads; onApplied gets the
   // last reply. Every settings write changes the running config, so every one
   // marks it unsaved - except the few in CLEAN_WRITES, which change something
-  // the config does not hold (the clock, the dashboard probe's database).
-  const CLEAN_WRITES = ['/api/system/clock', '/api/dashboard/clear-probe'];
+  // the config does not hold (the clock, a counter or log, the dashboard probe's database).
+  const CLEAN_WRITES = ['/api/system/clock', '/api/advsec/locked/unlock', '/api/advsec/radius-server/clear', '/api/dashboard/clear-probe'];
   function panelWriteAll(key, btn, s, steps, failLabel, onApplied) {
     return runButtonAction(btn, {
       failLabel,
@@ -14018,12 +14299,14 @@
     if (v >= 1024) return (v / 1024).toFixed(1) + ' KB';
     return v + ' B';
   };
-  const bareFlashName = (n) => String(n || '').replace(/^flash:\/\//i, '').replace(/^flash:/i, '');
+  const bareFlashName = (n) => String(n || '').replace(/^(flash|usb):(\/\/)?/i, '');
 
   // ---- Flash files ----
   // Lists the switch's flash; any file can be downloaded (TFTP to this app,
   // then to the browser) and a writable one deleted (rlFileRowStatus destroy).
   // Delete is not offered for directories or files the switch marks read-only.
+  // Drive picks whose files show, as File Directory's own Drive does: flash,
+  // or the USB drive in the switch (its files are not offered for download).
 
   // Read the listing and reconcile. highlight (a file name) flashes that row
   // once, so a capture exported from the Packet capture panel is easy to spot.
@@ -14072,22 +14355,25 @@
     if (!s._ktReconcile) sideEnsure(s, s._flash, flashLoad);
     const d = s._flash.data;
     // The shape: waiting, an error, no files, or the table.
-    const shape = !d ? 'wait' : (d.error ? 'error' : ((d.files || []).length ? 'files' : 'empty'));
+    const usb = s._flash.drive === 'usb';
+    const files = d && !d.error ? (d.files || []).filter((f) => (f.drive === 'usb') === usb) : [];
+    const space = d && (usb ? d.usb : d.flash);
+    const shape = !d ? 'wait' : (d.error ? 'error' : (usb ? 'usb:' : 'flash:') + (usb && !space ? 'none' : (files.length ? 'files' : 'empty')));
     if (s._ktReconcile && p._flashShape !== shape) { s._ktStructural = true; return; }
     p._flashShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not list flash: ' + d.error))); return; }
 
-    const files = d.files || [];
     if (!s._ktReconcile) {
-      p._flashNote = el('div', 'card-sub flash-free', '');
-      body.appendChild(p._flashNote);
+      const pick = choicePick([{ label: 'Flash', value: 'flash' }, { label: 'USB', value: 'usb' }], usb ? 'usb' : 'flash', 'Drive');
+      pick.onChange((v) => { s._flash.drive = v; repaintPanel(s, 'flash'); });
+      p._flashDrive = pick.node;
     }
-    p._flashNote.textContent = (d.flash && d.flash.free != null ? fmtFlashSize(d.flash.free) + ' free of ' + fmtFlashSize(d.flash.total) : '');
+    const rows = [];
     // File Directory's Auto Mirror Configuration.
     if (d.autoMirror != null) {
       const on = !!d.autoMirror;
-      mountSettings(body, s, p, 'flash:mirror', [settingRow('mirror', 'Auto mirror configuration',
+      rows.push(settingRow('mirror', 'Auto mirror configuration',
         'Keeps a mirror copy of the startup configuration, made by the switch a day after the last change, to fall back on if startup is lost.',
         toggleCell(on, (btn) => runButtonAction(btn, {
           failLabel: on ? 'Turn off auto mirror' : 'Turn on auto mirror',
@@ -14096,16 +14382,20 @@
           error: (r) => (r && r.error) || 'the switch gave no reason',
           onApplied: () => markConfigDirty(s),
           settle: () => flashLoad(s)
-        }), { label: 'Auto mirror configuration' }))]);
+        }), { label: 'Auto mirror configuration' })));
     }
-    if (shape === 'empty') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No files found.')); return; }
+    if (shape !== 'usb:none') rows.push(settingRow('free', 'Free space', '', { v: space && space.free != null ? fmtKB(space.free) + ' of ' + fmtKB(space.total) : 'Not reported' }));
+    rows.push(settingRow('drive', 'Drive', 'Whose files are listed: the switch’s own flash, or a USB drive plugged into it.', { cellNode: p._flashDrive, sig: 'drive' }));
+    mountSettings(body, s, p, 'flash:settings', rows);
+    if (shape === 'usb:none') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No USB drive is connected.')); return; }
+    if (!files.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No files found.')); return; }
 
     const hl = s._flash.highlight; s._flash.highlight = null;
     mountInto(body, s, p, 'flash:files', ['File name', 'Permissions', 'Size', 'Last modified', 'Full path', ''], files.map((f) => {
       const permKnown = f.permByte !== undefined && f.permByte !== null;
       const deletable = !f.isDir && !(permKnown && f.writable === false);
       const btns = [];
-      if (!f.isDir) {
+      if (!f.isDir && !usb) {
         btns.push(actBtn('Download', (e) => runButtonAction(e.currentTarget, {
           failLabel: 'Download', spinLabel: 'Fetching\u2026',
           run: () => flashDownload(s, f.name),
@@ -14126,10 +14416,10 @@
       if (f.isDir) actCell.appendChild(el('span', 'pill idle', 'Folder'));
       else if (!deletable) actCell.appendChild(el('span', 'pill idle', 'Read-only'));
       return { key: 'file:' + f.name, cells: [
-        { v: f.isDir ? f.name + '/' : f.name, mono: true, _flash: !!hl && bareFlashName(f.name) === hl },
+        { v: bareFlashName(f.name) + (f.isDir ? '/' : ''), mono: true, _flash: !!hl && bareFlashName(f.name) === hl },
         { v: !permKnown ? '' : (['Read', 'Write', 'Execute'].filter((w, i) => f.permByte & (1 << i)).join(', ') || 'None') },
         { v: f.isDir ? '\u2014' : (f.size !== undefined ? fmtFlashSize(f.size) : '\u2014') },
-        { v: [f.date, f.time].filter(Boolean).join(' ') }, { v: f.fullName || '', mono: true },
+        { v: [f.date, f.time].filter(Boolean).join(' ') }, { v: bareFlashName(f.fullName), mono: true },
         { cellNode: actCell, sig: (f.isDir ? 'd' : 'f') + (deletable ? 'w' : 'r') }] };
     }));
   }
@@ -14446,7 +14736,7 @@
         const bad = (r.log || []).find((x) => !x.ok);
         return { ok: false, error: (bad && bad.detail) || 'the switch rejected it' };
       }
-      return { ok: true };
+      return { ok: true, found: j.found };
     } catch (e) {
       return { ok: false, error: 'lost contact with the local server: ' + e.message };
     } finally { s.writeBusy = false; }
@@ -14462,7 +14752,7 @@
     return sentenceCase(r);
   }
 
-  function snmpDeleteCell(s, label, action, payload, sections, title) {
+  function snmpDeleteCell(s, label, action, payload, sections, title, confirm) {
     return { cellNode: actGroup([actBtnConfirm(label === 'Remove row' ? 'Remove' : 'Delete', (e) => {
       runButtonAction(e.currentTarget, {
         failLabel: label,
@@ -14472,7 +14762,7 @@
         onApplied: () => markConfigDirty(s),
         settle: () => snmpRefresh(s, sections)
       });
-    }, 'danger', title)]), sig: 'del' };
+    }, 'danger', title, confirm)]), sig: 'del' };
   }
 
   // The panel (standard B2): scaffolding on a full paint only; keyed tables
@@ -14563,15 +14853,14 @@
       return { cellNode: g, sig: (row.inUse ? 'locked' : 'del') + (edit ? 'e' : '') };
     };
 
-    // ---- Views: read only (the switch refuses the view table's writes) ----
+    // ---- Views (49-snmp-views.js) ----
     const vd = d.views;
-    section('view', 'View Table');
+    section('view', 'View Table', 'Add view', () => openSnmpViewForm(s));
     if (!vd || !vd.ok) { note('view', ''); emptyNote('Views unavailable.'); }
     else {
-      sub('view', 'Add and delete views on the switch\u2019s web page: it does not take them over SNMP.');
-      mountInto(body, s, p, 'snmp:view', ['View name', 'Object ID subtree', 'Object ID subtree view'],
-        (vd.table || []).map((v) => ({ key: 'view:' + v.view + ':' + v.subtree, cells: [
-          { v: v.view, mono: true }, { v: v.subtree, mono: true }, { v: v.included ? 'Included' : 'Excluded' }] })));
+      note('view', count((vd.views || []).length, 'view', 'views'));
+      mountInto(body, s, p, 'snmp:view', ['View name', 'Object ID subtree', 'Object ID subtree view'].concat(act), snmpViewRows(s, vd.table || [], editable),
+        { filter: [{ label: 'View Name', kind: 'select', col: 'View name' }] });
     }
 
     // ---- SNMPv3 groups ----
@@ -14620,7 +14909,8 @@
         comms.map((c) => {
           const key = 'comm:' + (c.key ? c.key.source + ':' + c.key.index : c.community);
           const edit = editable && c.key ? editBtn(() => openSnmpCommunityForm(s, key), 'Change this community’s access') : null;
-          return { key, cells: [{ v: sentenceCase(c.station || 'all') }, { v: c.group ? 'Advanced' : 'Basic' }, { v: c.community, mono: true }, { v: c.access || '\u2014' }, { v: c.view || '\u2014' }, { v: c.group || '' }]
+          return { key, cells: [!c.station || c.station === 'any' ? { v: 'All' } : { v: snmpAddrText(s, c.station, c.ifIndex), mono: true }, { v: c.group ? 'Advanced' : 'Basic' }, { v: c.community, mono: true },
+            { v: c.group ? '' : c.access || '\u2014' }, { v: c.group ? '' : c.view || '\u2014' }, { v: (c.group || '').replace(/^G_/, '') }]
             .concat(editable ? [rowActs(c, edit, c.key ? snmpDeleteCell(s, 'Delete community', 'community-delete-apply', { key: c.key }, ['communities'], 'Delete this community') : null)] : []) };
         }));
     }
@@ -14664,11 +14954,12 @@
       const odd = recips.some((r) => r.status && !/^active$/i.test(r.status));
       mountInto(body, s, p, 'snmp:' + id, ['Recipients IP', 'UDP port', 'Notification type', 'Timeout', 'Retries'].concat(v3 ? ['User name', 'Security level'] : ['Community string', 'Notification version'], ['Filter name'], odd ? ['Status'] : [], act),
         recips.map((r) => ({ key: 'rcp:' + (r.key ? r.key.source + ':' + r.key.index : r.name), cells: [
-          { v: r.address, mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) },
+          { v: snmpAddrText(s, r.address, r.ifIndex), mono: true }, { v: r.port, mono: true }, { v: sentenceCase(r.type) },
           ...(/inform/.test(r.type) ? [{ v: r.timeout_s == null ? '' : String(r.timeout_s), mono: true }, { v: r.retries == null ? '' : String(r.retries), mono: true }] : [{ v: 'N/A' }, { v: 'N/A' }]),
           { v: r.security_name, mono: true }]
           .concat(v3 ? [{ v: r.security_level }] : [{ v: r.version }], [{ v: r.filter || '' }], odd ? [{ v: sentenceCase(r.status) }] : [])
-          .concat(editable ? [r.key ? snmpDeleteCell(s, 'Delete recipient', 'recipient-delete-apply', { key: r.key }, ['recipients'], 'Delete this recipient') : { v: '' }] : []) })));
+          .concat(editable ? [r.key ? rowActs({}, editBtn(() => openSnmpRecipientForm(s, v3, r.key), 'Change this recipient\u2019s settings'),
+            snmpDeleteCell(s, 'Delete recipient', 'recipient-delete-apply', { key: r.key }, ['recipients'], 'Delete this recipient')) : { v: '' }] : []) })));
     }
   }
 
@@ -14698,111 +14989,273 @@
       run: () => snmpWrite(s, action, payload),
       ok: (r) => r && r.ok,
       error: (r) => { const e = (r && r.error) || 'the switch rejected it'; clear(msg); msg.appendChild(errLine(failLabel + ' failed: ' + e)); return e; },
-      onApplied: () => markConfigDirty(s),
+      onApplied: (r) => {
+        markConfigDirty(s);
+        if (r.found) toast(r.found.name + ' is ' + r.found.address + ' in ' + r.found.from + '. The switch sends to that address.', 'ok');
+      },
       settle: () => snmpRefresh(s, sections).then(() => close())
     });
   }
   const snmpView = (s) => ((s._snmp && s._snmp.data && s._snmp.data.views && s._snmp.data.views.views) || []);
   const SNMP_ACCESS = [{ label: 'Read Only', value: 'read-only' }, { label: 'Read Write', value: 'read-write' }, { label: 'SNMP Admin', value: 'snmp-admin' }];
 
-  // ---- Add recipient ----
-  function openSnmpRecipientForm(s, v3Page) {
-    snmpForm(s, 'Add notification recipient', 'Recipient', (pane, close) => {
-      const form = el('div', 'snmp-form acl-form');
-      const comms = ((s._snmp.data.comms && s._snmp.data.comms.communities) || []).map((c) => c.community).filter(Boolean);
-      const ip = textInput('', '192.168.1.50');
-      const port = textInput('162');
-      const ntype = wordsInput([{ label: 'Traps', value: 'trap' }, { label: 'Informs', value: 'inform' }], 'trap');
-      const version = wordsInput(v3Page ? [{ label: 'SNMPv3', value: '3' }] : [{ label: 'SNMPv1', value: '1' }, { label: 'SNMPv2', value: '2c' }], v3Page ? '3' : '2c');
-      const community = selectInput(comms.length ? comms.map((c) => ({ label: c, value: c })) : [{ label: '(no communities found)', value: '' }], comms[0] || '');
-      const user = textInput('', 'existing SNMPv3 user');
-      const level = wordsInput([{ label: 'authPriv', value: 'authPriv' }, { label: 'authNoPriv', value: 'authNoPriv' }, { label: 'noAuthNoPriv', value: 'noAuthNoPriv' }], 'authPriv');
-      const timeout = textInput('15'); const retries = textInput('3');
+  /** A section of these forms, one field under another on a phone. */
+  const snmpSection = (title) => { const f = formSection(title); f.body.classList.add('form-col'); return f; };
+  /** A field with its help line under it. */
+  function snmpField(label, node, hint) {
+    const f = field(label, node);
+    if (hint) f.appendChild(el('span', 'set-hint', hint));
+    return f;
+  }
 
-      const where = formSection('Recipient');
-      where.body.appendChild(field('Recipient IP address', ip));
-      where.body.appendChild(field('UDP port', port));
+  /**
+   * The address of a recipient or a management station, as the switch's
+   * pages ask for it: IP version, IPv6 address type, link local interface,
+   * then the address. opts: { title } the address field's label; { names }
+   * adds Server definition, by IP address or by name (looked up when added).
+   * Returns { nodes, box, show(on), read() } - read() gives { cfg } with the
+   * server's by, ip, ipVersion and ifIndex, or { error }.
+   */
+  function snmpAddress(s, opts) {
+    const by = wordsInput([{ label: 'By IP address', value: 'ip' }, { label: 'By name', value: 'name' }], 'ip');
+    const ver = wordsInput([{ label: 'Version 6', value: '6' }, { label: 'Version 4', value: '4' }], '4');
+    const type = wordsInput([{ label: 'Link Local', value: 'll' }, { label: 'Global', value: 'global' }], 'global');
+    const ll = selectInput(v6Interfaces(s).map((x) => ({ label: x.name, value: String(x.ifIndex) })), '');
+    const box = textInput('');
+    box.maxLength = 158; box.autocomplete = 'off';
+    const byF = opts.names ? field('Server definition', by) : null;
+    const verF = field('IP version', ver), typeF = field('IPv6 address type', type);
+    const llF = snmpField('Link local interface', ll, 'The interface the address is on.');
+    const boxF = snmpField(opts.title, box, 'The switch keeps the address it finds, not the name. The name is looked up when you add it: first in the switch\u2019s host mapping, then by the computer this app runs on.');
+    const nameHint = boxF.lastChild;
+    let shown = true;
+    const sync = () => {
+      const name = by.value === 'name', six = ver.value === '6' && !name, local = six && type.value === 'll';
+      if (byF) byF.hidden = !shown;
+      verF.hidden = !shown || name; typeF.hidden = !shown || !six; llF.hidden = !shown || !local; boxF.hidden = !shown;
+      nameHint.hidden = !name;
+      box.placeholder = name ? 'nms.example.com' : (six ? (local ? 'fe80::1' : '2001:db8::1') : '192.0.2.50');
+    };
+    for (const x of [by, ver, type]) x.addEventListener('change', sync);
+    sync();
+    return {
+      nodes: [byF, verF, typeF, llF, boxF].filter(Boolean), box,
+      show: (on) => { shown = on; sync(); },
+      read: () => {
+        const ip = box.value.trim();
+        if (by.value === 'name') return ip ? { cfg: { by: 'name', ip } } : { error: 'Enter the recipient\u2019s name.' };
+        if (ver.value !== '6') return ipv4ToHex(ip) ? { cfg: { ip } } : { error: 'Enter a valid IPv4 address.' };
+        if (!ipv6ToHex(ip)) return { error: 'Enter a valid IPv6 address.' };
+        const isLocal = /^fe[89ab]/i.test(ip), local = type.value === 'll';
+        if (isLocal !== local) return { error: local ? 'A link local address starts with fe80.' : 'That is a link local address: choose Link Local, and its interface.' };
+        if (local && !ll.value) return { error: 'Choose the interface the link local address is on.' };
+        return { cfg: Object.assign({ ip, ipVersion: 6 }, local ? { ifIndex: Number(ll.value) } : {}) };
+      }
+    };
+  }
+
+  /** snmpAddress for a row being edited: its address shown, not changed. */
+  function snmpFixed(title, text) {
+    const box = textInput(text);
+    box.disabled = true;
+    return { nodes: [snmpField(title, box, 'To send to another address, add a recipient.')], box, read: () => ({ cfg: {} }) };
+  }
+
+  /** An address of a row: a link-local one with its interface. */
+  const snmpAddrText = (s, addr, ifIndex) => addr + (ifIndex ? ' (' + l3Iface(s, ifIndex).name + ')' : '');
+
+  /**
+   * Notification filter: Enable, then the filter's name, picked from the ones
+   * on the Notification Filter page. Returns { nodes, read() }.
+   */
+  function snmpFilterPick(s, current) {
+    const on = enableBox(!!current, 'Notification filter');
+    const pick = selectInput([], '');
+    const nameF = snmpField('Filter name', pick, 'Filters are made on the Notification Filter page.');
+    const fill = () => {
+      const all = ((s._snmpFilters && s._snmpFilters.data && s._snmpFilters.data.filters) || []).map((f) => f.name);
+      const names = Array.from(new Set(all.concat(current || []))).sort();
+      const keep = pick.value || current;
+      clear(pick);
+      for (const n of names) { const o = el('option', '', n); o.value = n; pick.appendChild(o); }
+      if (names.includes(keep)) pick.value = keep;
+    };
+    on.onChange(() => { nameF.hidden = !on.on(); });
+    fill();
+    if (s.target) panelLoad(s, 'snmpfilters').then(fill);
+    return {
+      nodes: [snmpField('Notification filter', on.node, 'Sends the recipient only the notifications the filter lets through.'), nameF],
+      read: () => {
+        if (!on.on()) return { filter: '' };
+        return pick.value ? { filter: pick.value } : { error: 'There is no notification filter to use. Add one on the Notification Filter page first.' };
+      }
+    };
+  }
+
+  // ---- Add / edit recipient ----
+  // rowKey names the row to edit: everything but its address.
+  function openSnmpRecipientForm(s, v3Page, rowKey) {
+    const r = rowKey && s._snmp.data.recips.recipients.find((x) => x.key && x.key.index === rowKey.index);
+    if (rowKey && !r) return;
+    const at = r && snmpAddrText(s, r.address, r.ifIndex);
+    snmpForm(s, r ? 'Recipient \u00b7 ' + at : 'Add notification recipient', 'Recipient', (pane, close) => {
+      const form = el('div', 'snmp-form acl-form');
+      const comms = Array.from(new Set(((s._snmp.data.comms && s._snmp.data.comms.communities) || []).map((c) => c.community).concat(r && !v3Page ? r.security_name : []).filter(Boolean)));
+      const addr = r ? snmpFixed('Recipient IP address/name', at) : snmpAddress(s, { title: 'Recipient IP address/name', names: true });
+      const informs = !!r && /inform/.test(r.type);
+      const port = numberBox((r && Number(r.port)) || 162, 1, 65535);
+      const ntype = wordsInput([{ label: 'Traps', value: 'trap' }, { label: 'Informs', value: 'inform' }], informs ? 'inform' : 'trap');
+      const version = wordsInput(v3Page ? [{ label: 'SNMPv3', value: '3' }] : [{ label: 'SNMPv1', value: '1' }, { label: 'SNMPv2', value: '2c' }], v3Page ? '3' : (r && /1/.test(r.version) ? '1' : '2c'));
+      const community = selectInput(comms.length ? comms.map((c) => ({ label: c, value: c })) : [{ label: '(no communities found)', value: '' }], (r && r.security_name) || comms[0] || '');
+      const users = (s._snmp.data.users && s._snmp.data.users.users) || [];
+      const userNames = Array.from(new Set(users.map((u) => u.name).concat(r && v3Page ? r.security_name : []).filter(Boolean)));
+      const user = selectInput(userNames.length ? userNames.map((u) => ({ label: u, value: u })) : [{ label: '(no SNMPv3 users found)', value: '' }], (r && v3Page && r.security_name) || userNames[0] || '');
+      const level = wordsInput([{ label: 'No authentication', value: 'noAuthNoPriv' }, { label: 'Authentication', value: 'authNoPriv' }, { label: 'Privacy', value: 'authPriv' }], (r && v3Page && r.security_level) || 'authPriv');
+      const timeout = numberBox(informs ? r.timeout_s : 15, 1, 300), retries = numberBox(informs ? r.retries : 3, 0, 255);
+      const filter = snmpFilterPick(s, (r && r.filter) || '');
+
+      const where = snmpSection('Recipient');
+      for (const n of addr.nodes) where.body.appendChild(n);
+      where.body.appendChild(numberField('UDP port', port, 162));
       where.body.appendChild(field('Notification type', ntype));
       where.body.appendChild(field('Notification version', version));
-      const sec = formSection('Security');
+      const sec = snmpSection('Security');
       const commField = field('Community string', community);
-      const userField = field('SNMPv3 user (must exist on the switch)', user);
+      const userField = field('User name', user);
       const levelField = field('Security level', level);
       sec.body.appendChild(commField); sec.body.appendChild(userField); sec.body.appendChild(levelField);
-      const inform = formSection('Inform');
-      inform.body.appendChild(field('Timeout (sec)', timeout));
-      inform.body.appendChild(field('Retries', retries));
-      form.appendChild(where.sec); form.appendChild(sec.sec); form.appendChild(inform.sec);
+      const inform = snmpSection('Inform');
+      inform.body.appendChild(numberField('Timeout (sec)', timeout, 15));
+      inform.body.appendChild(numberField('Retries', retries, 3));
+      const filt = snmpSection('Filter');
+      for (const n of filter.nodes) filt.body.appendChild(n);
+      form.appendChild(where.sec); form.appendChild(sec.sec); form.appendChild(inform.sec); form.appendChild(filt.sec);
       const sync = () => {
         const v3 = version.value === '3';
         commField.style.display = v3 ? 'none' : '';
         userField.style.display = v3 ? '' : 'none';
         levelField.style.display = v3 ? '' : 'none';
         inform.sec.style.display = ntype.value === 'inform' ? '' : 'none';
+        // Informs are SNMPv2's and SNMPv3's.
+        const v1 = Array.from(version.options).find((o) => o.value === '1');
+        if (v1) {
+          if (ntype.value === 'inform' && version.value === '1') version.value = '2c';
+          v1.disabled = ntype.value === 'inform';
+        }
+        // A level the user has no authentication or privacy for is not offered.
+        const u = v3 && users.find((x) => x.name === user.value);
+        const most = !u || u.priv !== 'none' ? 2 : (u.auth !== 'none' ? 1 : 0);
+        Array.from(level.options).forEach((o, i) => { o.disabled = i > most; });
+        if (level.selectedIndex > most) level.value = level.options[most].value;
       };
+      user.addEventListener('change', sync);
       version.addEventListener('change', sync); ntype.addEventListener('change', sync); sync();
 
-      const { actions, apply, msg } = applyActions('Add recipient');
-      apply.addEventListener('click', (ev) => {
-        clear(msg);
-        const cfg = { ip: ip.value.trim(), port: port.value.trim(), ntype: ntype.value, version: version.value };
-        if (!ipv4ToHex(cfg.ip)) { msg.appendChild(errLine('Enter a valid IPv4 address.')); return; }
+      // What the form asks for, or { error }.
+      const read = () => {
+        const a = addr.read();
+        if (a.error) return a;
+        const cfg = Object.assign({ port: port.value.trim(), ntype: ntype.value, version: version.value }, a.cfg);
         if (version.value === '3') {
-          cfg.user = user.value.trim(); cfg.level = level.value;
-          if (!cfg.user) { msg.appendChild(errLine('Enter the SNMPv3 user.')); return; }
+          cfg.user = user.value; cfg.level = level.value;
+          if (!cfg.user) return { error: 'Add an SNMPv3 user on the switch\u2019s web page first.' };
         } else {
           cfg.community = community.value;
-          if (!cfg.community) { msg.appendChild(errLine('Add a community first.')); return; }
+          if (!cfg.community) return { error: 'Add a community first.' };
         }
         if (ntype.value === 'inform') { cfg.timeout = timeout.value; cfg.retries = retries.value; }
-        snmpSubmit(s, ev, msg, 'Add recipient', 'Adding\u2026', 'recipient-add-apply', { cfg }, ['recipients'], close);
+        const f = filter.read();
+        if (f.error) return f;
+        if (f.filter || r) cfg.filter = f.filter;
+        return { cfg };
+      };
+      const before = r && JSON.stringify(read());
+      const label = r ? 'Save recipient' : 'Add recipient';
+      const { actions, apply, msg } = applyActions(r ? 'Save' : label);
+      apply.addEventListener('click', (ev) => {
+        clear(msg);
+        const { cfg, error } = read();
+        if (error) { msg.appendChild(errLine(error)); return; }
+        if (r && JSON.stringify({ cfg }) === before) { close(); return; }
+        snmpSubmit(s, ev, msg, label, r ? 'Saving\u2026' : 'Adding\u2026', r ? 'recipient-modify-apply' : 'recipient-add-apply',
+          r ? { key: r.key, cfg } : { cfg }, ['recipients'], close);
       });
       form.appendChild(actions); form.appendChild(msg);
       pane.appendChild(form);
-      ip.focus();
+      if (!r) addr.box.focus();
     });
   }
 
   // ---- Add / edit community ----
-  // Editing changes only the access mode and view: the community string and
-  // station are part of the row's identity, so they are shown but fixed.
+  // Editing changes only the access: the community string and station are
+  // part of the row's identity, so they are shown but fixed.
   function openSnmpCommunityForm(s, rowKey) {
-    const comms = (s._snmp.data.comms && s._snmp.data.comms.communities) || [];
+    const cd = s._snmp.data.comms || {};
+    const comms = cd.communities || [];
     const c = rowKey ? comms.find((x) => 'comm:' + (x.key ? x.key.source + ':' + x.key.index : x.community) === rowKey) : null;
     if (rowKey && !c) return;
     snmpForm(s, c ? 'Community \u00b7 ' + c.community : 'Add SNMP community', 'Community', (pane, close) => {
       const form = el('div', 'snmp-form acl-form');
       const views = snmpView(s);
-      const sec = formSection('Community');
+      const where = snmpSection('SNMP management station');
+      const sec = snmpSection('Community');
+      const station = wordsInput([{ label: 'All', value: 'all' }, { label: 'User Defined', value: 'one' }], 'all');
+      const addr = snmpAddress(s, { title: 'IP address' });
+      if (c) {
+        const box = textInput(c.station === 'any' ? 'All' : snmpAddrText(s, c.station, c.ifIndex)); box.disabled = true;
+        where.body.appendChild(field('SNMP management station', box));
+      } else {
+        where.body.appendChild(snmpField('SNMP management station', station, 'Who may use the community: every device, or the one at this address.'));
+        for (const n of addr.nodes) where.body.appendChild(n);
+        const sync = () => addr.show(station.value === 'one');
+        station.addEventListener('change', sync); sync();
+      }
       const name = textInput(c ? c.community : '', 'community string');
+      if (!c) name.maxLength = 32;
       // A new community string is a secret sent to the switch.
       const warn = c ? null : cleartextWarning(s, 'the community string');
       if (warn) sec.body.appendChild(warn);
       sec.body.appendChild(field('Community string', name));
-      if (c) {
-        name.disabled = true;
-        const station = textInput(c.station || 'any'); station.disabled = true;
-        sec.body.appendChild(field('Station', station));
-      }
+      if (c) name.disabled = true;
+
+      // Basic: its own access mode and view. Advanced: a group's.
+      const curGroup = c && c.group ? c.group.replace(/^G_/, '') : '';
+      const groups = Array.from(new Set((cd.groups || []).concat(curGroup || [])));
+      const type = wordsInput([{ label: 'Basic', value: 'basic' }, { label: 'Advanced', value: 'advanced' }], curGroup ? 'advanced' : 'basic');
       const cur = c ? (/admin/i.test(c.access || '') ? 'snmp-admin' : (/write/i.test(c.access || '') ? 'read-write' : 'read-only')) : 'read-only';
-      const access = selectInput(SNMP_ACCESS, cur);
+      const access = wordsInput(SNMP_ACCESS, cur);
       const curView = c && c.view && c.view !== '\u2014' ? c.view : '';
       const viewOpts = [{ label: '(default for the mode)', value: '' }].concat(views.map((v) => ({ label: v, value: v })));
       if (curView && views.indexOf(curView) === -1) viewOpts.push({ label: curView + ' (current)', value: curView });
       const view = selectInput(viewOpts, curView);
-      sec.body.appendChild(field('Access mode', access));
-      sec.body.appendChild(field('View', view));
+      const group = selectInput(groups.map((g) => ({ label: g, value: g })), curGroup);
+      const accessF = field('Access mode', access), viewF = field('View name', view);
+      const groupF = snmpField('Group name', group, groups.length ? 'The group\u2019s views say what the community may read and change.'
+        : 'No group on the switch takes SNMPv1 or SNMPv2. Add one on the switch\u2019s web page, under SNMP, Groups.');
+      sec.body.appendChild(snmpField('Community type', type, 'Basic sets the access here. Advanced takes it from a group.'));
+      for (const n of [accessF, viewF, groupF]) sec.body.appendChild(n);
+      const sync = () => { const adv = type.value === 'advanced'; accessF.hidden = viewF.hidden = adv; groupF.hidden = !adv; };
+      type.addEventListener('change', sync); sync();
       if (c) sec.body.appendChild(el('div', 'card-sub', 'To change the community string or station, delete the community and add it again.'));
-      form.appendChild(sec.sec);
+      form.appendChild(where.sec); form.appendChild(sec.sec);
 
       const { actions, apply, msg } = applyActions(c ? 'Save' : 'Add community');
       apply.addEventListener('click', (ev) => {
         clear(msg);
+        const no = (t) => msg.appendChild(errLine(t));
         const community = c ? c.community : name.value.trim();
-        if (!community) { msg.appendChild(errLine('Enter a community string.')); return; }
-        if (!c && comms.some((x) => x.community === community)) { msg.appendChild(errLine('A community named \u201c' + community + '\u201d already exists.')); return; }
-        const cfg = { community, access: access.value, view: view.value };
-        if (c) snmpSubmit(s, ev, msg, 'Save community', 'Saving\u2026', 'community-modify-apply', { cfg }, ['communities'], close);
+        const cfg = { community };
+        if (!c && station.value === 'one') {
+          const a = addr.read();
+          if (a.error) { no(a.error); return; }
+          Object.assign(cfg, { station: 'one' }, a.cfg);
+        }
+        if (!community) { no('Enter a community string.'); return; }
+        if (type.value === 'advanced') {
+          if (!group.value) { no('An Advanced community needs a group.'); return; }
+          Object.assign(cfg, { type: 'advanced', group: group.value });
+        } else Object.assign(cfg, { access: access.value, view: view.value });
+        if (c) snmpSubmit(s, ev, msg, 'Save community', 'Saving\u2026', 'community-modify-apply', { key: c.key, cfg }, ['communities'], close);
         else snmpSubmit(s, ev, msg, 'Add community', 'Adding\u2026', 'community-add-apply', { cfg }, ['communities'], close);
       });
       form.appendChild(actions); form.appendChild(msg);
@@ -18052,79 +18505,63 @@
   setInterval(() => { if (!updateDialogEl.classList.contains('open')) refreshUpdates(); }, 60 * 60 * 1000);
 
   // =================================================================
-  // 26-maint.js: The Firmware and Reboot cards.
+  // 26-maint.js: The Firmware Operations card (Reboot is in 26-reboot.js).
   // =================================================================
 
   // A keyed panel with a server-side reader (standard B1 family b2), like
   // Flash files. Its actions are server operations, not single SETs: a
   // firmware install has the switch pull the image from this app over TFTP
-  // (switch-maint.js pushFile), and a reboot can drop the app's own SNMP
+  // (cfgcopy CopyFile), and a reboot can drop the app's own SNMP
   // path. The view joins the reboot schedule and two image tables per unit.
   // The data rides the server collection as `maint` (module-collection.js).
   //
   // s._maint = { data, fetchedAt, loading, liveAt, collected, file, staged }
   // data is /api/maint/status's reply; data.error is set when it failed.
 
-  // How long until a reboot, in words.
-  function inWords(secs) {
-    if (secs < 90) return secs + ' seconds';
-    if (secs < 5400) return Math.round(secs / 60) + ' minutes';
-    const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60);
-    return h + ' h' + (m ? ' ' + m + ' min' : '');
-  }
-
-  const REBOOT_DELAYS = [
-    { label: 'In 5 minutes', value: '300' },
-    { label: 'In 15 minutes', value: '900' },
-    { label: 'In 30 minutes', value: '1800' },
-    { label: 'In 1 hour', value: '3600' },
-    { label: 'In 2 hours', value: '7200' },
-    { label: 'In 4 hours', value: '14400' },
-    { label: 'In 8 hours', value: '28800' }
-  ];
-
   function switchLabel(s) { return s.sysName || s.host; }
 
-  function rebootAction(btn, s, seconds) {
-    return runButtonAction(btn, {
-      failLabel: 'Reboot',
-      spinLabel: seconds ? 'Scheduling…' : 'Rebooting…',
-      run: async () => {
-        s.writeBusy = true;
-        try { return await sidePost('/api/maint/reboot', { target: s.target, seconds }); }
-        finally { s.writeBusy = false; }
-      },
-      ok: (r) => r && r.ok,
-      error: (r) => (r && r.error) || 'the switch gave no reason',
-      onApplied: (r) => {
-        appLog('warn', 'Reboot requested', { host: s.host, inSeconds: r.inSeconds });
-        toast(seconds ? switchLabel(s) + ' will reboot in ' + inWords(r.inSeconds) + '.'
-          : switchLabel(s) + ' is rebooting. It is usually back in two to three minutes.', 'ok');
-      },
-      settle: () => (seconds ? panelLoad(s, 'maint') : null)
-    });
+  const imageWord = (slot) => (slot === 'image1' ? 'Image 1' : (slot === 'image2' ? 'Image 2' : 'Unknown'));
+  const imageFile = (img) => String((img && img.name) || '').split('/').pop();
+
+  // Swap Image's own fields: which image starts after the next reboot, on
+  // each unit of a stack.
+  function swapFields(s, units) {
+    const unitSel = selectInput(units.map((u) => ({ label: 'Unit ' + u.unit, value: String(u.unit) })), String(units[0].unit));
+    unitSel.setAttribute('aria-label', 'Unit');
+    const img = el('select'); img.setAttribute('aria-label', 'Active image after reboot');
+    const ver = el('span', 'set-value mono', '');
+    const wrap = (n) => { const w = el('span', 'set-ctl'); w.appendChild(n); return w; };
+    const unit = () => units.find((u) => String(u.unit) === unitSel.value) || units[0];
+    const show = () => { const x = unit().images.find((i) => i.slot === img.value); ver.textContent = (x && x.version) || 'Not reported'; };
+    const fill = () => {
+      clear(img);
+      for (const x of unit().images) { const o = el('option', '', imageWord(x.slot) + ': ' + (imageFile(x) || 'no name')); o.value = x.slot; img.appendChild(o); }
+      if (unit().nextBoot) img.value = unit().nextBoot;
+      show();
+    };
+    unitSel.addEventListener('change', fill); img.addEventListener('change', show); fill();
+    const row = (title, n, desc) => settingRow('swap:' + title, title, desc || '', { cellNode: wrap(n), sig: 'keep' });
+    return {
+      rows: (units.length > 1 ? [row('Unit', unitSel)] : []).concat([row('Active image after reboot', img, 'It starts when the switch next reboots.'),
+        row('Active image version number after reboot', ver)]),
+      value: () => ({ unit: unit().unit, image: img.value }),
+      send: (v) => (v.image === unit().nextBoot ? { ok: false, error: imageWord(v.image) + ' is already the one that starts next.' }
+        : sidePost('/api/maint/next-boot', { target: s.target, unit: v.unit, image: v.image })),
+      reset: () => { unitSel.value = String(units[0].unit); fill(); }
+    };
   }
 
-  // Upload the chosen file to this app, then have the switch pull it.
-  async function installFirmware(s, file) {
-    const st = s._maint;
-    s.writeBusy = true;
-    try {
-      let staged;
-      try {
-        const r = await fetch('/api/firmware/stage?name=' + encodeURIComponent(file.name), {
-          method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file
-        });
-        staged = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-        if (!r.ok || !staged.ok) return { ok: false, error: staged.error || ('HTTP ' + r.status) };
-      } catch (e) { return { ok: false, error: 'lost contact with the local server: ' + e.message }; }
-      appLog('info', 'Firmware uploaded to the app', { host: s.host, name: staged.name, bytes: staged.bytes, sha256: staged.sha256 });
-      const b = await sidePost('/api/firmware/install', { target: s.target, id: staged.id });
-      if (b && b.ok && b.status) { st.data = b.status; st.liveAt = Date.now(); }
-      return b;
-    } finally { s.writeBusy = false; }
-  }
+  // The units of a stack that do not hold the new image yet, in words.
+  const unitsWithout = (r) => {
+    const left = ((r && r.result) || {}).unitsWithout || [];
+    return left.length ? ', but not yet on unit ' + left.join(', ') : '';
+  };
 
+  /**
+   * Firmware Operations, as on the switch's page: the running image, then
+   * Update, Backup or Swap Image (copyForm, 52-file-ops.js). Every image the
+   * switch holds is listed under it.
+   */
   function paintMaintPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the firmware.')); return; }
@@ -18133,78 +18570,138 @@
     if (!s._ktReconcile) panelEnsure(s, 'maint');
     const d = st.data;
     const units = (d && d.units) || [];
-    const shape = !d ? 'wait' : (d.error ? 'error' : 'ready:' + units.length + ':' + (units.length > 1 ? 'multi' : 'one'));
+    const opts = d && !d.error ? copyOptionsFor(s, 'maint') : null;
+    // What the form's own rows show is in the shape: when it changes the card is drawn again.
+    const shape = !d ? 'wait' : (d.error ? 'error' : (!opts ? 'wait' : (opts.error ? 'no form:' : 'ready:') + units.map((u) => [u.unit, u.active, u.nextBoot].concat(u.images.map((i) => i.name + i.version)).join()).join(';')));
     if (s._ktReconcile && p._maintShape !== shape) { s._ktStructural = true; return; }
     p._maintShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the firmware and reboot state: ' + d.error))); return; }
 
-    // ---- Firmware (design v3: sub-heading, then the install as a setting row) ----
-    if (!s._ktReconcile) {
-      p._maintFwNote = el('div', 'card-sub fw-now', '');
-      body.appendChild(p._maintFwNote);
-    }
     const multi = units.length > 1;
-    const u1 = units[0] || {};
-    const slotWord = (x) => (x === 'image1' ? 'image 1' : (x === 'image2' ? 'image 2' : (x || 'unknown')));
-    p._maintFwNote.textContent = units.length
-      ? (multi ? units.length + ' units.' : 'Running ' + slotWord(u1.active) + '. ' + sentenceCase(slotWord(u1.nextBoot)) + ' starts after the next reboot.')
-      : 'The switch did not report its images.';
+    if (!s._ktReconcile && opts.error) body.appendChild(copyOptionsFailed(opts));
+    else if (!s._ktReconcile && units.length) {
+      const u1 = units[0], run = u1.images.find((i) => i.slot === u1.active);
+      copyForm(s, body, p, 'maint:copy', {
+        lead: [settingRow('file', 'Active firmware file', '', { v: imageFile(run) || 'Not reported', mono: true }), settingRow('ver', 'Active firmware version', '', { v: (run && run.version) || 'Not reported', mono: true })],
+        ops: opts.firmware, accept: '.bin,.ros,application/octet-stream', swap: swapFields(s, units),
+        word: (v) => ({ update: 'Update firmware', backup: 'Backup firmware', swap: 'Swap image' })[v.op],
+        warn: (v) => (v.op === 'update' ? { explain: 'The file goes into the image the switch is not running and starts after the next reboot. The running image stays as a fallback.' } : null),
+        saveAs: () => imageFile(run) || 'image-' + safeHost(s.host) + '.bin',
+        done: (v, r) => toast(v.op === 'swap' ? imageWord(v.swap.image) + ' starts after the next reboot.'
+          : (v.op === 'backup' ? 'Firmware saved to ' + (v.method === 'app' ? 'this computer' : v.name) + '.' : 'Firmware installed on ' + switchLabel(s) + unitsWithout(r) + '. Check which image starts next, then reboot.'), 'ok'),
+        settle: (v) => (v.op === 'backup' ? null : panelLoad(s, 'maint'))
+      });
+    }
     const rows = [];
     for (const u of units) {
       for (const img of u.images) {
         const running = img.slot === u.active, next = img.slot === u.nextBoot;
         const status = running && next ? 'Running, starts next' : (running ? 'Running' : (next ? 'Starts next' : 'Stored'));
-        const btns = [];
-        if (!next) {
-          btns.push(actBtnConfirm('Start this next', (e) => runButtonAction(e.currentTarget, {
-            failLabel: 'Start this next',
-            run: async () => { s.writeBusy = true; try { return await sidePost('/api/maint/next-boot', { target: s.target, unit: u.unit, image: img.slot }); } finally { s.writeBusy = false; } },
-            ok: (r) => r && r.ok,
-            error: (r) => (r && r.error) || 'the switch gave no reason',
-            settle: () => panelLoad(s, 'maint')
-          }), null, 'Make this the image the switch starts after its next reboot'));
-        }
         const cells = [];
         if (multi) cells.push({ v: String(u.unit) });
-        cells.push({ v: img.slot === 'image1' ? 'Image 1' : 'Image 2' },
+        cells.push({ v: imageWord(img.slot) },
           { v: img.version || '—', mono: true }, { v: img.name || '—', mono: true }, { v: img.date || '—' },
-          { pill: running ? 'good' : (next ? 'warn' : 'idle'), v: status },
-          { cellNode: actGroup(btns), sig: next ? 'n' : 'b' });
+          { pill: running ? 'good' : (next ? 'warn' : 'idle'), v: status });
         rows.push({ key: 'img:' + u.unit + ':' + img.slot, cells });
       }
     }
-    const cols = (multi ? ['Unit'] : []).concat(['Image', 'Version', 'File', 'Built', 'Status', '']);
+    const cols = (multi ? ['Unit'] : []).concat(['Image', 'Version', 'File', 'Built', 'Status']);
+    if (!s._ktReconcile) body.appendChild(subHead('Images on the switch', '', []).node);
     if (rows.length) mountInto(body, s, p, 'maint:images', cols, rows);
     else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not list any images.'));
+  }
 
-    if (!s._ktReconcile) {
-      const ctl = el('span', 'set-ctl');
-      const file = el('input'); file.type = 'file'; file.accept = '.bin,.ros,application/octet-stream';
-      file.setAttribute('aria-label', 'Firmware file');
-      const go = el('button', 'btn head-btn', 'Install');
-      go.type = 'button'; go.disabled = true;
-      file.addEventListener('change', () => { go.disabled = !file.files.length; });
-      withConfirm(go, (e) => runButtonAction(e.currentTarget, {
-        failLabel: 'Install firmware',
-        spinLabel: 'Installing… this takes several minutes',
-        minSpinMs: 0,
-        run: () => installFirmware(s, file.files[0]),
-        ok: (r) => r && r.ok,
-        error: (r) => (r && r.error) || 'the switch gave no reason',
-        onApplied: () => { file.value = ''; go.disabled = true; toast('Firmware installed on ' + switchLabel(s) + '. Check which image starts next, then reboot.', 'ok'); },
-        settle: () => { sideRepaint(s, 'maint'); return null; }
-      }), { danger: false, confirmText: () => 'Tap again to install on ' + switchLabel(s) });
-      ctl.appendChild(file); ctl.appendChild(go);
-      p._maintInstall = ctl;
+  // =================================================================
+  // 26-reboot.js: The Reboot card, and the firmware images' MD5 checksums
+  // on Health and Power.
+  // =================================================================
+
+  // Both draw from the maint reader (s._maint, 26-maint.js).
+  // data.reboot = { scheduled, inSeconds, at, now, readable }: at and now
+  // are "YYYY-MM-DD HH:MM:SS" on the switch's own clock.
+
+  // How long until a reboot, in words.
+  function inWords(secs) {
+    if (secs < 90) return secs + ' seconds';
+    if (secs < 5400) return Math.round(secs / 60) + ' minutes';
+    const all = Math.round(secs / 60);
+    const d = Math.floor(all / 1440), h = Math.floor(all % 1440 / 60), m = all % 60;
+    if (d) return nOf(d, 'day') + (h ? ' ' + h + ' h' : '') + (m ? ' ' + m + ' min' : '');
+    return h + ' h' + (m ? ' ' + m + ' min' : '');
+  }
+
+  // when: { seconds } (0 is now) or { at: { month, day, hour, minute } }.
+  // route: another restart of the same kind, such as one that saves first.
+  function rebootAction(btn, s, when, route) {
+    const now = when.seconds === 0;
+    return runButtonAction(btn, {
+      failLabel: 'Reboot',
+      spinLabel: now ? 'Rebooting…' : 'Scheduling…',
+      run: async () => {
+        if (when.error) return { ok: false, error: when.error };
+        s.writeBusy = true;
+        try { return await sidePost(route || '/api/maint/reboot', Object.assign({ target: s.target }, when)); }
+        finally { s.writeBusy = false; }
+      },
+      ok: (r) => r && r.ok,
+      error: (r) => (r && r.error) || 'the switch gave no reason',
+      onApplied: (r) => {
+        appLog('warn', 'Reboot requested', { host: s.host, inSeconds: r.inSeconds, at: r.at });
+        toast(now ? switchLabel(s) + ' is rebooting. It is usually back in two to three minutes.'
+          : switchLabel(s) + ' will reboot in ' + inWords(Math.round(r.inSeconds)) + '.', 'ok');
+      },
+      settle: () => (now ? null : panelLoad(s, 'maint'))
+    });
+  }
+
+  // The page's three choices as what to send: { seconds }, { at } or { error }.
+  function rebootWhen(way, date, time, days, hours, minutes) {
+    if (way === 'now') return { seconds: 0 };
+    if (way === 'in') {
+      const secs = Number(days) * 86400 + Number(hours) * 3600 + Number(minutes) * 60;
+      return secs ? { seconds: secs } : { error: 'Choose how long to wait, or pick Immediate.' };
     }
-    mountSettings(body, s, p, 'maint:install', [settingRow('install', 'Install firmware',
-      'The switch copies the file from this computer over TFTP into the image it is not running, and starts it after the next reboot. The running image stays as a fallback.',
-      { cellNode: p._maintInstall, sig: 'install' })]);
+    const d = /^\d{4}-(\d{2})-(\d{2})$/.exec(date || ''), t = /^(\d{2}):(\d{2})/.exec(time || '');
+    if (!d || !t) return { error: 'Enter a date and a time.' };
+    return { at: { month: Number(d[1]), day: Number(d[2]), hour: Number(t[1]), minute: Number(t[2]) } };
+  }
+
+  // Immediate, Date or In, as the switch's page has them, and the button.
+  function rebootControl(s, now) {
+    const date = el('input'); date.type = 'date'; date.setAttribute('aria-label', 'Reboot on, date');
+    const time = el('input'); time.type = 'time'; time.setAttribute('aria-label', 'Reboot on, time');
+    const clock = now ? Date.parse(now.replace(' ', 'T') + 'Z') : NaN;
+    if (Number.isFinite(clock)) {
+      const day = (n) => new Date(clock + n * 86400000).toISOString().slice(0, 10);
+      date.min = day(0); date.max = day(24); date.value = day(1);
+    }
+    time.value = '03:00';
+    const upTo = (n) => Array.from({ length: n }, (_, i) => ({ label: String(i).padStart(2, '0'), value: String(i) }));
+    const part = (n, value, word) => {
+      const sel = selectInput(upTo(n), value);
+      sel.setAttribute('aria-label', 'Reboot in, ' + word);
+      const w = el('span', 'num-hint'); w.appendChild(sel); w.appendChild(el('span', 'set-hint', word));
+      return { node: w, sel };
+    };
+    const days = part(24, '0', 'days'), hours = part(24, '1', 'hours'), minutes = part(60, '0', 'minutes');
+    const pick = radioPick([{ value: 'now', label: 'Immediate' },
+      { value: 'date', label: 'Date', extra: [date, time] },
+      { value: 'in', label: 'In', extra: [days.node, hours.node, minutes.node] }], 'now', 'Reboot');
+    const go = el('button', 'btn head-btn btn-danger', 'Reboot');
+    go.type = 'button';
+    const what = () => rebootWhen(pick.value(), date.value, time.value, days.sel.value, hours.sel.value, minutes.sel.value);
+    withConfirm(go, (e) => rebootAction(e.currentTarget, s, what()),
+      { danger: true, confirmText: () => (pick.value() === 'now' ? 'Tap again to reboot ' : 'Tap again to schedule ') + switchLabel(s) });
+    // Another choice, date, time or delay is asked about afresh.
+    for (const ev of ['input', 'change']) pick.node.addEventListener(ev, () => go._disarm());
+    const wrap = el('div', 'set-ctl reboot-pick');
+    wrap.appendChild(pick.node); wrap.appendChild(go);
+    return wrap;
   }
 
   /**
-   * The Reboot card: reboot now, later, and the reboot the switch has
+   * The Reboot card: when to reboot, and the reboot the switch has
    * scheduled. Read with the firmware (the maint reader); it has a card of
    * its own because restarting the switch is not a file or firmware task.
    */
@@ -18219,24 +18716,12 @@
     p._rbShape = shape;
     if (shape === 'wait') { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Waiting for data…')); return; }
     if (shape === 'error') { if (!s._ktReconcile) body.appendChild(el('div', 'panel-err', plainError('Could not read the reboot schedule: ' + d.error))); return; }
+    const rb = d.reboot || {};
     if (!s._ktReconcile) {
       p._maintUnsaved = el('div', 'sw-warn', '');
       body.appendChild(p._maintUnsaved);
-      const now = el('button', 'btn head-btn btn-danger', 'Reboot now');
-      now.type = 'button';
-      withConfirm(now, (e) => rebootAction(e.currentTarget, s, 0),
-        { danger: true, confirmText: () => 'Tap again to reboot ' + switchLabel(s) });
-      p._maintNow = now;
-      const when = selectInput(REBOOT_DELAYS, '3600');
-      when.setAttribute('aria-label', 'Reboot in');
-      const later = el('button', 'btn head-btn btn-danger', 'Schedule');
-      later.type = 'button';
-      withConfirm(later, (e) => rebootAction(e.currentTarget, s, Number(when.value)),
-        { danger: true, confirmText: () => 'Tap again to schedule ' + switchLabel(s) });
-      p._maintLater = el('span', 'set-ctl');
-      p._maintLater.appendChild(when); p._maintLater.appendChild(later);
+      p._maintWhen = rebootControl(s, rb.now);
     }
-    const rb = d.reboot || {};
     const cancelCell = () => {
       const b = headBtn('Cancel it', (e) => runButtonAction(e.currentTarget, {
         failLabel: 'Cancel reboot',
@@ -18246,13 +18731,14 @@
         settle: () => panelLoad(s, 'maint')
       }));
       const w = el('span', 'set-ctl');
-      w.appendChild(el('span', 'set-value', 'In about ' + inWords(rb.inSeconds)));
+      const at = rb.at ? absoluteWords(rb.at.slice(0, 16)) : '';
+      w.appendChild(el('span', 'set-value', (at ? at + ', in about ' : 'In about ') + inWords(rb.inSeconds)));
       w.appendChild(b);
-      return { cellNode: w, sig: 'c:' + Math.round((rb.inSeconds || 0) / 60) };
+      return { cellNode: w, sig: 'c:' + at + ':' + Math.round((rb.inSeconds || 0) / 60) };
     };
     mountSettings(body, s, p, 'maint:reboot', [
-      settingRow('now', 'Reboot now', 'Every port drops for a few minutes while the switch starts again.', { cellNode: p._maintNow, sig: 'now' }),
-      settingRow('later', 'Reboot later', 'For a quiet hour. The switch counts down on its own.', { cellNode: p._maintLater, sig: 'later' }),
+      settingRow('when', 'Reboot', 'Every port drops for a few minutes while the switch starts again. Date is on the switch’s own clock, within the next 24 days' +
+        (rb.now ? '; it said ' + absoluteWords(rb.now.slice(0, 16)) + ' when last read.' : '.'), { cellNode: p._maintWhen, sig: 'when' }),
       settingRow('sched', 'Scheduled reboot', '', !rb.readable ? { v: 'Not reported' } : (rb.scheduled ? cancelCell() : { v: 'None' })),
       // The switch's Reboot page also offers these two (GUI-PAGES). The app
       // leaves them out: either one erases the SNMP settings the app reads
@@ -18264,6 +18750,150 @@
     p._maintUnsaved.textContent = unsaved
       ? 'The running configuration has unsaved changes. A reboot loses them unless you save first.' : '';
     p._maintUnsaved.hidden = !unsaved;
+  }
+
+  // ---- System Summary's Software Information, on Health and Power ----
+
+  // Each firmware image's version and MD5 checksum, from the maint reader.
+  function paintSoftwareSection(s, body, p, section) {
+    const units = ((s._maint && s._maint.data) || {}).units || [];
+    // A stack runs one firmware: the unit in charge, as the switch's page.
+    const active = ((s.health && s.health.stackUnits) || []).find((u) => cellValue(u.role) === 'Active');
+    const u = (active && units.find((x) => String(x.unit) === String(cellValue(active.unit)))) || units[0];
+    const images = u ? u.images.slice().sort((a, b) => (b.slot === u.active) - (a.slot === u.active)) : [];
+    const shape = images.length ? 't' : '';
+    if (s._ktReconcile && (p._softShape || '') !== shape) { s._ktStructural = true; return; }
+    p._softShape = shape;
+    if (!images.length) return;
+    section('Software information');
+    mountInto(body, s, p, 'software', ['Firmware', 'Version', 'MD5 checksum'], images.map((img) => ({
+      key: 'soft:' + img.slot,
+      cells: [{ v: img.slot === u.active ? 'Active image' : 'Non-active image' }, { v: img.version || '—' },
+        img.md5 ? { v: img.md5, mono: true } : { v: 'Not reported' }]
+    })));
+  }
+
+  // =================================================================
+  // 27-passwords.js: Suggest Password and the Password Strength Meter of
+  // the switch's User Accounts page, against the password rules read from
+  // the switch (reads/system.go: users.rules). The rules are the ones the
+  // app's server checks before it sends a password (checkPassword,
+  // reads/system_write.go); a password is made here, in the browser, and
+  // never logged or kept.
+  // =================================================================
+
+  const PW_CLASSES = ['abcdefghijkmnpqrstuvwxyz', 'ABCDEFGHJKLMNPQRSTUVWXYZ', '23456789', '%*+-=_'];   // no look-alikes (l, I, 1, O, 0)
+  const PW_KINDS = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/];
+  const PW_RUNS = ['abcdefghijklmnopqrstuvwxyz', '01234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+  const PW_MAX = 64;
+
+  // Why the switch would turn a password down, or '' when its rules allow it.
+  function passwordProblem(pw, name, rules) {
+    const r = rules || {}, low = pw.toLowerCase(), back = (t) => t.split('').reverse().join('');
+    const min = Math.max(1, Number(r.minLength) || 0);
+    if (!/^[\x21-\x7e]*$/.test(pw)) return 'letters, digits and symbols only, without spaces';
+    if (pw.length > PW_MAX) return 'at most ' + PW_MAX + ' characters';
+    if (pw.length < min) return 'at least ' + nOf(min, 'character');
+    if (!r.complexity) return '';
+    if (r.minClasses && PW_KINDS.filter((k) => k.test(pw)).length < r.minClasses) return 'at least ' + r.minClasses + ' of: lowercase, capitals, digits and symbols';
+    if (r.maxRepeat && new RegExp('(.)\\1{' + r.maxRepeat + '}').test(pw)) return 'no character more than ' + r.maxRepeat + ' times in a row';
+    if (r.notUserName && name && [name.toLowerCase(), back(name.toLowerCase())].includes(low)) return 'not the user name';
+    if (r.notMaker && /cisco|ocsic/.test(low.replace(/[1|!]/g, 'i').replace(/0/g, 'o').replace(/\$/g, 's'))) return 'not containing cisco, even as C!sc0';
+    if (r.notSequence) {
+      for (let i = 0; i + 4 <= low.length; i++) {
+        const four = low.slice(i, i + 4);
+        if (PW_RUNS.some((q) => q.includes(four) || q.includes(back(four)))) return 'no runs such as ' + pw.slice(i, i + 4);
+      }
+    }
+    const word = (r.excluded || []).find((w) => low.includes(String(w).toLowerCase()));
+    return word ? 'not containing ' + word : '';
+  }
+
+  // The meter as the switch's own page counts it (password/change_user.htm):
+  // a point a character, and one more each time the kind of character changes.
+  // The bars fill from 10 points, two points a bar, ten bars at most; above
+  // five it is Strong. The page's text for the lowest step reads Below Minimum
+  // on the switch; Weak and Strong are Cisco's words for the other two.
+  const PW_STEPS = ['Below Minimum', 'Weak', 'Strong'];
+  const PW_BARS = 10;
+  function passwordStrength(pw, name, rules) {
+    const why = passwordProblem(pw, name, rules);
+    if (!pw || why) return { step: 0, bars: 0, word: PW_STEPS[0], why };
+    const kinds = Array.from(pw, (c) => PW_KINDS.findIndex((k) => k.test(c)));
+    const points = kinds.reduce((n, k, i) => n + (i && k !== kinds[i - 1] ? 2 : 1), 0);
+    const bars = Math.max(0, Math.min(PW_BARS, Math.floor(points / 2) - 4));
+    const step = bars > PW_BARS / 2 ? 2 : bars ? 1 : 0;
+    return { step, bars, word: PW_STEPS[step], why: '' };
+  }
+
+  // One of n, each as likely as the next, from the browser's secure source.
+  function secureBelow(n) {
+    const top = 256 - (256 % n), b = new Uint8Array(1);
+    do crypto.getRandomValues(b); while (b[0] >= top);
+    return b[0] % n;
+  }
+  // A password the switch's rules allow and its meter calls Strong: 16
+  // characters, or its minimum when that is more, with every kind in it.
+  function suggestPassword(name, rules) {
+    const size = Math.min(PW_MAX, Math.max(16, Number((rules || {}).minLength) || 0));
+    const all = PW_CLASSES.join('');
+    for (let tries = 0; tries < 200; tries++) {
+      const out = PW_CLASSES.map((c) => c[secureBelow(c.length)]);
+      while (out.length < size) out.push(all[secureBelow(all.length)]);
+      for (let i = out.length - 1; i > 0; i--) { const j = secureBelow(i + 1); [out[i], out[j]] = [out[j], out[i]]; }
+      // A letter or digit first: the command line reads some symbols its own way.
+      const at = out.findIndex((c) => /[A-Za-z0-9]/.test(c));
+      [out[0], out[at]] = [out[at], out[0]];
+      const pw = out.join('');
+      if (passwordStrength(pw, name, rules).word === 'Strong') return pw;
+    }
+    return '';
+  }
+
+  /**
+   * The password fields of the switch's User Accounts windows, for
+   * fieldsDialog: Suggest Password, Password, Confirm Password and the
+   * Password Strength Meter. nameOf() is the user name typed; unchanged:
+   * empty boxes leave the password as it is. Returns { rows, input, again,
+   * reset() }.
+   */
+  function passwordFields(s, nameOf, unchanged) {
+    const rules = () => ((s._system.data || {}).users || {}).rules;
+    const pw = passwordBox(''), again = passwordBox('');
+    for (const b of [pw, again]) b.input.maxLength = PW_MAX;
+    pw.input.setAttribute('aria-label', 'Password'); again.input.setAttribute('aria-label', 'Confirm password');
+    if (unchanged) pw.input.placeholder = '(unchanged)';
+    const suggest = el('button', 'btn btn-small', 'Suggest password'); suggest.type = 'button';
+    const note = el('span', 'set-hint', '');
+    const act = el('div', 'pw-suggest');
+    act.appendChild(suggest); act.appendChild(note);
+    const meter = el('div', 'pw-meter'), bar = el('span', 'pw-steps'), word = el('span', 'pw-word');
+    for (let i = 0; i < PW_BARS; i++) bar.appendChild(el('i'));
+    bar.setAttribute('aria-hidden', 'true');
+    word.setAttribute('role', 'status');
+    meter.appendChild(bar); meter.appendChild(word);
+    let made = '';
+    const paint = () => {
+      const v = pw.input.value;
+      const m = passwordStrength(v, nameOf(), rules());
+      meter.className = 'pw-meter pw-' + m.step;
+      Array.from(bar.children).forEach((x, i) => { x.className = i < m.bars ? 'on' : ''; });
+      word.textContent = unchanged && !v ? 'Unchanged' : m.word + (m.why ? ': ' + m.why : '');
+      note.textContent = made && v === made ? 'Save this password now: it is not shown again after Apply.' : 'Makes one that meets the switch\u2019s rules.';
+    };
+    pw.input.addEventListener('input', paint);
+    suggest.addEventListener('click', () => {
+      made = suggestPassword(nameOf(), rules());
+      if (!made) { toast('No password could be made that meets the switch\u2019s rules. Type one instead.', 'error'); return; }
+      pw.input.value = again.input.value = made;
+      pw.show(true); again.show(false);
+      paint();
+      pw.input.focus(); pw.input.select();
+    });
+    const reset = () => { made = ''; pw.input.value = again.input.value = ''; pw.show(false); again.show(false); paint(); };
+    paint();
+    return { rows: [['', act], ['Password', pw.row, passwordRulesWords(rules())], ['Confirm password', again.row], ['Password strength meter', meter]],
+      input: pw.input, again: again.input, paint, reset };
   }
 
   // =================================================================
@@ -18397,6 +19027,31 @@
     return t;
   }
 
+  /**
+   * The switch's PNP Session page: what Plug and Play is doing, how it
+   * reaches its server, and Resume, which ends a wait at once. The switch
+   * takes Resume only while Plug and Play waits, so it is greyed otherwise.
+   */
+  function paintPnpSession(s, body, p, pnp, sub) {
+    sub('PNP Session', 'What Cisco Plug and Play is doing now. While it waits, Resume makes it try at once.');
+    const tr = pnp.transport || {}, u = pnp.user || {};
+    const waiting = pnp.on !== false && /^waiting/.test(pnp.state || '');
+    const btn = actBtn('Resume', (e) => panelWrite('system', e.currentTarget, s, '/api/system/pnp/resume', {}, 'Resume Plug and Play'), 'primary',
+      waiting ? 'Stop waiting and try now' : 'Only while Plug and Play is waiting');
+    btn.disabled = !waiting;
+    const from = 'From DHCP option 43';
+    mountSettings(body, s, p, 'system:pnpsession', [
+      settingRow('resume', 'Resume', waiting ? 'Ends the wait: the switch tries its Plug and Play server now.' : 'Can be used only while Plug and Play is waiting to try again.', { cellNode: btn, sig: 'resume:' + waiting }),
+      settingRow('admin', 'Administrative status', 'Whether Plug and Play is turned on, on PNP Settings.', { v: pnp.on == null ? 'Not reported' : (pnp.on ? 'Enabled' : 'Disabled') }),
+      settingRow('oper', 'Operational status', 'Whether it is running.', { v: !pnp.state ? 'Not reported' : (pnp.state === 'off' ? 'Disabled' : (pnp.state === 'not ready' ? 'Not ready' + (pnp.notReady ? ': ' + pnp.notReady : '') : 'Enabled')) }),
+      settingRow('agent', 'PNP agent state', 'The step it is at.', { v: (sentenceCase(pnp.state) || 'Not reported') + (pnp.nextTrySec != null ? ', next try in ' + durWords(pnp.nextTrySec) : '') }),
+      settingRow('proto', 'Transport protocol', 'How it reaches its server.', { v: tr.manual ? String(tr.protocol || '').toUpperCase() : from }),
+      settingRow('tcp', 'TCP port', 'The server’s port.', { v: tr.manual ? String(tr.port) : from, mono: !!tr.manual }),
+      settingRow('srv', 'Server IP address', 'The server’s address or name.', { v: (tr.manual ? tr.server : pnp.server) || 'None yet', mono: !!(tr.manual ? tr.server : pnp.server) }),
+      settingRow('usr', 'Username', 'The user name it gives its server.', { v: u.manual ? u.name : from })
+    ]);
+  }
+
   // "HTTPS to pnp.example.com, port 8443", or where it comes from by default.
   function pnpTransportWords(tr) {
     if (!tr.manual) return 'From DHCP option 43';
@@ -18474,15 +19129,16 @@
     } };
   }
 
-  // A password box with a Show button; returns { row, input }.
+  // A password box with a Show button; returns { row, input, show(on) }.
   function passwordBox(placeholder) {
     const input = el('input'); input.type = 'password'; input.autocomplete = 'new-password';
     if (placeholder) input.placeholder = placeholder;
     const row = el('div', 'key-row');
     const show = el('button', 'btn btn-small', 'Show'); show.type = 'button';
-    show.addEventListener('click', () => { const shown = input.type === 'text'; input.type = shown ? 'password' : 'text'; show.textContent = shown ? 'Show' : 'Hide'; });
+    const set = (on) => { input.type = on ? 'text' : 'password'; show.textContent = on ? 'Hide' : 'Show'; };
+    show.addEventListener('click', () => set(input.type !== 'text'));
     row.appendChild(input); row.appendChild(show);
-    return { row, input };
+    return { row, input, show: set };
   }
 
   // Both boxes filled and the same, else a toast saying which.
@@ -18569,29 +19225,27 @@
   // Add a local user: name, password twice, privilege.
   function addUserRow(s, body) {
     const name = textInput('', ''); name.size = 20; name.maxLength = 20; name.autocomplete = 'off'; name.setAttribute('aria-label', 'User name');
-    const pw = passwordBox('');
-    const again = passwordBox('');
+    const pw = passwordFields(s, () => name.value.trim());
+    name.addEventListener('input', pw.paint);
     const priv = choicePick(PRIVILEGES, '1', 'User level');
-    addDialog(s, body, 'Add user account', [['User name', name, '(1 to 20 characters)'], ['Password', pw.row], ['Confirm password', again.row], ['User level', priv.node]], (btn) => {
+    addDialog(s, body, 'Add user account', [['User name', name, '(1 to 20 characters)'], ...pw.rows, ['User level', priv.node]], (btn) => {
       if (!name.value.trim()) { toast('Enter a user name.', 'error'); return; }
-      if (!passwordsMatch(pw.input, again.input)) return;
+      if (!passwordsMatch(pw.input, pw.again)) return;
       panelWrite('system', btn, s, '/api/system/user/add',
-        { name: name.value.trim(), password: pw.input.value, privilege: Number(priv.value()) }, 'Add user');
-    }, { warn: cleartextWarning(s) });
+        { name: name.value.trim(), password: pw.input.value, privilege: Number(priv.value()) }, 'Add user', pw.reset);
+    }, { warn: cleartextWarning(s), onOpen: () => { name.value = ''; pw.reset(); } });
   }
 
   // Edit a user: a new password, a level, or both. The only admin keeps its level.
   function openUserEdit(s, u, only) {
-    const pw = passwordBox(''), again = passwordBox('');
-    pw.input.placeholder = '(unchanged)';
+    const pw = passwordFields(s, () => u.name, true);
     const priv = choicePick(PRIVILEGES, String(u.privilege), 'User level');
     if (only) for (const b of priv.node.querySelectorAll('input')) b.disabled = true;
-    fieldsDialog(s, 'Edit user account', [['User name', el('span', 'mono', u.name)],
-      ['Password', pw.row, passwordRulesWords(((s._system.data || {}).users || {}).rules)], ['Confirm password', again.row],
+    fieldsDialog(s, 'Edit user account', [['User name', el('span', 'mono', u.name)], ...pw.rows,
       ['User level', priv.node, only ? 'The only admin keeps its level.' : null]], (btn) => {
       const steps = [];
-      if (pw.input.value || again.input.value) {
-        if (!passwordsMatch(pw.input, again.input)) return;
+      if (pw.input.value || pw.again.value) {
+        if (!passwordsMatch(pw.input, pw.again)) return;
         steps.push(['/api/system/user/password', { name: u.name, password: pw.input.value }]);
       }
       if (!only && Number(priv.value()) !== u.privilege) steps.push(['/api/system/user/privilege', { name: u.name, privilege: Number(priv.value()) }]);
@@ -18765,10 +19419,8 @@
 
     // ---- SNTP Unicast (the switch's SNTP Unicast page) ----
     if (!s._ktReconcile) {
-      const restore = el('button', 'btn head-btn', 'Restore default servers'); restore.type = 'button';
-      withConfirm(restore, (e) => panelWrite('system', e.currentTarget, s, '/api/system/sntp/restore-defaults', {}, 'Restore the default time servers'),
-        { label: 'Restore default servers', danger: true, confirmText: 'Tap again to restore',
-          explain: 'Removes every time server added by hand and puts back the switch’s own.' });
+      const restore = restoreBtn('Restore default servers', 'Removes every time server added by hand and puts back the switch’s own.',
+        (e) => panelWrite('system', e.currentTarget, s, '/api/system/sntp/restore-defaults', {}, 'Restore the default time servers'));
       sub('SNTP Unicast', '');
       p._sntpRestore = restore;
     }
@@ -19015,6 +19667,7 @@
       }
       mountSettings(body, s, p, 'system:pnp', rows);
       if (pnpOff && !s._ktReconcile) body.appendChild(offNote('Turn on Plug and Play to set its transport, user and timers', pnpKept));
+      paintPnpSession(s, body, p, pnp, sub);
     }
 
     // ---- Management access list rules ----
@@ -19026,17 +19679,17 @@
       mountInto(body, s, p, 'system:mgmtacl', ['Access profile name', 'Priority', 'Management method', 'Action', 'Interface', 'Source IP address', 'Prefix length', ''], rules.map((r) => {
         const inUse = !!acl.enabled && acl.active === r.list;
         return {
-          key: 'mng:' + r.list + ':' + r.priority,
+          key: 'mng:' + r.list + ':' + r.priority, list: r.list,
           cells: [{ v: r.list + (inUse ? ' (in use)' : ''), mono: true }, { v: String(r.priority), mono: true },
             { v: r.service === 'any' ? 'Any' : r.service.toUpperCase() },
             { pill: r.action === 'deny' ? 'crit' : 'good', v: sentenceCase(r.action) },
-            { v: r.portIfIndex ? portNameOf(s, r.portIfIndex) : 'Any', mono: !!r.portIfIndex },
+            { v: ruleIface(r) ? ruleIfaceName(s, ruleIface(r)) : 'Any', mono: !!ruleIface(r) },
             { v: r.address || 'Any address', mono: !!r.address }, { v: r.address && r.prefix != null ? String(r.prefix) : '', mono: true },
             r.list === 'console-only' ? { v: 'The switch’s own list' }
-              : { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
-                '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove profile rule'), 'danger', 'Remove this rule')]), sig: 'del' }]
+              : { cellNode: actGroup([actBtn('Edit', () => editMgmtRule(s, r), '', 'Change this rule'), actBtnConfirm('Delete', (e) => panelWrite('system', e.currentTarget, s,
+                '/api/system/mgmt-acl/rule/delete', { list: r.list, priority: r.priority }, 'Remove profile rule'), 'danger', 'Remove this rule')]), sig: 'del:' + JSON.stringify(r) }]
         };
-      }));
+      }), { filter: [{ label: 'Access Profile Name', kind: 'select', of: (r) => r.list }] });
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No access profile is set up.'));
     if (!s._ktReconcile) addMgmtRuleRow(s, body, lists);
   }
@@ -19055,31 +19708,98 @@
       v ? 'Put ' + v + ' in use' : 'Turn the access profile off'), 'Active access profile'), sig: 'acl:' + current + ':' + names.join(',') };
   }
 
-  // The physical ports, for a rule tied to one port.
-  function mgmtPortOptions(s) {
-    const ports = ((s.health && s.health.interfaces) || []).map((x) => Number(x.index)).filter((i) => i > 0 && i < 1000).sort((x, y) => x - y);
-    return [{ label: 'Any port', value: '0' }].concat(ports.map((i) => ({ label: portNameOf(s, i), value: String(i) })));
+  /**
+   * Applies to interface, as the switch's rule pages ask for it: All, or a
+   * port, any port channel (used or not) or a VLAN. now: the ifIndex the
+   * rule has, 0 for All. Returns { node, value() } - the ifIndex, 0 for All,
+   * or null with nothing to pick.
+   */
+  function ruleIfacePick(s, now) {
+    now = Number(now) || 0;
+    const kindOf = (i) => (!i ? 'all' : i >= 100000 ? 'vlan' : isLagIfx(i) ? 'lag' : 'port');
+    const opts = {
+      port: portLagOptions(s).filter((o) => !isLagIfx(o.value)),
+      lag: lagIfxs(s).map((i) => ({ label: portNameOf(s, i), value: String(i) })),
+      vlan: ((s.health && s.health.vlans) || []).map((v) => Number(v.index)).filter((v) => v > 0).sort((x, y) => x - y)
+        .map((v) => ({ label: 'VLAN ' + vlanLabel(s, v), value: String(99999 + v) }))
+    };
+    if (now && !opts[kindOf(now)].some((o) => Number(o.value) === now)) opts[kindOf(now)].push({ label: ruleIfaceName(s, now), value: String(now) });
+    const kind = choicePick([{ label: 'All', value: 'all' }, { label: 'Port', value: 'port' }, { label: 'LAG', value: 'lag' }, { label: 'VLAN', value: 'vlan' }], kindOf(now), 'Applies to interface');
+    const sels = {};
+    for (const [k, word] of [['port', 'Port'], ['lag', 'LAG'], ['vlan', 'VLAN']]) {
+      sels[k] = selectInput(opts[k], String(now)); sels[k].setAttribute('aria-label', word);
+      kind.node.appendChild(sels[k]);
+    }
+    const sync = () => { for (const k of Object.keys(sels)) sels[k].hidden = kind.value() !== k; };
+    kind.onChange(sync); sync();
+    return { node: kind.node, value: () => (kind.value() === 'all' ? 0 : Number(sels[kind.value()].value) || null) };
   }
 
-  // Add a management access rule: list, action, service, address, port.
-  function addMgmtRuleRow(s, body, lists, label) {
-    const list = textInput(lists.filter((n) => n !== 'console-only')[0] || '', ''); list.size = 20; list.maxLength = 32; list.autocomplete = 'off'; list.setAttribute('aria-label', 'Access profile name');
-    const action = choicePick([{ label: 'Permit', value: 'permit' }, { label: 'Deny', value: 'deny' }], 'permit', 'Action');
-    const service = choicePick([['any', 'All'], ['telnet', 'Telnet'], ['ssh', 'Secure Telnet (SSH)'], ['http', 'HTTP'], ['https', 'Secure HTTP (HTTPS)'], ['snmp', 'SNMP']].map(([value, label]) => ({ label, value })), 'any', 'Management method');
-    const addr = textInput('', '192.0.2.0/24'); addr.size = 22; addr.autocomplete = 'off'; addr.setAttribute('aria-label', 'Source IP address, user defined');
-    const from = choicePick([{ label: 'All', value: 'all' }, { label: 'User Defined', value: 'user' }], 'all', 'Applies to source IP address');
+  /** A rule's interface by name: a port, a port channel or a VLAN. */
+  const ruleIfaceName = (s, ifx) => (Number(ifx) >= 100000 ? 'VLAN ' + (Number(ifx) - 99999) : portNameOf(s, ifx));
+  const ruleIface = (r) => Number(r.portIfIndex) || Number(r.ifIndex) || 0;
+
+  /**
+   * The fields of a profile rule, for Add and Edit: { fields, read() }.
+   * r: the rule to change, none for a new one. read() gives { list, rule }
+   * or { error }.
+   */
+  function mgmtRuleFields(s, r, lists) {
+    const list = textInput(r ? r.list : lists.filter((n) => n !== 'console-only')[0] || '', ''); list.size = 20; list.maxLength = 32; list.autocomplete = 'off'; list.setAttribute('aria-label', 'Access profile name');
+    if (r) list.disabled = true;
+    const rulesOf = (n) => (((((s._system || {}).data || {}).access || {}).mgmtAcl || {}).rules || []).filter((x) => x.list === n);
+    const prio = numberBox(r ? r.priority : '', 1, 65535, 'Rule priority');
+    const free = () => { prio.placeholder = String(Math.max(0, ...rulesOf(list.value.trim()).map((x) => Number(x.priority))) + 1); };
+    if (!r) { list.addEventListener('input', free); free(); }
+    const action = choicePick([{ label: 'Permit', value: 'permit' }, { label: 'Deny', value: 'deny' }], r ? r.action : 'permit', 'Action');
+    const service = choicePick([['any', 'All'], ['telnet', 'Telnet'], ['ssh', 'Secure Telnet (SSH)'], ['http', 'HTTP'], ['https', 'Secure HTTP (HTTPS)'], ['snmp', 'SNMP']].map(([value, label]) => ({ label, value })), r ? r.service : 'any', 'Management method');
+    const addr = textInput(r && r.address ? r.address + (r.prefix != null ? '/' + r.prefix : '') : '', '192.0.2.0/24'); addr.size = 22; addr.autocomplete = 'off'; addr.setAttribute('aria-label', 'Source IP address, user defined');
+    const from = choicePick([{ label: 'All', value: 'all' }, { label: 'User Defined', value: 'user' }], r && r.address ? 'user' : 'all', 'Applies to source IP address');
     from.node.appendChild(addr);
-    const sync = () => { addr.disabled = from.value() !== 'user'; };
+    const sync = () => { addr.hidden = from.value() !== 'user'; };
     from.onChange(sync); sync();
-    const port = selectInput(mgmtPortOptions(s), '0'); port.setAttribute('aria-label', 'Applies to interface');
-    addDialog(s, body, label || 'Add profile rule', [['Access profile name', list], ['Management method', service.node], ['Action', action.node],
-      ['Applies to interface', port], ['Applies to source IP address', from.node]], (btn) => {
-      if (!list.value.trim()) { toast('Enter an access profile name.', 'error'); return; }
-      if (from.value() === 'user' && !addr.value.trim()) { toast('Enter the source IP address, or choose All.', 'error'); return; }
-      panelWrite('system', btn, s, '/api/system/mgmt-acl/rule/add',
-        { list: list.value.trim(), rule: { action: action.value(), service: service.value(), address: from.value() === 'user' ? addr.value.trim() : '', portIfIndex: Number(port.value) } },
-        'Add profile rule');
-    });
+    const iface = ruleIfacePick(s, r ? ruleIface(r) : 0);
+    return {
+      fields: [['Access profile name', list],
+        ['Rule priority', prio, r ? '1 to 65535. The rule with the lowest number is checked first.' : '1 to 65535, the lowest number checked first. Left empty, the rule goes after the others.'],
+        ['Management method', service.node], ['Action', action.node],
+        ['Applies to interface', iface.node], ['Applies to source IP address', from.node]],
+      read: () => {
+        const name = list.value.trim(), n = prio.value === '' ? null : Number(prio.value);
+        if (!name) return { error: 'Enter an access profile name.' };
+        if ((r && n == null) || !prio.checkValidity()) return { error: 'The rule priority must be a whole number from 1 to 65535.' };
+        if (n != null && rulesOf(name).some((x) => Number(x.priority) === n && !(r && Number(r.priority) === n))) return { error: name + ' already has a rule with priority ' + n + '.' };
+        if (iface.value() == null) return { error: 'Choose the interface, or All.' };
+        if (from.value() === 'user' && !addr.value.trim()) return { error: 'Enter the source IP address, or choose All.' };
+        const rule = { action: action.value(), service: service.value(), address: from.value() === 'user' ? addr.value.trim() : '', portIfIndex: iface.value() };
+        if (n != null) rule.priority = n;
+        return { list: name, rule };
+      }
+    };
+  }
+
+  /** Add profile rule, and Add access profile, which is its first rule. */
+  function addMgmtRuleRow(s, body, lists, label) {
+    if (s._ktReconcile) return;
+    const slot = el('span', 'add-slot');
+    slot.appendChild(headBtn('+ ' + (label || 'Add profile rule'), () => {
+      const f = mgmtRuleFields(s, null, lists);
+      fieldsDialog(s, label || 'Add profile rule', f.fields, (btn) => {
+        const x = f.read();
+        if (x.error) { toast(x.error, 'error'); return; }
+        panelWrite('system', btn, s, '/api/system/mgmt-acl/rule/add', x, 'Add profile rule');
+      }, { tab: 'Add' });
+    }));
+    body.appendChild(slot);
+  }
+
+  function editMgmtRule(s, r) {
+    const f = mgmtRuleFields(s, r, []);
+    fieldsDialog(s, 'Edit profile rule', f.fields, (btn) => {
+      const x = f.read();
+      if (x.error) { toast(x.error, 'error'); return; }
+      panelWrite('system', btn, s, '/api/system/mgmt-acl/rule/set', Object.assign({ priority: r.priority }, x), 'Change profile rule');
+    }, { tab: 'Rule' });
   }
 
   // =================================================================
@@ -19213,6 +19933,30 @@
     if (!list.length) on.node.title = 'Add one on Administration > Time Settings > Time Range';
     on.onChange(() => { pick.disabled = !on.on(); });
     return { value: () => (on.on() ? pick.value : ''), node: pick };
+  }
+
+  /**
+   * Supplicant and Credentials on Port Authentication: the credential the
+   * port signs in to the switch above it with. ctl is the Administrative port
+   * control select: as on the switch's page a port is a supplicant only while
+   * it is Force Authorized (3). add(label, control) places a field; value()
+   * is the name picked, or '' for off.
+   */
+  function supplicantFields(s, now, ctl, add) {
+    const names = ((s._ports && s._ports.data) || {}).credentials || [];
+    const list = names.concat(now && !names.includes(now) ? [now] : []);
+    const on = enableBox(!!now, 'Supplicant');
+    const pick = selectInput(list.map((n) => ({ label: n, value: n })), now || (list[0] || ''));
+    const tick = on.node.querySelector('input');
+    const f = add('Supplicant', on.node);
+    f.appendChild(el('span', 'set-hint', list.length ? 'The port signs in to the switch above it with a credential. Only while its port control is Force Authorized.' : 'Add a credential on the Supplicant Credentials page first.'));
+    const g = add('Credentials', pick);
+    const show = () => { g.hidden = !on.on(); };
+    const gate = () => { tick.disabled = !list.length || (ctl.value !== '3' && !on.on()); };
+    on.onChange(show);
+    ctl.addEventListener('change', () => { if (ctl.value !== '3') on.set(false); show(); gate(); });
+    gate();
+    return { value: () => (on.on() ? pick.value : '') };
   }
 
   function buildPortPoe(s, ifx, pane) {
@@ -19739,6 +20483,11 @@
 
   // Edit on VLAN Management's Interface Settings Table, for one interface or several.
   const VI_ETYPES = [{ label: 'Dot1q - 8100', value: '8100' }, { label: 'Dot1ad - 88a8', value: '88a8' }, { label: '9100', value: '9100' }, { label: '9200', value: '9200' }];
+  // An interface's own choices: the switch-wide type, named, or one of its own.
+  const viEtypesOf = (g) => {
+    const now = VI_ETYPES.find((x) => x.value === g);
+    return [{ label: 'Use Global Setting' + (now ? ' (' + now.label.split(' - ')[0] + ')' : ''), value: 'global' }].concat(VI_ETYPES);
+  };
   const VI_FRAMES = [{ label: 'Admit All', value: 'all' }, { label: 'Admit Tagged Only', value: 'tagged' }, { label: 'Admit Untagged Only', value: 'untagged' }];
   // Interface VLAN Mode, in the switch's words: vlanPortModeState's number and
   // the word /api/vlan-more/port-mode takes.
@@ -19782,45 +20531,103 @@
     fill(); sync('');
     return { prim, host, many, sync, value: () => ({ primary: Number(prim.value) || 0, secondaries: mode === 'privateHost' ? [Number(host.value)].filter(Boolean) : [...many.querySelectorAll('input:checked')].map((c) => Number(c.value)) }) };
   }
+  // vlanSwitchPortModeCategory: a port is a switchport (Layer 2) or routed (Layer 3).
+  const isRoutedIf = (s, ifIndex) => { const r = ((s.health && s.health.portL2L3) || []).find((x) => parseInt(String(cellValue(x.index)).replace(/,/g, ''), 10) === ifIndex); return !!r && Number((r.vlanSwitchPortModeCategory || {}).value) === 2; };
+
   function openVlanIf(s, xs) {
     if (!xs.length) { toast('These interfaces face another switch, so they are locked.', 'error'); return; }
     const one = xs.length === 1 ? xs[0] : null;
     const leave = one ? [] : [{ label: 'Leave as it is', value: '' }];
-    const et = choicePick(leave.concat(VI_ETYPES), one ? String(one.ethertype || '') : '', 'Ethertype tagging');
+    const et = choicePick(leave.concat(viEtypesOf(((s._ports && s._ports.data) || {}).globalEthertype)), one ? String(one.ethertype || '') : '', 'Ethertype tagging');
     const fr = choicePick(leave.concat(VI_FRAMES), one ? String(one.frames || '') : '', 'Frame type');
     const ing = choicePick(leave.concat([{ label: 'Enable', value: '1' }, { label: 'Disable', value: '0' }]), one ? (one.ingressFilter ? '1' : '0') : '', 'Ingress filtering');
+    // Switchport Mode, written as the IPv4 Interface page does. The port that
+    // holds the address the app reaches the switch at stays Layer 3 (B6); the
+    // ports facing another switch are not here at all.
+    const routed = new Set(xs.filter((x) => isRoutedIf(s, x.ifIndex)).map((x) => x.ifIndex));
+    const held = xs.find((x) => routed.has(x.ifIndex) && isManagementIf(s, x.ifIndex));
+    const l23 = choicePick((one ? [] : [LEAVE]).concat([{ label: 'Layer 2', value: '2' }, { label: 'Layer 3', value: '3' }]), one ? (routed.size ? '3' : '2') : '', 'Switchport mode');
+    if (held) l23.node.querySelector('input[value="2"]').disabled = true;
+    const turned = () => xs.filter((x) => l23.value() && (l23.value() === '3') !== routed.has(x.ifIndex));
     // Interface VLAN Mode; a routed port has none.
     const now = one ? viModeOf(s, one.ifIndex) : null, pvNow = one ? pvPortOf(s, one.ifIndex) : null;
     const known = VI_MODES.find((m) => m[0] === now);
     const vm = selectInput((known ? [] : [{ label: now == null ? 'Leave as it is' : 'Mode ' + now, value: '' }]).concat(VI_MODES.map((m) => ({ label: m[2], value: m[1] }))), known ? known[1] : '');
     vm.setAttribute('aria-label', 'Interface VLAN mode');
     const pv = pvFields(s, pvNow);
-    vm.addEventListener('change', () => pv.sync(vm.value));
-    fieldsDialog(s, 'Edit interface settings', [xs.length > 1 && ['Interface', el('span', 'mono', xs.map((x) => portNameOf(s, x.ifIndex)).join(', '))],
+    // Hidden on a Layer 3 port (A5): it has no VLANs.
+    const sync = () => {
+      const l3 = l23.value() === '3' || (!l23.value() && routed.size === xs.length);
+      for (const n of [vm, et.node, fr.node, ing.node]) n.closest('.snmp-field').hidden = l3;
+      pv.sync(l3 ? '' : vm.value);
+    };
+    vm.addEventListener('change', sync);
+    l23.onChange(sync);
+    const names = (list) => list.map((x) => portNameOf(s, x.ifIndex)).join(', ');
+    fieldsDialog(s, 'Edit interface settings', [xs.length > 1 && ['Interface', el('span', 'mono', names(xs))],
+      ['Switchport mode', l23.node, held ? portNameOf(s, held.ifIndex) + ' holds ' + s.target.host + ', the address this app uses to reach the switch, so it stays Layer 3.' : null],
       ['Interface VLAN mode', vm], ['Ethertype tagging', et.node], ['Frame type', fr.node], ['Ingress filtering', ing.node],
       ['Primary VLAN', pv.prim], ['Secondary VLAN - Host', pv.host], ['Secondary VLANs', pv.many, 'I - Isolated, C - Community']], (btn) => {
-      const steps = [];
-      const priv = /^private/.test(vm.value), join = priv ? pv.value() : null;
+      const steps = [], turn = turned(), l3 = l23.value() === '3';
+      const priv = !l3 && /^private/.test(vm.value), join = priv ? pv.value() : null;
       if (priv && !join.primary) { toast('Add a private VLAN on Private VLAN Settings first.', 'error'); return; }
       if (priv && !join.secondaries.length) { toast('Pick a secondary VLAN.', 'error'); return; }
       let moved = false;
+      const flat = l3 ? [] : l23.value() ? xs : xs.filter((x) => !routed.has(x.ifIndex));
       if (vm.value) {
-        for (const x of xs) {
+        for (const x of flat) {
           const was = pvPortOf(s, x.ifIndex);
           const same = (VI_MODES.find((m) => m[1] === vm.value) || [])[0] === viModeOf(s, x.ifIndex) &&
             (!priv || (was && was.primary === join.primary && was.secondaries.join() === join.secondaries.join()));
           if (!same) { moved = true; steps.push(['/api/vlan-more/port-mode', Object.assign({ ifIndex: x.ifIndex, mode: vm.value }, join)]); }
         }
       }
-      for (const x of xs) {
+      for (const x of flat) {
         const add = (b) => steps.push(['/api/ports/vlan-if', Object.assign({ ifIndex: x.ifIndex }, b)]);
         if (et.value() && et.value() !== String(x.ethertype)) add({ ethertype: et.value() });
         if (fr.value() && fr.value() !== String(x.frames)) add({ frames: fr.value() });
         if (ing.value() && (ing.value() === '1') !== !!x.ingressFilter) add({ ingressFilter: ing.value() === '1' });
       }
-      if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+      if (!steps.length && !turn.length) { toast('Nothing changed.', 'ok'); return; }
+      if (turn.length) { turnPorts(s, btn, turn, l3, steps); return; }
       panelWriteAll('portfeatures', btn, s, steps, 'Edit interface settings', () => { if (moved) { panelLoad(s, 'vlanmore'); refreshTables(s, ['portModes', 'portAccessVlan', 'portNativeVlan', 'vlansCurrent']); } });
-    }, { ready: () => pv.sync(vm.value) });
+    }, { ready: sync, confirm: { when: () => turned().length > 0, danger: true, confirmText: () => 'Tap again to make ' + (turned().length > 1 ? 'them' : 'it') + (l23.value() === '3' ? ' Layer 3' : ' Layer 2'),
+      explain: () => (l23.value() === '3' ? 'This removes ' + names(turned()) + ' from ' + (turned().length > 1 ? 'their' : 'its') + ' VLANs.' : 'This removes the IPv4 address from ' + names(turned()) + '.') } });
+  }
+
+  // Make ports Layer 3 or Layer 2 with the IPv4 Interface page's own write,
+  // which puts a port back when a step fails, then send the other settings.
+  function turnPorts(s, btn, xs, l3, steps) {
+    const E = epPorts(s);
+    let done = 0;
+    // The tables first: loading the panels draws the page again from them.
+    const settle = () => new Promise((res) => setTimeout(res, 1200))
+      .then(() => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'sviAddrs', 'portAccessVlan', 'portNativeVlan']))
+      .then(() => Promise.all([panelLoad(s, 'portfeatures'), panelLoad(s, 'vlanmore')]));
+    return runButtonAction(btn, {
+      failLabel: 'Edit interface settings',
+      run: async () => {
+        s.writeBusy = true;
+        try {
+          for (const x of xs) {
+            const p = E.list.concat(E.lags).find((y) => y.ifx === x.ifIndex);
+            const r = await applySwitchportConfig(s, { ifIndex: x.ifIndex, mode: l3 ? 'routed' : 'switchport', wasRouted: !l3, before: p ? switchportBefore(s, p.detail) : {} });
+            if (!r.ok) return { ok: false, error: portNameOf(s, x.ifIndex) + ': ' + (r.log || []).filter((l) => !/: (ok|sent)$/.test(l))[0] + (r.restored ? ' (put back as it was)' : r.restored === false ? ' (it could not be put back; check this port)' : '') };
+            done++;
+          }
+          for (const [url, payload] of steps) {
+            const r = await sidePost(url, Object.assign({ target: s.target }, payload));
+            if (!r || !r.ok) return r;
+            done++;
+          }
+          return { ok: true };
+        } finally { s.writeBusy = false; }
+      },
+      ok: (r) => r && r.ok,
+      error: (r) => { if (done) { markConfigDirty(s); settle(); } return (r && r.error) || 'the switch gave no reason'; },
+      onApplied: () => markConfigDirty(s),
+      settle
+    });
   }
 
   function paintPortFeaturesPanel(s, body, p) {
@@ -20009,13 +20816,20 @@
     }
     // VLAN Management > Interface Settings: each port's frame type and
     // ingress filtering. Locked on a port that faces the app's own way in.
+    if (d.globalEthertype != null) {
+      sub('Interface Settings', '');
+      mountSettings(body, s, p, 'ports:ethertype', [
+        settingRow('ethertype', 'Global Ethertype Tagging', 'The type of VLAN tag used toward a provider network, on every interface that has no type of its own.', { cellNode: choiceSet(VI_ETYPES, d.globalEthertype,
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/global-ethertype', { ethertype: v }, 'Set the global Ethertype tagging'), 'Global Ethertype Tagging',
+          { confirm: { explain: 'What is at the other end of these interfaces must use the same type, or tagged VLANs stop passing.' } }), sig: 'et:' + d.globalEthertype })
+      ]);
+    }
     if ((d.vlanIf || []).length) {
       sub('Interface Settings Table', 'Frame type says which frames a port takes in; ingress filtering drops frames from VLANs the port is not a member of. The switch changes them on General ports. ' +
         'Ethertype tagging is the tag type the port uses toward a provider network; 8100 (802.1Q) is the usual one.');
       const word = (o, v) => ({ v: v == null ? 'Not reported' : ((o.find((x) => x.value === String(v)) || { label: String(v) }).label) });
       const viRows = d.vlanIf.slice().sort((a, b) => a.ifIndex - b.ifIndex);
       const at = (rows, col) => new Map((rows || []).map((r) => [parseInt(String(cellValue(r.index)).replace(/,/g, ''), 10), parseInt(cellValue(r[col]), 10)]));
-      const layer = at(s.health.portL2L3, 'vlanSwitchPortModeCategory');
       const mode = at(s.health.portModes, 'vlanPortModeState');
       const MODES = Object.fromEntries(VI_MODES.map((m) => [m[0], m[2]]));
       if (!s._ktReconcile) { s._vlm = s._vlm || {}; panelEnsure(s, 'vlanmore'); }
@@ -20027,10 +20841,10 @@
         return {
           key: 'vi:' + x.ifIndex,
           cells: [{ v: portNameOf(s, x.ifIndex), mono: true },
-            { v: layer.get(x.ifIndex) === 2 ? 'Layer 3' : 'Layer 2' }, { v: !mode.has(x.ifIndex) ? '\u2014' : MODES[mode.get(x.ifIndex)] || 'Mode ' + mode.get(x.ifIndex) },
-            word(VI_ETYPES, x.ethertype), { v: x.pvid == null ? '\u2014' : String(x.pvid), mono: true }, word(VI_FRAMES, x.frames), { v: x.ingressFilter == null ? 'Not reported' : (x.ingressFilter ? 'Enabled' : 'Disabled') },
+            { v: isRoutedIf(s, x.ifIndex) ? 'Layer 3' : 'Layer 2' }, { v: !mode.has(x.ifIndex) ? '\u2014' : MODES[mode.get(x.ifIndex)] || 'Mode ' + mode.get(x.ifIndex) },
+            word(viEtypesOf(d.globalEthertype), x.ethertype), { v: x.pvid == null ? '\u2014' : String(x.pvid), mono: true }, word(VI_FRAMES, x.frames), { v: x.ingressFilter == null ? 'Not reported' : (x.ingressFilter ? 'Enabled' : 'Disabled') },
             { v: pv ? String(pv.primary) : '', mono: true }, { v: pv ? vlanRangeText(pv.secondaries) : '', mono: true },
-            { cellNode: actGroup([edit]), sig: 'e:' + JSON.stringify([x, pv, mode.get(x.ifIndex), (pvOf(s).vlans || []).length]) + (up || '') }]
+            { cellNode: actGroup([edit]), sig: 'e:' + JSON.stringify([x, pv, mode.get(x.ifIndex), isRoutedIf(s, x.ifIndex), (pvOf(s).vlans || []).length]) + (up || '') }]
         };
       }), { editMany: (keys) => openVlanIf(s, viRows.filter((x) => keys.includes('vi:' + x.ifIndex) && !uplinkOf(s, x.ifIndex))) });
     }
@@ -20067,7 +20881,7 @@
         key: 'ed:' + x.ifIndex,
         cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
           { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
-      })));
+      })), { filter: [{ label: 'Suspension Reason', kind: 'select', col: 'Suspension reason' }] });
     }
 
   }
@@ -20114,7 +20928,7 @@
             ? panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: x.session }, 'Delete the session')
             : panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/source/remove', Object.assign({ session: x.session }, x.type === 'port' ? { ifIndex: x.index } : (x.type === 'remote-vlan' ? { remoteVlan: true } : { vlan: x.vlan || x.index })), 'Delete the source')),
           'danger', one(x.session) ? 'The session’s only source: deleting it ends the session' : 'Stop copying this source')]), sig: 'rm' + one(x.session) + x.direction }]
-      })));
+      })), { filter: [{ label: 'Session ID', kind: 'select' }] });
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No session has a source.'));
   }
 
@@ -20453,6 +21267,15 @@
     });
   }
 
+  // The same for several VLANs (never VLAN 1, which has none of its own).
+  function openPvstVlans(s, rows) {
+    editSeveral(s, 'stpsettings', 'Edit PVST VLAN Settings', 'VLAN ID', rows.map((r) => String(r.vlan)), [
+      { id: 'priority', label: 'Priority', min: 0, max: BRIDGE_PRI_MAX, step: BRIDGE_PRI_STEP, dflt: 32768 }, { id: 'helloTime', label: 'Hello time (sec)', min: 1, max: 10, dflt: 2 },
+      { id: 'maxAge', label: 'Max age (sec)', min: 6, max: 40, dflt: 20 }, { id: 'forwardDelay', label: 'Forward delay (sec)', min: 4, max: 30, dflt: 15 }],
+    (want) => rows.map((r) => [r.vlan, Object.fromEntries(Object.entries(want).filter(([k, v]) => v !== Number(r.now[k])))])
+      .filter(([, b]) => Object.keys(b).length).map(([vlan, b]) => ['/api/stp/vlan-settings', Object.assign({ vlan }, b)]));
+  }
+
   function paintStpSettingsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the spanning tree settings.')); return; }
@@ -20540,15 +21363,16 @@
         .filter((n) => Number.isInteger(n) && n >= 1).sort((a, b) => a - b);
       const mac = scalarText(s, 'dot1dBaseBridgeAddress');
       const t = d.timers || {};
+      const nowOf = (v) => ({ priority: v.priority == null ? d.priority : v.priority, helloTime: v.helloTime || t.helloTime, maxAge: v.maxAge || t.maxAge, forwardDelay: v.forwardDelay || t.forwardDelay });
       mountInto(body, s, p, 'stp:vlans', ['VLAN ID', 'Priority', 'Address', 'Hello time (sec)', 'Max age (sec)', 'Forward delay (sec)', ''], ids.map((id) => {
         const v = (id !== 1 && own.get(id)) || {};
-        const now = { priority: v.priority == null ? d.priority : v.priority, helloTime: v.helloTime || t.helloTime, maxAge: v.maxAge || t.maxAge, forwardDelay: v.forwardDelay || t.forwardDelay };
+        const now = nowOf(v);
         const cell = (n) => ({ v: n == null ? '' : String(n), mono: true });
         const acts = id === 1 ? [] : [actBtn('Edit', () => openPvstVlan(s, id, now), '', 'Priority and timers of VLAN ' + id)]
           .concat(v.priority == null && v.helloTime == null ? [] : [actBtnConfirm('Restore defaults', (e) => panelWrite('stpsettings', e.currentTarget, s, '/api/stp/vlan-priority', { vlan: id, priority: null }, 'Restore defaults'), 'danger', 'VLAN ' + id + ' goes back to the general STP values')]);
         return { key: 'v:' + id, cells: [{ v: vlanLabel(s, id), mono: true }, cell(now.priority), { v: mac || '', mono: true }, cell(now.helloTime), cell(now.maxAge), cell(now.forwardDelay),
           { cellNode: actGroup(acts), sig: 'pv' + acts.length }] };
-      }));
+      }), { editMany: (keys) => openPvstVlans(s, ids.filter((id) => id !== 1 && keys.includes('v:' + id)).map((id) => ({ vlan: id, now: nowOf(own.get(id) || {}) }))) });
     } else if (per === 'instance' && !s._ktReconcile) {
       body.appendChild(el('div', 'card-sub set-foot', 'Under MSTP each instance can have its own bridge priority. The app does not set it yet; ' +
         'set it on the switch\'s own web page. The Spanning tree panel shows what each one is running with.'));
@@ -20651,6 +21475,33 @@
       if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
       panelWriteAll('security', btn, s, steps, 'Apply');
     });
+  }
+
+  // The same for several VLANs.
+  function openSnoopVlans(s, vlans, fam) {
+    const v4 = fam === 'IGMP', x = ((s._secSet.data || {})[v4 ? 'igmp' : 'mld']) || {}, family = v4 ? 'ipv4' : 'ipv6';
+    const snoop = (x.vlans || []).filter((r) => vlans.includes(r.vlan)), asks = (x.queriers || []).filter((r) => vlans.includes(r.vlan));
+    const flags = ['enabled', 'routerLearn', 'immediateLeave'], ownAddr = (a) => a || '255.255.255.255';
+    editSeveral(s, 'security', 'Edit ' + fam + ' Snooping', 'VLAN ID', vlans.map(String), [
+      { id: 'enabled', label: fam + ' snooping status', opts: ON_OFF }, { id: 'routerLearn', label: 'MRouter ports auto learn', opts: ON_OFF }, { id: 'immediateLeave', label: 'Immediate leave', opts: ON_OFF },
+      { id: 'lastMember', label: 'Last member query counter', list: true, opts: [{ label: 'Use Query Robustness', value: '0' }].concat([1, 2, 3, 4, 5, 6, 7].map((n) => ({ label: String(n), value: String(n) }))) },
+      { id: 'querier', label: fam + ' querier status', opts: ON_OFF }, { id: 'election', label: fam + ' querier election', opts: ON_OFF },
+      { id: 'version', label: fam + ' querier version', opts: (v4 ? [2, 3] : [1, 2]).map((n) => ({ label: 'v' + n, value: String(n) })) }]
+      .concat(v4 ? [{ id: 'address', label: 'Querier source IP address', text: 'An IPv4 address, or Auto' }] : []), (want) => {
+      const steps = [];
+      for (const r of snoop) {
+        const b = onOffDiff(r, want, flags);
+        if (want.lastMember != null && Number(want.lastMember) !== r.lastMember) b.lastMember = Number(want.lastMember);
+        if (Object.keys(b).length) steps.push(['/api/security/snoop-vlan', Object.assign({ family, vlan: r.vlan }, b)]);
+      }
+      for (const r of asks) {
+        const b = onOffDiff(r, { enabled: want.querier, election: want.election }, ['enabled', 'election']);
+        if (want.version != null && Number(want.version) !== r.version) b.version = Number(want.version);
+        if (want.address != null) { const a = /^auto$/i.test(want.address) ? '' : want.address; if (ownAddr(a) !== ownAddr(r.address)) b.address = a; }
+        if (Object.keys(b).length) steps.push(['/api/security/querier', Object.assign({ family, vlan: r.vlan }, b)]);
+      }
+      return steps;
+    }, { check: (want) => (want.address != null && !/^auto$/i.test(want.address) && !isIpv4(want.address) ? 'The address must be an IPv4 address like 192.0.2.1, or Auto.' : '') });
   }
 
   // ---- lock-out guards (MODULE-STANDARD §B6) ----
@@ -20853,7 +21704,7 @@
           { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) },
           s.target ? { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/delete',
             { vlan: b.vlan, mac: b.mac }, 'Delete the binding'), 'danger', 'Delete this binding', { confirmText: 'Tap again to delete' })]), sig: 'del' } : { v: '' }]
-      })));
+      })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'MAC Address', kind: 'mac', col: 'MAC address' }, { label: 'IP Address', kind: 'text', col: 'IP address' }, { label: 'Interface', kind: 'select' }] });
     }
 
     // ---- Security > ARP Inspection > Properties ----
@@ -20949,10 +21800,10 @@
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', binds.length ? 'The addresses each port with IP source guard lets through.' : 'No address is bound to a port yet.'));
     if (binds.length) {
       mountInto(body, s, p, 'sec:ipsg', ['VLAN ID', 'MAC address', 'IP address', 'Interface', 'Status', 'Type', 'Reason'], binds.map((b) => ({
-        key: 'i:' + b.ifIndex + ':' + b.ip + ':' + b.vlan,
+        key: 'i:' + b.ifIndex + ':' + b.ip + ':' + b.vlan, vlan: b.vlan,
         cells: [{ v: vlanLabel(s, b.vlan) }, { v: b.mac || '', mono: true }, { v: b.ip, mono: true }, { v: portNameOf(s, b.ifIndex), mono: true },
           b.active ? { pill: 'good', v: 'Active' } : { pill: true, v: 'Inactive' }, { v: sentenceCase(b.type || '') }, { v: b.active ? '' : (b.reason || '') }]
-      })));
+      })), { filter: [{ label: 'VLAN ID', kind: 'vlan', of: (r) => r.vlan }, { label: 'MAC Address', kind: 'mac', col: 'MAC address' }, { label: 'IP Address', kind: 'text', col: 'IP address' }, { label: 'Interface', kind: 'select' }] });
     }
   }
 
@@ -20993,7 +21844,7 @@
               [{ v: secPorts(s, a.routerPorts || []) || 'None', mono: true },
                 { cellNode: actGroup([actBtn('Edit', () => openSnoopVlan(s, v, view), null, 'Change ' + view + ' snooping on VLAN ' + v)]), sig: 'chg' }])
         };
-      }), { groups: [['', 1], [view + ' snooping status', 2], ['', 2], ['Last member query counter', 2], [view + ' querier status', 2], ['', 1], [view + ' querier version', 2]].concat(v4 ? [['Querier IP address', 2]] : [], [['', 2]]) });
+      }), { editMany: (keys) => openSnoopVlans(s, (d.vlanIds || []).filter((v) => keys.includes('v:' + v)), view), groups: [['', 1], [view + ' snooping status', 2], ['', 2], ['Last member query counter', 2], [view + ' querier status', 2], ['', 1], [view + ' querier version', 2]].concat(v4 ? [['Querier IP address', 2]] : [], [['', 2]]) });
   }
 
   // The switch's IGMP/MLD Snooping IP Multicast Group columns: the ports that
@@ -21006,10 +21857,11 @@
     if (!groups.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No group is known: nothing has asked for multicast while snooping is on.')); return; }
     const MODE = { 1: 'IGMPv1', 2: 'IGMPv2 or MLDv1', 3: 'IGMPv3 or MLDv2' };
     mountInto(body, s, p, 'sec:groups', ['VLAN', 'Group address', 'Source address', 'Included ports', 'Excluded ports', 'Compatibility mode'], groups.map((g) => ({
-      key: 'g:' + g.vlan + ':' + g.group + ':' + g.source,
+      key: 'g:' + g.vlan + ':' + g.group + ':' + g.source, vlan: g.vlan, group: g.group,
       cells: [{ v: vlanLabel(s, g.vlan) }, { v: g.group, mono: true }, { v: /^(0\.0\.0\.0|::)$/.test(g.source) ? '*' : g.source, mono: true }, { v: secPorts(s, g.ports), mono: true },
         { v: (g.excluded || []).length ? secPorts(s, g.excluded) : 'None' }, { v: MODE[g.mode] || (g.mode == null ? '' : String(g.mode)) }]
-    })));
+    })), { filter: [{ label: 'Dynamic IP Group Type', kind: 'select', of: (r) => (/:/.test(r.group) ? 'MLD' : 'IGMP'), options: ['IGMP', 'MLD'] },
+      { label: 'Group Address', kind: 'text', col: 'Group address' }, { label: 'Source Address', kind: 'text', col: 'Source address' }, { label: 'VLAN ID', kind: 'select', of: (r) => r.vlan }] });
   }
 
   // The Add form of DHCP Snooping Binding Database.
@@ -21340,7 +22192,7 @@
                 { address: a.address, eui64: from === 'eui64' }, 'Delete'), 'danger')]), sig: 'rm'
             }]
         };
-      }));
+      }), { filter: [{ label: 'Interface Name', kind: 'select', col: 'Interface' }] });
       if (!s._ktReconcile) {
         const ifs = summary.filter((r) => r.on).map((r) => ({ label: v6Name(s, r.ifIndex), value: String(r.ifIndex) }));
         if (ifs.length) {
@@ -21573,7 +22425,8 @@
       if (!s._ktReconcile) body.appendChild(offNote('Turn on iSCSI to set its priority and the targets it serves', [flows.length && nOf(flows.length, 'target')]));
       return;
     }
-    if (!s._ktReconcile) body.appendChild(subHead('iSCSI Flow Table', '').node);
+    if (!s._ktReconcile) body.appendChild(subHead('iSCSI Flow Table', '', s.target ? [restoreBtn('Restore Default Flows', 'Removes every target added by hand and puts back the switch’s own: TCP 860 and 3260 at any address.',
+      (e) => panelWrite('qos', e.currentTarget, s, '/api/qos/iscsi/flow/restore-defaults', {}, 'Restore the default iSCSI flows'))] : []).node);
     if (flows.length) {
       mountInto(body, s, p, 'qos:iscsi-flows', ['TCP port', 'Target IP address', 'Flow type', ''], flows.map((f) => ({
         key: 'f:' + f.index,
@@ -22310,7 +23163,7 @@
       const free = scv('rlFileFreeSizeOfFlash'), total = scv('rlFileTotalSizeOfFlash');
       let note = '';
       if (total) {
-        const a = fmtBytes(free), b = fmtBytes(total);
+        const a = fmtKB(free), b = fmtKB(total);
         const unit = (x) => x.replace(/^[\d.]+\s*/, '');
         note = unit(a) === unit(b) ? a.replace(/\s*\S+$/, '') + ' of ' + b : a + ' of ' + b;
       }
@@ -22467,6 +23320,71 @@
   }
 
   // =================================================================
+  // 34-edit-several.js: Edit for several ticked rows of a table (mountInto's
+  // `editMany`), where the switch's own page has Copy Settings: one form
+  // whose fields start at "Leave as it is", so only what is picked is sent,
+  // and only to the rows where it differs.
+  // =================================================================
+
+  const LEAVE = { label: 'Leave as it is', value: '' };
+  const ON_OFF = [{ label: 'Enable', value: '1' }, { label: 'Disable', value: '0' }];
+
+  /**
+   * names: the rows, as the table names them; what: 'Interface' or 'VLAN ID'.
+   * fields: { id, label } and one of `opts` (a choice; `list` makes it a
+   * select), `min`, `max`, `step`, `dflt` (a number box) or `text` (its
+   * hint); `when(want)` hides a field until another needs it (A5).
+   * steps(want) gives the writes; want holds what was picked: { id: value },
+   * numbers for number boxes. opts: done (after the writes), check(want)
+   * (what is wrong, or ''), run(btn, want) in place of steps, warn, confirm.
+   */
+  function editSeveral(s, key, title, what, names, fields, steps, opts) {
+    opts = opts || {};
+    const made = fields.map((f) => {
+      if (f.opts && !f.list) { const c = choicePick([LEAVE].concat(f.opts), '', f.label); return { f, node: c.node, value: c.value }; }
+      const box = f.opts ? selectInput([LEAVE].concat(f.opts), '') : (f.text ? textInput('', '(unchanged)') : numberBox('', f.min, f.max, f.label));
+      box.setAttribute('aria-label', f.label);
+      if (!f.opts) box.placeholder = '(unchanged)';
+      if (f.step) box.step = String(f.step);
+      return { f, node: box, value: () => box.value.trim() };
+    });
+    const picked = () => {
+      const all = {}, want = {};
+      for (const m of made) if (m.value() !== '') all[m.f.id] = m.f.opts || m.f.text ? m.value() : Number(m.value());
+      for (const m of made) if (m.f.id in all && (!m.f.when || m.f.when(all))) want[m.f.id] = all[m.f.id];
+      return want;
+    };
+    const sync = () => { const w = picked(); for (const m of made) if (m.f.when) m.node.closest('.snmp-field').hidden = !m.f.when(w); };
+    for (const m of made) m.node.addEventListener('change', sync);
+    fieldsDialog(s, title, [[what, el('span', 'mono', names.join(', '))]].concat(made.map((m) => [m.f.label, m.node,
+      m.f.text || (m.f.opts ? null : rangeHint(m.f.min, m.f.max, m.f.dflt))])), (btn) => {
+      const want = picked();
+      for (const m of made) {
+        if (m.f.opts || m.f.text || (m.f.when && !m.f.when(want)) || m.node.checkValidity()) continue;
+        toast(m.f.label + ' must be a whole number from ' + m.f.min.toLocaleString() + ' to ' + m.f.max.toLocaleString() + (m.f.step ? ', in steps of ' + m.f.step : '') + '.', 'error');
+        m.node.focus();
+        return;
+      }
+      const wrong = opts.check && opts.check(want);
+      if (wrong) { toast(wrong, 'error'); return; }
+      if (opts.run && Object.keys(want).length) { opts.run(btn, want); return; }
+      const list = steps ? steps(want) : [];
+      if (!list.length) { toast('Nothing changed.', 'ok'); return; }
+      panelWriteAll(key, btn, s, list, title, opts.done);
+    }, { ready: sync, warn: opts.warn, confirm: opts.confirm && Object.assign({ danger: true }, opts.confirm, { when: () => opts.confirm.when(picked()) }) });
+  }
+
+  /** The on/off fields of `ids` that differ from row x: { id: bool }. */
+  const onOffDiff = (x, want, ids) => Object.fromEntries(ids.filter((k) => want[k] != null && (want[k] === '1') !== !!x[k]).map((k) => [k, want[k] === '1']));
+  /** The rows a table's ticked keys name: keyOf(row) is the key mountInto got. */
+  const rowsOf = (rows, keys, keyOf) => rows.filter((r) => keys.includes(keyOf(r)));
+  /** A line over the form for the picked interfaces that face another switch. */
+  const farNote = (s, ifxs, words) => {
+    const far = ifxs.filter((i) => uplinkOf(s, i));
+    return far.length ? el('div', 'warnline', far.map((i) => portNameOf(s, i)).join(', ') + ' ' + words) : null;
+  };
+
+  // =================================================================
   // 34-settings.js: the pieces every Configuration section is built from
   // (MODULE-STANDARD A5): setting rows whose controls wait for the page's
   // Apply, sub-headings inside a card, and actions in a card's header.
@@ -22605,7 +23523,12 @@
     shut.addEventListener('click', () => { const x = pane.closest('.port-detail'); const b = x && x.querySelector('.port-detail-x'); if (b) b.click(); });
     last.parentNode.appendChild(shut);
   }
-  function syncApplyBars() { paintApplyBars(); }
+  // A control on the page changed. An Apply waiting for its second tap goes
+  // back to rest, since its warning was about what was picked before.
+  function syncApplyBars() {
+    for (const b of document.querySelectorAll('.apply-bar .btn.primary')) if (b._disarm) b._disarm();
+    paintApplyBars();
+  }
 
   /**
    * An on/off setting, as the switch's page has it: a tick box named Enable.
@@ -22729,6 +23652,12 @@
     if (title) b.title = title;
     b.addEventListener('click', (e) => { e.stopPropagation(); onClick(e); });
     return b;
+  }
+
+  // The "Restore default ..." button of a table's heading; it asks twice.
+  function restoreBtn(label, explain, run) {
+    const b = el('button', 'btn head-btn', label); b.type = 'button';
+    return withConfirm(b, run, { label, danger: true, confirmText: 'Tap again to restore', explain });
   }
 
   /**
@@ -23265,11 +24194,11 @@
   }
 
   /**
-   * The interfaces the switch lists below 2000 (front ports and the like),
-   * with every port channel (lagIfxs) in place of only the listed ones.
+   * The front-panel ports (the switch also lists an interface of its own,
+   * 1800, which its web pages leave out), with every port channel (lagIfxs) in place of only the listed ones.
    */
   function portLagIfxs(s) {
-    const own = ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 2000 && !isLagIfx(i));
+    const own = ((s.health && s.health.interfaces) || []).map((r) => Number(r.index)).filter((i) => i > 0 && i < 1000);
     return own.concat(lagIfxs(s)).sort((a, b) => a - b);
   }
 
@@ -23367,6 +24296,12 @@
     return x.st.up ? 'Something is plugged in' : 'Nothing plugged in';
   }
 
+  /** Every VLAN a port carries, untagged or tagged. */
+  function portVlansOf(x) {
+    const sw = x.detail.sw || {};
+    return (sw.untagged || []).concat(sw.tagged || []);
+  }
+
   /** The VLAN a port is in, in words: "Access 10", "Trunk 998 + 3", "Routed". */
   function vlanWords(x) {
     const sw = x.detail.sw || {};
@@ -23397,7 +24332,7 @@
       arptrust: { cols: ['Trusted Interface'] },
       ipsgport: { cols: ['IP Source Guard', 'DHCP Snooping Trusted Interface'] },
       dot1x: { cols: ['Current Port Control', 'Administrative Port Control', 'Control Direction', 'RADIUS VLAN Assignment', 'Guest VLAN', 'Open Access', '802.1x Based Authentication', 'MAC Based Authentication', 'Web Based Authentication',
-        'Periodic Reauthentication', 'Reauthentication Period', 'Authenticator State', 'Time Range', 'Maximum WBA Login Attempts', 'WBA Silence Period', 'Max Hosts', 'Quiet Period', 'Resending EAP', 'Max. EAP Requests', 'Supplicant Timeout', 'Server Timeout'] },
+        'Periodic Reauthentication', 'Reauthentication Period', 'Authenticator State', 'Time Range', 'Supplicant', 'Credentials', 'Maximum WBA Login Attempts', 'WBA Silence Period', 'Max Hosts', 'Quiet Period', 'Resending EAP', 'Max. EAP Requests', 'Supplicant Timeout', 'Server Timeout'] },
       dot1xhost: { cols: ['Host Authentication', 'Action on Violation', 'Traps', 'Trap Frequency', 'Number of Violations'], groups: [['', 1], ['Single Host', 4]] },
       storm: { cols: ['State', 'Rate Threshold', 'Trap', 'Shutdown', 'State', 'Type', 'Rate Threshold', 'Trap', 'Shutdown', 'State', 'Rate Threshold', 'Trap', 'Shutdown'],
         groups: [['Unknown Unicast', 4], ['Multicast', 5], ['Broadcast', 4]] },
@@ -23560,6 +24495,7 @@
           cell((y) => ({ v: D1X_DIRECTION[y.direction] || '—' })), cell((y) => ({ v: D1X_RADIUS_VLAN[y.radiusVlan] || '—' })), enWord(portBitSet(guestHex, x.ifx)), cell((y) => enWord(y.openAccess)),
           has('eapol'), has('mac'), has('web'),
           cell((y) => enWord(y.reauth)), cell((y) => num(y.reauthSec)), cell((y) => ({ v: camelWords(y.state || '') || '—' })), cell((y) => ({ v: y.timeRange ? y.timeRange + (y.timeRangeActive ? ', active' : ', inactive') : '' })),
+          cell((y) => enWord(!!y.credential)), cell((y) => ({ v: y.credential || '', mono: true })),
           cell((y) => num(y.maxLogins, 'Infinite')), cell((y) => num(y.silenceSec, 'Infinite')), cell((y) => num(y.maxHosts, 'Infinite')), cell((y) => num(y.quietSec)), cell((y) => num(y.txSec)), cell((y) => num(y.maxReq)), cell((y) => num(y.suppSec)), cell((y) => num(y.serverSec))];
       }
     }
@@ -23586,10 +24522,12 @@
     // Opens the same form from the row and from the Edit button.
     const open = (x) => openPortDetail(s, x.detail, { focus: view.focus || view.key });
     mountInto(body, s, p, 'ep:' + view.key, [view.lags === 'only' ? 'LAG' : (view.lags ? 'Interface' : 'Port')].concat(spec.cols, s.target ? [''] : []), list.map((x) => ({
-      key: 'p:' + x.ifx,
+      key: 'p:' + x.ifx, vlans: portVlansOf(x),
       cells: [{ v: x.name, click: { open: () => open(x) } }].concat(epCells(s, view.key, x),
         s.target ? [{ cellNode: actGroup([actBtn('Edit', () => open(x), '', 'Edit ' + x.name)]), sig: 'e' }] : [])
     })), {
+      // The switch's Port to VLAN page: the ports in one VLAN.
+      filter: view.key === 'vlans' ? [{ label: 'VLAN ID', kind: 'select', of: (r) => r.vlans, options: (h.vlans || []).map((v) => String(v.index)) }] : null,
       groups: spec.groups ? [['', 1]].concat(spec.groups, s.target ? [['', 1]] : []) : null,
       editMany: (keys) => {
         const by = new Map(from(epPorts(s)).map((x) => ['p:' + x.ifx, x]));
@@ -23658,7 +24596,7 @@
     { id: 'linkTrap', label: 'Link Status SNMP Traps', opts: [['1', 'Enable'], ['2', 'Disable']] },
     { id: 'range', label: 'Time Range Name', ranges: true },
     { id: 'autoneg', label: 'Auto Negotiation', opts: [['1', 'Enable'], ['2', 'Disable']] },
-    { id: 'speed', label: 'Administrative Port Speed', opts: [['100', '100M'], ['1000', '1000M'], ['2500', '2.5G'], ['5000', '5G'], ['10', '10G']], live: 'Operational Port Speed' },
+    { id: 'speed', label: 'Administrative Port Speed', opts: [['10m', '10M'], ['100', '100M'], ['1000', '1000M'], ['2500', '2.5G'], ['5000', '5G'], ['10', '10G']], live: 'Operational Port Speed' },
     { id: 'duplex', label: 'Administrative Duplex Mode', opts: [['2', 'Half'], ['3', 'Full']] },
     { id: 'msPref', label: 'Preference Mode', opts: [['2', 'Slave'], ['1', 'Master']] },
     { id: 'backPressure', label: 'Back Pressure', opts: [['1', 'Enable'], ['2', 'Disable']] },
@@ -23710,7 +24648,11 @@
       fetchIfSettings(s, one.ifx).then((st) => {
         for (const k of PORT_EDIT_IF.concat(PORT_EDIT_LINK)) {
           const f = PORT_EDIT_FIELDS.find((x) => x.id === k);
-          const hit = f.opts.find(([v]) => Number(v) === st[k]);
+          // 10 is 10M on a gigabit port and 10G on a faster one.
+          const ten = k === 'speed' && tenIsMegabits(st.speeds, one.name);
+          const hit = f.opts.find(([v]) => (st[k] === 10 && k === 'speed' ? v === (ten ? '10m' : '10') : Number(v) === st[k]));
+          // Offer only the speeds this port runs at.
+          if (k === 'speed' && st.speeds) for (const o of Array.from(ctl.speed.options || [])) if (o.value && !(o.value === '10m' ? ten : st.speeds.has(Number(o.value)) && !(ten && o.value === '10'))) o.remove();
           if (hit && ctl[k].options && ctl[k].options[0]) ctl[k].options[0].textContent = 'Leave as it is: ' + hit[1];
         }
         if (st.autoneg === 1 && !ctl.autoneg.value) { ctl.speed.disabled = true; ctl.duplex.disabled = true; }
@@ -23736,11 +24678,15 @@
         let bad;
         if (want.alias != null && (bad = await step('description', snmpSetResult(s, { oid: IFSET.alias.oid + '.' + x.ifx, type: 'OctetString', value: want.alias })))) return bad;
         if (want.admin && (bad = await step('status', apiPost('/api/port/admin', { target: s.target, ifIndex: x.ifx, action: want.admin })))) return bad;
+        if (want.speed === '10m' || want.speed === '10') {
+          const ten = tenIsMegabits((await fetchIfSettings(s, x.ifx, ['caps'])).speeds, x.name);
+          if (ten !== (want.speed === '10m')) return { ok: false, error: 'does not run at ' + (ten ? '10G' : '10M') };
+        }
         // Auto negotiation first: it decides whether a speed and duplex hold.
         for (const k of PORT_EDIT_IF) {
           if (!want[k]) continue;
           const label = PORT_EDIT_FIELDS.find((f) => f.id === k).label.toLowerCase();
-          if ((bad = await step(label, snmpSetResult(s, { oid: IFSET[k].oid + '.' + x.ifx, type: 'Integer', value: Number(want[k]) })))) return bad;
+          if ((bad = await step(label, snmpSetResult(s, { oid: IFSET[k].oid + '.' + x.ifx, type: 'Integer', value: parseInt(want[k], 10) })))) return bad;
         }
         for (const k of PORT_EDIT_LINK) {
           if (!want[k]) continue;
@@ -23861,8 +24807,11 @@
     { id: 'quietSec', label: 'Quiet period', min: 10, max: 65535, hint: 'sec (Range: 10 - 65535, Default: 60)' },
     { id: 'txSec', label: 'Resending EAP', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' },
     { id: 'maxReq', label: 'Max EAP requests', min: 1, max: 10, hint: '(Range: 1 - 10, Default: 2)' },
+    { id: 'eapRetries', label: 'EAP max retries', min: 1, max: 10, hint: '(Range: 1 - 10, Default: 2)' },
+    { id: 'eapTimeoutSec', label: 'EAP timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' },
     { id: 'suppSec', label: 'Supplicant timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' },
-    { id: 'serverSec', label: 'Server timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' }
+    { id: 'serverSec', label: 'Server timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 30)' },
+    { id: 'heldSec', label: 'Supplicant held timeout', min: 1, max: 65535, hint: 'sec (Range: 1 - 65535, Default: 60)' }
   ];
   const LLDP_MGMT_OPTS = [{ label: LLDP_MGMT_WORDS.auto, value: 'auto' }, { label: LLDP_MGMT_WORDS.none, value: 'none' }];
   // The picked 802.1X port settings as /api/ports/dot1x takes them.
@@ -24082,14 +25031,14 @@
       // The switch's Status and Statistics readings, each a page of its own
       // with the switch's name for it (45-statistics.js).
       { title: 'Statistics', kids: [['portutil', 'Port Utilization'], ['ifstats', 'Interface'], ['etherlike', 'Etherlike'], ['gvrpstats', 'GVRP'],
-        ['eapstats', '802.1x EAP'], ['rmonstats', 'RMON Statistics'], ['sflowstats', 'sFlow Statistics'], ['bufstats', 'Buffer Statistics'], ['qosstats', 'QoS Statistics']] }] },
+        ['eapstats', '802.1x EAP'], ['aclstats', 'ACL'], ['optical', 'Optical Module Status'], ['rmonstats', 'RMON Statistics'], ['sflowstats', 'sFlow Statistics'], ['bufstats', 'Buffer Statistics'], ['qosstats', 'QoS Statistics'], ['poestats', 'PoE Statistics'], ['healthpower', 'Health and Power']] }] },
     { group: 'Configure', items: [
       { title: 'Administration', kids: [['sysset', 'System Settings'], ['console', 'Console Settings'], ['stack', 'Stack Management'], ['bluetooth', 'Bluetooth Settings'], ['users', 'User Accounts'], ['idle', 'Idle Session Timeout'],
         { title: 'Time Settings', kids: [['system', 'System Time'], ['sntpuni', 'SNTP Unicast'], ['sntpmulti', 'SNTP Multicast/Anycast'], ['sntpauth', 'SNTP Authentication'], ['timerange', 'Time Range'], ['recurring', 'Recurring Range']] },
         { title: 'System Log', kids: [['logset', 'Log Settings'], ['logsrv', 'Remote Log Servers']] },
         ['cbd', 'Cisco Business Dashboard Settings'],
-        { title: 'PNP', kids: [['pnp', 'PNP Settings']] },
-        ['bonjour', 'Discovery - Bonjour'],
+        { title: 'PNP', kids: [['pnp', 'PNP Settings'], ['pnpsession', 'PNP Session']] },
+        ['hwres', 'Hardware Resources'], ['bonjour', 'Discovery - Bonjour'],
         { title: 'Discovery - LLDP', kids: [['neighbors', 'Properties'], ['lldpport', 'Port Settings'], ['lldpmed', 'LLDP MED Network Policy'], ['lldpmedport', 'LLDP MED Port Settings'], ['lldpstatus', 'LLDP Port Status'], ['lldplocal', 'LLDP Local Information'], ['lldpnbr', 'LLDP Neighbor Information'], ['lldpstats', 'LLDP Statistics'], ['lldpovl', 'LLDP Overloading']] },
         { title: 'Discovery - CDP', kids: [['cdp', 'Properties'], ['cdpif', 'Interface Settings'], ['cdplocal', 'CDP Local Information'], ['cdpnbr', 'CDP Neighbor Information'], ['cdpstats', 'CDP Statistics']] }] },
       { title: 'Port Management', kids: [['ports', 'Port Settings'], ['errrec', 'Error Recovery Settings'], ['loopback', 'Loopback Detection Settings'],
@@ -24170,7 +25119,7 @@
       { title: 'SNMP', kids: [['snmpengine', 'Engine ID'], ['snmpviews', 'Views'], ['snmpgroups', 'Groups'], ['snmpusers', 'Users'], ['snmp', 'Communities'], ['snmptraps', 'Trap Settings'], ['snmpnotify', 'Notification Recipients SNMPv1,2'], ['snmpnotify3', 'Notification Recipients SNMPv3'], ['snmpfilter', 'Notification Filter']] }] },
     { group: 'Maintain', items: [
       { title: 'Configuration', kids: [['config', 'Unsaved changes'], ['cfghist', 'Versions'], ['cfgdl', 'Backup and tech-support']] },
-      { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
+      { title: 'File Management', kids: [['firmware', 'Firmware Operations'], ['fileops', 'File Operations'], ['flash', 'File Directory'], ['autoupd', 'DHCP Auto Update']] },
       { key: 'reboot', title: 'Reboot' },
       { title: 'Diagnostics', kids: [
         { title: 'SPAN & RSPAN', kids: [['rspanvlan', 'RSPAN VLAN'], ['mirror', 'Session Destinations'], ['mirrorsrc', 'Session Sources']] },
@@ -24193,16 +25142,21 @@
     etherlike: { title: 'Etherlike' },
     gvrpstats: { title: 'GVRP' },
     eapstats: { title: '802.1x EAP' },
+    aclstats: { title: 'ACL' },
+    optical: { title: 'Optical Module Status' },
     rmonstats: { title: 'RMON Statistics' },
     sflowstats: { title: 'sFlow Statistics' },
     bufstats: { title: 'Buffer Statistics' },
     qosstats: { title: 'QoS Statistics' },
+    healthpower: { title: 'Health and Power' },
+    poestats: { title: 'PoE Statistics' },
     sysset: { title: 'System Settings' },
     console: { title: 'Console Settings' },
     stack: { title: 'Stack Management' },
     bluetooth: { title: 'Bluetooth Settings' },
     cbd: { title: 'Cisco Business Dashboard Settings' },
     bonjour: { title: 'Discovery - Bonjour' },
+    hwres: { title: 'Hardware Resources' },
     users: { title: 'User Accounts' },
     idle: { title: 'Idle Session Timeout' },
     system: { title: 'System Time' },
@@ -24456,9 +25410,11 @@
     cfghist: { title: 'Versions' },
     cfgdl: { title: 'Backup and tech-support' },
     firmware: { title: 'Firmware Operations' },
+    fileops: { title: 'File Operations' },
     flash: { title: 'File Directory' },
     autoupd: { title: 'DHCP Auto Update' },
     pnp: { title: 'PNP Settings' },
+    pnpsession: { title: 'PNP Session' },
     reboot: { title: 'Reboot' },
     capture: { title: 'Onboard Packet Capture' },
     mirror: { title: 'Session Destinations' },
@@ -24699,8 +25655,6 @@
     const h = s.health;
     if (!h) return [];
     const sm = h.summary || {};
-    const sc = (k) => (h.scalars && h.scalars[k] ? h.scalars[k] : null);
-    const num = (k) => { const c = sc(k); const n = c ? Number(c.value) : NaN; return Number.isFinite(n) ? n : null; };
     // Only pages that watch something keep a strip. A settings page shows
     // each setting in its card, so a strip there only said it twice (and
     // could disagree with the card under it); the unsaved state and the
@@ -24716,10 +25670,6 @@
         const v = (s.cfgHist && s.cfgHist.versions) || null;
         return [['Versions kept', v ? String(v.length) : null, 'A version is kept when the configuration changes'],
           ['Newest', v && v.length ? dateTimeOf(v[0].at) : null, null]];
-      }
-      case 'flash': {
-        const free = num('rlFileFreeSizeOfFlash'), total = num('rlFileTotalSizeOfFlash');
-        return [['Flash free', sm.flashFreePct != null ? Math.round(sm.flashFreePct) + '%' : null, total ? fmtBytes(free) + ' of ' + fmtBytes(total) : null]];
       }
     }
     return [];
@@ -24797,6 +25747,7 @@
       case 'backup': paintBackup(s, body, p); return true;
       case 'ping': paintPing(s, body, p); return true;
       case 'swping': paintSwitchPing(s, body, p); return true;
+      case 'fileops': paintFileOps(s, body, p); return true;
       case 'traceroute': paintTraceroute(s, body, p); return true;
     }
     return false;
@@ -25353,6 +26304,11 @@
     activity: 'syslog log logging traps',
     logset: 'syslog logging severity',
     logsrv: 'syslog collector',
+    hwres: 'tcam policy based routes pbr vlan mapping limit hardware routing',
+    healthpower: 'dying gasp power savings redundant fan temperature energy',
+    aclstats: 'access list packets denied trapped deny drops',
+    optical: 'sfp fiber fibre transceiver ddm light',
+    poestats: 'poe watts consumption overload denied absent invalid signature',
     ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters link flap prevention',
     lag: 'port channel port-channel etherchannel lacp bundle',
     lacp: 'lacp system priority port priority timeout link aggregation',
@@ -25417,7 +26373,8 @@
     config: 'write memory copy running-config startup-config diff',
     cfghist: 'rollback history backups',
     cfgdl: 'export',
-    firmware: 'upgrade update image software',
+    firmware: 'upgrade update image software backup swap tftp scp usb',
+    fileops: 'copy backup restore update duplicate running startup configuration logging language dashboard file tftp scp usb flash',
     reboot: 'restart reload factory reset defaults erase wipe clear startup',
     mirror: 'mirror mirroring monitor session span destination',
     lldpovl: 'lldp overload overloaded tlv frame size',
@@ -25481,10 +26438,10 @@
       ['RADIUS', 'radius'], ['TACACS+', 'tacacs'], ['802.1X', 'dot1x'], ['PortFast', 'stpif'], ['BPDU guard', 'stpif'], ['Static routes', 'ipv4routes'], ['Routing table', 'ipv4fwd'], ['IPv6 routes', 'ipv6routes'], ['IPv6 addresses', 'ipv6addr'], ['ISATAP', 'v6tunnel'], ['DHCPv6 relay', 'v6relayg'], ['Neighbor discovery', 'v6nbr'], ['Default gateway', 'ipv4'],
       ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'macstatic'], ['Storm control', 'storm'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mld'], ['Phone makers (OUI)', 'voiceoui'], ['Trusted ports', 'dhcptrust'], ['ARP inspection', 'arpinsp'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'ipsg'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dossynp'], ['Martian addresses', 'dosmartian'], ['RA guard', 'fhsra'], ['DHCPv6 guard', 'fhsdhcp'], ['ND inspection', 'fhsnd'], ['Neighbor binding', 'fhsnb'], ['IPv6 source guard', 'fhssg'],
-      ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Reboot later', 'reboot'], ['Restore to factory defaults', 'reboot', 'factory reset wipe erase'], ['Clear startup configuration', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'rmonhist'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
+      ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Scheduled reboot', 'reboot', 'reboot later date time'], ['USB drive', 'flash', 'usb stick files'], ['Restore to factory defaults', 'reboot', 'factory reset wipe erase'], ['Clear startup configuration', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'rmonhist'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
       ['SNMP sign-in', 'connection'], ['Read everything now', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
       ['Logging levels', 'logset'], ['Log buffer', 'logset'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
-      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'home'], ['SFP light levels', 'home'], ['Transceiver temperature', 'home'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
+      ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'optical'], ['SFP light levels', 'optical'], ['Transceiver temperature', 'optical'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poeset'], ['LLDP-MED network policies', 'lldpmed'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'idle'],
       ['SSH keys', 'ssh'], ['SSH host keys', 'sshsrvauth'], ['Public key sign-in', 'ssh'], ['Traceroute', 'traceroute'], ['Crash history', 'activity']];
     for (const [t, pg, words] of extra) {
@@ -25795,7 +26752,7 @@
         { v: r.vlan ? vlanLabel(s, cellValue(r.vlan)) : cellValue(r.iface, '—') },
         { v: r.port ? cellValue(r.port) : '—' },
         { v: ARP_TYPE_WORDS[type] || cellValue(r.ipNetToMediaType, '—') }] };
-    }), { pageSize: 50 });
+    }), { pageSize: 50, filter: [{ label: 'Interface', kind: 'select', col: 'VLAN' }] });
   }
 
   // ---------- Ping from the switch ----------
@@ -25832,14 +26789,18 @@
    * The fields the switch's Ping and Traceroute pages share: Host Definition,
    * IP Version, Source IP, the link local interface and the address or name.
    * was: what was sent last time; linkLocal: the page takes a link-local
-   * address (Ping's does, Traceroute's does not). Returns { rows, payload(), box }.
+   * address (Ping's does, Traceroute's does not). opts.server: the fields of a
+   * copy's TFTP or SCP server, which has no Source IP. Returns { rows,
+   * payload(), box, reset() }.
    */
-  function diagHost(s, was, targetTitle, linkLocal) {
+  function diagHost(s, was, targetTitle, linkLocal, opts) {
     was = was || {};
-    const by = choicePick([{ label: 'By IP address', value: 'address' }, { label: 'By name', value: 'name' }], was.by || 'address', 'Host definition');
+    const server = !!(opts && opts.server);
+    const definition = server ? 'Server definition' : 'Host definition', typeTitle = server ? 'IPv6 address type' : 'Destination IPv6 address type';
+    const by = choicePick([{ label: 'By IP address', value: 'address' }, { label: 'By name', value: 'name' }], was.by || 'address', definition);
     const ver = choicePick([{ label: 'Version 6', value: '6' }, { label: 'Version 4', value: '4' }], String(was.version || 4), 'IP version');
     const src = selectInput([{ label: 'Auto', value: '' }], ''); src.setAttribute('aria-label', 'Source IP');
-    const type = choicePick([{ label: 'Link Local', value: 'll' }, { label: 'Global', value: 'global' }], was.ifIndex ? 'll' : 'global', 'Destination IPv6 address type');
+    const type = choicePick([{ label: 'Link Local', value: 'll' }, { label: 'Global', value: 'global' }], was.ifIndex ? 'll' : 'global', typeTitle);
     const ll = selectInput([], ''); ll.setAttribute('aria-label', 'Link local interface');
     const box = textInput(was.address || ''); box.maxLength = 158; box.size = 32; box.setAttribute('aria-label', targetTitle);
     const put = (n, desc, title) => { const c = el('span', 'set-ctl'); c.appendChild(n); return settingRow('d:' + title, title, desc, { cellNode: c, sig: 'keep' }); };
@@ -25867,8 +26828,9 @@
     const row = (title, node, desc) => put(node, desc || '', title);
     return {
       box,
-      rows: [row('Host definition', by.node), row('IP version', ver.node), row('Source IP', src, 'The address it is sent from. Auto lets the switch pick.'),
-        linkLocal && row('Destination IPv6 address type', type.node), linkLocal && row('Link local interface', ll), row(targetTitle, box, linkLocal ? 'With a source picked, a name is looked up by the computer this app runs on.' : 'A name is looked up by the computer this app runs on.')].filter(Boolean),
+      reset: () => { by.set('address'); ver.set('4'); type.set('global'); box.value = ''; moved(); },
+      rows: [row(definition, by.node), row('IP version', ver.node), !server && row('Source IP', src, 'The address it is sent from. Auto lets the switch pick.'),
+        linkLocal && row(typeTitle, type.node), linkLocal && row('Link local interface', ll), row(targetTitle, box, linkLocal && !server ? 'With a source picked, a name is looked up by the computer this app runs on.' : 'A name is looked up by the computer this app runs on.')].filter(Boolean),
       payload: () => {
         const six = ver.value() === '6', b = { address: box.value.trim(), by: by.value(), version: Number(ver.value()) };
         if (src.value) b.source = src.value;
@@ -26823,7 +27785,8 @@
     if (s._ktReconcile && p._ntShape !== shape) { s._ktStructural = true; return; }
     p._ntShape = shape;
     if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', empty)); return; }
-    if (lead && !s._ktReconcile) body.appendChild(el('div', 'card-sub', lead));
+    if (lead && !s._ktReconcile) p._ntLead = body.appendChild(el('div', 'card-sub', lead));
+    else if (lead && p._ntLead.textContent !== lead) p._ntLead.textContent = lead;   // Port Utilization's names the time between reads
     if (reset && s.target && !s._ktReconcile) body.appendChild(subHead('Counters', '', [reset()]).node);
     mount();
   }
@@ -26850,6 +27813,7 @@
   // dropped since the switch started. A port that dropped is listed first.
   function paintQueueDropsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'watch', 'queue drops');
     if (!d) return;
     const rows = (d.queues || []).map((r) => {
@@ -26889,6 +27853,7 @@
 
   function paintStormDropsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'watch', 'storm control drops');
     if (!d) return;
     const rows = (d.storm || []).filter((r) => r.droppedBytes > 0 || r.lastDrop).sort(byIfIndex);
@@ -27042,26 +28007,6 @@
         cells: [{ v: ROUTE_TYPE_WORDS[r.type] || sentenceCase(r.type || '') }, useCell(r.inUse, r.max), useCell(r.inUseHw, r.maxHw)]
       })));
     }
-  }
-
-  // ---- Access list denies ----
-
-  // From the Drops reader (rlQosDenyAceStatisticsTable): packets a deny
-  // rule of an access list dropped, per port, since the switch started or
-  // the counters were last cleared. Only ports that denied something.
-  function paintAclDeniesPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const d = readerReady(s, body, p, 'watch', 'access list denies');
-    if (!d) return;
-    const a = d.aclDenies;
-    const rows = ((a && a.ports) || []).filter((r) => r.denied > 0).sort(byIfIndex);
-    const other = a && a.other ? ' ' + grouped(a.other) + ' more were denied on no particular port.' : '';
-    noteOrTable(s, body, p, rows, !a ? 'The switch does not report access list denies.' : 'No access list rule has denied a packet since the switch started.' + other,
-      'Packets a deny rule dropped on each port, since the switch started.' + other,
-      () => mountInto(body, s, p, 'watch:acldeny', ['Port', 'Denied'], rows.map((r) => ({
-        key: 'ad:' + r.ifIndex,
-        cells: [{ v: portNameOf(s, r.ifIndex) }, { pill: 'warn', v: grouped(r.denied) }]
-      }))), () => resetBtn(s, 'watch', { what: 'aclDenies', ifIndex: 0 }, 'access list denies'));
   }
 
   // =================================================================
@@ -28768,7 +29713,7 @@
             actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/policy/vlans', { feature: a.feature, name: a.name, vlans: '' }, 'Delete'),
               'danger', 'Detach this policy from every VLAN', { confirmText: 'Tap again to detach' })]),
           sig: 'av:' + vlanRangeText(a.vlans) }]
-      })));
+      })), { filter: [{ label: 'Policy Type', kind: 'select' }] });
       return;
     }
     mountInto(body, s, p, 'fhs:attport', ['Interface', 'Policy Type', 'Policy Name', 'VLAN List', ''], rows.map((a) => ({
@@ -28781,7 +29726,7 @@
           actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/port-policy/remove', { feature: a.feature, ifIndex: a.ifIndex, name: a.policy }, 'Delete'),
             'danger', 'Detach this policy from the port', { confirmText: 'Tap again to detach' })]),
         sig: 'ap:' + (a.allVlans ? 'all' : vlanRangeText(a.vlans)) }]
-    })));
+    })), { filter: [{ label: 'Policy Type', kind: 'select' }] });
   }
 
   // ---- Neighbor binding and prefix tables ----
@@ -28815,7 +29760,7 @@
           { cellNode: actGroup([b.origin === 'static' && actBtn('Edit', () => openFhsBinding(s, b), null, 'Change this binding'),
             actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/binding/remove', { vlan: b.vlan, address: b.address }, 'Delete'), 'danger', 'Delete this binding')].filter(Boolean)),
           sig: JSON.stringify([b.ifIndex, b.mac, b.origin]) }]
-      })));
+      })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'Interface Name', kind: 'select' }, { label: 'MAC Address', kind: 'mac' }] });
     } else if (!s._ktReconcile) {
       body.appendChild(el('div', 'card-sub', nbOn ? 'No bindings yet: the switch adds one when it sees an IPv6 host on a VLAN with neighbor binding on.'
         : 'Turn on neighbor binding for a VLAN on Neighbor Binding Settings, and the switch lists the IPv6 hosts it sees there.'));
@@ -28872,12 +29817,13 @@
         { cellNode: actGroup([x.origin === 'static' && actBtn('Edit', () => openFhsPrefix(s, x), null, 'Change this prefix'),
           actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/prefix/remove', { vlan: x.vlan, prefix: x.prefix, length: x.length }, 'Delete'), 'danger', 'Delete this prefix')].filter(Boolean)),
         sig: JSON.stringify([x.autoconfig, x.origin]) }]
-    })));
+    })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }] });
   }
 
   // ---- FHS Statistics ----
 
   function paintFhsStatsPanel(s, body, p) {
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'fhs', 'the IPv6 first hop security counters');
     if (!d) return;
     if (d.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch does not answer for IPv6 first hop security.')); return; }
@@ -29213,7 +30159,7 @@
             'Delete the recurring range'), 'danger', 'Delete this recurring range')]), sig: 'rr:' + x.key }] });
       }
     }
-    mountInto(body, s, p, 'recurring:list', ['Time Range Name', 'Recurring Starting Time', 'Recurring Ending Time', ''], rows);
+    mountInto(body, s, p, 'recurring:list', ['Time Range Name', 'Recurring Starting Time', 'Recurring Ending Time', ''], rows, { filter: [{ label: 'Time Range Name', kind: 'select' }] });
     if (!s._ktReconcile) { p._rrNone = el('div', 'card-sub', 'No recurring range yet. Without one, a time range holds all day from its start to its end.'); body.appendChild(p._rrNone); }
     if (p._rrNone) p._rrNone.hidden = rows.length > 0;
   }
@@ -29373,6 +30319,143 @@
   }
 
   // =================================================================
+  // 45-hardware.js: Administration > Hardware Resources and Watch >
+  // Statistics > Health and Power, as the switch's own pages have them.
+  // Drawn from one server-side reader (SERVER_PANELS `hardware`,
+  // reads/hardware.go).
+  // =================================================================
+
+  // s._hw = { data, ... }
+  // data = { limits: { ipv4Policy, ipv6Policy, vlanMapping: { now, afterRestart } },
+  //   routing: 'active' | 'recovering' | 'suspended' | null,
+  //   dyingGasp: { syslog, snmp, primary } | null,
+  //   power: { nowMw, maxMw, greenWh, greenYearWh, poeNowW, poeWh, poeYearWh },
+  //   units: [{ unit, fan, redundantFan, sensor, temperatureC }] }
+
+  const hwWrite = (s, btn, url, payload, failLabel, onApplied) => panelWrite('hardware', btn, s, url, payload, failLabel, onApplied);
+
+  /** A button that opens another page of this switch. */
+  function openPageBtn(s, key) {
+    const b = el('button', 'link-btn', 'Open ' + pageName(key)); b.type = 'button';
+    b.addEventListener('click', () => showPage(s, key));
+    return b;
+  }
+
+  /** A line about the room for VLAN mapping, with the way to the page that sets it. */
+  function hardwareRoomNote(s, cls, text) {
+    const n = el('div', cls, text + ' ');
+    n.appendChild(openPageBtn(s, 'hwres'));
+    return n;
+  }
+
+  // ---- Hardware Resources ----
+
+  // [the route's field, the switch's name for it, what it does, most, default]
+  const HW_LIMITS = [
+    ['ipv4Policy', 'Maximum IPv4 Policy Based Routes', 'Room kept for IPv4 policy based routes.', 32, 12],
+    ['ipv6Policy', 'Maximum IPv6 Policy Based Routes', 'Room kept for IPv6 policy based routes.', 32, 12],
+    ['vlanMapping', 'Maximum VLAN Mapping Entries', 'Room kept for VLAN mapping. VLAN Mapping and Protocol Handling need some.', 228, 0]
+  ];
+  const HW_ROUTING_WORDS = { active: 'Active', recovering: 'Recovering', suspended: 'Suspended' };
+
+  function paintHardwareResourcesPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'hardware', 'the hardware resources');
+    if (!d) return;
+    const waits = HW_LIMITS.some(([k]) => { const x = d.limits[k]; return x.now != null && x.afterRestart != null && x.now !== x.afterRestart; });
+    if (gateMoved(s, p, 'hwres', [waits])) return;
+    mountSettings(body, s, p, 'hwres:rows', HW_LIMITS.map(([k, title, desc, max, dflt]) => {
+      const x = d.limits[k];
+      const moved = x.now != null && x.now !== x.afterRestart;
+      return settingRow(k, title, desc + (moved ? ' ' + x.now + ' until the switch restarts, then ' + x.afterRestart + '.' : ''),
+        x.afterRestart == null ? { v: 'Not reported' } : {
+          cellNode: numberSet(x.afterRestart, 0, max, (n, btn) => hwWrite(s, btn, '/api/hardware/limits', { [k]: n }, 'Set ' + title), title, { dflt, useDefault: true }),
+          sig: k + ':' + x.afterRestart });
+    }).concat([
+      settingRow('routing', 'Hardware Based Routing', 'Whether the switch routes in hardware. It is suspended when the routes no longer fit.',
+        d.routing == null ? { v: 'Not reported' } : { pill: d.routing === 'active' ? 'good' : 'warn', v: HW_ROUTING_WORDS[d.routing] || d.routing })
+    ]));
+    if (!s._ktReconcile) {
+      const foot = el('div', 'card-sub set-foot', waits
+        ? 'The switch forgets the new numbers if it is only saved and rebooted. This button saves them with the rest of the configuration and restarts the switch. '
+        : 'New numbers count once the switch restarts. A button to save them and restart comes up here after Apply. ');
+      if (waits) {
+        const go = el('button', 'btn head-btn btn-danger', 'Save and Restart');
+        go.type = 'button';
+        withConfirm(go, (e) => rebootAction(e.currentTarget, s, { seconds: 0 }, '/api/hardware/limits/restart'),
+          { danger: true, explain: 'Everything through ' + switchLabel(s) + ' stops for two to three minutes.' });
+        foot.appendChild(go);
+      }
+      body.appendChild(foot);
+    }
+  }
+
+  // ---- Health and Power ----
+
+  const HP_FAN_WORDS = { normal: 'OK', warning: 'Warning', critical: 'Critical', shutdown: 'Shut down', notFunctioning: 'Failed', backingUp: 'Backing up', readingFailed: 'No reading' };
+  const HP_SPARE_WORDS = { ready: 'Ready', active: 'Active', failure: 'Failed', notPresent: 'Not present' };
+  const HP_SENSOR_WORDS = { ok: 'OK', warning: 'Warning', critical: 'Critical', unavailable: 'Unavailable', nonoperational: 'Not working' };
+  const HP_GOOD = ['normal', 'ready', 'active', 'ok', 'backingUp'];
+  const hpCell = (words, v) => (v == null ? { v: 'N/A' } : { pill: HP_GOOD.includes(v) ? 'good' : (v === 'warning' ? 'warn' : (v === 'notPresent' || v === 'unavailable' ? 'idle' : 'crit')), v: words[v] || v });
+  const hpWh = (n) => (n == null ? 'Not reported' : grouped(n) + ' Wh');
+
+  function paintHealthPowerPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'hardware', 'health and power');
+    if (!d) return;
+    const w = d.power || {}, units = d.units || [], g = d.dyingGasp;
+    if (gateMoved(s, p, 'healthpower', [units.length > 0, !!g])) return;
+    const sub = (title, note) => { if (!s._ktReconcile) body.appendChild(subHead(title, note).node); };
+    sub('Power Savings', 'Projections are based on what was saved during the last week.');
+    const saved = w.nowMw != null && w.maxMw ? Math.max(0, w.maxMw - w.nowMw) : null;
+    const year = (n) => (n == null ? 'N/A' : grouped(n) + ' Wh');
+    mountSettings(body, s, p, 'hp:power', [
+      settingRow('gnow', 'Current Green Ethernet and Port Power Savings', 'What the ports save now, out of the most they could use.',
+        { v: saved == null ? 'Not reported' : Math.floor(saved * 100 / w.maxMw) + '% (' + watts(saved) + ' of ' + watts(w.maxMw) + ')' }),
+      settingRow('gsum', 'Cumulative Green Ethernet and Port Power Savings', 'Saved so far.', { v: hpWh(w.greenWh) }),
+      settingRow('gyear', 'Projected Annual Green Ethernet and Port Power Savings', 'N/A until the switch has a week of savings to go on.', { v: year(w.greenYearWh) }),
+      settingRow('pnow', 'Current PoE Power Savings', 'What time ranges on PoE save now.', { v: w.poeNowW == null ? 'Not reported' : grouped(w.poeNowW) + ' W' }),
+      settingRow('psum', 'Cumulative PoE Power Savings', 'Saved so far.', { v: hpWh(w.poeWh) }),
+      settingRow('pyear', 'Projected Annual PoE Power Savings', 'N/A until the switch has a week of savings to go on.', { v: year(w.poeYearWh) })
+    ]);
+    if (!s._ktReconcile) {
+      const foot = el('div', 'card-sub set-foot', 'A time range that turns ports or PoE off out of hours saves more. ');
+      foot.appendChild(openPageBtn(s, 'timerange'));
+      body.appendChild(foot);
+    }
+    if (units.length) {
+      sub('Health Table', '');
+      mountInto(body, s, p, 'hp:units', ['Unit No.', 'Fan Status', 'Redundant Fan Status', 'Sensor Status', 'Temperature'], units.map((u) => ({
+        key: 'u:' + u.unit,
+        cells: [{ v: String(u.unit) }, hpCell(HP_FAN_WORDS, u.fan), hpCell(HP_SPARE_WORDS, u.redundantFan), hpCell(HP_SENSOR_WORDS, u.sensor),
+          { v: u.temperatureC == null ? 'N/A' : u.temperatureC + ' \u00b0C' }]
+      })));
+    }
+    if (!g) return;
+    sub('Dying Gasp', 'A last message the switch sends as it loses power, to the log servers and SNMP recipients set on it.');
+    const sys = enableBox(g.syslog, 'Dying Gasp via Syslog'), snmp = enableBox(g.snmp, 'Dying Gasp via SNMP');
+    const first = choicePick([{ label: 'Syslog', value: 'syslog' }, { label: 'SNMP', value: 'snmp' }], g.primary, 'Primary Dying Gasp Method');
+    // Which goes first is a choice only while both are on, as on the switch.
+    const gate = () => {
+      const both = sys.on() && snmp.on();
+      if (!both && (sys.on() || snmp.on())) first.set(sys.on() ? 'syslog' : 'snmp');
+      for (const r of first.node.querySelectorAll('input')) r.disabled = !both;
+    };
+    sys.onChange(gate); snmp.onChange(gate);
+    stagedTogether([sys.node, snmp.node, first.node], {
+      value: () => ({ syslog: sys.on(), snmp: snmp.on(), primary: first.value() }),
+      send: (v, btn) => hwWrite(s, btn, '/api/hardware/dying-gasp', v, 'Set Dying Gasp'),
+      reset: () => { sys.set(g.syslog); snmp.set(g.snmp); first.set(g.primary); gate(); }
+    });
+    const sig = 'dg:' + JSON.stringify(g);
+    mountSettings(body, s, p, 'hp:gasp', [
+      settingRow('dgsys', 'Dying Gasp via Syslog', 'Send it to the remote log servers.', { cellNode: sys.node, sig }),
+      settingRow('dgsnmp', 'Dying Gasp via SNMP', 'Send it to the SNMP notification recipients.', { cellNode: snmp.node, sig }),
+      settingRow('dgfirst', 'Primary Dying Gasp Method', 'Which is sent first when both are on.', { cellNode: first.node, sig })
+    ]);
+  }
+
+  // =================================================================
   // 45-statistics.js: Watch > Statistics. The counters the switch's own
   // web page shows under Status and Statistics (Port Utilization,
   // Interface, Etherlike, GVRP, 802.1x EAP, RMON > Statistics, sFlow >
@@ -29385,8 +30468,9 @@
   // Keyed panels drawn from server-side readers (standard B1 family b2):
   // the counters from SERVER_PANELS.stats (go/internal/reads/stats.go),
   // read with every full collection because they move. Port Utilization
-  // is a health-data panel: health.Collect works it out from each port's
-  // byte counters between two full reads (s.health.portUtilization).
+  // is worked out from each port's byte counters between two reads: by
+  // health.Collect between full reads (s.health.portUtilization), or by the
+  // page between its own (currentUtil, 52-stats-refresh.js).
   // Buffer Statistics draws from the capture list (s._capture), the policer
   // cards also read the QoS mode (SERVER_PANELS.qos).
   //
@@ -29396,7 +30480,7 @@
   //   rmon: [{ ifIndex, octets, dropEvents, packets, ..., pkts64, ..., pkts1024up }],
   //   eap: { on, ports: [{ ifIndex, eapRx, ..., lastVersion, lastSource, ..., mkaNoCknTx }] },
   //   gvrp: { on, ports: [{ ifIndex, rx: {...}, tx: {...}, errors: {...} }] },
-  //   sflow: [{ ifIndex, samples, datagrams }],
+  //   sflow: [{ ifIndex, samples, datagrams }], poe: [...] (52-stats-pages.js), upTime,
   //   policers: { single: [{ ifIndex, policer, inProfile, outProfile }], aggregate: [{ policer, inProfile, outProfile }] } }
 
   // A counter as the switch's page shows it: the whole number, grouped.
@@ -29420,42 +30504,58 @@
    * A statistics page as the switch has it: an Interface picker and that
    * interface's counters under their headings, with "View All Interfaces
    * Statistics" for the same counters as tables, a row per interface.
-   * sections: [title, note, id, [[label, field]], pick, extra]; `extra`
-   * gives an interface's rows that are not counters ([label, value]).
+   * sections: [title, note, id, [[label, field]], pick, extra, cell]; `extra`
+   * gives an interface's rows that are not counters ([label, value]), `cell`
+   * draws a value that is not a count.
+   * opts: history (View Interface History Graph), graph (Graphic View: the
+   * counters as bars), total { row, label } (every interface together, first
+   * in the picker), clear { label, title, run(ifIndex) } (instead of Clear
+   * Interface Counters).
    */
-  function statSections(s, body, p, rows, sections, history) {
+  function statSections(s, body, p, rows, sections, opts) {
+    const { history, graph, total, clear: clr } = opts || {};
     const all = !!p._statAll;
-    if (!rows.some((r) => r.ifIndex === p._statIf)) p._statIf = rows[0].ifIndex;
+    const picks = total ? [total.row].concat(rows) : rows;
+    const nameOf = (r) => (total && r === total.row ? total.label : portNameOf(s, r.ifIndex));
+    if (!picks.some((r) => r.ifIndex === p._statIf)) p._statIf = picks[0].ifIndex;
+    const bars = graph && !all && !!p._statGraph;
     const again = () => repaintPanel(s, p.key);
     if (!s._ktReconcile) {
       const bar = el('div', 'stat-bar');
       if (!all) {
-        const sel = selectInput(rows.map((r) => ({ value: String(r.ifIndex), label: portNameOf(s, r.ifIndex) })), String(p._statIf));
+        const sel = selectInput(picks.map((r) => ({ value: String(r.ifIndex), label: nameOf(r) })), String(p._statIf));
         sel.setAttribute('aria-label', 'Interface');
         sel.addEventListener('change', () => { p._statIf = Number(sel.value); again(); });
         bar.appendChild(field('Interface', sel));
-        if (s.target) bar.appendChild(headBtn('Clear Interface Counters', (e) => runButtonAction(e.currentTarget, {
-          failLabel: 'Clear Interface Counters', run: () => clearPortCounters(s, p._statIf),
+        const wipe = clr || { label: 'Clear Interface Counters', title: 'Set this interface’s counters back to zero', run: (ifIndex) => clearPortCounters(s, ifIndex) };
+        if (s.target) bar.appendChild(headBtn(wipe.label, (e) => runButtonAction(e.currentTarget, {
+          failLabel: wipe.label, run: () => wipe.run(p._statIf),
           ok: (r) => r && r.ok !== false, error: (r) => (r && r.error) || 'the switch gave no reason', settle: () => panelLoad(s, 'stats')
-        }), 'Set this interface’s counters back to zero'));
+        }), wipe.title));
         if (history) bar.appendChild(headBtn('View Interface History Graph', () => openPortGraph(s, p._statIf)));
+        if (graph) bar.appendChild(headBtn(bars ? 'Table View' : 'Graphic View', () => { p._statGraph = !bars; again(); }));
       }
       bar.appendChild(headBtn(all ? 'View Interface Statistics' : 'View All Interfaces Statistics', () => { p._statAll = !all; again(); }));
       body.appendChild(bar);
     }
-    const one = rows.find((r) => r.ifIndex === p._statIf);
-    for (const [title, note, id, cols, pick, extra] of sections) {
+    const one = picks.find((r) => r.ifIndex === p._statIf);
+    for (const [title, note, id, cols, pick, extra, cell] of sections) {
+      const draw = cell || countCell;
       if (title && !s._ktReconcile) body.appendChild(subHead(title, note || '').node);
       const val = pick || ((r) => r);
+      if (bars) {
+        statBars(s, body, p, id, cols.filter(([, k]) => !graph.skip.includes(k)).map(([label, k]) => [label, val(one)[k]]));
+        continue;
+      }
       if (!all) {
-        mountSettings(body, s, p, id + ':one', cols.map(([label, k]) => settingRow(k, label, '', countCell(val(one)[k])))
+        mountSettings(body, s, p, id + ':one', cols.map(([label, k]) => settingRow(k, label, '', draw(val(one)[k])))
           .concat(extra ? extra(one).map(([label, v]) => settingRow('x:' + label, label, '', { v })) : []));
         continue;
       }
       const more = extra ? extra(rows[0]).map((x) => x[0]) : [];
       mountInto(body, s, p, id, ['Interface'].concat(cols.map((c) => c[0]), more), rows.map((r) => ({
         key: id + ':' + r.ifIndex,
-        cells: [ifCell(s, r.ifIndex, history)].concat(cols.map((c) => countCell(val(r)[c[1]])), extra ? extra(r).map(([, v]) => ({ v, mono: true })) : [])
+        cells: [ifCell(s, r.ifIndex, history)].concat(cols.map((c) => draw(val(r)[c[1]])), extra ? extra(r).map(([, v]) => ({ v, mono: true })) : [])
       })), { pageSize: 30 });
     }
   }
@@ -29469,20 +30569,21 @@
   // ---- Port Utilization ----
 
   function paintPortUtilPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const u = s.health && s.health.portUtilization;
+    if (!s._ktReconcile) { clear(body); if (s.target) { s._stats = s._stats || {}; panelEnsure(s, 'stats'); } }
+    refreshBar(s, body, p);
+    const u = currentUtil(s);
     const shape = !u ? 'wait' : 'ready';
     if (s._ktReconcile && p._puShape !== shape) { s._ktStructural = true; return; }
     p._puShape = shape;
     if (!u) {
-      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Port Utilization needs two full reads of the switch: it is worked out from the bytes each port moved between them. It shows after the next full read.'));
+      if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Port Utilization needs two reads of the switch: it is worked out from the bytes each port moved between them. It shows after the next full read, or after Refresh.'));
       return;
     }
     const rows = (u.ports || []).map((r) => Object.assign({ ifIndex: Number(r.index) }, r));
-    const mins = Math.max(1, Math.round((u.seconds || 0) / 60));
+    const span = u.seconds < 90 ? nOf(u.seconds, 'second') : nOf(Math.round(u.seconds / 60), 'minute');
     const pct = (v) => (v == null ? { v: '—' } : { v: (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + '%', mono: true, pill: v >= 80 ? 'warn' : undefined });
-    statCard(s, body, p, rows, 'No port with a link moved traffic between the last two full reads.',
-      'How much of each port’s speed it sent (Tx) and received (Rx), averaged over the ' + nOf(mins, 'minute') + ' between the last two full reads. A port that is down is not listed. Select an interface to open its Interface History Graph.',
+    statCard(s, body, p, rows, 'No port with a link moved traffic between the last two reads.',
+      'How much of each port’s speed it sent (Tx) and received (Rx), averaged over the ' + span + ' between the last two reads. A port that is down is not listed. Select an interface to open its Interface History Graph.',
       () => mountInto(body, s, p, 'stats:util', ['Interface', 'Tx Utilization', 'Rx Utilization'], rows.sort(byIfIndex).map((r) => ({
         key: 'pu:' + r.ifIndex,
         cells: [ifCell(s, r.ifIndex, true), pct(r.tx), pct(r.rx)]
@@ -29496,12 +30597,13 @@
 
   function paintIfStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the interface counters');
     if (!d) return;
     const rows = d.interfaces || [];
     statCard(s, body, p, rows, 'The switch reports no interface counters.',
       'What each port and port channel received and sent since the switch started or its counters were cleared.',
-      () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Receive Statistics', '', 'stats:ifrx', IF_RX], ['Transmit Statistics', '', 'stats:iftx', IF_TX]], true));
+      () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Receive Statistics', '', 'stats:ifrx', IF_RX], ['Transmit Statistics', '', 'stats:iftx', IF_TX]], { history: true }));
   }
 
   // ---- Etherlike ----
@@ -29512,6 +30614,7 @@
 
   function paintEtherlikePanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the Etherlike counters');
     if (!d) return;
     const rows = d.etherlike || [];
@@ -29528,6 +30631,7 @@
 
   function paintGvrpStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the GVRP counters');
     if (!d) return;
     const g = d.gvrp || {};
@@ -29551,6 +30655,7 @@
 
   function paintEapStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the 802.1x EAP counters');
     if (!d) return;
     const e = d.eap || {};
@@ -29572,19 +30677,21 @@
 
   function paintRmonStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the RMON statistics');
     if (!d) return;
     const rows = d.rmon || [];
     statCard(s, body, p, rows, 'The switch reports no RMON statistics.',
       'What RMON counted on each port: everything received, with errors and frame sizes. History, Events and Alarms are under Maintain, Diagnostics, RMON.',
       () => statSections(s, body, p, rows.slice().sort(byIfIndex), [['Packets and errors', '', 'stats:rmon', RMON_PKTS],
-        ['Frame sizes', 'Frames received and sent, by size.', 'stats:rmonsz', RMON_SIZES]]));
+        ['Frame sizes', 'Frames received and sent, by size.', 'stats:rmonsz', RMON_SIZES]], { graph: { skip: ['octets'] } }));
   }
 
   // ---- sFlow Statistics ----
 
   function paintSflowStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'stats', 'the sFlow statistics');
     if (!d) return;
     const rows = d.sflow || [];
@@ -29602,6 +30709,7 @@
   // page shows both in KB).
   function paintBufStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the capture buffers.')); return; }
     s._capture = s._capture || {};
     if (!s._ktReconcile) sideEnsure(s, s._capture, captureLoad);
@@ -30230,7 +31338,15 @@
             { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · MSTP instance ' + x.id, [mstpPortTab(s, x, r, name)], []), null, 'Change ' + name + ' in this instance')]),
               sig: 'mp:' + JSON.stringify([r.priority, r.adminCost]) }]
         };
-      }));
+      }), { editMany: (keys) => {
+      const rows = rowsOf(x.ports, keys, (r) => 'mp:' + x.id + ':' + r.port);
+      editSeveral(s, 'stpsettings', 'Edit MSTP Interface Settings, instance ' + x.id, 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), [
+        { id: 'priority', label: 'Interface Priority', opts: portPriorityOptions(), list: true },
+        { id: 'adminCost', label: 'Path Cost (0 = the switch’s own)', min: 0, max: 200000000, dflt: 0 }],
+      (want) => rows.map((r) => ({ r, priority: Number(want.priority == null ? (r.priority == null ? 128 : r.priority) : want.priority), adminCost: want.adminCost == null ? r.adminCost || 0 : want.adminCost }))
+        .filter((n) => n.priority !== (n.r.priority == null ? 128 : n.r.priority) || n.adminCost !== (n.r.adminCost || 0))
+        .map((n) => ['/api/stp/mstp/port', { instance: x.id, port: n.r.port, priority: n.priority, adminCost: n.adminCost }]));
+    } });
   }
 
   // =================================================================
@@ -30441,8 +31557,8 @@
     if (gateMoved(s, p, 'vmap', [m.max > 0, rows.length > 0])) return;
     if (s._ktReconcile) return;
     if (!(m.max > 0)) {
-      body.appendChild(el('div', 'empty-state', 'The switch has no hardware room for VLAN mapping: Maximum VLAN Mapping Entries is ' +
-        (m.max == null ? 'not reported' : m.max) + (m.maxAfterReset > 0 ? ' (' + m.maxAfterReset + ' after the next reboot)' : '') +
+      body.appendChild(hardwareRoomNote(s, 'empty-state', 'The switch has no hardware room for VLAN mapping: Maximum VLAN Mapping Entries is ' +
+        (m.max == null ? 'not reported' : m.max) + (m.maxAfterReset > 0 ? ' (' + m.maxAfterReset + ' after the next restart)' : '') +
         '. VLAN Mapping also cannot be on while IPv4 or IPv6 routing is.'));
       return;
     }
@@ -30450,7 +31566,7 @@
     mountInto(body, s, p, 'vmap:rows', ['Interface', 'Mapping Type', 'Source VLAN', 'Translated VLAN'], rows.map((r) => ({
       key: r.type + ':' + r.ifIndex + ':' + r.source,
       cells: [{ v: portNameOf(s, r.ifIndex) }, { v: r.type }, { v: String(r.source) }, { v: String(r.translated) }]
-    })));
+    })), { filter: [{ label: 'Mapping Type', kind: 'select' }] });
   }
 
   function paintProtocolHandling(s, body, p, d) {
@@ -30462,7 +31578,7 @@
           sig: 'cos:' + m.cos
         })
     ]);
-    if (!s._ktReconcile) body.appendChild(el('div', 'card-sub set-foot', 'Per-port protocol handling needs hardware room for VLAN mapping, which this switch has ' + (m.max > 0 ? 'for ' + nOf(m.max, 'entry', 'entries') : 'none of') + '.'));
+    if (!s._ktReconcile) body.appendChild(hardwareRoomNote(s, 'card-sub set-foot', 'Per-port protocol handling needs hardware room for VLAN mapping, which this switch has ' + (m.max > 0 ? 'for ' + nOf(m.max, 'entry', 'entries') : 'none of') + '.'));
   }
 
   // ---- Private VLAN Settings ----
@@ -30730,6 +31846,13 @@
     } };
   }
 
+  function openCdpPorts(s, rows) {
+    const ids = [['enabled', 'CDP Status'], ['logVoice', 'Syslog Voice VLAN Mismatch'], ['logNative', 'Syslog Native VLAN Mismatch'], ['logDuplex', 'Syslog Duplex Mismatch']];
+    editSeveral(s, 'cdpsettings', 'Edit CDP Interface Settings', 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), ids.map(([id, label]) => ({ id, label, opts: ON_OFF })),
+      (want) => rows.map((r) => [r, onOffDiff(r, want, ids.map(([id]) => id))]).filter(([, b]) => Object.keys(b).length)
+        .map(([r, b]) => ['/api/cdp/interface', Object.assign({ ifIndex: r.ifIndex }, b)]));
+  }
+
   function paintCdpIfPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'cdpsettings', 'the CDP interface settings');
@@ -30745,7 +31868,7 @@
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · CDP', [cdpInterfaceTab(s, r, name)], []), null, 'Change CDP on ' + name)]),
             sig: 'ci:' + JSON.stringify([r.enabled, r.logVoice, r.logNative, r.logDuplex]) }]
       };
-    }));
+    }), { editMany: (keys) => openCdpPorts(s, rowsOf(d.ports, keys, (r) => 'ci:' + r.ifIndex)) });
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Reporting conflicts with CDP neighbours: the switch writes a syslog message for each mismatch that is enabled.'));
   }
 
@@ -31221,7 +32344,8 @@
   // Customization and Certificate Settings. Drawn from one server-side
   // reader (SERVER_PANELS `advsec`, reads/advsec.go); CA Certificate
   // Settings reads its long list when it is shown
-  // (/api/advsec/ca-certificates). A key or a password is only ever typed
+  // (/api/advsec/ca-certificates). The two SSD pages are in 49-ssd.js, Web
+  // Authentication Customization in 49-webauth.js. A key or a password is only ever typed
   // here and sent: the switch shows its MD5 digest, never the key.
   // =================================================================
 
@@ -31451,7 +32575,7 @@
         { cellNode: actGroup([actBtn('Edit', () => asOpen(s, 'User ' + r.name, userTab(s, groups, r)), null, 'Change this user'),
           actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/radius-server/user/delete', { name: r.name }, 'Delete user ' + r.name), 'danger', 'Delete this user')]),
         sig: JSON.stringify(r) }]
-    })));
+    })), { filter: [{ label: 'Group Name', kind: 'select' }] });
     asNone(body, s, p, '_usrNone', 'No user yet.', !list.length);
   }
 
@@ -31464,7 +32588,7 @@
     if (!s._ktReconcile) {
       body.appendChild(subHead(opts.table, '', s.target ? [headBtn('Delete all', (e) => asWrite(s, e.currentTarget, '/api/advsec/radius-server/clear', { what: opts.clear }, 'Clear the ' + opts.what))] : []).node);
     }
-    mountInto(body, s, p, 'radsrv:' + opts.field, opts.cols, list.map((r) => ({ key: opts.field + ':' + r.key, cells: opts.cells(r) })));
+    mountInto(body, s, p, 'radsrv:' + opts.field, opts.cols, list.map((r) => ({ key: opts.field + ':' + r.key, cells: opts.cells(r) })), { filter: opts.cols.includes('User Name') ? [{ label: 'User Name', kind: 'select' }] : null });
     asNone(body, s, p, '_' + opts.field + 'None', opts.none, !list.length);
   }
 
@@ -31501,16 +32625,36 @@
     ['acctBadAuthenticators', 'Incoming Accounting-Requests with Bad Authenticator'], ['acctDropped', 'Incoming Accounting Packets with Other Mistakes'],
     ['acctNoRecord', 'Incoming Not Recorded Accounting-Requests'], ['acctUnknownTypes', 'Incoming Accounting Packets of Unknown Type']
   ];
+  // Statistics Source: every NAS together (Global), or one of the NAS with a
+  // key (RADIUS Server Keys). d.radiusNasStats = [{ address, ...the same
+  // counters }]; a request from an unknown address belongs to no NAS, so
+  // those two counters are only global.
   function paintRadSrvStatsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = asData(s, body, p, 'the RADIUS server counters');
     if (!d) return;
-    const st = d.radiusStats || {};
+    const nas = ((d.radiusServer || {}).nas || []).map((x) => x.address);
+    if (gateMoved(s, p, 'radnas', nas)) return;
+    if (!nas.includes(p._radNas)) p._radNas = '';
     if (!s._ktReconcile) {
-      body.appendChild(subHead('Statistics Source: Global', 'Counted since the switch started or the counters were cleared.', s.target ? [
-        headBtn('Clear Counters', (e) => asWrite(s, e.currentTarget, '/api/advsec/radius-server/clear', { what: 'statistics' }, 'Clear the RADIUS server counters'))] : []).node);
+      const bar = el('div', 'stat-bar');
+      const sel = selectInput(nas.map((a) => ({ value: a, label: a })), p._radNas || nas[0]);
+      sel.setAttribute('aria-label', 'NAS');
+      const pick = radioPick([{ value: 'global', label: 'Global' }, { value: 'nas', label: 'Specific NAS', extra: sel }], p._radNas ? 'nas' : 'global', 'Statistics Source');
+      if (!nas.length) { const r = pick.node.querySelector('input[value="nas"]'); r.disabled = true; r.title = 'No NAS has a key yet (RADIUS Server Keys)'; sel.hidden = true; }
+      pick.node.addEventListener('change', () => { p._radNas = pick.value() === 'nas' ? sel.value : ''; repaintPanel(s, p.key); });
+      bar.appendChild(field('Statistics Source', pick.node));
+      if (s.target) {
+        bar.appendChild(headBtn('Clear Counters', (e) => asWrite(s, e.currentTarget, '/api/advsec/radius-server/clear', p._radNas ? { what: 'nas', address: p._radNas } : { what: 'statistics' },
+          'Clear the RADIUS server counters'), p._radNas ? 'Set the counters of ' + p._radNas + ' back to zero' : 'Set the RADIUS server’s counters back to zero'));
+      }
+      body.appendChild(bar);
     }
-    mountSettings(body, s, p, 'radsrv:stats', RADSRV_STATS.map(([k, label]) => settingRow('st:' + k, label, '', { v: asOr(st[k], 'Not reported') })));
+    const one = p._radNas;
+    const st = (one ? (d.radiusNasStats || []).find((x) => x.address === one) : d.radiusStats) || {};
+    mountSettings(body, s, p, 'radsrv:stats', RADSRV_STATS.filter(([k]) => !one || !/UnknownAddresses$/.test(k))
+      .map(([k, label]) => settingRow('st:' + k, label, '', { v: asOr(st[k], 'Not reported') })));
   }
 
   // ---- Dynamic Authorization Server ----
@@ -31682,39 +32826,7 @@
         { cellNode: actGroup([actBtn('Edit', () => asOpen(s, 'Key ' + r.id + ' of ' + r.chain, keyTab(s, names, r)), null, 'Change this key'),
           actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/key/delete', { chain: r.chain, id: r.id }, 'Delete key ' + r.id), 'danger', 'Delete this key')]),
         sig: JSON.stringify(r) }]
-    })));
-  }
-
-  // ---- Secure Sensitive Data Management ----
-  function ssdNotShared(s, body) {
-    const n = el('div', 'card-sub', 'The switch keeps its Secure Sensitive Data settings away from SNMP (firmware 4.1.9): it answers “no such instance” when they are read and refuses every change (“Permit Access on current management channel is lower then plaintext”). ' +
-      'See them with “show ssd”, and change them with “ssd config” or on the switch’s own web page, on ');
-    n.appendChild(openPageLink(s, 'cli'));
-    body.appendChild(n);
-  }
-  function paintSsdPropsPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const d = asData(s, body, p, 'the SSD settings');
-    if (!d) return;
-    const x = d.ssd || {};
-    if (gateMoved(s, p, 'ssd', !!x.shared)) return;
-    if (!x.shared) { if (!s._ktReconcile) ssdNotShared(s, body); return; }
-    if (!s._ktReconcile) body.appendChild(subHead('Persistent Settings').node);
-    mountSettings(body, s, p, 'ssd:props', [
-      settingRow('pass', 'Configuration File Passphrase Control', '', { v: x.passphraseControl === 'restricted' ? 'Restricted' : 'Unrestricted' }),
-      settingRow('integ', 'Configuration File Integrity Control', '', { v: asOn(x.integrity) })
-    ]);
-  }
-  function paintSsdRulesPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const d = asData(s, body, p, 'the SSD rules');
-    if (!d) return;
-    const x = d.ssd || {};
-    if (gateMoved(s, p, 'ssdr', !!x.shared)) return;
-    if (!x.shared) { if (!s._ktReconcile) ssdNotShared(s, body); return; }
-    mountInto(body, s, p, 'ssd:rules', ['User Type', 'Channel', 'Read Permission', 'Default Read Mode', 'Rule Type'], (x.rules || []).map((r) => ({
-      key: 'ssd:' + r.key, cells: [{ v: r.user }, { v: r.channel }, { v: r.permission }, { v: r.readMode }, { v: r.isDefault ? 'Default' : 'User Defined' }]
-    })));
+    })), { filter: [{ label: 'Key Chain', kind: 'select' }] });
   }
 
   // ---- SSH Client ----
@@ -31731,7 +32843,8 @@
       settingRow('method', 'SSH User Authentication Method', 'How the switch signs in when it copies a file from or to an SSH server.', c.method == null ? { v: 'Not reported' } : {
         cellNode: choiceSet(SSHC_METHODS, c.method, (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { method: v }, 'Set the SSH client method'), 'SSH user authentication method'), sig: 'm:' + c.method })
     ]);
-    if (!s._ktReconcile) body.appendChild(subHead('Credentials').node);
+    if (!s._ktReconcile) body.appendChild(subHead('Credentials', '', s.target ? [restoreBtn('Restore Default Credentials', 'Sets the username and the password back to anonymous.',
+      (e) => asWrite(s, e.currentTarget, '/api/advsec/ssh-client/restore-defaults', {}, 'Restore the default SSH client credentials'))] : []).node);
     mountSettings(body, s, p, 'sshc:cred', [
       settingRow('user', 'Username', '', { cellNode: textSet(c.username || '', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { username: v }, 'Set the SSH client username'),
         'Username', { max: 70, size: 32, check: sshcTextCheck }), sig: 'u:' + c.username }),
@@ -31880,8 +32993,9 @@
     if (!d) return;
     const list = d.locked || [];
     if (!s._ktReconcile) body.appendChild(subHead('Locked Client Table').node);
-    mountInto(body, s, p, 'locked:list', ['Interface', 'MAC Address', 'Remaining Time (Sec)'], list.map((r) => ({
-      key: 'lk:' + r.key, cells: [{ v: portNameOf(s, r.ifIndex) }, { v: asOr(r.mac), mono: true }, { v: asOr(r.remainingSec) }]
+    mountInto(body, s, p, 'locked:list', ['Interface', 'MAC Address', 'Remaining Time (Sec)', ''], list.map((r) => ({
+      key: 'lk:' + r.key, cells: [{ v: portNameOf(s, r.ifIndex) }, { v: asOr(r.mac), mono: true }, { v: asOr(r.remainingSec) },
+        { cellNode: actGroup([actBtnEach('Unlock', (e) => asWrite(s, e.currentTarget, '/api/advsec/locked/unlock', { ifIndex: r.ifIndex, mac: r.mac }, 'Unlock ' + r.mac), 'Let this client try again now')]), sig: 'u' }]
     })));
     asNone(body, s, p, '_lkNone', 'No client is locked out. A client that fails web authentication too often waits out its quiet period here.', !list.length);
   }
@@ -31906,23 +33020,33 @@
     asNone(body, s, p, '_vaNone', 'The switch reports no VLANs yet.', !vlans.length);
   }
 
-  function paintWebAuthPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const d = asData(s, body, p, 'the web authentication pages');
-    if (!d) return;
-    const w = d.wba || {};
-    const imgs = w.images || [];
-    mountSettings(body, s, p, 'wba:rows', [
-      settingRow('pages', 'Login and Success Pages', 'What a client sees when it signs in through web authentication.', { v: w.customText || imgs.length ? 'Customized' : 'The switch’s own (English)' }),
-      settingRow('imgs', 'Images', 'Pictures uploaded for those pages.', { v: imgs.length ? imgs.map((x) => x.name).join(', ') : 'None' })
-    ]);
-    if (!s._ktReconcile) {
-      const n = el('div', 'card-sub', 'The switch does not share its page languages or texts over SNMP. Change them on the switch’s own web page.');
-      body.appendChild(n);
-    }
+  // ---- Certificate Settings ----
+  function caCertTab(s, done) {
+    return { label: 'Add', fill: (pane) => {
+      const sec = formSection('New CA certificate');
+      sec.body.classList.add('form-col');
+      const name = textInput('', 'example-root-ca'); name.maxLength = 160;
+      const type = choicePick([{ label: 'Root', value: 'root' }, { label: 'Intermediate', value: 'intermediate' }], 'root', 'CA type');
+      const pem = el('textarea', 'mono'); pem.rows = 10; pem.spellcheck = false;
+      pem.placeholder = '-----BEGIN CERTIFICATE-----\n\n-----END CERTIFICATE-----';
+      const put = (label, ctl, hint, cls) => { const f = field(label, ctl, cls); if (hint) f.appendChild(el('span', 'set-hint', hint)); sec.body.appendChild(f); };
+      put('Certificate name', name, '(1 to 160 characters)');
+      put('CA type', type.node, 'Root signs itself. An intermediate one is signed by another CA.');
+      put('Certificate', pem, 'The text must contain the BEGIN and END markers.', 'snmp-field field-wide');
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions('Apply');
+      apply.addEventListener('click', (e) => {
+        if (!name.value.trim()) { toast('Enter a certificate name.', 'error'); name.focus(); return; }
+        if (!/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(pem.value)) { toast('Paste the certificate with its BEGIN and END markers.', 'error'); pem.focus(); return; }
+        const close = closePopoutOf(pane);
+        asWrite(s, e.currentTarget, '/api/advsec/ca-certificate', { name: name.value.trim(), caType: type.value(), certificate: pem.value }, 'Add CA certificate', () => { done(); close(); });
+      });
+      pane.appendChild(actions);
+    } };
   }
 
-  // ---- Certificate Settings ----
+  // As on the switch's page only a static one can be deleted: the signer and
+  // the dynamic ones (Plug and Play's) are the switch's own.
   function paintCaCertPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { body.appendChild(el('div', 'card-sub', 'Connect with SNMP to see the CA certificates.')); return; }
@@ -31940,16 +33064,20 @@
       }
     }
     const box = p._caBox;
+    const again = () => { p._ca = null; repaintPanel(s, p.key); };
+    const deleted = () => { if (applyBatch) applyBatch.set('ca-certificates', again); else again(); };   // once, after the last of several
     if (!p._ca || !box) return;
     if (!s._ktReconcile) {
       clear(box);
       if (p._caErr) { box.appendChild(el('div', 'panel-err', plainError('Could not read the CA certificates: ' + p._caErr))); return; }
-      box.appendChild(subHead('CA Certificate Table', nOf(p._ca.length, 'certificate', 'certificates'), [headBtn('Refresh', () => { p._ca = null; repaintPanel(s, p.key); }, 'Read the certificates again')]).node);
+      box.appendChild(subHead('CA Certificate Table', nOf(p._ca.length, 'certificate', 'certificates'), [headBtn('+ Add', () => asOpen(s, 'Add CA certificate', caCertTab(s, again))), headBtn('Refresh', again, 'Read the certificates again')]).node);
     }
-    mountInto(box, s, p, 'ca:list', ['Certificate Name', 'Type', 'CA Type', 'Owner', 'Valid From', 'Valid To', 'Status'], p._ca.map((c) => ({
+    mountInto(box, s, p, 'ca:list', ['Certificate Name', 'Type', 'CA Type', 'Owner', 'Valid From', 'Valid To', 'Status', ''], p._ca.map((c) => ({
       key: 'ca:' + c.key,
       cells: [{ v: c.name, mono: true }, { v: c.type }, { v: c.caType }, { v: c.owner }, { v: c.validFrom }, { v: c.validTo },
-        { pill: c.status === 'Valid' ? 'ok' : 'warn', v: c.status }]
+        { pill: c.status === 'Valid' ? 'ok' : 'warn', v: c.status },
+        c.type !== 'Static' ? { cellNode: actGroup([]), sig: c.key } : { cellNode: actGroup([actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/ca-certificate/delete', { type: c.type, owner: c.owner, name: c.name }, 'Delete ' + c.name, deleted),
+          'danger', 'Delete this certificate', { explain: 'The switch no longer trusts servers signed by it.' })]), sig: c.key }]
     })));
   }
 
@@ -32116,7 +33244,11 @@
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · ASV', [asvInterfaceTab(s, r, name)], []), null, 'Change ASV membership on ' + name)]),
             sig: 'ai:' + JSON.stringify([r.enabled, r.active]) }]
       };
-    }));
+    }), { editMany: (keys) => {
+      const rows = rowsOf(d.interfaces, keys, (r) => 'ai:' + r.ifIndex);
+      editSeveral(s, 'asv', 'Edit ASV Interface Settings', 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), [{ id: 'enabled', label: 'Auto Surveillance VLAN Membership', opts: ON_OFF }],
+        (want) => rows.filter((r) => 'enabled' in onOffDiff(r, want, ['enabled'])).map((r) => ['/api/asv/interface', { ifIndex: r.ifIndex, enabled: want.enabled === '1' }]));
+    } });
   }
 
   // =================================================================
@@ -32162,7 +33294,7 @@
   // The port's link speed in kb/s, for the rate limit's share of it, or 0.
   function bwPortKbps(s, ifx) {
     const r = ((s.health && s.health.interfaces) || []).find((x) => String(x.index) === String(ifx));
-    const mbps = r ? Number(cellValue(r.rlifPresentHighSpeed, 0)) : 0;
+    const mbps = r ? Number((r.rlifPresentHighSpeed || {}).value) : 0; // the number itself: the text of 1000 is "1,000 Mbps"
     return Number.isFinite(mbps) && mbps > 0 ? mbps * 1000 : 0;
   }
 
@@ -32208,6 +33340,28 @@
     } };
   }
 
+  // The same for several ports. A port that is off gets the switch's own
+  // default for a box left blank.
+  function openBandwidthPorts(s, rows) {
+    const ing = (w) => w.ingress === '1', eg = (w) => w.egress === '1';
+    editSeveral(s, 'qos', 'Edit Bandwidth', 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), [
+      { id: 'ingress', label: 'Ingress Rate Limit', opts: ON_OFF }, { id: 'rate', label: 'Ingress Rate Limit (KBits/sec)', min: 100, max: 10000000, dflt: 100, when: ing },
+      { id: 'burst', label: 'Ingress Committed Burst Size (CBS) (Bytes)', min: 3000, max: 19173960, dflt: BW_DEF_CBS, when: ing },
+      { id: 'egress', label: 'Egress Shaping Rate', opts: ON_OFF }, { id: 'cir', label: 'Committed Information Rate (CIR) (KBits/sec)', min: 64, max: 10000000, dflt: 64, when: eg },
+      { id: 'cbs', label: 'Egress Committed Burst Size (CBS) (Bytes)', min: 4096, max: 16670940, dflt: BW_DEF_CBS, when: eg }], (want) => rows.flatMap((r) => {
+      const sh = r.shaper || {}, steps = [];
+      if (ing(want)) {
+        const rate = want.rate || r.rateLimit || 100, burst = want.burst || r.rateBurst || BW_DEF_CBS;
+        if (rate !== r.rateLimit || burst !== r.rateBurst) steps.push(['/api/qos/rate-limit', { ifIndex: r.ifIndex, rate, burst }]);
+      } else if (want.ingress === '0' && r.rateLimit) steps.push(['/api/qos/rate-limit', { ifIndex: r.ifIndex, rate: 0 }]);
+      if (eg(want)) {
+        const cir = want.cir || (sh.on && sh.cir) || 64, cbs = want.cbs || sh.cbs || BW_DEF_CBS;
+        if (!sh.on || cir !== sh.cir || cbs !== sh.cbs) steps.push(['/api/qos/port-shaper', { ifIndex: r.ifIndex, cir, cbs }]);
+      } else if (want.egress === '0' && sh.on) steps.push(['/api/qos/port-shaper', { ifIndex: r.ifIndex, cir: 0 }]);
+      return steps;
+    }));
+  }
+
   function paintBandwidthPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'qos', 'the bandwidth settings');
@@ -32227,7 +33381,7 @@
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · Bandwidth', [bandwidthTab(s, r, name)], []), null, 'Change the bandwidth of ' + name)]),
             sig: 'bw:' + JSON.stringify([r.rateLimit, r.rateBurst, sh]) }]
       };
-    }));
+    }), { editMany: (keys) => openBandwidthPorts(s, rowsOf(d.ports, keys, (r) => 'bw:' + r.ifIndex)) });
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', '% is the rate limit as a share of the port’s link speed now; it is blank while the port is down.'));
   }
 
@@ -32267,6 +33421,21 @@
     } };
   }
 
+  function openQueueShapePorts(s, rows) {
+    const qs = [1, 2, 3, 4, 5, 6, 7, 8], on = (n) => (w) => w['q' + n] === '1';
+    const curOf = (r, n) => ((r.queueShaper && r.queueShaper.queues) || []).find((q) => q.queue === n);
+    editSeveral(s, 'qos', 'Edit Egress Shaping Per Queue', 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), qs.flatMap((n) => [
+      { id: 'q' + n, label: 'Queue ' + n, opts: ON_OFF }, { id: 'cir' + n, label: 'Queue ' + n + ' CIR (kbits/sec)', min: 64, max: 1000000, when: on(n) },
+      { id: 'cbs' + n, label: 'Queue ' + n + ' CBS (Bytes)', min: 4096, max: 16670940, dflt: BW_DEF_CBS, when: on(n) }]), (want) => rows.flatMap((r) => qs.flatMap((n) => {
+      const cur = curOf(r, n), base = { ifIndex: r.ifIndex, queue: n };
+      if (on(n)(want)) {
+        const cir = want['cir' + n] || cur.cir, cbs = want['cbs' + n] || (cur && cur.cbs) || BW_DEF_CBS;
+        return cur && cir === cur.cir && cbs === cur.cbs ? [] : [['/api/qos/queue-shaper', Object.assign(base, { cir, cbs })]];
+      }
+      return want['q' + n] === '0' && cur ? [['/api/qos/queue-shaper', Object.assign(base, { cir: 0 })]] : [];
+    })), { check: (want) => { const n = qs.find((q) => on(q)(want) && !want['cir' + q] && rows.some((r) => !curOf(r, q))); return n ? 'Enter a CIR for queue ' + n + ': it is off on some of these ports.' : ''; } });
+  }
+
   function paintQueueShapePanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'qos', 'the queue shapers');
@@ -32284,7 +33453,7 @@
           : { v: 'Disabled' }))).concat([{ cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · Egress Shaping Per Queue', [queueShapeTab(s, r, name)], []), null,
           'Change the queue shaping of ' + name)]), sig: 'qs:' + JSON.stringify(r.queueShaper || null) }])
       };
-    }));
+    }), { editMany: (keys) => openQueueShapePorts(s, rowsOf(d.ports, keys, (r) => 'qs:' + r.ifIndex)) });
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'CIR in kbits/sec, CBS in bytes.'));
   }
 
@@ -32641,7 +33810,7 @@
         { v: BIND_TYPES[r.type] || r.type || '' }, { pill: r.state === 'valid' ? 'ok' : (r.state === 'declined' ? 'warn' : 'idle'), v: BIND_STATES[r.state] || r.state || '' },
         r.type === 'static' ? { v: '' } : { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/binding/delete', { ip: r.ip },
           'Delete the binding of ' + r.ip), 'danger', 'Delete this binding', { explain: 'The device may be handed another address when it next asks.' })]), sig: 'bind:del' }]
-    })));
+    })), { filter: [{ label: 'Type', kind: 'select' }] });
     if (!s._ktReconcile) { p._bindNone = el('div', 'card-sub', 'No address handed out yet.'); body.appendChild(p._bindNone); }
     if (p._bindNone) p._bindNone.hidden = list.length > 0;
   }
@@ -33164,7 +34333,7 @@
       cells: [{ v: m.name }, { v: String(m.seq) }, { v: m.type === 'ipv6' ? 'IPv6' : 'IPv4' }, { v: m.acl || '' }, { v: m.nextHop || '', mono: true },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => ripWrite(e.currentTarget, s, '/api/route-map/delete', { name: m.name, seq: m.seq }, 'Delete route map ' + m.name + ' ' + m.seq), 'danger', 'Delete this route map entry')]),
           sig: 'rm:' + JSON.stringify(m) }]
-    })));
+    })), { filter: [{ label: 'Route Map Name', kind: 'select' }] });
     if (!s._ktReconcile) {
       p._rmNone = el('div', 'card-sub', 'No route map yet.'); body.appendChild(p._rmNone);
       const max = pbrData(d).maxRoutes;
@@ -33255,7 +34424,7 @@
       key: 'pr:' + r.type + ':' + r.ifIndex + ':' + r.routeMap + ':' + r.seq,
       cells: [{ v: l3Iface(s, r.ifIndex).name }, { v: r.routeMap + ' ' + r.seq }, { v: PBR_STATUS_WORDS[status(r)] || nOr(status(r)) }, { v: r.acl || '' },
         { v: r.nextHop || '', mono: true }, { pill: r.nextHopStatus === 'active' ? 'ok' : 'warn', v: PBR_STATUS_WORDS[r.nextHopStatus] || nOr(r.nextHopStatus) }]
-    })));
+    })), { filter: [{ label: 'Interface Name', kind: 'select' }] });
     if (!s._ktReconcile) { p._prNone = el('div', 'card-sub', 'No policy based route yet. Bind a route map to an interface on Route Map Binding.'); body.appendChild(p._prNone); }
     if (p._prNone) p._prNone.hidden = list.length > 0;
   }
@@ -33658,7 +34827,7 @@
         { cellNode: actGroup([actBtn('Edit', () => v6cPrefixForm(s, d, x), null, 'Change this prefix'),
           x.isDefault ? null : actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix/delete', { ifIndex: x.ifIndex, prefix: x.prefix, length: x.length },
             'Delete the prefix'), 'danger', 'Delete this prefix', { confirmText: 'Tap again to delete' })]), sig: 'a:' + JSON.stringify(x) }]
-    })));
+    })), { filter: [{ label: 'Interface', kind: 'select' }] });
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub set-foot', 'The Default row is what each interface advertises for its own addresses’ prefixes; it can be changed but not deleted.'));
   }
 
@@ -33759,7 +34928,7 @@
       cells: [{ v: v6cName(s, n.ifIndex) }, { v: n.address, mono: true }, { v: n.mac || '', mono: true }, { v: word(n.type) }, { v: word(n.state) }, { v: v6cYes(n.router, 'Yes', 'No') },
         { cellNode: n.type === 'static' ? actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'neighbor/delete', { key: n.key }, 'Delete the neighbor'),
           'danger', 'Delete this neighbor', { confirmText: 'Tap again to delete' })]) : el('span'), sig: 't:' + n.type }]
-    })));
+    })), { filter: [{ label: 'Interface', kind: 'select' }] });
   }
 
   function v6cNeighborForm(s, d) {
@@ -33807,7 +34976,7 @@
         { cellNode: actGroup([actBtn('Edit', () => v6cPrefixListForm(s, d, x.list, r), null, 'Change this rule'),
           actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix-list/delete', { name, seq: r.seq }, 'Delete the rule'),
             'danger', 'Delete this rule', { confirmText: 'Tap again to delete' })]), sig: 'r:' + JSON.stringify(r) }] };
-    }));
+    }), { filter: [{ label: 'List Name', kind: 'select' }] });
   }
 
   function v6cPrefixListForm(s, d, list, r) {
@@ -33871,7 +35040,7 @@
       cells: [{ v: x.name }, { v: x.a.any ? 'Any' : x.a.prefix, mono: !x.a.any }, { v: x.a.any ? '' : String(x.a.length) }, { v: x.a.action === 'permit' ? 'Permit' : 'Deny' },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'access-list/delete', { name: x.name, ace: x.a.ace }, 'Delete the rule'),
           'danger', 'Delete this rule', { confirmText: 'Tap again to delete' })]), sig: 'a:' + JSON.stringify(x.a) }]
-    })));
+    })), { filter: [{ label: 'Access List Name', kind: 'select' }] });
   }
 
   function v6cAccessListForm(s, d) {
@@ -33973,7 +35142,7 @@
       cells: [{ v: v6cName(s, x.ifIndex) }, { v: dst ? dst.address : 'Global destinations only', mono: !!dst }, { v: dst && dst.ifIndex ? v6cName(s, dst.ifIndex) : '' },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'relay/interface/delete', dst ? { key: x.ifIndex + '.' + dst.key } : { ifIndex: x.ifIndex },
           'Delete the relay setting'), 'danger', dst ? 'Delete this destination' : 'Stop relaying on this interface', { confirmText: 'Tap again to delete' })]), sig: 'd' }]
-    })));
+    })), { filter: [{ label: 'Interface', kind: 'select' }] });
   }
 
   function v6cRelayIfForm(s, d) {
@@ -34098,6 +35267,44 @@
     } };
   }
 
+  // The same for several ports: each TLV and each network policy on its own.
+  function openLldpMedPorts(s, rows, pols) {
+    const ifxs = rows.map((r) => r.port);
+    const pol = (x) => 'policy' + x.number;
+    editSeveral(s, 'portfeatures', 'Edit LLDP MED Port Settings', 'Port', ifxs.map((i) => portNameOf(s, i)), [
+      { id: 'capabilities', label: 'LLDP MED Status', opts: ON_OFF }, { id: 'medNotify', label: 'SNMP Notification', opts: ON_OFF }]
+      .concat(MED_OPTIONAL.map(([id, label]) => ({ id, label: 'Optional TLV: ' + label, opts: ON_OFF })),
+        pols.map((x) => ({ id: pol(x), label: 'Network policy ' + x.number + ': ' + medApp(x.app), opts: ON_OFF })),
+        [{ id: 'coordinate', label: 'Location Coordinate', text: '32 hex digits' }, { id: 'elin', label: 'Location ECS ELIN', text: '10 to 25 digits' }]), (want) => {
+      const steps = [];
+      for (const r of rows) {
+        const med = r.sends.med, sup = r.sends.medSupported, loc = r.location || {};
+        const on = (k, was) => (want[k] == null ? was : want[k] === '1');
+        const had = policiesOn(pols, r.port), has = pols.filter((x) => on(pol(x), had.includes(x)));
+        const same = had.length === has.length && had.every((x) => has.includes(x));
+        const sends = !on('capabilities', med.includes('capabilities')) ? [] : ['capabilities']
+          .concat(has.length || (same && med.includes('networkPolicy')) ? ['networkPolicy'] : [], MED_OPTIONAL.map(([k]) => k).filter((k) => on(k, med.includes(k))))
+          .filter((k) => !sup || sup.includes(k));
+        const now = med.filter((k) => k === 'capabilities' || k === 'networkPolicy' || MED_OPTIONAL.some(([o]) => o === k));
+        const touched = want.capabilities != null || !same || MED_OPTIONAL.some(([k]) => want[k] != null);
+        if (touched && sends.slice().sort().join() !== now.slice().sort().join()) steps.push(['/api/ports/lldp-tlvs', { ifIndex: r.port, med: sends }]);
+        if ('medNotify' in onOffDiff(r, want, ['medNotify'])) steps.push(['/api/lldp/med-notify', { ifIndex: r.port, on: want.medNotify === '1' }]);
+        for (const kind of ['coordinate', 'elin']) {
+          if (want[kind] && want[kind].toLowerCase() !== (loc[kind] || '')) steps.push(['/api/ports/lldp-location', { ifIndex: r.port, kind, value: want[kind] }]);
+        }
+      }
+      for (const x of pols) {
+        if (want[pol(x)] == null) continue;
+        const was = x.ports || [], rest = was.filter((n) => !ifxs.includes(n));
+        const ports = (want[pol(x)] === '1' ? rest.concat(ifxs) : rest).sort((a, b) => a - b);
+        if (ports.join() !== was.slice().sort((a, b) => a - b).join()) {
+          steps.push(['/api/phonepower/policy/change', { number: x.number, app: x.app, vlan: x.vlan, priority: x.priority, dscp: x.dscp, tagged: !!x.tagged, ports }]);
+        }
+      }
+      return steps;
+    }, { done: () => panelLoad(s, 'phonepower') });
+  }
+
   function paintLldpMedPortPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'portfeatures', 'the LLDP MED port settings');
@@ -34119,7 +35326,7 @@
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · LLDP MED', [lldpMedPortTab(s, r, name, pols, !!ph.voiceAuto)], []), null, 'Change LLDP MED on ' + name)]),
             sig: 'lm:' + JSON.stringify([med, r.medNotify, mine.map((x) => x.number), loc]) }]
       };
-    }));
+    }), { editMany: (keys) => openLldpMedPorts(s, rowsOf(rows, keys, (r) => 'lm:' + r.port), pols) });
   }
 
   // The switch's own LLDP identity, the top of LLDP Port Status and of LLDP Local Information.
@@ -34337,7 +35544,7 @@
           actBtnConfirm('Delete', (e) => panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/mac/remove', { vlan: g.vlan, mac: g.mac }, 'Delete'),
             'danger', 'Delete this MAC group address', { confirmText: 'Tap again to delete' })]),
         sig: 'm:' + JSON.stringify([g.static, g.forbidden]) }]
-    })));
+    })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'MAC Group Address', kind: 'mac' }] });
   }
 
   // ---- IP Multicast Group Address ----
@@ -34356,7 +35563,6 @@
     sec.body.appendChild(field('IP Multicast Group Address', group));
     sec.body.appendChild(field('Source IP Address (blank for any)', src));
     sec.body.appendChild(el('div', 'card-sub', 'A source takes effect when the VLAN forwards by Source Specific IP Group Address (Multicast > Properties).'));
-    if (!g) sec.body.appendChild(el('div', 'card-sub', 'IPv4 groups only. The switch makes IPv6 groups but never lists them over SNMP, so the app could not show or remove them.'));
     const members = mcMembership(s, pane, g);
     const { actions, apply } = applyActions(g ? 'Apply' : 'Add');
     apply.addEventListener('click', (e) => {
@@ -34390,7 +35596,7 @@
       return v ? (MC_METHOD_WORDS[g.family === 'ipv6' ? v.ipv6 : v.ipv4] || '') : '';
     };
     mountInto(body, s, p, 'mcip:rows', ['VLAN ID', 'IP Multicast Group Address', 'Source IP Address', 'Static Ports', 'Forbidden Ports', 'VLAN Forwards By', ''], list.map((g) => ({
-      key: g.vlan + ':' + g.group + ':' + g.source,
+      key: g.vlan + ':' + g.group + ':' + g.source, v6: g.family === 'ipv6',
       cells: [{ v: String(g.vlan) }, { v: g.group, mono: true }, { v: g.source || 'Any', mono: !!g.source },
         { v: mcPortsText(s, g.static) }, { v: mcPortsText(s, g.forbidden) }, { v: method(g) },
         { cellNode: actGroup([
@@ -34399,7 +35605,8 @@
           actBtnConfirm('Delete', (e) => panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/ip/remove',
             { vlan: g.vlan, group: g.group, source: g.source }, 'Delete'), 'danger', 'Delete this IP multicast group address', { confirmText: 'Tap again to delete' })]),
         sig: 'i:' + JSON.stringify([g.static, g.forbidden]) }]
-    })));
+    })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'IP Version', kind: 'select', of: (r) => (r.v6 ? 'Version 6' : 'Version 4'), options: ['Version 4', 'Version 6'] },
+      { label: 'IP Multicast Group Address', kind: 'text' }, { label: 'Source IP Address', kind: 'text' }] });
   }
 
   function paintMcastGroupsPanel(s, body, p, key) {
@@ -34428,7 +35635,12 @@
   //   igmp: { proxyRouting, routerMode, defaults: {...},
   //     interfaces: [{ ifIndex, version, robustness, queryInterval,
   //       maxResponse, lastMemberInterval }],
-  //     proxies: [{ upstream, downstream, protection }] }, mld: { ... } }
+  //     ttlThresholds: [{ ifIndex, ttlThreshold }],
+  //     proxies: [{ upstream, downstream, protection }],
+  //     downstreamProtection, ssm: 'off' | 'default' | 'list',
+  //     ssmAccessList, accessLists: [name],
+  //     routes: [{ group, source, incoming, outgoing: [ifIndex], since,
+  //       expirySec }] }, mld: { ... } }
 
   const MC_PAGES = ['mcprops', 'mcrouter', 'mcfwdall', 'mcunreg', 'igmpif', 'mldif', 'igmpproxy', 'mldproxy'];
   for (const k of MC_PAGES) { SHARES_READER[k] = ['mcastcfg']; KEYED_PANELS.add(k); }
@@ -34590,10 +35802,16 @@
     ['robustness', 'Query Robustness', 1, 7, ''],
     ['queryInterval', 'Query Interval', 30, 18000, 'sec'],
     ['maxResponse', 'Query Max Response Interval', 5, 20, 'sec'],
-    ['lastMemberInterval', 'Last Member Query Interval', 100, 25500, 'mS', 100]
+    ['lastMemberInterval', 'Last Member Query Interval', 100, 25500, 'mS', 100],
+    ['ttlThreshold', 'Multicast TTL Threshold', 0, 256, 'Hops']
   ];
-  // An interface's settings: its row on the switch, or the defaults.
-  const mcIfSettings = (fd, ifx) => (fd.interfaces || []).find((x) => x.ifIndex === ifx) || Object.assign({ isDefault: true }, fd.defaults || {});
+  // An interface's settings: its row on the switch, or the defaults. The TTL
+  // threshold is a table of its own with a row for every interface.
+  const mcIfSettings = (fd, ifx) => {
+    const own = (fd.interfaces || []).find((x) => x.ifIndex === ifx) || Object.assign({ isDefault: true }, fd.defaults || {});
+    const ttl = (fd.ttlThresholds || []).find((x) => x.ifIndex === ifx);
+    return Object.assign({}, own, { ttlThreshold: ttl ? ttl.ttlThreshold : null });
+  };
 
   function mcInterfaceTab(s, fam, ifx, cur) {
     const pr = MC_PROTO[fam];
@@ -34603,6 +35821,7 @@
       sec.body.appendChild(field('Router ' + pr.name + ' Version', ver.node));
       const ins = {};
       for (const [k, label, lo, hi, unit, step] of MC_IF_FIELDS) {
+        if (k === 'ttlThreshold' && cur[k] == null) continue; // the switch did not report it
         const i = el('input'); i.type = 'number'; i.min = String(lo); i.max = String(hi); i.step = String(step || 1);
         i.value = cur[k] == null ? '' : String(cur[k]);
         i.setAttribute('aria-label', label);
@@ -34617,7 +35836,7 @@
       apply.addEventListener('click', (e) => {
         const body = { family: fam, ifIndex: ifx };
         if (Number(ver.value()) !== cur.version) body.version = Number(ver.value());
-        for (const [k] of MC_IF_FIELDS) {
+        for (const [k] of MC_IF_FIELDS.filter((f) => ins[f[0]])) {
           const v = ins[k].value.trim();
           if (v !== '' && Number(v) !== cur[k]) body[k] = Number(v);
         }
@@ -34625,7 +35844,7 @@
         panelWrite('mcastcfg', e.currentTarget, s, '/api/multicast/interface', body, 'Change the ' + pr.name + ' settings of ' + mcIfName(s, ifx), closePopoutOf(pane));
       });
       pane.appendChild(actions);
-      pane.appendChild(el('div', 'card-sub', 'These settings apply when the switch is the ' + pr.name + ' querier or proxy on the interface. The Multicast TTL Threshold is not offered: the switch does not answer for it over SNMP.'));
+      pane.appendChild(el('div', 'card-sub', 'These settings apply when the switch is the ' + pr.name + ' querier or proxy on the interface. Multicast with a TTL below the Multicast TTL Threshold is not forwarded out of it: 0 forwards everything, 256 nothing.'));
     } };
   }
 
@@ -34641,18 +35860,25 @@
     if (!s._ktReconcile) body.appendChild(subHead(pr.name + ' Settings Table', '').node);
     const list = vlans ? (d.vlans || []).map((v) => ({ value: String(99999 + v.vlan), label: 'VLAN ' + v.vlan })) : vgInterfaces(s);
     mountInto(body, s, p, fam + 'if:' + kind, ['Interface Name', 'Router ' + pr.name + ' Version', 'Query Robustness', 'Query Interval (sec)',
-      'Query Max Response Interval (sec)', 'Last Member Query Interval (msec)', ''], list.map((x) => {
+      'Query Max Response Interval (sec)', 'Last Member Query Interval (msec)', 'Multicast TTL Threshold', ''], list.map((x) => {
       const ifx = Number(x.value);
       const c = mcIfSettings(fd, ifx);
       const num = (v) => (v == null ? '' : String(v));
       return {
         key: fam + ':' + ifx,
         cells: [{ v: x.label }, { v: c.version ? pr.versions[c.version - 1] || ('version ' + c.version) : '' }, { v: num(c.robustness) }, { v: num(c.queryInterval) },
-          { v: num(c.maxResponse) }, { v: num(c.lastMemberInterval) },
+          { v: num(c.maxResponse) }, { v: num(c.lastMemberInterval) }, { v: c.ttlThreshold == null ? 'Not reported' : num(c.ttlThreshold) },
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, x.label + ' · ' + pr.name, [mcInterfaceTab(s, fam, ifx, c)], []), null,
             'Change the ' + pr.name + ' settings of ' + x.label)]), sig: fam + 'if:' + JSON.stringify(c) }]
       };
-    }));
+    }), { editMany: (keys) => {
+      const rows = rowsOf(list, keys, (x) => fam + ':' + Number(x.value)).map((x) => ({ label: x.label, cur: mcIfSettings(fd, Number(x.value)), ifIndex: Number(x.value) }));
+      editSeveral(s, 'mcastcfg', 'Edit ' + pr.name + ' ' + (vlans ? 'VLAN' : 'Interface') + ' Settings', vlans ? 'VLAN ID' : 'Interface Name', rows.map((r) => r.label), [
+        { id: 'version', label: 'Router ' + pr.name + ' Version', opts: pr.versions.map((v, i) => ({ value: String(i + 1), label: v })) }]
+        .concat(MC_IF_FIELDS.map(([id, label, min, max, unit, step]) => ({ id, label: label + (unit ? ' (' + unit + ')' : ''), min, max, step, dflt: (fd.defaults || {})[id] }))),
+      (want) => rows.map((r) => [r, Object.fromEntries(Object.entries(want).filter(([k, v]) => Number(v) !== r.cur[k]).map(([k, v]) => [k, Number(v)]))])
+        .filter(([, b]) => Object.keys(b).length).map(([r, b]) => ['/api/multicast/interface', Object.assign({ family: fam, ifIndex: r.ifIndex }, b)]));
+    } });
   }
 
   // ---- IGMP and MLD Proxy ----
@@ -34688,6 +35914,56 @@
     } };
   }
 
+  // Source Specific Multicast and its access list: on the switch's page an
+  // Enable box, then "Default list" or "User defined access list". One value
+  // on the switch, so the two rows are one change.
+  function mcSsmRows(s, fam, fd) {
+    const pr = MC_PROTO[fam];
+    const title = 'SSM ' + pr.ip + ' Access List';
+    if (fd.ssm == null) return [settingRow('ssm', 'Source Specific Multicast', '', { v: 'Not reported' })];
+    const names = (fd.accessLists || []).slice();
+    if (fd.ssmAccessList && !names.includes(fd.ssmAccessList)) names.unshift(fd.ssmAccessList);
+    const on = enableBox(fd.ssm !== 'off', 'Source Specific Multicast');
+    const list = selectInput(names.length ? names.map((n) => ({ value: n, label: n })) : [{ value: '', label: 'No access lists' }], fd.ssmAccessList || '');
+    list.setAttribute('aria-label', title);
+    const pick = radioPick([{ value: 'default', label: 'Default list' }, { value: 'list', label: 'User defined access list', extra: list }],
+      fd.ssm === 'list' ? 'list' : 'default', title);
+    const sync = () => {
+      for (const r of pick.node.querySelectorAll('input[type=radio]')) r.disabled = !on.on() || (r.value === 'list' && !names.length);
+      list.disabled = !on.on() || pick.value() !== 'list' || !names.length;
+    };
+    pick.onChange(sync);
+    on.onChange(sync);
+    const was = { ssm: fd.ssm, accessList: fd.ssmAccessList || '' };
+    stagedTogether([on.node, pick.node], {
+      value: () => ({ ssm: on.on() ? pick.value() : 'off', accessList: on.on() && pick.value() === 'list' ? list.value : '' }),
+      send: (v, btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-global', Object.assign({ family: fam }, v), 'Change Source Specific Multicast'),
+      reset: () => { on.set(was.ssm !== 'off'); pick.set(was.ssm === 'list' ? 'list' : 'default'); if (was.accessList) list.value = was.accessList; sync(); }
+    });
+    const sig = 'ssm:' + JSON.stringify([was, names]);
+    return [
+      settingRow('ssm', 'Source Specific Multicast', 'Lets hosts join a group from one sender only, for the groups the access list below permits.', { cellNode: on.node, sig }),
+      settingRow('ssmacl', title, 'The groups it covers. Default list is the switch’s own; lists of yours are on ' +
+        (fam === 'igmp' ? 'IPv4 Configuration > Access List.' : 'IPv6 Configuration > IPv6 Access List.'), { cellNode: pick.node, sig })
+    ];
+  }
+
+  function paintMcRoutes(s, body, p, fam, fd) {
+    const pr = MC_PROTO[fam];
+    if (!s._ktReconcile) body.appendChild(subHead(pr.ip + ' MRoute Table', '').node);
+    const now = uptimeTicks(s);
+    const list = fd.routes || [];
+    mountInto(body, s, p, fam + 'proxy:routes', ['Source Address', 'Group Address', 'Incoming Interface', 'Outgoing Interfaces', 'Uptime', 'Expiry Time'], list.map((x) => ({
+      key: 'mr:' + x.group + ':' + x.source,
+      cells: [{ v: x.source || 'Any', mono: !!x.source }, { v: x.group, mono: true }, { v: x.incoming ? mcIfName(s, x.incoming) : '' },
+        { v: (x.outgoing || []).length ? x.outgoing.map((i) => mcIfName(s, i)).join(', ') : 'None' },
+        { v: now != null && x.since != null && now >= x.since ? durWords(Math.round((now - x.since) / 100)) : '' },
+        { v: x.expirySec == null ? 'Never' : durWords(Math.round(x.expirySec)) }]
+    })));
+    if (!s._ktReconcile) { p._mrNone = el('div', 'card-sub', 'The switch forwards no ' + pr.ip + ' multicast between interfaces now.'); body.appendChild(p._mrNone); }
+    if (p._mrNone) p._mrNone.hidden = list.length > 0;
+  }
+
   function paintMcProxyPanel(s, body, p, fam) {
     const pr = MC_PROTO[fam];
     const d = mcastReady(s, body, p, 'the ' + pr.name + ' proxy');
@@ -34703,11 +35979,13 @@
       settingRow('routing', what, 'Runs the ' + pr.name + ' proxy, which forwards multicast between the upstream and downstream interfaces below.',
         on == null ? { v: 'Not reported' } : toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-routing', { family: fam, enabled: !on },
           (on ? 'Turn off ' : 'Turn on ') + pr.name + ' multicast routing'),
-        { label: what, danger: true, confirmText: 'Tap again to turn the proxy off', explain: 'Hosts behind the downstream interfaces stop getting their streams.' }))
-    ]);
+        { label: what, danger: true, confirmText: 'Tap again to turn the proxy off', explain: 'Hosts behind the downstream interfaces stop getting their streams.' })),
+      settingRow('protection', 'Downstream Protection', 'Drops multicast that hosts send up through a downstream interface, for each one below set to Use global.',
+        fd.downstreamProtection == null ? { v: 'Not reported' } : toggleCell(fd.downstreamProtection, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-global',
+          { family: fam, downstreamProtection: !fd.downstreamProtection }, 'Change downstream protection'), { label: 'Downstream Protection' }))
+    ].concat(mcSsmRows(s, fam, fd)));
     const list = fd.proxies || [];
     if (!s._ktReconcile) {
-      body.appendChild(el('div', 'card-sub', 'Downstream Protection and Source Specific Multicast for the whole switch, and the ' + pr.ip + ' MRoute Table, are not offered: the switch does not answer for them over SNMP.'));
       body.appendChild(subHead(pr.name + ' Proxy Table', '', s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add ' + pr.name + ' proxy', [mcProxyTab(s, fam, d)], []),
         'Add a downstream interface to the ' + pr.name + ' proxy')] : []).node);
     }
@@ -34721,6 +35999,7 @@
     })));
     if (!s._ktReconcile) { p._pxNone = el('div', 'card-sub', '0 results found.'); body.appendChild(p._pxNone); }
     if (p._pxNone) p._pxNone.hidden = list.length > 0;
+    paintMcRoutes(s, body, p, fam, fd);
   }
 
   // =================================================================
@@ -34902,6 +36181,328 @@
   }
 
   // =================================================================
+  // 49-snmp-views.js: the switch's SNMP > Views page: its table's rows and
+  // the Add window. The data comes with the SNMP configuration
+  // (17-snmp-config.js draws the page; reads/snmpviews.go reads and writes).
+  // =================================================================
+
+  // A view's rows. The switch's own (Default and DefaultSuper) cannot be
+  // deleted, as on its page; nor a part this app connects through.
+  function snmpViewRows(s, table, editable) {
+    return table.map((v) => {
+      const cells = [{ v: v.view, mono: true }, { v: v.subtree, mono: true }, { v: v.included ? 'Included' : 'Excluded' }];
+      if (editable) {
+        const why = v.readOnly ? 'This view is the switch\u2019s own and cannot be deleted.'
+          : (v.inUse && v.included ? 'This app connects to the switch through this view, so it cannot be deleted here.' : '');
+        if (why) {
+          const b = actBtn('Delete', () => {}, 'danger', why);
+          b.disabled = true;
+          cells.push({ cellNode: actGroup([b]), sig: 'locked' });
+        } else {
+          const users = v.usedBy || [];
+          const del = snmpDeleteCell(s, 'Delete view', 'view-delete-apply', { key: v.key }, ['views'], 'Delete this part of the view',
+            users.length ? { explain: 'Used by ' + users.join(', ') + ': what they may ' + (v.included ? 'see or change' : 'not see or change') + ' in this subtree changes at once.' } : null);
+          del.sig = 'del:' + users.join('|') + v.included;
+          cells.push(del);
+        }
+      }
+      return { key: 'view:' + (v.key ? v.key.index : v.view + ':' + v.subtree), cells };
+    });
+  }
+
+  // Add, with the fields of the switch's window in its order.
+  function openSnmpViewForm(s) {
+    snmpForm(s, 'Add view', 'View', (pane, close) => {
+      const form = el('div', 'snmp-form acl-form');
+      const sec = formSection('View');
+      const name = textInput('', '');
+      name.maxLength = 30; name.size = 30; name.setAttribute('aria-label', 'View Name');
+      sec.body.appendChild(field('View Name', name));
+      const list = selectInput(SNMP_FILTER_SUBTREES.map(([n, oid]) => ({ value: oid, label: n })), '1.3.6.1.2.1.1');
+      list.setAttribute('aria-label', 'Select from list');
+      const oid = textInput('', '1.3.6.1.2.1.1');
+      oid.maxLength = 69; oid.size = 30; oid.setAttribute('aria-label', 'User Defined');
+      const how = radioPick([{ value: 'list', label: 'Select from list', extra: list }, { value: 'oid', label: 'User Defined', extra: oid }], 'list', 'Object ID Subtree');
+      sec.body.appendChild(field('Object ID Subtree', how.node));
+      const inc = checkPick([{ value: 'on', label: 'Include in view' }], ['on'], 'Include in view');
+      sec.body.appendChild(field('', inc.node));
+      form.appendChild(sec.sec);
+      const { actions, apply, msg } = applyActions('Add view');
+      apply.addEventListener('click', (ev) => {
+        clear(msg);
+        const view = name.value.trim();
+        const subtree = how.value() === 'list' ? list.value : oid.value.trim();
+        if (!view || /\s/.test(view)) { msg.appendChild(errLine('Enter a view name, with no spaces.')); return; }
+        if (!/^\.?1(\.(\d+|\*))*$/.test(subtree)) { msg.appendChild(errLine('Enter an object ID that starts with 1, like 1.3.6.1.2.1.1. A * stands for any number.')); return; }
+        snmpSubmit(s, ev, msg, 'Add view', 'Adding\u2026', 'view-add-apply', { cfg: { view, subtree, included: inc.values().length > 0 } }, ['views'], close);
+      });
+      form.appendChild(actions); form.appendChild(msg);
+      pane.appendChild(form);
+      pane.appendChild(el('div', 'card-sub', 'A view is one or more object ID subtrees, each included or excluded. To change a view, add the same name with another subtree. A group or community then reads and writes only what its views include.'));
+      name.focus();
+    });
+  }
+
+  // =================================================================
+  // 49-ssd.js: the switch's Security > Secure Sensitive Data Management
+  // pages, Properties and SSD Rules: what each user may read of the switch's
+  // passwords and keys, by the way they come in. Drawn from the `advsec`
+  // reader (reads/ssd.go). The switch applies its rules to this app too: it
+  // shows and changes them only when the app comes in over SNMPv3 with
+  // privacy (docs/SWITCH-NOTES.md, "SSD over SNMP").
+  // =================================================================
+
+  const SSD_USERS = { user: 'Specific User', default: 'Default User (cisco)', level15: 'Level 15', all: 'All' };
+  const SSD_CHANNELS = { secure: 'Secure', insecure: 'Insecure', 'secure-xml-snmp': 'Secure XML SNMP', 'insecure-xml-snmp': 'Insecure XML SNMP' };
+  const SSD_PERMITS = { exclude: 'Exclude', plaintext: 'Plaintext Only', encrypted: 'Encrypted Only', both: 'Both' };
+  const SSD_READS = { exclude: 'Exclude', encrypted: 'Encrypted', plaintext: 'Plaintext' };
+  // What the switch's window leaves to choose: the channels by user (a rule
+  // of its own holds the others) and the permissions by channel.
+  const ssdChannelsFor = (user) => (user === 'level15' ? ['insecure-xml-snmp'] : (user === 'all' ? ['secure-xml-snmp'] : Object.keys(SSD_CHANNELS)));
+  const ssdPermitsFor = (ch) => (/xml/.test(ch) ? ['exclude', 'plaintext'] : ['encrypted', 'both']);
+  const ssdReadsFor = (permit) => (permit === 'both' ? ['encrypted', 'plaintext'] : [permit]);
+  const ssdPick = (words, keys) => keys.map((k) => ({ value: k, label: words[k] }));
+
+  // Said when a change could take these pages away from the app: a rule for
+  // the channel it comes in by that lets plaintext through now and would not.
+  function ssdCuts(s, rule, permission) {
+    const mine = sessionHasPrivacy(s) ? 'secure-xml-snmp' : 'insecure-xml-snmp';
+    if (rule.channel !== mine || permission === 'plaintext' || rule.permission !== 'plaintext') return '';
+    const user = ((s.target || {}).v3 || {}).username;
+    if (rule.userType === 'user' && rule.name !== user) return '';
+    return 'This app comes in by ' + SSD_CHANNELS[mine] + ': it may no longer see or change the SSD pages.';
+  }
+
+  // Shut out: how to get in, in one sentence.
+  function ssdNotShared(s, body) {
+    const n = el('div', 'card-sub', 'The switch shows its SSD settings only to a protected connection: connect this app over SNMPv3 with authentication and privacy to see and change them here. ');
+    n.appendChild(openPageLink(s, 'connection'));
+    body.appendChild(n);
+  }
+
+  function paintSsdPropsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = asData(s, body, p, 'the SSD settings');
+    if (!d) return;
+    const x = d.ssd || {};
+    if (gateMoved(s, p, 'ssd', !!x.shared)) return;
+    if (!x.shared) { if (!s._ktReconcile) ssdNotShared(s, body); return; }
+    if (!s._ktReconcile) body.appendChild(subHead('Persistent Settings').node);
+    const words = [{ value: 'unrestricted', label: 'Unrestricted' }, { value: 'restricted', label: 'Restricted' }];
+    mountSettings(body, s, p, 'ssd:props', [
+      settingRow('pass', 'Configuration File Passphrase Control', 'Unrestricted puts the passphrase in a configuration file, so another switch can read the file\u2019s encrypted passwords and keys. Restricted leaves it out.',
+        x.passphraseControl == null ? { v: 'Not reported' } : {
+          cellNode: choiceSet(words, x.passphraseControl, (v, btn) => asWrite(s, btn, '/api/advsec/ssd', { control: v }, 'Set the passphrase control'), 'Configuration File Passphrase Control',
+            x.passphraseControl === 'unrestricted' ? { confirm: { explain: 'A configuration file saved from now on can only be restored on a switch that has the same passphrase.' } } : {}),
+          sig: 'p:' + x.passphraseControl }),
+      settingRow('integ', 'Configuration File Integrity Control', 'The switch checks that a configuration file was not changed. Turn it on or off on the switch\u2019s own web page.', { v: asOn(x.integrity) })
+    ]);
+  }
+
+  function ssdRuleTab(s, p, row) {
+    return { label: 'SSD Rule', fill: (pane) => {
+      const sec = formSection(row ? 'Rule' : 'New rule');
+      const name = textInput(row ? row.name : '', '');
+      name.maxLength = 20; name.size = 20; name.setAttribute('aria-label', 'User name');
+      const user = radioPick([{ value: 'user', label: SSD_USERS.user, extra: name }].concat(ssdPick(SSD_USERS, ['default', 'level15', 'all'])), row ? row.userType : 'user', 'User');
+      sec.body.appendChild(field('User', user.node));
+      // The three choices each follow from the one before, and are drawn
+      // again as it moves.
+      const now = { channel: row ? row.channel : 'secure', permission: row ? row.permission : 'encrypted', readMode: row ? row.readMode : 'encrypted' };
+      const part = (k, words, label, next) => {
+        const box = el('div');
+        sec.body.appendChild(field(label, box));
+        return (keys, fixed) => {
+          if (keys.indexOf(now[k]) < 0) now[k] = keys[0];
+          clear(box);
+          const pick = radioPick(ssdPick(words, keys), now[k], label);
+          if (fixed) pick.node.querySelectorAll('input').forEach((i) => { i.disabled = true; });
+          box.appendChild(pick.node);
+          pick.onChange(() => { now[k] = pick.value(); if (next) next(); });
+        };
+      };
+      let permission; let readMode;
+      const channel = part('channel', SSD_CHANNELS, 'Channel', () => permission(ssdPermitsFor(now.channel)));
+      permission = part('permission', SSD_PERMITS, 'Read Permission', () => readMode(ssdReadsFor(now.permission)));
+      readMode = part('readMode', SSD_READS, 'Default Read Mode');
+      if (row) {
+        user.node.querySelectorAll('input').forEach((i) => { i.disabled = true; });
+        channel([row.channel], true);
+      } else user.onChange(() => channel(ssdChannelsFor(user.value())));
+      pane.appendChild(sec.sec);
+      const { actions, apply } = applyActions(row ? 'Apply' : 'Add SSD rule');
+      // A new rule can shut the app out as well as a changed one.
+      const cuts = () => ssdCuts(s, row || { userType: user.value(), name: name.value.trim(), channel: now.channel, permission: 'plaintext' }, now.permission);
+      withConfirm(apply, (e) => {
+        const way = { permission: now.permission, readMode: now.readMode };
+        if (row) { asWrite(s, e.currentTarget, '/api/advsec/ssd/rule/change', Object.assign({ rule: row.key }, way), 'Change the SSD rule', closePopoutOf(pane)); return; }
+        const who = { userType: user.value(), channel: now.channel };
+        if (who.userType === 'user') {
+          who.name = name.value.trim();
+          if (!who.name || /\s/.test(who.name)) { toast('Enter the user name, with no spaces.', 'error'); return; }
+        }
+        if ((p._ssdRules || []).some((r) => r.userType === who.userType && r.channel === who.channel && r.name === (who.name || ''))) { toast('There is a rule for this user and channel: edit that one.', 'error'); return; }
+        asWrite(s, e.currentTarget, '/api/advsec/ssd/rule', Object.assign(who, way), 'Add an SSD rule', closePopoutOf(pane));
+      }, { when: () => !!cuts(), explain: cuts, danger: true });
+      pane.appendChild(actions);
+      pane.appendChild(el('div', 'card-sub', 'A channel is how the user comes in. Secure: the console, SSH and HTTPS. Insecure: Telnet and HTTP. Secure XML SNMP: SNMPv3 with privacy. Insecure XML SNMP: any other SNMP.'));
+    } };
+  }
+
+  function paintSsdRulesPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = asData(s, body, p, 'the SSD rules');
+    if (!d) return;
+    const x = d.ssd || {};
+    const rules = x.rules || [];
+    const changed = rules.filter((r) => r.changed);
+    p._ssdRules = rules;
+    if (gateMoved(s, p, 'ssdr', [!!x.shared, changed.map((r) => r.key), !!x.partial])) return;
+    if (!x.shared) { if (!s._ktReconcile) ssdNotShared(s, body); return; }
+    const restore = (e, payload, label) => asWrite(s, e.currentTarget, '/api/advsec/ssd/rule/restore', payload, label);
+    if (!s._ktReconcile) {
+      let all = null;
+      if (changed.length) {
+        all = el('button', 'btn head-btn', 'Restore All Rules to Default'); all.type = 'button';
+        withConfirm(all, (e) => restore(e, { all: true }, 'Restore the SSD rules'), { danger: true,
+          explain: changed.map((r) => ssdCuts(s, r, '')).find(Boolean) || 'The switch\u2019s own rules go back to how they came. Rules you added stay.' });
+      }
+      body.appendChild(subHead('SSD Rules Table', '', [headBtn('+ Add rule', () => asOpen(s, 'Add SSD rule', ssdRuleTab(s, p, null))), all]).node);
+      if (x.partial) body.appendChild(el('div', 'card-sub', 'The switch does not list its rules on this connection. These are the ones it comes with; a rule added for one user is not shown.'));
+    }
+    mountInto(body, s, p, 'ssd:rules', ['User Type', 'User Name', 'Channel', 'Read Permission', 'Default Read Mode', 'Rule Type', ''], rules.map((r) => {
+      const cut = ssdCuts(s, r, '');
+      return { key: 'ssd:' + r.key,
+        cells: [{ v: r.userType === 'user' ? 'Specific' : SSD_USERS[r.userType] || '' }, { v: r.name || '' }, { v: SSD_CHANNELS[r.channel] || '' }, { v: SSD_PERMITS[r.permission] || '' }, { v: SSD_READS[r.readMode] || '' },
+          { v: r.isDefault ? 'Default' + (r.changed ? ' *' : '') : 'User Defined' },
+          { cellNode: actGroup([
+            actBtn('Edit', () => asOpen(s, 'SSD rule', ssdRuleTab(s, p, r)), null, 'Change this rule'),
+            r.isDefault ? null : actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/ssd/rule/delete', { rule: r.key }, 'Delete the SSD rule'), 'danger', 'Delete this rule', cut ? { explain: cut } : null),
+            r.changed ? actBtnConfirm('Restore To Default', (e) => restore(e, { rule: r.key }, 'Restore the SSD rule'), 'danger', 'Put this rule back as the switch came', cut ? { explain: cut } : null) : null]),
+          sig: JSON.stringify(r) + cut }] };
+    }));
+    if (!s._ktReconcile && changed.length) body.appendChild(el('div', 'card-sub', 'An * marks one of the switch\u2019s own rules that was changed.'));
+  }
+
+  // =================================================================
+  // 49-webauth.js: the switch's Security > 802.1X Authentication > Web
+  // Authentication Customization page: the languages of the page a device
+  // signs in on, which one it opens in, and their texts. Drawn from the
+  // `advsec` reader (reads/webauth.go). The texts keep the switch's own
+  // names for them (LangugageLabel is its spelling).
+  // =================================================================
+
+  // The languages of the switch's Add window, in its order.
+  const WBA_LANGUAGES = [[1, 'English (EN)'], [2, 'Espa\u00f1ol (ES)'], [3, 'Portugu\u00eas (PT)'], [4, 'Fran\u00e7ais (FR)'], [5, 'Deutsch (DE)'], [6, 'Italiano (IT)'],
+    [7, '\u4e2d\u6587(\u7b80\u4f53) (ZH)'], [8, '\u65e5\u672c\u8a9e (JA)']];
+  // The switch's edit windows, part by part: [title, fields]. A field is
+  // [key, label, kind, characters]: kind line, lines (a box of several),
+  // on (Enable) or logo. The lengths are the switch's page's (reads.wbaFields).
+  const WBA_LOGIN = [
+    ['Logo Image and Application Text', [['LogoMode', 'Logo Image', 'logo'], ['ApplicationText', 'Application Text', 'line', 64], ['WindowTitle', 'Window Title Text', 'line', 64]]],
+    ['Welcome, Instructional Message and Field Labels', [['WelcomeMessage', 'Welcome Message', 'line', 64], ['InstructionalText', 'Instructional Message', 'lines', 1000],
+      ['DisplayUsernameTextbox', 'Username Textbox', 'on'], ['UsernameLabel', 'Username Textbox Label', 'line', 64], ['DisplayPasswordTextbox', 'Password Textbox', 'on'], ['PasswordLabel', 'Password Textbox Label', 'line', 64],
+      ['DisplayLanguageDropdown', 'Language Selection', 'on'], ['LangugageLabel', 'Language Dropdown Label', 'line', 64], ['ButtonLogInCaption', 'Login Button Label', 'line', 20], ['LogInProgress', 'Login Progress Label', 'line', 64]]],
+    ['Terms and Conditions', [['DisplayTerms', 'Terms and Conditions', 'on'], ['TermsOfUse', 'Terms and Conditions Message', 'lines', 200], ['TermsOfUseText', 'Terms and Conditions Content', 'lines', 10000]]],
+    ['Copyright', [['DisplayCopyright', 'Copyright', 'on'], ['CopyrightText', 'Copyright Text', 'lines', 200]]],
+    ['Failure Messages', [['InvalidUsername', 'Invalid User Credentials', 'lines', 200], ['Service', 'Service Not Available', 'lines', 200]]]];
+  const WBA_SUCCESS = [['Success Message', [['SuccessMsg', 'Success Message', 'lines', 1000]]]];
+
+  const wbaName = (l) => l.name + (l.abbr ? ' (' + l.abbr + ')' : '');
+
+  // One field's control: { node, value() }, value as the server takes it.
+  function wbaControl([, label, kind, max], was) {
+    if (kind === 'on') { const b = enableBox(was === 1, label); return { node: b.node, value: () => (b.on() ? 1 : 0) }; }
+    if (kind === 'logo') {
+      const own = [{ value: '0', label: 'None' }, { value: '1', label: 'Default' }];
+      // A picture uploaded on the switch's page can be kept, not chosen.
+      const pick = radioPick(was > 1 ? own.concat({ value: String(was), label: 'Uploaded picture' }) : own, String(was), label);
+      return { node: pick.node, value: () => Number(pick.value()) };
+    }
+    const box = kind === 'lines' ? el('textarea', 'set-lines') : textInput(was);
+    if (kind === 'lines') { box.rows = max > 1000 ? 8 : 3; box.value = was; }
+    box.maxLength = max; box.setAttribute('aria-label', label);
+    return { node: box, value: () => box.value };
+  }
+
+  // Edit Login Page and Edit Success Page: only what was changed is sent.
+  function wbaTextsTab(s, lang, page) {
+    return asFormTab(s, page === 'login' ? 'Login Page' : 'Success Page', wbaName(lang), (form, pane) => {
+      const was = lang.texts || {};
+      const all = [];
+      (page === 'login' ? WBA_LOGIN : WBA_SUCCESS).forEach(([title, fields]) => {
+        const sec = formSection(title);
+        for (const f of fields) {
+          const c = wbaControl(f, was[f[0]]);
+          all.push([f[0], c]);
+          sec.body.appendChild(field(f[1], c.node));
+        }
+        form.appendChild(sec.sec);
+      });
+      form.classList.add('acl-stack');
+      return () => {
+        const texts = {};
+        for (const [k, c] of all) if (c.value() !== was[k]) texts[k] = c.value();
+        if (!Object.keys(texts).length) { closePopoutOf(pane)(); return null; }
+        if ('ButtonLogInCaption' in texts && !texts.ButtonLogInCaption.trim()) { toast('The login button needs a label.', 'error'); return null; }
+        return { url: '/api/advsec/web-auth/texts', payload: { language: lang.number, page, texts }, label: 'Change the ' + page + ' page' };
+      };
+    }, page === 'login' ? 'Words between [[ and ]] in the terms message become the link that opens their content. A new logo picture is uploaded on the switch\u2019s own web page.'
+      : 'Words between [[ and ]] become a link back to where the device was going.');
+  }
+
+  function wbaAddTab(s, list) {
+    return asFormTab(s, 'Language', 'New language', (form) => {
+      const have = new Set(list.map((l) => l.number));
+      const free = WBA_LANGUAGES.filter(([n]) => !have.has(n));
+      const lang = selectInput(free.map(([n, label]) => ({ value: String(n), label })), free.length ? String(free[0][0]) : '');
+      form.appendChild(field('Language', lang));
+      const dflt = enableBox(false, 'Set as Default Display Language');
+      form.appendChild(field('Set as Default Display Language', dflt.node));
+      return () => ({ url: '/api/advsec/web-auth', payload: { language: Number(lang.value), isDefault: dflt.on() }, label: 'Add a language' });
+    }, 'It starts with the English texts: translate them with Edit Login Page and Edit Success Page.');
+  }
+
+  function paintWebAuthPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = asData(s, body, p, 'the web authentication pages');
+    if (!d) return;
+    const w = d.wba || {};
+    const list = w.languages;
+    const full = !!list && (list.length >= WBA_LANGUAGES.length || (w.maxLanguages > 0 && list.length >= w.maxLanguages));
+    const imgs = w.images || [];
+    p._wbaList = list || [];
+    if (gateMoved(s, p, 'wba', [!!list, full])) return;
+    if (!list) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'The switch did not answer with its web authentication languages.')); return; }
+    if (!s._ktReconcile) {
+      body.appendChild(subHead('Languages', full ? 'No room for another language' : '',
+        s.target && !full ? [headBtn('+ Add language', () => asOpen(s, 'Add language', wbaAddTab(s, p._wbaList)))] : []).node);
+    }
+    mountInto(body, s, p, 'wba:langs', ['Language', 'Default Display Language', ''], list.map((l) => {
+      const others = list.length > 1;
+      const acts = [];
+      if (l.readable) {
+        acts.push(actBtn('Edit Login Page', () => asOpen(s, 'Login page in ' + wbaName(l), wbaTextsTab(s, l, 'login')), null, 'Change the texts of the page a device signs in on'),
+          actBtn('Edit Success Page', () => asOpen(s, 'Success page in ' + wbaName(l), wbaTextsTab(s, l, 'success')), null, 'Change the text shown after signing in'));
+        if (!l.isDefault) acts.push(actBtn('Set Default Display Language', (e) => asWrite(s, e.currentTarget, '/api/advsec/web-auth/default', { language: l.number }, 'Set the default language'), null, 'Open the login page in this language'));
+      }
+      if (w.custom && !(l.isDefault && others)) {
+        acts.push(actBtnConfirm('Delete', (e) => asWrite(s, e.currentTarget, '/api/advsec/web-auth/delete', { language: l.number }, 'Delete ' + l.name), 'danger', 'Delete this language and its texts',
+          { explain: others ? 'Its texts are lost.' : 'Its texts are lost, and the switch shows its own English again.' }));
+      } else if (w.custom) {
+        const no = actBtn('Delete', () => {}, 'danger', 'Make another language the default first.');
+        no.disabled = true;
+        acts.push(no);
+      }
+      return { key: 'wba:' + l.number, cells: [{ v: wbaName(l) + (l.readable ? '' : ' - its texts cannot be read; delete it and add it again') }, { v: l.isDefault ? 'Yes' : 'No' },
+        { cellNode: actGroup(acts), sig: JSON.stringify([l, others, w.custom]) }] };
+    }));
+    mountSettings(body, s, p, 'wba:rows', [
+      settingRow('imgs', 'Logo Picture', 'Uploaded on the switch\u2019s own web page.', { v: imgs.length ? imgs.map((x) => x.name).join(', ') : 'None' })
+    ]);
+  }
+
+  // =================================================================
   // 50-smartport.js: the Smartport pages the switch's own web page has
   // (Smartport): Properties, Smartport Type Settings and Interface Settings.
   // Three cards drawn from one server-side reader (SERVER_PANELS
@@ -35039,15 +36640,24 @@
     })));
   }
 
+  const SPT_APPS = [{ label: 'Auto Smartport', value: 'auto' }, { label: 'Disable', value: 'disable' }].concat(SPT_TYPES.slice(2).map(([value, label]) => ({ label, value })));
+
+  function openSmartportPorts(s, rows) {
+    editSeveral(s, 'smartport', 'Edit Smartport Interface Settings', 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), [
+      { id: 'application', label: 'Smartport Application', opts: SPT_APPS, list: true }, { id: 'persistent', label: 'Persistent Status', opts: ON_OFF }],
+    (want) => rows.map((r) => [r, Object.assign(want.application && want.application !== sptApplication(r) ? { application: want.application } : {}, onOffDiff(r, want, ['persistent']))])
+      .filter(([, b]) => Object.keys(b).length).map(([r, b]) => ['/api/smartport/interface', Object.assign({ ifIndex: r.ifIndex }, b)]),
+    { warn: farNote(s, rows.map((r) => r.ifIndex), 'faces another switch. A Smartport type runs a macro on it, which can cut this app off from the switch.'),
+      confirm: { when: (want) => !!want.application, explain: 'A type’s macro runs on each of these at once and changes its VLANs.' } });
+  }
+
   // The Edit form of a port's or LAG's Smartport settings.
   function sptInterfaceTab(s, r, name) {
     return { label: 'Interface Settings', fill: (pane) => {
       const sec = formSection(name);
       sec.body.appendChild(field('Smartport Type', el('span', 'set-value', sptWord(r.type))));
-      const apps = [{ label: 'Auto Smartport', value: 'auto' }, { label: 'Disable', value: 'disable' }]
-        .concat(SPT_TYPES.slice(2).map(([v, l]) => ({ label: l, value: v })));
       const was = sptApplication(r);
-      const app = selectInput(apps, was);
+      const app = selectInput(SPT_APPS, was);
       sec.body.appendChild(field('Smartport Application', app));
       sec.body.appendChild(field('Smartport Application Method', el('span', 'set-value', sptMethod(r))));
       const pers = checkPick([{ value: 'on', label: 'Enable' }], r.persistent ? ['on'] : [], 'Persistent Status');
@@ -35090,7 +36700,8 @@
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · Smartport', [sptInterfaceTab(s, r, name)], []), null, 'Change Smartport on ' + name)]),
             sig: 'si:' + JSON.stringify([r.auto, r.type, r.method, r.persistent]) }]
       };
-    }));
+    }), { filter: [{ label: 'Smartport Type', kind: 'select' }],
+      editMany: (keys) => openSmartportPorts(s, rowsOf(d.ports, keys, (r) => 'si:' + r.ifIndex)) });
   }
 
   // =================================================================
@@ -35199,8 +36810,609 @@
           cells: [{ v: portNameOf(s, r.ifIndex) }, { v: r.deviceId, mono: true }, { v: r.mac || '', mono: true }, { v: r.deviceName || '' }, { v: r.portId },
             { pill: r.state === 'bidirectional' ? 'ok' : 'idle', v: UDLD_NBR_STATE[r.state] || lldpNA(r.state) },
             { v: lldpNA(r.expiresSec) }, { v: lldpNA(r.messageTimeSec) }]
-        })));
+        })), { filter: [{ label: 'Interface Name', kind: 'select' }] });
       if (!list.length) box.appendChild(el('div', 'card-sub', 'No UDLD neighbor. A port lists the switch at its other end once UDLD runs on both ends of the link (UDLD Interface Settings).'));
     });
+  }
+
+  // =================================================================
+  // 52-file-ops.js: File Operations, and the form it shares with Firmware
+  // Operations (26-maint.js): one copy of one of the switch's files, picked
+  // as on the switch's own two pages and sent by the page's Apply.
+  // =================================================================
+
+  // What the switch offers (/api/files/options, go/internal/cfgcopy/filecopy.go):
+  // { files, methods, sensitive, operations, firmware }, or { error }, which
+  // is asked again when the page is next opened. Null while it is read.
+  let copyOptions = null, copyOptionsRead = null;
+  function copyOptionsFor(s, key) {
+    if (copyOptions && !(copyOptions.error && Date.now() - copyOptions.at > 5000)) return copyOptions;
+    copyOptionsRead = copyOptionsRead || fetch('/api/files/options')
+      .then(async (r) => { const b = await r.json().catch(() => null); if (!r.ok || !b || b.error) throw new Error((b && b.error) || 'HTTP ' + r.status); return b; })
+      .catch((e) => ({ error: e.message, at: Date.now() }))
+      .then((b) => { copyOptions = b; copyOptionsRead = null; });
+    copyOptionsRead.then(() => repaintPanel(s, key));
+    return null;
+  }
+  const copyOptionsFailed = (opts) => el('div', 'panel-err', plainError('Could not read what can be copied: ' + opts.error));
+
+  // Where a copied file is, by copy method: what its name is called and what to say of it.
+  const COPY_NAME_HINT = {
+    usb: 'On the USB drive in the switch. A file in a folder is written folder/name.',
+    flash: 'On the switch\u2019s flash. A file in a folder is written folder/name.'
+  };
+
+  /** POST a copy: the reply, or for a backup to this computer { ok, blob }. */
+  async function postCopy(payload) {
+    try {
+      const r = await fetch('/api/files/copy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (r.ok && /octet-stream/.test(r.headers.get('Content-Type') || '')) return { ok: true, blob: await r.blob() };
+      return await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
+    } catch (e) { return { ok: false, error: 'lost contact with the local server: ' + e.message }; }
+  }
+
+  function saveBlob(name, blob) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    // Later, not at once: a firmware image is large and the browser reads it from this address.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  /** Stage a file of this computer with the app; { ok, id } or { ok: false, error }. */
+  async function stageFile(file) {
+    try {
+      const r = await fetch('/api/files/stage?name=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+      const b = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
+      return r.ok && b.ok ? b : { ok: false, error: b.error || ('HTTP ' + r.status) };
+    } catch (e) { return { ok: false, error: 'lost contact with the local server: ' + e.message }; }
+  }
+
+  /**
+   * The rows of a copy: Operation Type, the file, Copy Method and only the
+   * fields that method needs. spec:
+   *   ops        the operations, as /api/files/options gives them
+   *   word(op, file)     the copy in words, for messages
+   *   warn(v)    what Apply says first, or null
+   *   saveAs(v)  the name a file saved to this computer gets
+   *   done(v, r) after a copy that worked
+   *   lead       rows above the operation
+   *   swap       { rows, value(), send(v), reset() }: Swap Image's own fields
+   * The form is built on a full paint and left alone after.
+   */
+  function copyForm(s, body, p, id, spec) {
+    const opts = copyOptions;
+    const pickOf = (list, title, current) => choicePick(list.map((c) => ({ label: c.label, value: c.key })), current || list[0].key, title);
+    const wrapOf = (node) => { const w = el('span', 'set-ctl'); w.appendChild(node); return w; };
+    const byOp = (k) => spec.ops.find((o) => o.key === k) || {};
+    const filesOf = (k) => opts.files.filter((f) => (byOp(k).files || {})[f.key]);
+    const rows = (spec.lead || []).slice(), shown = new Map();
+    // A row, and when it shows: when(op) says so for the picks as they stand.
+    const add = (title, desc, node, when) => {
+      const ctl = node.classList.contains('set-ctl') ? node : wrapOf(node);
+      rows.push(settingRow('c:' + rows.length, title, desc || '', { cellNode: ctl, sig: 'keep' }));
+      if (when) shown.set(ctl, when);
+      return ctl;
+    };
+
+    const op = pickOf(spec.ops, 'Operation type');
+    const head = add('Operation type', '', op.node);
+    const pick = {};
+    const fileRow = (k, title) => {
+      if (!filesOf(k).length) return;
+      pick[k] = pickOf(filesOf(k), title);
+      add(title, '', pick[k].node, (o) => o === k);
+    };
+    fileRow('update', 'Destination file type');
+    fileRow('backup', 'Source file type');
+    fileRow('duplicate', 'Source file name');
+    const to = pick.duplicate && pickOf(opts.files.filter((f) => f.key === 'running' || f.key === 'startup'), 'Destination file name', 'startup');
+    if (to) add('Destination file name', '', to.node, (o) => o === 'duplicate');
+    const fileNow = () => (pick[op.value()] ? pick[op.value()].value() : 'image');
+    const waysOf = () => (byOp(op.value()).files || {})[fileNow()] || [];
+    const copies = (o) => o === 'update' || o === 'backup';
+    const by = (...ways) => (o) => copies(o) && ways.includes(method.value());
+
+    const all = spec.ops.flatMap((o) => Object.values(o.files || {}).flat());
+    const method = pickOf(opts.methods.filter((m) => all.includes(m.key)), 'Copy method');
+    add('Copy method', '', method.node, copies);
+    const file = el('input'); file.type = 'file'; file.setAttribute('aria-label', 'File name');
+    if (spec.accept) file.accept = spec.accept;
+    add('File name', '', file, (o) => o === 'update' && method.value() === 'app');
+    const box = (title, max) => { const b = textInput(''); b.maxLength = max; b.size = 44; b.setAttribute('aria-label', title); return b; };
+    const near = { usb: box('File name', 153), flash: box('File name', 151) };
+    for (const k of ['usb', 'flash']) add('File name', COPY_NAME_HINT[k], near[k], by(k));
+
+    // SCP: how the switch knows the server, and how it signs in to it.
+    const checks = el('span', 'set-value', ''), checksCtl = wrapOf(checks);
+    checksCtl.appendChild(openPageLink(s, 'sshcserver'));
+    add('Remote SSH server authentication', 'Whether the switch checks the server\u2019s fingerprint first.', checksCtl, by('scp'));
+    // Read with the SSH client's own pages, once SCP is picked.
+    const showChecks = () => {
+      if (!by('scp')(op.value())) return;
+      s._advsec = s._advsec || {};
+      panelEnsure(s, 'advsec');
+      const say = () => { const d = s._advsec.data; checks.textContent = !d ? 'Waiting for data\u2026' : asOn((d.sshClient || {}).serverAuth); };
+      say();
+      if (s._advsec.loading) s._advsec.loading.then(say, say);
+    };
+    const login = choicePick([{ label: 'Use SSH client system credentials', value: 'own' }, { label: 'Use SSH client one-time credentials', value: 'once' }], 'own', 'SSH client authentication');
+    const loginCtl = wrapOf(login.node); loginCtl.appendChild(openPageLink(s, 'sshcauth'));
+    add('SSH client authentication', '', loginCtl, by('scp'));
+    const once = (o) => by('scp')(o) && login.value() === 'once';
+    const user = box('Username', 70), pw = box('Password', 70);
+    for (const b of [user, pw]) b.size = 24;
+    pw.type = 'password'; pw.autocomplete = 'new-password'; user.autocomplete = 'off';
+    const pwCtl = wrapOf(pw), clearText = cleartextWarning(s);
+    if (clearText) pwCtl.appendChild(clearText);
+    add('Username', '', user, once); add('Password', 'Used for this copy and not kept.', pwCtl, once);
+    const host = diagHost(s, null, 'Server IP address/name', true, { server: true });
+    for (const r of host.rows) { rows.push(r); shown.set(r.cells[1].cellNode, by('tftp', 'scp')); }
+    const far = { update: box('Source file name', 62), backup: box('Destination file name', 62) };
+    add('Source file name', '', far.update, (o) => o === 'update' && by('tftp', 'scp')(o));
+    add('Destination file name', '', far.backup, (o) => o === 'backup' && by('tftp', 'scp')(o));
+
+    const secret = pickOf(opts.sensitive, 'Sensitive data handling');
+    const hasSecrets = () => op.value() === 'backup' && ['running', 'startup'].includes(fileNow());
+    add('Sensitive data handling', 'How passwords and keys are written in the file. The switch sends no plaintext over TFTP, which a copy to this computer uses too.', secret.node, hasSecrets);
+    if (spec.swap) for (const r of spec.swap.rows) { rows.push(r); shown.set(r.cells[1].cellNode, (o) => o === 'swap'); }
+
+    mountSettings(body, s, p, id, rows);
+    const note = el('div', 'card-sub', ''); note.setAttribute('role', 'status'); note.hidden = true;
+    body.appendChild(note);
+
+    const nameBox = () => near[method.value()] || far[op.value()];
+    const value = () => {
+      const o = op.value(), v = { op: o, file: fileNow() };
+      if (o === 'swap') return Object.assign(v, { swap: spec.swap.value() });
+      if (o === 'duplicate') return Object.assign(v, { to: to.value() });
+      v.method = method.value();
+      if (hasSecrets()) v.sensitive = secret.value();
+      if (v.method !== 'app') v.name = nameBox().value.trim();
+      else if (o === 'update') v.chosen = file.files.length ? file.files[0].name : '';
+      if (by('tftp', 'scp')(o)) v.server = host.payload();
+      if (once(o)) v.login = { user: user.value.trim(), password: pw.value };
+      return v;
+    };
+    // What is missing, and the box it goes in.
+    const missing = (v) => {
+      if (v.op === 'update' && v.method === 'app' && !v.chosen) return ['Choose the file to copy to the switch first.', file];
+      if (v.login && !v.login.user) return ['Enter the user name for the SCP server.', user];
+      if (v.login && !v.login.password) return ['Enter the password for the SCP server.', pw];
+      if (v.server && !v.server.address) return ['Enter the server\u2019s address or name.', host.box];
+      if (v.name === '') return ['Enter the file name.', nameBox()];
+      return null;
+    };
+
+    // A backup onto the switch's own drives writes over a file of that name.
+    const ontoDrive = (v) => v.op === 'backup' && (v.method === 'usb' || v.method === 'flash');
+    const writesOver = (v) => {
+      if (!ontoDrive(v)) return '';
+      const d = (s._flash || {}).data;
+      if (!d || d.error) return 'The files there have not been read. One of the same name is written over.';
+      const same = (n) => bareFlashName(n).replace(/^\/+/, '').toLowerCase() === v.name.replace(/^\/+/, '').toLowerCase();
+      return (d.files || []).some((f) => !f.isDir && (f.drive === 'usb') === (v.method === 'usb') && (same(f.name) || same(f.fullName)))
+        ? 'There is already a file named ' + v.name + ' there, and this writes over it.' : '';
+    };
+    const warnings = (v) => {
+      const own = spec.warn(v), say = [own && own.explain, writesOver(v), v.login && clearText && clearText.textContent].filter(Boolean);
+      return say.length ? { danger: true, explain: say.join(' ') } : null;
+    };
+
+    // The switch's page: only what a file can do is open to pick.
+    const sync = () => {
+      const o = op.value();
+      if (o === 'duplicate') {
+        const can = waysOf();
+        if (!can.includes(to.value())) to.set(can[0]);
+        for (const r of to.node.querySelectorAll('input')) r.disabled = !can.includes(r.value);
+      } else if (copies(o)) {
+        const can = waysOf();
+        if (!can.includes(method.value())) method.set(can[0]);
+        for (const r of method.node.querySelectorAll('input')) r.disabled = !can.includes(r.value);
+      }
+      if (hasSecrets()) {
+        const can = opts.sensitive.filter((x) => x.methods.includes(method.value())).map((x) => x.key);
+        if (!can.includes(secret.value())) secret.set(can[0]);
+        for (const r of secret.node.querySelectorAll('input')) r.disabled = !can.includes(r.value);
+      }
+      for (const [ctl, when] of shown) { const tr = ctl.closest('tr'); if (tr) tr.hidden = !when(o); }
+      showChecks();
+      if (o === 'backup' && ['usb', 'flash'].includes(method.value())) { s._flash = s._flash || {}; sideEnsure(s, s._flash, flashLoad); }
+    };
+    for (const c of [op, method, login].concat(Object.values(pick))) c.onChange(sync);
+    sync();
+    const first = JSON.stringify(value());
+
+    const own = {
+      dirty: () => JSON.stringify(value()) !== first,
+      warn: () => { const v = value(); return missing(v) ? null : warnings(v); },
+      reset: () => startAgain(),
+      send: (btn) => {
+        const v = value(), gap = missing(v);
+        if (gap) { toast(gap[0], 'error'); gap[1].focus(); return null; }
+        const what = spec.word(v);
+        return runButtonAction(btn, {
+          failLabel: what, minSpinMs: 0,
+          run: async () => {
+            s.writeBusy = true;
+            note.textContent = v.op === 'swap' ? '' : what + ': the switch is copying the file.' + (v.file === 'image' ? ' An image takes several minutes.' : '');
+            note.hidden = !note.textContent;
+            try {
+              if (v.op === 'swap') return await spec.swap.send(v.swap);
+              const send = Object.assign({ target: s.target }, v);
+              delete send.chosen;
+              if (v.chosen) {
+                const up = await stageFile(file.files[0]);
+                if (!up.ok) return up;
+                send.id = up.id;
+              }
+              return await postCopy(send);
+            } finally { s.writeBusy = false; note.hidden = true; }
+          },
+          ok: (r) => r && r.ok,
+          error: (r) => (r && r.error) || 'the switch gave no reason',
+          onApplied: (r) => {
+            appLog('info', what, { host: s.host });
+            if (r.blob) saveBlob(spec.saveAs(v), r.blob);
+            spec.done(v, r);
+          },
+          settle: () => Promise.all([ontoDrive(v) && flashLoad(s), spec.settle && spec.settle(v)])
+        });
+      }
+    };
+    // Cancel, and after a copy: the form as the page opens it.
+    const startAgain = () => {
+      for (const c of [op, method, login, secret, to].concat(Object.values(pick)).filter(Boolean)) c.set(c.node.querySelector('input').value);
+      if (to) to.set('startup');
+      file.value = '';
+      for (const b of [near.usb, near.flash, far.update, far.backup, user, pw]) b.value = '';
+      host.reset();
+      if (spec.swap) spec.swap.reset();
+      sync();
+    };
+    staged(head, own);
+    const moved = () => { own.sent = false; syncApplyBars(); };
+    for (const r of rows) {
+      const n = r.cells[1].cellNode;
+      if (n && n !== head) { n.addEventListener('input', moved); n.addEventListener('change', moved); }
+    }
+    syncApplyBars();
+  }
+
+  // Startup or running changed: whether the two still match, asked again.
+  const configSavedAgain = (s) => refreshScalars(s, { rlRunningCDBequalToStartupCDB: '1.3.6.1.4.1.9.6.1.101.1.13.0' }).then(() => repaintConfigBadge(s));
+
+  // After a copy into a configuration that the switch took only in part: the
+  // lines it did not take, in its own words.
+  function notTakenNote(name, lines) {
+    const box = el('div', 'card-sub');
+    box.appendChild(el('div', '', name + ' was updated, but the switch did not take ' +
+      (lines.length ? (lines.length === 1 ? 'this line' : 'these ' + lines.length + ' lines') + ' of the file:' : 'every line of the file, and named none of the rest.')));
+    if (lines.length) { const out = el('div', 'cfg-out'); out.appendChild(el('pre', 'diff', lines.join('\n'))); box.appendChild(out); }
+    return box;
+  }
+
+  /**
+   * File Operations: a configuration, the log, a language file or the
+   * Dashboard info file copied to or from the switch, or one configuration
+   * over another (the switch's File Management > File Operations).
+   */
+  function paintFileOps(s, body, p) {
+    if (s._ktReconcile) return;
+    clear(body);
+    if (!s.target) { body.appendChild(el('div', 'card-sub', 'Connect with SNMP to copy the switch\u2019s files.')); return; }
+    const opts = copyOptionsFor(s, 'fileops');
+    if (!opts) { body.appendChild(el('div', 'card-sub', 'Waiting for data\u2026')); return; }
+    if (opts.error) { body.appendChild(copyOptionsFailed(opts)); return; }
+    if (s._fileSaid) body.appendChild(s._fileSaid);
+    const label = (k) => (opts.files.find((f) => f.key === k) || {}).label || k;
+    const into = (v) => (v.op === 'update' ? v.file : (v.op === 'duplicate' ? v.to : ''));
+    copyForm(s, body, p, 'files:copy', {
+      ops: opts.operations,
+      word: (v) => (v.op === 'update' ? 'Update ' : (v.op === 'backup' ? 'Backup ' : 'Duplicate ')) + label(v.file),
+      warn: (v) => ({
+        startup: { danger: true, explain: 'This replaces the startup configuration. It takes effect when the switch restarts.' +
+          // Only a file of this computer passes through the app, which can
+          // send the passwords and keys along.
+          (v.op !== 'update' ? '' : (v.method === 'app' ? ' A file saved without its sensitive data takes the switch\u2019s present passwords and keys.'
+            : ' A file saved without its sensitive data can lose the switch\u2019s passwords and keys.')) },
+        running: { danger: true, explain: 'These lines go into the running configuration at once. A wrong one can cut this computer off from the switch.' }
+      })[into(v)] || null,
+      saveAs: (v) => v.file + '-' + safeHost(s.host) + '-' + stamp() + '.txt',
+      done: (v, r) => {
+        const res = r.result || {};
+        s._fileSaid = res.partly ? notTakenNote(label(into(v)), res.notTaken || [])
+          : (v.op === 'update' && v.file === 'startup' && res.restored ? restoredNote(s, Object.assign({ when: v.chosen }, res)) : null);
+        toast(v.op === 'backup' ? label(v.file) + ' saved to ' + (v.method === 'app' ? 'this computer' : v.name) + '.' : label(into(v)) + (res.partly ? ' updated, but not every line.' : ' updated.'), 'ok');
+        if (into(v) === 'running') markConfigDirty(s);
+        if (into(v) === 'startup') configSavedAgain(s);
+      }
+    });
+  }
+
+  // =================================================================
+  // 52-stats-pages.js: Watch > Statistics > ACL, PoE Statistics and Optical
+  // Module Status, and the bars of RMON Statistics' Graphic View. The other
+  // statistics pages are in 45-statistics.js; what each page reads is in
+  // go/internal/reads/stats_pages.go.
+  // =================================================================
+
+  SHARES_READER.poestats = ['stats'];
+  SHARES_READER.optical = ['watch'];
+  for (const k of ['poestats', 'optical']) KEYED_PANELS.add(k);
+
+  // ---- ACL (the switch's Status and Statistics > ACL) ----
+
+  // s._watch.data.aclDenies = { ports: [{ ifIndex, denied }] (ports and port
+  // channels), vlans: [{ ifIndex, vlan, denied }], other }: packets a deny
+  // rule trapped, since the switch started or the counters were cleared.
+  function paintAclDeniesPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
+    const d = readerReady(s, body, p, 'watch', 'the ACL counters');
+    if (!d) return;
+    const a = d.aclDenies;
+    const ports = ((a && a.ports) || []).filter((r) => r.denied > 0).sort(byIfIndex);
+    const vlans = ((a && a.vlans) || []).filter((r) => r.denied > 0).sort(byIfIndex);
+    if (gateMoved(s, p, 'acl', [!!a, ports.length > 0, vlans.length > 0])) return;
+    if (!a) { body.appendChild(el('div', 'card-sub', 'This switch does not report trapped packets.')); return; }
+    if (!s._ktReconcile) {
+      body.appendChild(el('div', 'card-sub', 'Packets that matched a deny rule of an access list, counted since the switch started or the counters were cleared.'));
+      if (s.target) {
+        const bar = el('div', 'stat-bar');
+        bar.appendChild(headBtn('Clear Counters', (e) => runButtonAction(e.currentTarget, {
+          failLabel: 'Clear Counters', run: () => sidePost('/api/clear/counters', { target: s.target, what: 'aclDenies', ifIndex: 0 }),
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason', settle: () => panelLoad(s, 'watch')
+        }), 'Set every interface’s counter and the global one back to zero'));
+        body.appendChild(bar);
+      }
+    }
+    mountSettings(body, s, p, 'acl:global', [settingRow('global', 'Global Trapped Packet Counter', '',
+      { v: a.other == null ? 'Not reported' : grouped(a.other) + ' packets trapped globally due to lack of resources' })]);
+    const list = (title, id, rows, name, none) => {
+      if (!s._ktReconcile) body.appendChild(subHead(title, '').node);
+      if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', none)); return; }
+      mountInto(body, s, p, id, ['Interface', 'Trapped Packets'], rows.map((r) => ({ key: id + ':' + r.ifIndex, cells: [{ v: name(r) }, countCell(r.denied)] })), { pageSize: 30 });
+    };
+    list('Trapped Packets - Port/LAG Based', 'acl:ports', ports, (r) => portNameOf(s, r.ifIndex), 'No port or LAG has trapped a packet.');
+    list('Trapped Packets - VLAN Based', 'acl:vlans', vlans, (r) => 'VLAN ' + vlanLabel(s, r.vlan), 'No VLAN has trapped a packet.');
+  }
+
+  // ---- PoE Statistics (the switch's Port Management > PoE > Statistics) ----
+
+  // s._stats.data.poe = [{ ifIndex, hour, day, week (average watts, null
+  // while the switch has none for that long), overload, denied, absent, invalidSignature }]
+  const POE_AVG = [['Average Consumption over Last Hour', 'hour'], ['Average Consumption over Last Day', 'day'], ['Average Consumption over Last Week', 'week']];
+  const POE_EVENTS = [['Overload Counter', 'overload'], ['Denied Counter', 'denied'], ['Absent Counter', 'absent'], ['Invalid Signature Counter', 'invalidSignature']];
+  const wattsCell = (v) => (v == null ? { v: 'Not available' } : { v: grouped(v) + ' Watts', mono: true });
+
+  /** Every port's figures added up; a figure no port has stays empty. */
+  function poeTotal(rows) {
+    const out = { ifIndex: 0, total: true };
+    for (const [, k] of POE_AVG.concat(POE_EVENTS)) {
+      const have = rows.filter((r) => r[k] != null);
+      out[k] = have.length ? have.reduce((n, r) => n + Number(r[k]), 0) : null;
+    }
+    return out;
+  }
+
+  function paintPoeStatsPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
+    const d = readerReady(s, body, p, 'stats', 'the PoE statistics');
+    if (!d) return;
+    const rows = (d.poe || []).slice().sort(byIfIndex);
+    statCard(s, body, p, rows, 'This switch has no PoE ports.',
+      'What the devices on the PoE ports drew on average, and what went wrong while powering them. An average is not available until the switch has kept one for that long.',
+      () => statSections(s, body, p, rows, [['Consumption History', '', 'poe:avg', POE_AVG, null, null, wattsCell], ['PoE Event Counters', '', 'poe:ev', POE_EVENTS]], {
+        total: { row: poeTotal(rows), label: 'All ports' },
+        clear: { label: 'Clear Event Counters', title: 'Set the PoE event counters shown back to zero',
+          run: (ifIndex) => sidePost('/api/clear/counters', { target: s.target, what: 'poe', ifIndex }) }
+      }));
+  }
+
+  // ---- Optical Module Status (the switch's Diagnostics > Optical Module Status) ----
+
+  // From the watch reader's sfp rows, as Health and Power's section of that
+  // name, with the switch page's columns. Its PID and VID are not among
+  // them: the switch does not give either over SNMP (docs/SWITCH-NOTES.md).
+  const yesNoCell = (v, bad) => (v == null ? { v: '—' } : (v && bad ? { pill: bad, v: 'Yes' } : { v: v ? 'Yes' : 'No' }));
+
+  function paintOpticalPanel(s, body, p) {
+    if (!s._ktReconcile) clear(body);
+    const d = readerReady(s, body, p, 'watch', 'the optical modules');
+    if (!d) return;
+    const rows = sfpRows(s);
+    noteOrTable(s, body, p, rows, 'No optical module is plugged in.',
+      'What each plugged-in module reports about itself. A module with no diagnostics shows a dash.',
+      () => mountInto(body, s, p, 'optical', ['Port', 'Description', 'Serial Number', 'Temperature', 'Voltage', 'Current', 'Output Power', 'Input Power',
+        'Transmitter Fault', 'Loss of Signal', 'Data Ready'], rows.map((r) => {
+        const m = r.module || {};
+        return { key: 'op:' + r.ifIndex, cells: [{ v: r.port || portNameOf(s, r.ifIndex) }, { v: [m.kind, m.vendor].filter(Boolean).join(', ') || '—' }, { v: m.serial || '—', mono: true }]
+          .concat(['temperature', 'supply', 'txBias', 'txPower', 'rxPower'].map((k) => sfpReadingCell(r[k])), [yesNoCell(r.txFault, 'crit'), yesNoCell(r.los, 'warn'), yesNoCell(r.dataReady)]) };
+      })));
+  }
+
+  // ---- RMON Statistics' Graphic View ----
+
+  /**
+   * One interface's counters as bars, each with its name and its number:
+   * rows [label, count], drawn to the largest of them. A reconcile moves
+   * the bars in place.
+   */
+  function statBars(s, body, p, id, rows) {
+    p._bars = p._bars || {};
+    if (!s._ktReconcile) {
+      const box = el('div', 'stat-bars');
+      p._bars[id] = rows.map(([label]) => {
+        const row = el('div', 'stat-bar-row');
+        const track = el('span', 'stat-bar-track');
+        const fill = track.appendChild(el('i', 'stat-bar-fill'));
+        row.appendChild(el('span', 'stat-bar-name', label));
+        row.appendChild(track);
+        const num = row.appendChild(el('span', 'stat-bar-num'));
+        box.appendChild(row);
+        return { fill, num };
+      });
+      body.appendChild(box);
+    }
+    const top = rows.reduce((n, r) => Math.max(n, Number(r[1]) || 0), 0);
+    rows.forEach(([, v], i) => {
+      const b = p._bars[id][i];
+      const n = Number(v) || 0;
+      // A count that is not zero always shows, however small beside the rest.
+      b.fill.style.width = n ? 'max(3px, ' + (n / top * 100).toFixed(2) + '%)' : '0';
+      b.num.textContent = v == null ? '—' : grouped(v);
+    });
+  }
+
+  // =================================================================
+  // 52-stats-refresh.js: Refresh Rate and Refresh, as the switch's own
+  // statistics pages have them (No Refresh, 15 sec, 30 sec, 60 sec), and
+  // Port Utilization worked out between two of those reads.
+  // =================================================================
+
+  const REFRESH_RATES = [{ value: '0', label: 'No Refresh' }, { value: '15', label: '15 sec' }, { value: '30', label: '30 sec' }, { value: '60', label: '60 sec' }];
+
+  // Port Utilization is worked out from the stats reader's byte counters.
+  SHARES_READER.portutil = ['stats'];
+
+  // s._rate = { panel key: seconds }, the choice for this session;
+  // s._rateTimers = { panel key: interval id }, only for cards on screen.
+
+  /** The states of the readers a statistics card draws from. */
+  const rateStates = (s, key) => SHARES_READER[key].map((k) => s[k === 'capture' ? '_capture' : SERVER_PANELS[k].state] || {});
+
+  /** Read a statistics card's readers again; the card reconciles as they land. */
+  const rateRead = (s, key) => Promise.all(SHARES_READER[key].map((k) => (k === 'capture' ? captureLoad(s) : panelLoad(s, k))));
+
+  /** When what the card shows was read: its own last read, or the full collection it came with. */
+  function rateReadAt(s, key) {
+    const st = rateStates(s, key)[0];
+    if (!st.data || st.data.error) return '';
+    const at = isLiveRead(st) ? st.liveAt : Date.parse((s.health && s.health.collectedAt) || '');
+    return at ? 'Read ' + timeOf(at, true) : '';
+  }
+
+  /** Whether a reader's data is a read of its own, not a part of a full collection (adoptCollectedModules). */
+  const isLiveRead = (st) => (st.liveAt || 0) >= (st.fetchedAt || 0) && !!st.liveAt;
+
+  /**
+   * The Refresh Rate choice and the Refresh button at the top of a
+   * statistics card. Call it on every paint, before the card's data is
+   * asked for, so both stay when a read fails.
+   */
+  function refreshBar(s, body, p) {
+    if (!s.target) return;
+    if (!s._ktReconcile) {
+      s._rate = s._rate || {};
+      const bar = el('div', 'stat-bar rate-bar');
+      const pick = choicePick(REFRESH_RATES, String(s._rate[p.key] || 0), 'Refresh Rate');
+      pick.onChange((v) => { s._rate[p.key] = Number(v); rateStart(s, p.key); });
+      bar.appendChild(field('Refresh Rate', pick.node));
+      bar.appendChild(headBtn('Refresh', (e) => runButtonAction(e.currentTarget, {
+        failLabel: 'Refresh', spinLabel: 'Reading…',
+        run: () => rateRead(s, p.key).then(() => rateStates(s, p.key).map((st) => st.data && st.data.error).find(Boolean) || ''),
+        ok: (err) => !err, error: (err) => err
+      }), 'Read these numbers from the switch again'));
+      p._rateAt = el('span', 'sub-note', '');
+      bar.appendChild(p._rateAt);
+      body.appendChild(bar);
+      rateStart(s, p.key);
+    }
+    if (p._rateAt) p._rateAt.textContent = rateReadAt(s, p.key);
+  }
+
+  /** Stop re-reading: one card, or every card of the switch (leaving its page or its tab). */
+  function rateStop(s, key) {
+    for (const k of key ? [key] : Object.keys(s._rateTimers || {})) {
+      if (!s._rateTimers || !s._rateTimers[k]) continue;
+      clearInterval(s._rateTimers[k].id);
+      delete s._rateTimers[k];
+    }
+  }
+
+  /** Re-read a card at its chosen rate; a repaint of the card keeps the timer that runs. */
+  function rateStart(s, key) {
+    const secs = (s._rate && s._rate[key]) || 0;
+    const now = s._rateTimers && s._rateTimers[key];
+    if (now && now.secs === secs) return;
+    rateStop(s, key);
+    if (!secs) return;
+    s._rateTimers = s._rateTimers || {};
+    s._rateTimers[key] = { secs, id: setInterval(() => rateTick(s, key), secs * 1000) };
+  }
+
+  /** Back on a switch's tab: its open page's cards go on at their rates. */
+  function rateResume(s) {
+    for (const key of Object.keys(s._rate || {})) if (rateOnScreen(s, key)) rateStart(s, key);
+  }
+
+  function rateOnScreen(s, key) {
+    const p = (s.panels || []).find((x) => x.kind === 'builtin' && x.key === key);
+    return !!(p && p._body && p._body.isConnected && p._body.offsetParent);
+  }
+
+  // One turn of the timer: read, unless the card is no longer on screen (then
+  // stop), or the switch or the person is busy (then wait for the next turn).
+  // Two cards on one reader do not read it twice.
+  function rateTick(s, key) {
+    if (!rateOnScreen(s, key)) { rateStop(s, key); return; }
+    const secs = s._rate[key];
+    const p = s.panels.find((x) => x.key === key);
+    if (document.hidden || s.writeBusy || s._healthInFlight || (s.refreshBtn && s.refreshBtn.disabled) || holdsChanges(p._body) ||
+      document.querySelector('.port-detail-back') || s.pane.querySelector('.sw-overlay.open')) return;
+    if (rateStates(s, key).some((st) => st.loading || Date.now() - (st.liveAt || 0) < secs * 800)) return;
+    rateRead(s, key);
+  }
+
+  // ---- Port Utilization between two reads ----
+
+  /**
+   * How much of its speed each interface used between two reads of its byte
+   * counters: the server's own sum (health.portUtilization), here for the
+   * time between two of this page's reads by the switch's own clock.
+   * a and b are stats reader answers; speeds is ifIndex -> Mb/s.
+   */
+  function utilBetween(a, b, speeds) {
+    const secs = (b.upTime - a.upTime) / 100;
+    const before = new Map((a.interfaces || []).map((r) => [r.ifIndex, r]));
+    const ports = [];
+    for (const r of b.interfaces || []) {
+      const was = before.get(r.ifIndex);
+      const speed = speeds[r.ifIndex];
+      if (!was || !(speed > 0)) continue;
+      const pct = (k) => (r[k] == null || was[k] == null || Number(r[k]) < Number(was[k]) ? null
+        : Math.round(Math.min((Number(r[k]) - Number(was[k])) * 8 / secs / (speed * 1e6) * 100, 100) * 100) / 100);
+      const rx = pct('rxOctets'), tx = pct('txOctets');
+      if (rx !== null || tx !== null) ports.push({ index: String(r.ifIndex), rx, tx });
+    }
+    return { seconds: Math.round(secs), ports };
+  }
+
+  /**
+   * What Port Utilization shows: between this page's last two reads once it
+   * has read on its own, else between the last two full reads. Reads less
+   * than 5 seconds apart say too little, so the earlier one stays the start.
+   */
+  function currentUtil(s) {
+    const u = s._util = s._util || {};
+    const st = s._stats || {};
+    const d = st.data;
+    if (d && !d.error && d !== u.seen) {
+      u.seen = d;
+      const now = { d, live: isLiveRead(st) };
+      const gap = u.last ? (d.upTime - u.last.d.upTime) / 100 : 0;
+      if (!u.last || !(gap >= 0)) { u.last = now; u.live = null; }     // the first read, or the switch restarted
+      else if (gap >= 5) {
+        const speeds = {};
+        for (const r of (s.health && s.health.interfaces) || []) speeds[r.index] = Number((r.rlifPresentHighSpeed || {}).value);
+        u.live = now.live || u.last.live ? utilBetween(u.last.d, d, speeds) : null;
+        u.last = now;
+      }
+    }
+    return u.live || (s.health && s.health.portUtilization) || null;
   }
 })();

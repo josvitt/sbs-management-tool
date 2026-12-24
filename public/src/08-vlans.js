@@ -587,7 +587,8 @@
       ]);
     }
     sub('Telephony OUI Table', 'A phone whose MAC address starts with one of these goes on the voice VLAN.',
-      s.target ? headBtn('+ Add OUI', () => openVoiceOuiForm(s)) : null);
+      s.target ? [headBtn('+ Add OUI', () => openVoiceOuiForm(s)), restoreBtn('Restore Default OUIs', 'Removes every OUI added by hand and puts back the switch’s own.',
+        (e) => voiceWrite(e.currentTarget, 'Restore the default OUIs', () => sidePost('/api/vlan-more/voice-oui/restore-defaults', { target: s.target })))] : null);
     if (ouis.length) {
       const orows = ouis.map((r) => {
         // Index is the 3-byte OUI prefix (OctetString). Decode to AA-BB-CC.

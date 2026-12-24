@@ -41,7 +41,7 @@
   // The port's link speed in kb/s, for the rate limit's share of it, or 0.
   function bwPortKbps(s, ifx) {
     const r = ((s.health && s.health.interfaces) || []).find((x) => String(x.index) === String(ifx));
-    const mbps = r ? Number(cellValue(r.rlifPresentHighSpeed, 0)) : 0;
+    const mbps = r ? Number((r.rlifPresentHighSpeed || {}).value) : 0; // the number itself: the text of 1000 is "1,000 Mbps"
     return Number.isFinite(mbps) && mbps > 0 ? mbps * 1000 : 0;
   }
 
@@ -87,6 +87,28 @@
     } };
   }
 
+  // The same for several ports. A port that is off gets the switch's own
+  // default for a box left blank.
+  function openBandwidthPorts(s, rows) {
+    const ing = (w) => w.ingress === '1', eg = (w) => w.egress === '1';
+    editSeveral(s, 'qos', 'Edit Bandwidth', 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), [
+      { id: 'ingress', label: 'Ingress Rate Limit', opts: ON_OFF }, { id: 'rate', label: 'Ingress Rate Limit (KBits/sec)', min: 100, max: 10000000, dflt: 100, when: ing },
+      { id: 'burst', label: 'Ingress Committed Burst Size (CBS) (Bytes)', min: 3000, max: 19173960, dflt: BW_DEF_CBS, when: ing },
+      { id: 'egress', label: 'Egress Shaping Rate', opts: ON_OFF }, { id: 'cir', label: 'Committed Information Rate (CIR) (KBits/sec)', min: 64, max: 10000000, dflt: 64, when: eg },
+      { id: 'cbs', label: 'Egress Committed Burst Size (CBS) (Bytes)', min: 4096, max: 16670940, dflt: BW_DEF_CBS, when: eg }], (want) => rows.flatMap((r) => {
+      const sh = r.shaper || {}, steps = [];
+      if (ing(want)) {
+        const rate = want.rate || r.rateLimit || 100, burst = want.burst || r.rateBurst || BW_DEF_CBS;
+        if (rate !== r.rateLimit || burst !== r.rateBurst) steps.push(['/api/qos/rate-limit', { ifIndex: r.ifIndex, rate, burst }]);
+      } else if (want.ingress === '0' && r.rateLimit) steps.push(['/api/qos/rate-limit', { ifIndex: r.ifIndex, rate: 0 }]);
+      if (eg(want)) {
+        const cir = want.cir || (sh.on && sh.cir) || 64, cbs = want.cbs || sh.cbs || BW_DEF_CBS;
+        if (!sh.on || cir !== sh.cir || cbs !== sh.cbs) steps.push(['/api/qos/port-shaper', { ifIndex: r.ifIndex, cir, cbs }]);
+      } else if (want.egress === '0' && sh.on) steps.push(['/api/qos/port-shaper', { ifIndex: r.ifIndex, cir: 0 }]);
+      return steps;
+    }));
+  }
+
   function paintBandwidthPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'qos', 'the bandwidth settings');
@@ -106,7 +128,7 @@
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · Bandwidth', [bandwidthTab(s, r, name)], []), null, 'Change the bandwidth of ' + name)]),
             sig: 'bw:' + JSON.stringify([r.rateLimit, r.rateBurst, sh]) }]
       };
-    }));
+    }), { editMany: (keys) => openBandwidthPorts(s, rowsOf(d.ports, keys, (r) => 'bw:' + r.ifIndex)) });
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', '% is the rate limit as a share of the port’s link speed now; it is blank while the port is down.'));
   }
 
@@ -146,6 +168,21 @@
     } };
   }
 
+  function openQueueShapePorts(s, rows) {
+    const qs = [1, 2, 3, 4, 5, 6, 7, 8], on = (n) => (w) => w['q' + n] === '1';
+    const curOf = (r, n) => ((r.queueShaper && r.queueShaper.queues) || []).find((q) => q.queue === n);
+    editSeveral(s, 'qos', 'Edit Egress Shaping Per Queue', 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), qs.flatMap((n) => [
+      { id: 'q' + n, label: 'Queue ' + n, opts: ON_OFF }, { id: 'cir' + n, label: 'Queue ' + n + ' CIR (kbits/sec)', min: 64, max: 1000000, when: on(n) },
+      { id: 'cbs' + n, label: 'Queue ' + n + ' CBS (Bytes)', min: 4096, max: 16670940, dflt: BW_DEF_CBS, when: on(n) }]), (want) => rows.flatMap((r) => qs.flatMap((n) => {
+      const cur = curOf(r, n), base = { ifIndex: r.ifIndex, queue: n };
+      if (on(n)(want)) {
+        const cir = want['cir' + n] || cur.cir, cbs = want['cbs' + n] || (cur && cur.cbs) || BW_DEF_CBS;
+        return cur && cir === cur.cir && cbs === cur.cbs ? [] : [['/api/qos/queue-shaper', Object.assign(base, { cir, cbs })]];
+      }
+      return want['q' + n] === '0' && cur ? [['/api/qos/queue-shaper', Object.assign(base, { cir: 0 })]] : [];
+    })), { check: (want) => { const n = qs.find((q) => on(q)(want) && !want['cir' + q] && rows.some((r) => !curOf(r, q))); return n ? 'Enter a CIR for queue ' + n + ': it is off on some of these ports.' : ''; } });
+  }
+
   function paintQueueShapePanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'qos', 'the queue shapers');
@@ -163,6 +200,6 @@
           : { v: 'Disabled' }))).concat([{ cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · Egress Shaping Per Queue', [queueShapeTab(s, r, name)], []), null,
           'Change the queue shaping of ' + name)]), sig: 'qs:' + JSON.stringify(r.queueShaper || null) }])
       };
-    }));
+    }), { editMany: (keys) => openQueueShapePorts(s, rowsOf(d.ports, keys, (r) => 'qs:' + r.ifIndex)) });
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'CIR in kbits/sec, CBS in bytes.'));
   }

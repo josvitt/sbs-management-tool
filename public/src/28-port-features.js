@@ -131,6 +131,30 @@
     return { value: () => (on.on() ? pick.value : ''), node: pick };
   }
 
+  /**
+   * Supplicant and Credentials on Port Authentication: the credential the
+   * port signs in to the switch above it with. ctl is the Administrative port
+   * control select: as on the switch's page a port is a supplicant only while
+   * it is Force Authorized (3). add(label, control) places a field; value()
+   * is the name picked, or '' for off.
+   */
+  function supplicantFields(s, now, ctl, add) {
+    const names = ((s._ports && s._ports.data) || {}).credentials || [];
+    const list = names.concat(now && !names.includes(now) ? [now] : []);
+    const on = enableBox(!!now, 'Supplicant');
+    const pick = selectInput(list.map((n) => ({ label: n, value: n })), now || (list[0] || ''));
+    const tick = on.node.querySelector('input');
+    const f = add('Supplicant', on.node);
+    f.appendChild(el('span', 'set-hint', list.length ? 'The port signs in to the switch above it with a credential. Only while its port control is Force Authorized.' : 'Add a credential on the Supplicant Credentials page first.'));
+    const g = add('Credentials', pick);
+    const show = () => { g.hidden = !on.on(); };
+    const gate = () => { tick.disabled = !list.length || (ctl.value !== '3' && !on.on()); };
+    on.onChange(show);
+    ctl.addEventListener('change', () => { if (ctl.value !== '3') on.set(false); show(); gate(); });
+    gate();
+    return { value: () => (on.on() ? pick.value : '') };
+  }
+
   function buildPortPoe(s, ifx, pane) {
     const d = (s._ports && s._ports.data) || {};
     const done = () => { const pop = pane.closest && pane.closest('.port-detail-back'); if (pop) pop.remove(); };
@@ -655,6 +679,11 @@
 
   // Edit on VLAN Management's Interface Settings Table, for one interface or several.
   const VI_ETYPES = [{ label: 'Dot1q - 8100', value: '8100' }, { label: 'Dot1ad - 88a8', value: '88a8' }, { label: '9100', value: '9100' }, { label: '9200', value: '9200' }];
+  // An interface's own choices: the switch-wide type, named, or one of its own.
+  const viEtypesOf = (g) => {
+    const now = VI_ETYPES.find((x) => x.value === g);
+    return [{ label: 'Use Global Setting' + (now ? ' (' + now.label.split(' - ')[0] + ')' : ''), value: 'global' }].concat(VI_ETYPES);
+  };
   const VI_FRAMES = [{ label: 'Admit All', value: 'all' }, { label: 'Admit Tagged Only', value: 'tagged' }, { label: 'Admit Untagged Only', value: 'untagged' }];
   // Interface VLAN Mode, in the switch's words: vlanPortModeState's number and
   // the word /api/vlan-more/port-mode takes.
@@ -698,45 +727,103 @@
     fill(); sync('');
     return { prim, host, many, sync, value: () => ({ primary: Number(prim.value) || 0, secondaries: mode === 'privateHost' ? [Number(host.value)].filter(Boolean) : [...many.querySelectorAll('input:checked')].map((c) => Number(c.value)) }) };
   }
+  // vlanSwitchPortModeCategory: a port is a switchport (Layer 2) or routed (Layer 3).
+  const isRoutedIf = (s, ifIndex) => { const r = ((s.health && s.health.portL2L3) || []).find((x) => parseInt(String(cellValue(x.index)).replace(/,/g, ''), 10) === ifIndex); return !!r && Number((r.vlanSwitchPortModeCategory || {}).value) === 2; };
+
   function openVlanIf(s, xs) {
     if (!xs.length) { toast('These interfaces face another switch, so they are locked.', 'error'); return; }
     const one = xs.length === 1 ? xs[0] : null;
     const leave = one ? [] : [{ label: 'Leave as it is', value: '' }];
-    const et = choicePick(leave.concat(VI_ETYPES), one ? String(one.ethertype || '') : '', 'Ethertype tagging');
+    const et = choicePick(leave.concat(viEtypesOf(((s._ports && s._ports.data) || {}).globalEthertype)), one ? String(one.ethertype || '') : '', 'Ethertype tagging');
     const fr = choicePick(leave.concat(VI_FRAMES), one ? String(one.frames || '') : '', 'Frame type');
     const ing = choicePick(leave.concat([{ label: 'Enable', value: '1' }, { label: 'Disable', value: '0' }]), one ? (one.ingressFilter ? '1' : '0') : '', 'Ingress filtering');
+    // Switchport Mode, written as the IPv4 Interface page does. The port that
+    // holds the address the app reaches the switch at stays Layer 3 (B6); the
+    // ports facing another switch are not here at all.
+    const routed = new Set(xs.filter((x) => isRoutedIf(s, x.ifIndex)).map((x) => x.ifIndex));
+    const held = xs.find((x) => routed.has(x.ifIndex) && isManagementIf(s, x.ifIndex));
+    const l23 = choicePick((one ? [] : [LEAVE]).concat([{ label: 'Layer 2', value: '2' }, { label: 'Layer 3', value: '3' }]), one ? (routed.size ? '3' : '2') : '', 'Switchport mode');
+    if (held) l23.node.querySelector('input[value="2"]').disabled = true;
+    const turned = () => xs.filter((x) => l23.value() && (l23.value() === '3') !== routed.has(x.ifIndex));
     // Interface VLAN Mode; a routed port has none.
     const now = one ? viModeOf(s, one.ifIndex) : null, pvNow = one ? pvPortOf(s, one.ifIndex) : null;
     const known = VI_MODES.find((m) => m[0] === now);
     const vm = selectInput((known ? [] : [{ label: now == null ? 'Leave as it is' : 'Mode ' + now, value: '' }]).concat(VI_MODES.map((m) => ({ label: m[2], value: m[1] }))), known ? known[1] : '');
     vm.setAttribute('aria-label', 'Interface VLAN mode');
     const pv = pvFields(s, pvNow);
-    vm.addEventListener('change', () => pv.sync(vm.value));
-    fieldsDialog(s, 'Edit interface settings', [xs.length > 1 && ['Interface', el('span', 'mono', xs.map((x) => portNameOf(s, x.ifIndex)).join(', '))],
+    // Hidden on a Layer 3 port (A5): it has no VLANs.
+    const sync = () => {
+      const l3 = l23.value() === '3' || (!l23.value() && routed.size === xs.length);
+      for (const n of [vm, et.node, fr.node, ing.node]) n.closest('.snmp-field').hidden = l3;
+      pv.sync(l3 ? '' : vm.value);
+    };
+    vm.addEventListener('change', sync);
+    l23.onChange(sync);
+    const names = (list) => list.map((x) => portNameOf(s, x.ifIndex)).join(', ');
+    fieldsDialog(s, 'Edit interface settings', [xs.length > 1 && ['Interface', el('span', 'mono', names(xs))],
+      ['Switchport mode', l23.node, held ? portNameOf(s, held.ifIndex) + ' holds ' + s.target.host + ', the address this app uses to reach the switch, so it stays Layer 3.' : null],
       ['Interface VLAN mode', vm], ['Ethertype tagging', et.node], ['Frame type', fr.node], ['Ingress filtering', ing.node],
       ['Primary VLAN', pv.prim], ['Secondary VLAN - Host', pv.host], ['Secondary VLANs', pv.many, 'I - Isolated, C - Community']], (btn) => {
-      const steps = [];
-      const priv = /^private/.test(vm.value), join = priv ? pv.value() : null;
+      const steps = [], turn = turned(), l3 = l23.value() === '3';
+      const priv = !l3 && /^private/.test(vm.value), join = priv ? pv.value() : null;
       if (priv && !join.primary) { toast('Add a private VLAN on Private VLAN Settings first.', 'error'); return; }
       if (priv && !join.secondaries.length) { toast('Pick a secondary VLAN.', 'error'); return; }
       let moved = false;
+      const flat = l3 ? [] : l23.value() ? xs : xs.filter((x) => !routed.has(x.ifIndex));
       if (vm.value) {
-        for (const x of xs) {
+        for (const x of flat) {
           const was = pvPortOf(s, x.ifIndex);
           const same = (VI_MODES.find((m) => m[1] === vm.value) || [])[0] === viModeOf(s, x.ifIndex) &&
             (!priv || (was && was.primary === join.primary && was.secondaries.join() === join.secondaries.join()));
           if (!same) { moved = true; steps.push(['/api/vlan-more/port-mode', Object.assign({ ifIndex: x.ifIndex, mode: vm.value }, join)]); }
         }
       }
-      for (const x of xs) {
+      for (const x of flat) {
         const add = (b) => steps.push(['/api/ports/vlan-if', Object.assign({ ifIndex: x.ifIndex }, b)]);
         if (et.value() && et.value() !== String(x.ethertype)) add({ ethertype: et.value() });
         if (fr.value() && fr.value() !== String(x.frames)) add({ frames: fr.value() });
         if (ing.value() && (ing.value() === '1') !== !!x.ingressFilter) add({ ingressFilter: ing.value() === '1' });
       }
-      if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
+      if (!steps.length && !turn.length) { toast('Nothing changed.', 'ok'); return; }
+      if (turn.length) { turnPorts(s, btn, turn, l3, steps); return; }
       panelWriteAll('portfeatures', btn, s, steps, 'Edit interface settings', () => { if (moved) { panelLoad(s, 'vlanmore'); refreshTables(s, ['portModes', 'portAccessVlan', 'portNativeVlan', 'vlansCurrent']); } });
-    }, { ready: () => pv.sync(vm.value) });
+    }, { ready: sync, confirm: { when: () => turned().length > 0, danger: true, confirmText: () => 'Tap again to make ' + (turned().length > 1 ? 'them' : 'it') + (l23.value() === '3' ? ' Layer 3' : ' Layer 2'),
+      explain: () => (l23.value() === '3' ? 'This removes ' + names(turned()) + ' from ' + (turned().length > 1 ? 'their' : 'its') + ' VLANs.' : 'This removes the IPv4 address from ' + names(turned()) + '.') } });
+  }
+
+  // Make ports Layer 3 or Layer 2 with the IPv4 Interface page's own write,
+  // which puts a port back when a step fails, then send the other settings.
+  function turnPorts(s, btn, xs, l3, steps) {
+    const E = epPorts(s);
+    let done = 0;
+    // The tables first: loading the panels draws the page again from them.
+    const settle = () => new Promise((res) => setTimeout(res, 1200))
+      .then(() => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'sviAddrs', 'portAccessVlan', 'portNativeVlan']))
+      .then(() => Promise.all([panelLoad(s, 'portfeatures'), panelLoad(s, 'vlanmore')]));
+    return runButtonAction(btn, {
+      failLabel: 'Edit interface settings',
+      run: async () => {
+        s.writeBusy = true;
+        try {
+          for (const x of xs) {
+            const p = E.list.concat(E.lags).find((y) => y.ifx === x.ifIndex);
+            const r = await applySwitchportConfig(s, { ifIndex: x.ifIndex, mode: l3 ? 'routed' : 'switchport', wasRouted: !l3, before: p ? switchportBefore(s, p.detail) : {} });
+            if (!r.ok) return { ok: false, error: portNameOf(s, x.ifIndex) + ': ' + (r.log || []).filter((l) => !/: (ok|sent)$/.test(l))[0] + (r.restored ? ' (put back as it was)' : r.restored === false ? ' (it could not be put back; check this port)' : '') };
+            done++;
+          }
+          for (const [url, payload] of steps) {
+            const r = await sidePost(url, Object.assign({ target: s.target }, payload));
+            if (!r || !r.ok) return r;
+            done++;
+          }
+          return { ok: true };
+        } finally { s.writeBusy = false; }
+      },
+      ok: (r) => r && r.ok,
+      error: (r) => { if (done) { markConfigDirty(s); settle(); } return (r && r.error) || 'the switch gave no reason'; },
+      onApplied: () => markConfigDirty(s),
+      settle
+    });
   }
 
   function paintPortFeaturesPanel(s, body, p) {
@@ -925,13 +1012,20 @@
     }
     // VLAN Management > Interface Settings: each port's frame type and
     // ingress filtering. Locked on a port that faces the app's own way in.
+    if (d.globalEthertype != null) {
+      sub('Interface Settings', '');
+      mountSettings(body, s, p, 'ports:ethertype', [
+        settingRow('ethertype', 'Global Ethertype Tagging', 'The type of VLAN tag used toward a provider network, on every interface that has no type of its own.', { cellNode: choiceSet(VI_ETYPES, d.globalEthertype,
+          (v, btn) => panelWrite('portfeatures', btn, s, '/api/ports/global-ethertype', { ethertype: v }, 'Set the global Ethertype tagging'), 'Global Ethertype Tagging',
+          { confirm: { explain: 'What is at the other end of these interfaces must use the same type, or tagged VLANs stop passing.' } }), sig: 'et:' + d.globalEthertype })
+      ]);
+    }
     if ((d.vlanIf || []).length) {
       sub('Interface Settings Table', 'Frame type says which frames a port takes in; ingress filtering drops frames from VLANs the port is not a member of. The switch changes them on General ports. ' +
         'Ethertype tagging is the tag type the port uses toward a provider network; 8100 (802.1Q) is the usual one.');
       const word = (o, v) => ({ v: v == null ? 'Not reported' : ((o.find((x) => x.value === String(v)) || { label: String(v) }).label) });
       const viRows = d.vlanIf.slice().sort((a, b) => a.ifIndex - b.ifIndex);
       const at = (rows, col) => new Map((rows || []).map((r) => [parseInt(String(cellValue(r.index)).replace(/,/g, ''), 10), parseInt(cellValue(r[col]), 10)]));
-      const layer = at(s.health.portL2L3, 'vlanSwitchPortModeCategory');
       const mode = at(s.health.portModes, 'vlanPortModeState');
       const MODES = Object.fromEntries(VI_MODES.map((m) => [m[0], m[2]]));
       if (!s._ktReconcile) { s._vlm = s._vlm || {}; panelEnsure(s, 'vlanmore'); }
@@ -943,10 +1037,10 @@
         return {
           key: 'vi:' + x.ifIndex,
           cells: [{ v: portNameOf(s, x.ifIndex), mono: true },
-            { v: layer.get(x.ifIndex) === 2 ? 'Layer 3' : 'Layer 2' }, { v: !mode.has(x.ifIndex) ? '\u2014' : MODES[mode.get(x.ifIndex)] || 'Mode ' + mode.get(x.ifIndex) },
-            word(VI_ETYPES, x.ethertype), { v: x.pvid == null ? '\u2014' : String(x.pvid), mono: true }, word(VI_FRAMES, x.frames), { v: x.ingressFilter == null ? 'Not reported' : (x.ingressFilter ? 'Enabled' : 'Disabled') },
+            { v: isRoutedIf(s, x.ifIndex) ? 'Layer 3' : 'Layer 2' }, { v: !mode.has(x.ifIndex) ? '\u2014' : MODES[mode.get(x.ifIndex)] || 'Mode ' + mode.get(x.ifIndex) },
+            word(viEtypesOf(d.globalEthertype), x.ethertype), { v: x.pvid == null ? '\u2014' : String(x.pvid), mono: true }, word(VI_FRAMES, x.frames), { v: x.ingressFilter == null ? 'Not reported' : (x.ingressFilter ? 'Enabled' : 'Disabled') },
             { v: pv ? String(pv.primary) : '', mono: true }, { v: pv ? vlanRangeText(pv.secondaries) : '', mono: true },
-            { cellNode: actGroup([edit]), sig: 'e:' + JSON.stringify([x, pv, mode.get(x.ifIndex), (pvOf(s).vlans || []).length]) + (up || '') }]
+            { cellNode: actGroup([edit]), sig: 'e:' + JSON.stringify([x, pv, mode.get(x.ifIndex), isRoutedIf(s, x.ifIndex), (pvOf(s).vlans || []).length]) + (up || '') }]
         };
       }), { editMany: (keys) => openVlanIf(s, viRows.filter((x) => keys.includes('vi:' + x.ifIndex) && !uplinkOf(s, x.ifIndex))) });
     }
@@ -983,7 +1077,7 @@
         key: 'ed:' + x.ifIndex,
         cells: [{ v: portNameOf(s, x.ifIndex), mono: true }, { pill: 'crit', v: CAUSE_WORDS[x.reason] || x.reason || '' },
           { v: x.recover ? (x.secondsLeft == null ? 'Yes' : 'In ' + x.secondsLeft + ' s') : 'No, turn it back on by hand' }]
-      })));
+      })), { filter: [{ label: 'Suspension Reason', kind: 'select', col: 'Suspension reason' }] });
     }
 
   }
@@ -1030,7 +1124,7 @@
             ? panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/remove', { session: x.session }, 'Delete the session')
             : panelWrite('portfeatures', e.currentTarget, s, '/api/ports/mirror/source/remove', Object.assign({ session: x.session }, x.type === 'port' ? { ifIndex: x.index } : (x.type === 'remote-vlan' ? { remoteVlan: true } : { vlan: x.vlan || x.index })), 'Delete the source')),
           'danger', one(x.session) ? 'The session’s only source: deleting it ends the session' : 'Stop copying this source')]), sig: 'rm' + one(x.session) + x.direction }]
-      })));
+      })), { filter: [{ label: 'Session ID', kind: 'select' }] });
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No session has a source.'));
   }
 

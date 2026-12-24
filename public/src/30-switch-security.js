@@ -80,6 +80,33 @@
     });
   }
 
+  // The same for several VLANs.
+  function openSnoopVlans(s, vlans, fam) {
+    const v4 = fam === 'IGMP', x = ((s._secSet.data || {})[v4 ? 'igmp' : 'mld']) || {}, family = v4 ? 'ipv4' : 'ipv6';
+    const snoop = (x.vlans || []).filter((r) => vlans.includes(r.vlan)), asks = (x.queriers || []).filter((r) => vlans.includes(r.vlan));
+    const flags = ['enabled', 'routerLearn', 'immediateLeave'], ownAddr = (a) => a || '255.255.255.255';
+    editSeveral(s, 'security', 'Edit ' + fam + ' Snooping', 'VLAN ID', vlans.map(String), [
+      { id: 'enabled', label: fam + ' snooping status', opts: ON_OFF }, { id: 'routerLearn', label: 'MRouter ports auto learn', opts: ON_OFF }, { id: 'immediateLeave', label: 'Immediate leave', opts: ON_OFF },
+      { id: 'lastMember', label: 'Last member query counter', list: true, opts: [{ label: 'Use Query Robustness', value: '0' }].concat([1, 2, 3, 4, 5, 6, 7].map((n) => ({ label: String(n), value: String(n) }))) },
+      { id: 'querier', label: fam + ' querier status', opts: ON_OFF }, { id: 'election', label: fam + ' querier election', opts: ON_OFF },
+      { id: 'version', label: fam + ' querier version', opts: (v4 ? [2, 3] : [1, 2]).map((n) => ({ label: 'v' + n, value: String(n) })) }]
+      .concat(v4 ? [{ id: 'address', label: 'Querier source IP address', text: 'An IPv4 address, or Auto' }] : []), (want) => {
+      const steps = [];
+      for (const r of snoop) {
+        const b = onOffDiff(r, want, flags);
+        if (want.lastMember != null && Number(want.lastMember) !== r.lastMember) b.lastMember = Number(want.lastMember);
+        if (Object.keys(b).length) steps.push(['/api/security/snoop-vlan', Object.assign({ family, vlan: r.vlan }, b)]);
+      }
+      for (const r of asks) {
+        const b = onOffDiff(r, { enabled: want.querier, election: want.election }, ['enabled', 'election']);
+        if (want.version != null && Number(want.version) !== r.version) b.version = Number(want.version);
+        if (want.address != null) { const a = /^auto$/i.test(want.address) ? '' : want.address; if (ownAddr(a) !== ownAddr(r.address)) b.address = a; }
+        if (Object.keys(b).length) steps.push(['/api/security/querier', Object.assign({ family, vlan: r.vlan }, b)]);
+      }
+      return steps;
+    }, { check: (want) => (want.address != null && !/^auto$/i.test(want.address) && !isIpv4(want.address) ? 'The address must be an IPv4 address like 192.0.2.1, or Auto.' : '') });
+  }
+
   // ---- lock-out guards (MODULE-STANDARD §B6) ----
 
   // Does ARP inspection (on, or about to be) check the management VLAN?
@@ -280,7 +307,7 @@
           { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) },
           s.target ? { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/delete',
             { vlan: b.vlan, mac: b.mac }, 'Delete the binding'), 'danger', 'Delete this binding', { confirmText: 'Tap again to delete' })]), sig: 'del' } : { v: '' }]
-      })));
+      })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'MAC Address', kind: 'mac', col: 'MAC address' }, { label: 'IP Address', kind: 'text', col: 'IP address' }, { label: 'Interface', kind: 'select' }] });
     }
 
     // ---- Security > ARP Inspection > Properties ----
@@ -376,10 +403,10 @@
     if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', binds.length ? 'The addresses each port with IP source guard lets through.' : 'No address is bound to a port yet.'));
     if (binds.length) {
       mountInto(body, s, p, 'sec:ipsg', ['VLAN ID', 'MAC address', 'IP address', 'Interface', 'Status', 'Type', 'Reason'], binds.map((b) => ({
-        key: 'i:' + b.ifIndex + ':' + b.ip + ':' + b.vlan,
+        key: 'i:' + b.ifIndex + ':' + b.ip + ':' + b.vlan, vlan: b.vlan,
         cells: [{ v: vlanLabel(s, b.vlan) }, { v: b.mac || '', mono: true }, { v: b.ip, mono: true }, { v: portNameOf(s, b.ifIndex), mono: true },
           b.active ? { pill: 'good', v: 'Active' } : { pill: true, v: 'Inactive' }, { v: sentenceCase(b.type || '') }, { v: b.active ? '' : (b.reason || '') }]
-      })));
+      })), { filter: [{ label: 'VLAN ID', kind: 'vlan', of: (r) => r.vlan }, { label: 'MAC Address', kind: 'mac', col: 'MAC address' }, { label: 'IP Address', kind: 'text', col: 'IP address' }, { label: 'Interface', kind: 'select' }] });
     }
   }
 
@@ -420,7 +447,7 @@
               [{ v: secPorts(s, a.routerPorts || []) || 'None', mono: true },
                 { cellNode: actGroup([actBtn('Edit', () => openSnoopVlan(s, v, view), null, 'Change ' + view + ' snooping on VLAN ' + v)]), sig: 'chg' }])
         };
-      }), { groups: [['', 1], [view + ' snooping status', 2], ['', 2], ['Last member query counter', 2], [view + ' querier status', 2], ['', 1], [view + ' querier version', 2]].concat(v4 ? [['Querier IP address', 2]] : [], [['', 2]]) });
+      }), { editMany: (keys) => openSnoopVlans(s, (d.vlanIds || []).filter((v) => keys.includes('v:' + v)), view), groups: [['', 1], [view + ' snooping status', 2], ['', 2], ['Last member query counter', 2], [view + ' querier status', 2], ['', 1], [view + ' querier version', 2]].concat(v4 ? [['Querier IP address', 2]] : [], [['', 2]]) });
   }
 
   // The switch's IGMP/MLD Snooping IP Multicast Group columns: the ports that
@@ -433,10 +460,11 @@
     if (!groups.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No group is known: nothing has asked for multicast while snooping is on.')); return; }
     const MODE = { 1: 'IGMPv1', 2: 'IGMPv2 or MLDv1', 3: 'IGMPv3 or MLDv2' };
     mountInto(body, s, p, 'sec:groups', ['VLAN', 'Group address', 'Source address', 'Included ports', 'Excluded ports', 'Compatibility mode'], groups.map((g) => ({
-      key: 'g:' + g.vlan + ':' + g.group + ':' + g.source,
+      key: 'g:' + g.vlan + ':' + g.group + ':' + g.source, vlan: g.vlan, group: g.group,
       cells: [{ v: vlanLabel(s, g.vlan) }, { v: g.group, mono: true }, { v: /^(0\.0\.0\.0|::)$/.test(g.source) ? '*' : g.source, mono: true }, { v: secPorts(s, g.ports), mono: true },
         { v: (g.excluded || []).length ? secPorts(s, g.excluded) : 'None' }, { v: MODE[g.mode] || (g.mode == null ? '' : String(g.mode)) }]
-    })));
+    })), { filter: [{ label: 'Dynamic IP Group Type', kind: 'select', of: (r) => (/:/.test(r.group) ? 'MLD' : 'IGMP'), options: ['IGMP', 'MLD'] },
+      { label: 'Group Address', kind: 'text', col: 'Group address' }, { label: 'Source Address', kind: 'text', col: 'Source address' }, { label: 'VLAN ID', kind: 'select', of: (r) => r.vlan }] });
   }
 
   // The Add form of DHCP Snooping Binding Database.

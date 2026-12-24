@@ -44,7 +44,7 @@
   /** Show the topology, as a tab rather than as an overlay over a switch. */
   function selectTopology() {
     const prev = activeId && switches.get(activeId);
-    if (prev) { prev.tab.classList.remove('active'); prev.pane.classList.remove('active'); }
+    if (prev) { prev.tab.classList.remove('active'); prev.pane.classList.remove('active'); rateStop(prev); }
     document.getElementById('mib-panel').classList.remove('open');
     topoTab.classList.add('active');
     topoTabActive = true;
@@ -262,11 +262,12 @@
     if (id !== activeId) setTimeout(saveState, 0);
     leaveTopology();
     const prev = activeId && switches.get(activeId);
-    if (prev) { prev.tab.classList.remove('active'); prev.pane.classList.remove('active'); }
+    if (prev) { prev.tab.classList.remove('active'); prev.pane.classList.remove('active'); rateStop(prev); }
     activeId = id;
     const s = switches.get(id);
     s.tab.classList.add('active');
     s.pane.classList.add('active');
+    rateResume(s);
     if (s.view === 'ssh' && s.fit) fitTerm(s);
   }
 
@@ -494,6 +495,7 @@
     paintRail(s);
     if (page === 'cli') { openCli(s); }
     if (!changed && !force) return;
+    rateStop(s);
     s.renderedIds = null;
     if (page === 'config' || page === 'cfghist') loadConfigPage(s);
     renderSwitch(s);

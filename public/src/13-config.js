@@ -303,7 +303,7 @@
         repaintConfig(s);
       }
     }), { danger: true, confirmText: 'Tap again to overwrite startup',
-      explain: 'Replaces the startup configuration with the version of ' + dateTimeOf(v.at) + '. The running configuration stays as it is until the switch restarts.' });
+      explain: 'Replaces the startup configuration with the version of ' + dateTimeOf(v.at) + '. The running configuration stays as it is until the switch restarts. Passwords and keys are not in a stored version, so the switch keeps its present ones.' });
     return btn;
   }
 
@@ -313,7 +313,9 @@
     const box = el('div', 'card-sub');
     const odd = r.dropped.length + r.added.length;
     box.appendChild(el('div', '', 'Startup now holds the version of ' + r.when + '. It takes effect when the switch restarts.' +
-      (odd ? '' : ' Startup was read back and holds every line of it.')));
+      (odd || r.secretsDiffer ? '' : ' Startup was read back and holds every line of it.')));
+    if (r.secretsKept) box.appendChild(el('div', '', 'The version has no passwords and keys in it, so startup has the ones the switch uses now.'));
+    if (r.secretsDiffer) box.appendChild(el('div', '', 'The switch did not take ' + nOf(r.secretsDiffer, 'line') + ' with passwords or keys as sent. Check that you can still sign in before you restart it.'));
     const banners = r.bannersLeftOut || [];
     if (banners.length) {
       box.appendChild(el('div', '', 'The switch does not take a login banner in a file copied in, so the ' +
@@ -329,7 +331,7 @@
     }
     const actions = el('div', 'maint-row');
     const now = el('button', 'btn', 'Restart the switch now'); now.type = 'button';
-    withConfirm(now, (e) => rebootAction(e.currentTarget, s, 0), { danger: true, confirmText: () => 'Tap again to restart ' + switchLabel(s) });
+    withConfirm(now, (e) => rebootAction(e.currentTarget, s, { seconds: 0 }), { danger: true, confirmText: () => 'Tap again to restart ' + switchLabel(s) });
     actions.appendChild(now);
     box.appendChild(actions);
     return box;

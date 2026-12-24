@@ -358,7 +358,7 @@
       const free = scv('rlFileFreeSizeOfFlash'), total = scv('rlFileTotalSizeOfFlash');
       let note = '';
       if (total) {
-        const a = fmtBytes(free), b = fmtBytes(total);
+        const a = fmtKB(free), b = fmtKB(total);
         const unit = (x) => x.replace(/^[\d.]+\s*/, '');
         note = unit(a) === unit(b) ? a.replace(/\s*\S+$/, '') + ' of ' + b : a + ' of ' + b;
       }

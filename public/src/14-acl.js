@@ -614,6 +614,53 @@
     });
   }
 
+  // Edit for several ports or VLANs (ifxs). Each one's binding is read just
+  // before its write, and only a direction that changes is sent.
+  function openAclBinds(s, ifxs, names, vlan) {
+    const acls = aclModel(s.health).acls, type = vlan ? IFTYPE_VLAN : IFTYPE_PORT;
+    const lists = (family) => [{ label: 'None', value: '0' }].concat(acls.filter((a) => a.family === family).map((a) => ({ label: a.name, value: String(a.idx) })));
+    const isMac = (idx) => { const a = acls.find((x) => String(x.idx) === String(idx)); return !!a && a.family === 'mac'; };
+    const dirs = [['in', vlan ? '' : 'Input ', QOS_IFPOL.aclIn, QOS_IFPOL.defIn, QOS_IFPOL.v6In, 'inAcl', 'defIn', 'v6In']]
+      .concat(vlan ? [] : [['out', 'Output ', QOS_IFPOL.aclOut, QOS_IFPOL.defOut, QOS_IFPOL.v6Out, 'outAcl', 'defOut', 'v6Out']]);
+    const vbsOf = (suffix, bind, want) => dirs.flatMap(([d, , aclOid, defOid, v6Oid, a, f, v6]) => {
+      const cur = bind[a] || 0, mac = want[d + 'mac'], ip = want[d + 'ip'];
+      const list = Number(mac > 0 ? mac : ip > 0 ? ip : (isMac(cur) ? mac : ip) === '0' ? 0 : cur);
+      const six = bind[v6] == null ? null : Number(want[d + 'v6'] == null ? bind[v6] : want[d + 'v6']);
+      const def = list || six ? Number(want[d + 'def'] || bind[f] || 1) : bind[f] || 1;
+      if (list === cur && six === bind[v6] && def === (bind[f] || 1)) return [];
+      const vb = (oid, value) => ({ oid: oid + '.' + suffix, type: 'Integer', value });
+      return [vb(aclOid, list), vb(defOid, def)].concat(six == null ? [] : [vb(v6Oid, six)]);
+    });
+    const binds = (want) => dirs.some(([d]) => want[d + 'mac'] > 0 || want[d + 'ip'] > 0 || want[d + 'v6'] > 0 || want[d + 'def'] === '1');
+    editSeveral(s, 'aclbind', 'Edit ACL Binding', vlan ? 'VLAN ID' : 'Interface', names, dirs.flatMap(([d, w]) => [
+      { id: d + 'mac', label: w + 'MAC-based ACL', opts: lists('mac'), list: true }, { id: d + 'ip', label: w + 'IPv4-based ACL', opts: lists('ip'), list: true },
+      { id: d + 'v6', label: w + 'IPv6-based ACL', opts: lists('ipv6'), list: true },
+      { id: d + 'def', label: w + 'default action', opts: [{ label: 'Deny Any', value: '1' }, { label: 'Permit Any', value: '2' }] }]), null, {
+      warn: vlan ? null : farNote(s, ifxs, 'faces another switch. A list that does not permit this app’s traffic there cuts it off from the switch.'),
+      check: (want) => (dirs.some(([d]) => want[d + 'mac'] > 0 && want[d + 'ip'] > 0) ? 'The switch keeps one MAC or IPv4 list each way: choose one of them.' : ''),
+      confirm: { when: binds, explain: 'Traffic here that the lists do not permit can be dropped as soon as this applies.' },
+      run: (btn, want) => {
+        let changed = 0;
+        runButtonAction(btn, {
+          failLabel: 'Edit ACL Binding',
+          run: async () => {
+            for (let i = 0; i < ifxs.length; i++) {
+              const suffix = ifxs[i] + '.' + type;
+              try {
+                const vbs = vbsOf(suffix, await readIfAclBinding(s, ifxs[i], type), want);
+                if (vbs.length) { await setIfAclBinding(s, suffix, vbs); changed++; }
+              } catch (e) { if (changed) { markConfigDirty(s); aclRefresh(s); } return { ok: false, error: names[i] + ': ' + e.message + (changed ? ' (' + changed + ' before it changed)' : '') }; }
+            }
+            return { ok: true };
+          },
+          ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
+          onApplied: () => { if (changed) markConfigDirty(s); else toast('Nothing changed.', 'ok'); },
+          settle: () => aclRefresh(s)
+        });
+      }
+    });
+  }
+
   function paintAclBindPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     if (!s.target) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'Add SNMP credentials for this switch first.')); return; }
@@ -639,7 +686,7 @@
         const ifx = k.split('.')[0], name = portNameOf(s, ifx).replace(/^vlan\s*/i, '');
         return { key: 'bv:' + k, cells: [{ v: name }].concat(side(b, 'aclIn', 'v6In', 'defIn'),
           [{ cellNode: actGroup([actBtn('Edit', () => openAclVlanForm(s, name), null, 'Change the lists of VLAN ' + name), off(ifx, 'VLAN ' + name)]), sig: 'b' }]) };
-      }));
+      }), { editMany: (keys) => { const ifxs = bound.map(([k]) => k).filter((k) => keys.includes('bv:' + k)).map((k) => Number(k.split('.')[0])); openAclBinds(s, ifxs, ifxs.map((i) => portNameOf(s, i).replace(/^vlan\s*/i, '')), true); } });
       return;
     }
     if (!s._ktReconcile) {
@@ -654,7 +701,8 @@
       if (!has) del.disabled = true;
       return { key: 'bp:' + ifx, cells: [{ v: name, mono: true }].concat(side(b, 'aclIn', 'v6In', 'defIn'), side(b, 'aclOut', 'v6Out', 'defOut'),
         [{ cellNode: actGroup([actBtn('Edit', () => openPort(ifx), null, 'Change the lists of ' + name), del]), sig: has ? 'b' : 'n' }]) };
-    }), { groups: [['', 1], ['Input ACL', 4], ['Output ACL', 4], ['', 1]] });
+    }), { editMany: (keys) => { const ifxs = portLagIfxs(s).filter((i) => keys.includes('bp:' + i)); openAclBinds(s, ifxs, ifxs.map((i) => portNameOf(s, i))); },
+      groups: [['', 1], ['Input ACL', 4], ['Output ACL', 4], ['', 1]] });
   }
 
   // The VLAN binding's Add (vlan null) and Edit dialog: the VLAN, then the
@@ -716,8 +764,22 @@
   // (SWITCH-NOTES, QoS; gi1/0/4 on .253, 4 Dec 2026), so a refusal is tried
   // once more with the row made active. The first refusal is the one shown
   // when both are refused.
+  // An IPv4 list is not swapped for an IPv6 one in one SET: the switch says
+  // "Can't apply acl since another acl already applied" (.253, 24 Dec 2026).
+  // The lists are taken off first then, and put back if the new ones are refused.
   async function setIfAclBinding(s, suffix, vbs) {
     try { return await snmpSet(s, vbs); } catch (first) {
+      if (/another acl already applied/i.test(first.message)) {
+        const lists = [QOS_IFPOL.aclIn, QOS_IFPOL.aclOut, QOS_IFPOL.v6In, QOS_IFPOL.v6Out].map((o) => o + '.' + suffix);
+        const got = await snmpGet(s, vbs.map((v) => v.oid));
+        const old = vbs.map((v) => { const g = got.find((r) => String(r.oid).replace(/^\./, '') === v.oid); return g && !g.error && g.value != null ? Object.assign({}, v, { value: Number(g.value) }) : null; });
+        if (old.includes(null)) throw first;
+        await snmpSet(s, old.map((v) => (lists.includes(v.oid) ? Object.assign({}, v, { value: 0 }) : v)));
+        try { return await snmpSet(s, vbs); } catch (e) {
+          try { await snmpSet(s, old); } catch (gone) { throw new Error(e.message + ' The lists it had could not be put back: ' + gone.message); }
+          throw e;
+        }
+      }
       try { return await snmpSet(s, vbs.concat([{ oid: QOS_IFPOL.rowStatus + '.' + suffix, type: 'Integer', value: 1 }])); } catch (e) { throw first; }
     }
   }

@@ -217,8 +217,13 @@ func isPrintable(b []byte) bool {
 var trailingNULs = regexp.MustCompile(`\x00+$`)
 
 // showName decodes a switch-internal name with an embedded IPv4 address.
+// A community's own group (V_SNR-, or V_SNV6R- by IPv6) shows as its prefix
+// and the community, since that name has its address at the end.
 func showName(b []byte) string {
-	for _, p := range []string{"TR-", "InR-", "SNR-", "InV6R-", "V_SNR-", "SSNR-"} {
+	if c := ownGroupCommunity(b); c != nil && isPrintable(c) {
+		return string(b[:bytes.IndexByte(b, '-')+1]) + string(c)
+	}
+	for _, p := range []string{"TR-", "IR-", "T3R-", "I3R-", "InR-", "SNR-", "InV6R-", "SSNR-"} {
 		pb := []byte(p)
 		if len(b) >= len(pb)+4 && bytes.Equal(b[:len(pb)], pb) {
 			a := b[len(pb) : len(pb)+4]
@@ -367,12 +372,7 @@ func (b *scBundle) listRecipients(all bool) M {
 		if row.has(3) {
 			taddr = valBytes(row.cols[3])
 		}
-		dest := ipPort6(taddr)
-		ip := strings.Split(dest, ":")[0]
-		port := ""
-		if strings.Contains(dest, ":") {
-			port = strings.Split(dest, ":")[1]
-		}
+		ip, port, ifIndex := readDest(valOidStr(row.cols[2]), taddr)
 		tagList := row.latin1(6)
 		var tags []string
 		if tagList != "" {
@@ -469,13 +469,17 @@ func (b *scBundle) listRecipients(all bool) M {
 		if status.is(1) {
 			st = "active"
 		}
-		recipients = append(recipients, M{
+		recipient := M{
 			"key":    M{"source": "target", "index": joinIdx(row.idx)},
 			"source": "SNMP-TARGET-MIB", "name": showName(nameB),
 			"address": ip, "port": port, "type": typ, "version": version,
 			"security_name": secName, "security_level": level,
 			"filter": filterOf[pName], "timeout_s": timeout, "retries": valInt(row.cols[5]).json(), "status": st,
-		})
+		}
+		if ifIndex != nil {
+			recipient["ifIndex"] = ifIndex
+		}
+		recipients = append(recipients, recipient)
 	}
 	auth := "unknown"
 	if authRaw.is(1) {
@@ -612,6 +616,24 @@ func (b *scBundle) listCommunities() M {
 		}
 		return "unknown", ""
 	}
+	// The station a community is for: the address of the target rows its tag
+	// names, any where one of them is for every address.
+	targets := tableRows(b.walk(scTargetAddr), scTargetAddr)
+	stationOf := func(tag string) (string, any) {
+		station, zone := "any", any(nil)
+		for _, t := range targets {
+			nm := bufOf(t.idx)
+			if tag == "" || !(bytes.HasPrefix(nm, []byte("InR-")) || bytes.HasPrefix(nm, []byte("InV6R-"))) || !containsStr(tagsOf(t.latin1(6)), tag) {
+				continue
+			}
+			addr, _, ifx := readDest(valOidStr(t.cols[2]), valBytes(t.cols[3]))
+			if addr == "0.0.0.0" || addr == "::" {
+				return "any", nil
+			}
+			station, zone = addr, ifx
+		}
+		return station, zone
+	}
 	for _, cc := range tableRows(commW, scCommunity) {
 		iname := bufOf(cc.idx)
 		name := cc.utf8(2)
@@ -619,7 +641,13 @@ func (b *scBundle) listCommunities() M {
 		if cc.has(3) {
 			sec = valBytes(cc.cols[3])
 		}
-		if !(latin1Str(sliceBytes(iname, 0, 5)) == "SSNR-" && latin1Str(sliceBytes(sec, 0, 4)) == "SNR-") {
+		// The row of a community for every station is named SSNR-, for one
+		// station SNR- or, by IPv6, SNV6R- (an earlier form of the app: SSNR-
+		// for all). The one for the address inside the switch is not listed,
+		// as its own pages do not.
+		station6 := bytes.HasPrefix(iname, []byte("SNV6R-")) && bytes.HasPrefix(sec, []byte("SNV6R-"))
+		own := bytes.HasPrefix(iname, []byte("SSNR-")) || bytes.HasPrefix(iname, []byte("SNR-"))
+		if !station6 && !(own && bytes.HasPrefix(sec, []byte("SNR-"))) || bytes.HasSuffix(sec, []byte(ownStation)) {
 			continue
 		}
 		if seen[name] {
@@ -638,11 +666,20 @@ func (b *scBundle) listCommunities() M {
 		if status.is(1) {
 			st = "enable"
 		}
-		rows = append(rows, M{"source": "snmpCommunity", "community": name, "station": "any", "access": access,
+		station, ifIndex := stationOf(cc.latin1(6))
+		entry := M{"source": "snmpCommunity", "community": name, "station": station, "access": access,
 			"view": view, "traps": "", "status": st, "group": group,
-			"key": M{"source": "snmpComm", "index": joinIdx(cc.idx), "community": name}})
+			"key": M{"source": "snmpComm", "index": joinIdx(cc.idx), "community": name}}
+		if ifIndex != nil {
+			entry["ifIndex"] = ifIndex
+		}
+		rows = append(rows, entry)
 	}
-	return M{"communities": rows}
+	groups := L{}
+	for _, g := range b.communityGroups() {
+		groups = append(groups, strings.TrimPrefix(g, "G_"))
+	}
+	return M{"communities": rows, "groups": groups}
 }
 
 // listGroups is the SNMPv3 groups.
@@ -682,7 +719,7 @@ func (b *scBundle) listGroups() M {
 		}
 		sec := latin1Str(bufOf(sliceTo(g.idx, 2, -1)))
 		group := g.latin1(3)
-		if group == "" || strings.HasPrefix(group, "V_SNR-") || !usmNames[sec] {
+		if group == "" || ownGroupRe.MatchString(group) || !usmNames[sec] {
 			continue
 		}
 		if groups[group] == nil {
@@ -701,7 +738,7 @@ func (b *scBundle) listGroups() M {
 	}
 	for _, a := range acc {
 		group := groupOf(a)
-		if At(a.idx, len(a.idx)-2) != 3 || groups[group] != nil || strings.HasPrefix(group, "V_SNR-") {
+		if At(a.idx, len(a.idx)-2) != 3 || groups[group] != nil || ownGroupRe.MatchString(group) {
 			continue
 		}
 		if strings.HasPrefix(group, "G_") && communityNames[group[2:]] {
@@ -759,29 +796,25 @@ func (b *scBundle) listGroups() M {
 }
 
 // listViewNames is the distinct VACM view names, and the View Table: each
-// view's subtrees, included or excluded (vacmViewTreeFamilyType, column 4).
-func (b *scBundle) listViewNames() M {
+// view's subtrees, included or excluded, with who uses the view and whether
+// the row is the switch's own (snmpviews.go).
+func (b *scBundle) listViewNames(meta SnmpMeta) M {
 	set := map[string]bool{}
 	table := L{}
 	var names []string
-	for _, v := range tableRows(b.walk(scVacmViews), scVacmViews) {
-		raw := bufOf(v.idx)
-		nlen := 0
-		if len(raw) > 0 {
-			nlen = int(raw[0])
-		}
-		nm := latin1Str(sliceBytes(raw, 1, 1+nlen))
-		if nm != "" && !set[nm] {
+	users, own := b.viewUsers(meta)
+	for _, v := range b.viewRows() {
+		nm := latin1Str(v.name)
+		if !set[nm] {
 			set[nm] = true
 			names = append(names, nm)
 		}
-		if nm != "" && len(raw) > 2+nlen {
-			parts := make([]string, 0, len(raw)-2-nlen)
-			for _, n := range v.idx[2+nlen:] {
-				parts = append(parts, strconv.Itoa(n))
-			}
-			table = append(table, M{"view": nm, "subtree": strings.Join(parts, "."), "included": Number(v.cols[4]) != 2})
+		usedBy := L{}
+		for _, u := range users[nm] {
+			usedBy = append(usedBy, u)
 		}
+		table = append(table, M{"view": nm, "subtree": v.subtree(), "included": v.included, "readOnly": v.readOnly,
+			"usedBy": usedBy, "inUse": own[nm], "key": M{"index": v.index}})
 	}
 	sort.SliceStable(names, func(i, j int) bool { return utf16Less(names[i], names[j]) })
 	out := L{}
@@ -791,7 +824,8 @@ func (b *scBundle) listViewNames() M {
 	return M{"views": out, "table": table}
 }
 
-var vsnrRe = regexp.MustCompile(`^V_SNR-`)
+// ownGroupRe is a Basic community's own group.
+var ownGroupRe = regexp.MustCompile(`^V_SN(V6)?R-`)
 
 // listUsers is the SNMPv3 users.
 func (b *scBundle) listUsers() M {
@@ -817,7 +851,7 @@ func (b *scBundle) listUsers() M {
 		if nlen < 0 {
 			name = ""
 		}
-		if vsnrRe.MatchString(name) {
+		if ownGroupRe.MatchString(name) {
 			continue
 		}
 		auth := authProtoFull[valOidStr(u.cols[5])]
@@ -852,10 +886,10 @@ func (b *scBundle) writeViewFor(meta SnmpMeta) (any, string) {
 	acc := tableRows(b.walk(scVacmAccess), scVacmAccess)
 	var cands [][]byte
 	if Truthy(meta.Version) && metaStr(meta.Version) != "3" {
-		want := latin1Of("SNR-" + orStr(meta.Community))
+		want, want6 := latin1Of("SNR-"+orStr(meta.Community)), latin1Of("SNV6R-"+orStr(meta.Community))
 		for _, g := range s2g {
 			raw := bufOf(g.idx)
-			if len(raw) >= 2 && bytes.Equal(sliceBytes(raw, 2, 2+len(want)), want) && g.has(3) {
+			if len(raw) >= 2 && (bytes.HasPrefix(raw[2:], want) || bytes.HasPrefix(raw[2:], want6)) && g.has(3) {
 				cands = append(cands, valBytes(g.cols[3]))
 			}
 		}
@@ -961,7 +995,8 @@ func (b *scBundle) checkTargetRows() M {
 				reason = "IPv4 transport domain but TAddress is " + itoa(len(taddr)) + " byte(s), not 6"
 			}
 		case domain != "" && (domain == udp6 || domain == udp6z):
-			if len(taddr) != 18 && len(taddr) != 20 {
+			// The address and its port, with the zone of a link-local one between.
+			if len(taddr) != 18 && len(taddr) != 20 && len(taddr) != 22 && len(taddr) != 24 {
 				reason = "IPv6 transport domain but TAddress is " + itoa(len(taddr)) + " byte(s)"
 			}
 		case domain != "":
@@ -1025,7 +1060,8 @@ func (r *R) SnmpConfigAction(action string, meta SnmpMeta, all any) (M, bool) {
 		}
 		return markInUse(b.listUsers(), "users", "name", cur), true
 	case "views":
-		return b.listViewNames(), true
+		b.walks = map[string][]VB{}
+		return b.listViewNames(meta), true
 	case "target-check":
 		return b.checkTargetRows(), true
 	}
@@ -1054,6 +1090,6 @@ func (r *R) ReadSnmpConfig(meta SnmpMeta) M {
 	}
 	d["users"] = withOK(markInUse(b.listUsers(), "users", "name", cu))
 	d["tcheck"] = withOK(b.checkTargetRows())
-	d["views"] = withOK(b.listViewNames())
+	d["views"] = withOK(b.listViewNames(meta))
 	return d
 }

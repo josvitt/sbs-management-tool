@@ -29,7 +29,8 @@
     if (s._ktReconcile && p._ntShape !== shape) { s._ktStructural = true; return; }
     p._ntShape = shape;
     if (!rows.length) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', empty)); return; }
-    if (lead && !s._ktReconcile) body.appendChild(el('div', 'card-sub', lead));
+    if (lead && !s._ktReconcile) p._ntLead = body.appendChild(el('div', 'card-sub', lead));
+    else if (lead && p._ntLead.textContent !== lead) p._ntLead.textContent = lead;   // Port Utilization's names the time between reads
     if (reset && s.target && !s._ktReconcile) body.appendChild(subHead('Counters', '', [reset()]).node);
     mount();
   }
@@ -56,6 +57,7 @@
   // dropped since the switch started. A port that dropped is listed first.
   function paintQueueDropsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'watch', 'queue drops');
     if (!d) return;
     const rows = (d.queues || []).map((r) => {
@@ -95,6 +97,7 @@
 
   function paintStormDropsPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'watch', 'storm control drops');
     if (!d) return;
     const rows = (d.storm || []).filter((r) => r.droppedBytes > 0 || r.lastDrop).sort(byIfIndex);
@@ -248,24 +251,4 @@
         cells: [{ v: ROUTE_TYPE_WORDS[r.type] || sentenceCase(r.type || '') }, useCell(r.inUse, r.max), useCell(r.inUseHw, r.maxHw)]
       })));
     }
-  }
-
-  // ---- Access list denies ----
-
-  // From the Drops reader (rlQosDenyAceStatisticsTable): packets a deny
-  // rule of an access list dropped, per port, since the switch started or
-  // the counters were last cleared. Only ports that denied something.
-  function paintAclDeniesPanel(s, body, p) {
-    if (!s._ktReconcile) clear(body);
-    const d = readerReady(s, body, p, 'watch', 'access list denies');
-    if (!d) return;
-    const a = d.aclDenies;
-    const rows = ((a && a.ports) || []).filter((r) => r.denied > 0).sort(byIfIndex);
-    const other = a && a.other ? ' ' + grouped(a.other) + ' more were denied on no particular port.' : '';
-    noteOrTable(s, body, p, rows, !a ? 'The switch does not report access list denies.' : 'No access list rule has denied a packet since the switch started.' + other,
-      'Packets a deny rule dropped on each port, since the switch started.' + other,
-      () => mountInto(body, s, p, 'watch:acldeny', ['Port', 'Denied'], rows.map((r) => ({
-        key: 'ad:' + r.ifIndex,
-        cells: [{ v: portNameOf(s, r.ifIndex) }, { pill: 'warn', v: grouped(r.denied) }]
-      }))), () => resetBtn(s, 'watch', { what: 'aclDenies', ifIndex: 0 }, 'access list denies'));
   }

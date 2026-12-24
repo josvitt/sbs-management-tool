@@ -97,6 +97,44 @@
     } };
   }
 
+  // The same for several ports: each TLV and each network policy on its own.
+  function openLldpMedPorts(s, rows, pols) {
+    const ifxs = rows.map((r) => r.port);
+    const pol = (x) => 'policy' + x.number;
+    editSeveral(s, 'portfeatures', 'Edit LLDP MED Port Settings', 'Port', ifxs.map((i) => portNameOf(s, i)), [
+      { id: 'capabilities', label: 'LLDP MED Status', opts: ON_OFF }, { id: 'medNotify', label: 'SNMP Notification', opts: ON_OFF }]
+      .concat(MED_OPTIONAL.map(([id, label]) => ({ id, label: 'Optional TLV: ' + label, opts: ON_OFF })),
+        pols.map((x) => ({ id: pol(x), label: 'Network policy ' + x.number + ': ' + medApp(x.app), opts: ON_OFF })),
+        [{ id: 'coordinate', label: 'Location Coordinate', text: '32 hex digits' }, { id: 'elin', label: 'Location ECS ELIN', text: '10 to 25 digits' }]), (want) => {
+      const steps = [];
+      for (const r of rows) {
+        const med = r.sends.med, sup = r.sends.medSupported, loc = r.location || {};
+        const on = (k, was) => (want[k] == null ? was : want[k] === '1');
+        const had = policiesOn(pols, r.port), has = pols.filter((x) => on(pol(x), had.includes(x)));
+        const same = had.length === has.length && had.every((x) => has.includes(x));
+        const sends = !on('capabilities', med.includes('capabilities')) ? [] : ['capabilities']
+          .concat(has.length || (same && med.includes('networkPolicy')) ? ['networkPolicy'] : [], MED_OPTIONAL.map(([k]) => k).filter((k) => on(k, med.includes(k))))
+          .filter((k) => !sup || sup.includes(k));
+        const now = med.filter((k) => k === 'capabilities' || k === 'networkPolicy' || MED_OPTIONAL.some(([o]) => o === k));
+        const touched = want.capabilities != null || !same || MED_OPTIONAL.some(([k]) => want[k] != null);
+        if (touched && sends.slice().sort().join() !== now.slice().sort().join()) steps.push(['/api/ports/lldp-tlvs', { ifIndex: r.port, med: sends }]);
+        if ('medNotify' in onOffDiff(r, want, ['medNotify'])) steps.push(['/api/lldp/med-notify', { ifIndex: r.port, on: want.medNotify === '1' }]);
+        for (const kind of ['coordinate', 'elin']) {
+          if (want[kind] && want[kind].toLowerCase() !== (loc[kind] || '')) steps.push(['/api/ports/lldp-location', { ifIndex: r.port, kind, value: want[kind] }]);
+        }
+      }
+      for (const x of pols) {
+        if (want[pol(x)] == null) continue;
+        const was = x.ports || [], rest = was.filter((n) => !ifxs.includes(n));
+        const ports = (want[pol(x)] === '1' ? rest.concat(ifxs) : rest).sort((a, b) => a - b);
+        if (ports.join() !== was.slice().sort((a, b) => a - b).join()) {
+          steps.push(['/api/phonepower/policy/change', { number: x.number, app: x.app, vlan: x.vlan, priority: x.priority, dscp: x.dscp, tagged: !!x.tagged, ports }]);
+        }
+      }
+      return steps;
+    }, { done: () => panelLoad(s, 'phonepower') });
+  }
+
   function paintLldpMedPortPanel(s, body, p) {
     if (!s._ktReconcile) clear(body);
     const d = readerReady(s, body, p, 'portfeatures', 'the LLDP MED port settings');
@@ -118,7 +156,7 @@
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · LLDP MED', [lldpMedPortTab(s, r, name, pols, !!ph.voiceAuto)], []), null, 'Change LLDP MED on ' + name)]),
             sig: 'lm:' + JSON.stringify([med, r.medNotify, mine.map((x) => x.number), loc]) }]
       };
-    }));
+    }), { editMany: (keys) => openLldpMedPorts(s, rowsOf(rows, keys, (r) => 'lm:' + r.port), pols) });
   }
 
   // The switch's own LLDP identity, the top of LLDP Port Status and of LLDP Local Information.

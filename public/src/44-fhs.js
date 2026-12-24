@@ -446,7 +446,7 @@
             actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/policy/vlans', { feature: a.feature, name: a.name, vlans: '' }, 'Delete'),
               'danger', 'Detach this policy from every VLAN', { confirmText: 'Tap again to detach' })]),
           sig: 'av:' + vlanRangeText(a.vlans) }]
-      })));
+      })), { filter: [{ label: 'Policy Type', kind: 'select' }] });
       return;
     }
     mountInto(body, s, p, 'fhs:attport', ['Interface', 'Policy Type', 'Policy Name', 'VLAN List', ''], rows.map((a) => ({
@@ -459,7 +459,7 @@
           actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/port-policy/remove', { feature: a.feature, ifIndex: a.ifIndex, name: a.policy }, 'Delete'),
             'danger', 'Detach this policy from the port', { confirmText: 'Tap again to detach' })]),
         sig: 'ap:' + (a.allVlans ? 'all' : vlanRangeText(a.vlans)) }]
-    })));
+    })), { filter: [{ label: 'Policy Type', kind: 'select' }] });
   }
 
   // ---- Neighbor binding and prefix tables ----
@@ -493,7 +493,7 @@
           { cellNode: actGroup([b.origin === 'static' && actBtn('Edit', () => openFhsBinding(s, b), null, 'Change this binding'),
             actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/binding/remove', { vlan: b.vlan, address: b.address }, 'Delete'), 'danger', 'Delete this binding')].filter(Boolean)),
           sig: JSON.stringify([b.ifIndex, b.mac, b.origin]) }]
-      })));
+      })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'Interface Name', kind: 'select' }, { label: 'MAC Address', kind: 'mac' }] });
     } else if (!s._ktReconcile) {
       body.appendChild(el('div', 'card-sub', nbOn ? 'No bindings yet: the switch adds one when it sees an IPv6 host on a VLAN with neighbor binding on.'
         : 'Turn on neighbor binding for a VLAN on Neighbor Binding Settings, and the switch lists the IPv6 hosts it sees there.'));
@@ -550,12 +550,13 @@
         { cellNode: actGroup([x.origin === 'static' && actBtn('Edit', () => openFhsPrefix(s, x), null, 'Change this prefix'),
           actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/prefix/remove', { vlan: x.vlan, prefix: x.prefix, length: x.length }, 'Delete'), 'danger', 'Delete this prefix')].filter(Boolean)),
         sig: JSON.stringify([x.autoconfig, x.origin]) }]
-    })));
+    })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }] });
   }
 
   // ---- FHS Statistics ----
 
   function paintFhsStatsPanel(s, body, p) {
+    refreshBar(s, body, p);
     const d = readerReady(s, body, p, 'fhs', 'the IPv6 first hop security counters');
     if (!d) return;
     if (d.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch does not answer for IPv6 first hop security.')); return; }

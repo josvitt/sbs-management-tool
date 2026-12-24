@@ -1430,19 +1430,12 @@ func (r *R) SetVlanPortFrames(p M) (M, error) {
 	}
 	if is(p, "ethertype") {
 		e := strings.ToLower(Text(p["ethertype"]))
-		hex, ok := map[string]int{"8100": 0x8100, "88a8": 0x88a8, "9100": 0x9100, "9200": 0x9200}[e]
-		if !ok {
-			return nil, Fail("ethertype must be 8100, 88a8, 9100 or 9200.")
+		n, ok := ethertypes[e]
+		if !ok && e != "global" {
+			return nil, Fail("ethertype must be global, 8100, 88a8, 9100 or 9200.")
 		}
 		oid := portEthertype + ".1" + ix
-		forms := []Form{{"the Ethertype as a number", [][]SetVBAlias{{I(oid, hex)}}}}
-		if dec, err := strconv.Atoi(e); err == nil {
-			forms = append(forms, Form{"the hex digits as a decimal number", [][]SetVBAlias{{I(oid, dec)}}})
-		}
-		if e == "8100" {
-			forms = append(forms, Form{"0, the default", [][]SetVBAlias{{I(oid, 0)}}})
-		}
-		t, err := r.TryForms(forms, func() (bool, error) {
+		t, err := r.TryForms([]Form{{"the Ethertype as a number", [][]SetVBAlias{{I(oid, n)}}}}, func() (bool, error) {
 			return ethertypeOf(r.GetInt(oid)) == e, nil
 		}, nil, false)
 		if err != nil {

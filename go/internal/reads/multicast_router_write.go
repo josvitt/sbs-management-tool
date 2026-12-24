@@ -35,8 +35,9 @@ func mcRange(v any, what string, lo, hi int) (int, error) {
 
 // SetMcInterface sets an interface's IGMP or MLD router settings (any of
 // version, robustness, queryInterval in seconds, maxResponse in seconds,
-// lastMemberInterval in milliseconds), making the interface's row first
-// when the switch has none (it then holds the defaults).
+// lastMemberInterval in milliseconds, ttlThreshold in hops), making the
+// interface's row first when the switch has none (it then holds the
+// defaults). The TTL threshold is another table's and needs no such row.
 func (r *R) SetMcInterface(b map[string]any) (M, error) {
 	fam, fname, err := mcFamilyOf(b)
 	if err != nil {
@@ -98,8 +99,23 @@ func (r *R) SetMcInterface(b map[string]any) (M, error) {
 		}
 		ws = append(ws, want{f.c, n})
 	}
-	if len(ws) == 0 {
+	ttl := -1
+	if v, ok := b["ttlThreshold"]; ok && v != nil {
+		if ttl, err = mcRange(v, "The multicast TTL threshold", 0, mcMaxTTL); err != nil {
+			return nil, err
+		}
+	}
+	if len(ws) == 0 && ttl < 0 {
 		return nil, Fail("Name a setting to change.")
+	}
+	if len(ws) == 0 {
+		t, err := r.setMcTTL(fam, ifx, ttl)
+		if err != nil {
+			return nil, err
+		}
+		out := t.M()
+		out["family"], out["ifIndex"], out["made"] = fname, ifx, false
+		return out, nil
 	}
 	made := false
 	if !r.mcRowActive(key) {
@@ -134,6 +150,11 @@ func (r *R) SetMcInterface(b map[string]any) (M, error) {
 			_ = r.SetVarbinds(I(col(mcColStatus), RowDestroy))
 		}
 		return nil, err
+	}
+	if ttl >= 0 {
+		if _, err := r.setMcTTL(fam, ifx, ttl); err != nil {
+			return nil, Fail("The switch took the other settings, but not the multicast TTL threshold: " + err.Error())
+		}
 	}
 	out := t.M()
 	out["family"], out["ifIndex"], out["made"] = fname, ifx, made

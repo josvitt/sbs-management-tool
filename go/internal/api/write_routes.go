@@ -34,6 +34,7 @@ func (s *Server) writeRoutes() {
 	s.dhcpServerWrites()
 	s.ipRoutingWrites()
 	s.adminExtrasWrites()
+	s.hardwareWrites()
 	s.smartportWrites()
 	s.ipv6ConfigWrites()
 	s.asvWrites()
@@ -41,6 +42,7 @@ func (s *Server) writeRoutes() {
 	s.snmpEngineWrites()
 	s.multicastWrites()
 	s.advsecWrites()
+	s.refusedAccessWrites()
 }
 
 // localAddressFor is this machine's own
@@ -112,8 +114,12 @@ func (s *Server) systemWrites() {
 		return r.SetAutoProvision(b["what"], reads.Truthy(b["on"]))
 	})
 	w("/api/system/pnp", "Plug and Play setting changed", func(r *R, b map[string]any) (M, error) { return r.SetPnp(b) })
+	w("/api/system/pnp/resume", "Plug and Play resumed", func(r *R, b map[string]any) (M, error) { return r.ResumePnp() })
 	w("/api/system/mgmt-acl/rule/add", "Management access rule added", func(r *R, b map[string]any) (M, error) {
 		return r.AddMgmtRule(b["list"], b["rule"], appAddress(b))
+	})
+	w("/api/system/mgmt-acl/rule/set", "Management access rule changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetMgmtRule(b["list"], b["priority"], b["rule"], appAddress(b))
 	})
 	w("/api/system/mgmt-acl/rule/delete", "Management access rule removed", func(r *R, b map[string]any) (M, error) {
 		return r.DeleteMgmtRule(b["list"], b["priority"], appAddress(b))
@@ -308,6 +314,7 @@ func (s *Server) vlanMoreWrites() {
 	w("/api/vlan-more/private", "Private VLAN set", func(r *R, b map[string]any) (M, error) {
 		return r.SetPrivateVlan(pick(b, "primary", "isolated", "shared"))
 	})
+	w("/api/vlan-more/voice-oui/restore-defaults", "Default Telephony OUIs put back", func(r *R, b map[string]any) (M, error) { return r.RestoreVoiceOuis() })
 	w("/api/vlan-more/private/remove", "Private VLAN removed", func(r *R, b map[string]any) (M, error) {
 		return r.RemovePrivateVlan(pick(b, "primary"))
 	})
@@ -604,6 +611,7 @@ func (s *Server) qosWrites() {
 	})
 	w("/api/qos/iscsi/flow/add", "iSCSI target added", func(r *R, b map[string]any) (M, error) { return r.AddIscsiFlow(arg(b, "port"), b["address"]) })
 	w("/api/qos/iscsi/flow/remove", "iSCSI target removed", func(r *R, b map[string]any) (M, error) { return r.RemoveIscsiFlow(arg(b, "port"), b["address"]) })
+	w("/api/qos/iscsi/flow/restore-defaults", "Default iSCSI targets put back", func(r *R, b map[string]any) (M, error) { return r.RestoreIscsiFlows() })
 	w("/api/qos/tcp-congestion", "TCP congestion avoidance changed (from the next restart)", func(r *R, b map[string]any) (M, error) {
 		return r.SetTcpCongestion(reads.Truthy(b["on"]))
 	})
@@ -699,7 +707,7 @@ func (s *Server) portWrites() {
 	})
 	w("/api/ports/dot1x", "Port authentication changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetDot1xPort(reads.PickKeys(b, "ifIndex", "direction", "openAccess", "reauth", "reauthSec", "maxLogins", "silenceSec", "maxHosts", "quietSec", "txSec", "maxReq", "suppSec", "serverSec",
-			"violation", "violationTrap", "violationTrapSec", "reauthNow", "timeRange"))
+			"eapRetries", "eapTimeoutSec", "heldSec", "credential", "violation", "violationTrap", "violationTrapSec", "reauthNow", "timeRange"))
 	})
 	w("/api/lldp/med-notify", "LLDP MED SNMP notification on a port changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLldpMedNotify(b["ifIndex"], b["on"])
@@ -749,6 +757,9 @@ func (s *Server) portWrites() {
 	})
 	w("/api/ports/vlan-if", "VLAN interface settings changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetVlanPortFrames(reads.PickKeys(b, "ifIndex", "frames", "ingressFilter", "ethertype"))
+	})
+	w("/api/ports/global-ethertype", "Global Ethertype Tagging changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetGlobalEthertype(b["ethertype"])
 	})
 	w("/api/ports/lacp", "LACP settings changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetLacp(reads.PickKeys(b, "systemPriority", "ifIndex", "priority", "timeout"))
@@ -1057,10 +1068,13 @@ func (s *Server) multicastWrites() {
 		return r.SetUnregistered(pick(b, "ifIndex", "mode"))
 	})
 	w("/api/multicast/interface", "IGMP/MLD interface settings changed", func(r *R, b map[string]any) (M, error) {
-		return r.SetMcInterface(pick(b, "family", "ifIndex", "version", "robustness", "queryInterval", "maxResponse", "lastMemberInterval"))
+		return r.SetMcInterface(pick(b, "family", "ifIndex", "version", "robustness", "queryInterval", "maxResponse", "lastMemberInterval", "ttlThreshold"))
 	})
 	w("/api/multicast/proxy-routing", "Proxy multicast routing changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetMcProxyRouting(pick(b, "family", "enabled"))
+	})
+	w("/api/multicast/proxy-global", "Proxy settings changed", func(r *R, b map[string]any) (M, error) {
+		return r.SetMcProxyGlobal(pick(b, "family", "downstreamProtection", "ssm", "accessList"))
 	})
 	w("/api/multicast/proxy", "Proxy downstream interface added", func(r *R, b map[string]any) (M, error) {
 		return r.AddMcProxy(pick(b, "family", "upstream", "downstream", "protection"))
@@ -1117,6 +1131,32 @@ func (s *Server) ipRoutingWrites() {
 		return r.SetIpdtPort(pick(b, "ifIndex", "enabled", "maxHosts", "probeCount", "probeInterval"))
 	})
 	w("/api/ipdt/clear", "IP device tracking table cleared", func(r *R, b map[string]any) (M, error) { return r.ClearIpdt(b["ifIndex"]) })
+}
+
+// The Hardware Resources and Health and Power pages (reads/hardware.go).
+func (s *Server) hardwareWrites() {
+	w := func(path, what string, fn writeFn) {
+		s.writeRoute("hardware", path, what, fn, regexp.MustCompile(`must|Nothing to change`), nil)
+	}
+	w("/api/hardware/limits", "Hardware resources changed", func(r *reads.R, b map[string]any) (reads.M, error) {
+		return r.SetHardwareLimits(reads.PickKeys(b, "ipv4Policy", "ipv6Policy", "vlanMapping"))
+	})
+	// The limits only last through a restart when the startup configuration
+	// has their line, so the two go together, as on the switch's own page.
+	s.mux.HandleFunc("POST /api/hardware/limits/restart", s.post(s.maintRoute("Restart with new hardware resources", func(b map[string]any, r *reads.R) (reads.M, error) {
+		line, err := r.HardwareLimitsLine()
+		if err != nil {
+			return nil, err
+		}
+		t, _ := targetOf(b)
+		if _, err := s.copier(t, tftpPort(b)).SetStartupLine(reads.HardwareLimitsPrefix, line, -1); err != nil {
+			return nil, err
+		}
+		return s.expectReboot(scheduleReboot)(b, r)
+	})))
+	w("/api/hardware/dying-gasp", "Dying Gasp changed", func(r *reads.R, b map[string]any) (reads.M, error) {
+		return r.SetDyingGasp(reads.PickKeys(b, "syslog", "snmp", "primary"))
+	})
 }
 
 // The Bluetooth Settings, Cisco Business Dashboard Settings and Discovery -
@@ -1208,12 +1248,21 @@ func (s *Server) ipv6ConfigWrites() {
 // The advanced Security pages: RADIUS Server, Dynamic Authorization Server,
 // Key Management, SSH Client, Supplicant Credentials and the CA
 // Certificate Revocation List (reads/advsec_write.go).
-var advsecUserError = regexp.MustCompile(`Name a|must|Give |needs|no such|There is no|not both|kind must|what must`)
+var advsecUserError = regexp.MustCompile(`Name a|must|Give |needs|no such|There is no|not both|kind must|what must|Paste the|not a certificate`)
 
 func (s *Server) advsecWrites() {
 	w := func(path, what string, fn writeFn) { s.writeRoute("advsec", path, what, fn, advsecUserError, nil) }
 	type M = reads.M
 	type R = reads.R
+	w("/api/advsec/locked/unlock", "Locked client unlocked", func(r *R, b map[string]any) (M, error) {
+		return r.UnlockClient(pick(b, "ifIndex", "mac"))
+	})
+	w("/api/advsec/ca-certificate", "CA certificate added", func(r *R, b map[string]any) (M, error) {
+		return r.AddCaCertificate(pick(b, "name", "caType", "certificate"))
+	})
+	w("/api/advsec/ca-certificate/delete", "CA certificate deleted", func(r *R, b map[string]any) (M, error) {
+		return r.DeleteCaCertificate(pick(b, "type", "owner", "name"))
+	})
 	w("/api/advsec/vlan-auth", "802.1X VLAN authentication set", func(r *R, b map[string]any) (M, error) {
 		return r.SetVlanAuth(pick(b, "vlan", "on"))
 	})
@@ -1241,7 +1290,7 @@ func (s *Server) advsecWrites() {
 	w("/api/advsec/radius-server/user/delete", "RADIUS server user deleted", func(r *R, b map[string]any) (M, error) {
 		return r.DeleteRadiusServerUser(pick(b, "name"))
 	})
-	w("/api/advsec/radius-server/clear", "RADIUS server log or counters cleared", func(r *R, b map[string]any) (M, error) { return r.ClearRadiusServer(b["what"]) })
+	w("/api/advsec/radius-server/clear", "RADIUS server log or counters cleared", func(r *R, b map[string]any) (M, error) { return r.ClearRadiusServer(b["what"], b["address"]) })
 	w("/api/advsec/das", "Dynamic Authorization Server settings changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetDas(pickAll(b, "enforceServerKey", "enforceTimestamp", "handleDisablePort", "handleBouncePort", "port", "stripping", "delimiter", "key", "noKey"))
 	})
@@ -1258,6 +1307,7 @@ func (s *Server) advsecWrites() {
 	w("/api/advsec/ssh-client", "SSH client settings changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetSshClient(pick(b, "method", "username", "password"))
 	})
+	w("/api/advsec/ssh-client/restore-defaults", "Default SSH client credentials put back", func(r *R, b map[string]any) (M, error) { return r.RestoreSshClientCredentials() })
 	w("/api/advsec/ssh-client/server-auth", "SSH client server authentication changed", func(r *R, b map[string]any) (M, error) {
 		return r.SetSshClientServerAuth(pick(b, "enabled", "sourceV4", "sourceV6"))
 	})

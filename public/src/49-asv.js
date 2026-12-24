@@ -136,5 +136,9 @@
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · ASV', [asvInterfaceTab(s, r, name)], []), null, 'Change ASV membership on ' + name)]),
             sig: 'ai:' + JSON.stringify([r.enabled, r.active]) }]
       };
-    }));
+    }), { editMany: (keys) => {
+      const rows = rowsOf(d.interfaces, keys, (r) => 'ai:' + r.ifIndex);
+      editSeveral(s, 'asv', 'Edit ASV Interface Settings', 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), [{ id: 'enabled', label: 'Auto Surveillance VLAN Membership', opts: ON_OFF }],
+        (want) => rows.filter((r) => 'enabled' in onOffDiff(r, want, ['enabled'])).map((r) => ['/api/asv/interface', { ifIndex: r.ifIndex, enabled: want.enabled === '1' }]));
+    } });
   }

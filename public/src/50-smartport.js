@@ -136,15 +136,24 @@
     })));
   }
 
+  const SPT_APPS = [{ label: 'Auto Smartport', value: 'auto' }, { label: 'Disable', value: 'disable' }].concat(SPT_TYPES.slice(2).map(([value, label]) => ({ label, value })));
+
+  function openSmartportPorts(s, rows) {
+    editSeveral(s, 'smartport', 'Edit Smartport Interface Settings', 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), [
+      { id: 'application', label: 'Smartport Application', opts: SPT_APPS, list: true }, { id: 'persistent', label: 'Persistent Status', opts: ON_OFF }],
+    (want) => rows.map((r) => [r, Object.assign(want.application && want.application !== sptApplication(r) ? { application: want.application } : {}, onOffDiff(r, want, ['persistent']))])
+      .filter(([, b]) => Object.keys(b).length).map(([r, b]) => ['/api/smartport/interface', Object.assign({ ifIndex: r.ifIndex }, b)]),
+    { warn: farNote(s, rows.map((r) => r.ifIndex), 'faces another switch. A Smartport type runs a macro on it, which can cut this app off from the switch.'),
+      confirm: { when: (want) => !!want.application, explain: 'A type’s macro runs on each of these at once and changes its VLANs.' } });
+  }
+
   // The Edit form of a port's or LAG's Smartport settings.
   function sptInterfaceTab(s, r, name) {
     return { label: 'Interface Settings', fill: (pane) => {
       const sec = formSection(name);
       sec.body.appendChild(field('Smartport Type', el('span', 'set-value', sptWord(r.type))));
-      const apps = [{ label: 'Auto Smartport', value: 'auto' }, { label: 'Disable', value: 'disable' }]
-        .concat(SPT_TYPES.slice(2).map(([v, l]) => ({ label: l, value: v })));
       const was = sptApplication(r);
-      const app = selectInput(apps, was);
+      const app = selectInput(SPT_APPS, was);
       sec.body.appendChild(field('Smartport Application', app));
       sec.body.appendChild(field('Smartport Application Method', el('span', 'set-value', sptMethod(r))));
       const pers = checkPick([{ value: 'on', label: 'Enable' }], r.persistent ? ['on'] : [], 'Persistent Status');
@@ -187,5 +196,6 @@
           { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · Smartport', [sptInterfaceTab(s, r, name)], []), null, 'Change Smartport on ' + name)]),
             sig: 'si:' + JSON.stringify([r.auto, r.type, r.method, r.persistent]) }]
       };
-    }));
+    }), { filter: [{ label: 'Smartport Type', kind: 'select' }],
+      editMany: (keys) => openSmartportPorts(s, rowsOf(d.ports, keys, (r) => 'si:' + r.ifIndex)) });
   }

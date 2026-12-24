@@ -230,5 +230,13 @@
             { cellNode: actGroup([actBtn('Edit', () => openTabbedPopout(s, name + ' · MSTP instance ' + x.id, [mstpPortTab(s, x, r, name)], []), null, 'Change ' + name + ' in this instance')]),
               sig: 'mp:' + JSON.stringify([r.priority, r.adminCost]) }]
         };
-      }));
+      }), { editMany: (keys) => {
+      const rows = rowsOf(x.ports, keys, (r) => 'mp:' + x.id + ':' + r.port);
+      editSeveral(s, 'stpsettings', 'Edit MSTP Interface Settings, instance ' + x.id, 'Interface', rows.map((r) => portNameOf(s, r.ifIndex)), [
+        { id: 'priority', label: 'Interface Priority', opts: portPriorityOptions(), list: true },
+        { id: 'adminCost', label: 'Path Cost (0 = the switch’s own)', min: 0, max: 200000000, dflt: 0 }],
+      (want) => rows.map((r) => ({ r, priority: Number(want.priority == null ? (r.priority == null ? 128 : r.priority) : want.priority), adminCost: want.adminCost == null ? r.adminCost || 0 : want.adminCost }))
+        .filter((n) => n.priority !== (n.r.priority == null ? 128 : n.r.priority) || n.adminCost !== (n.r.adminCost || 0))
+        .map((n) => ['/api/stp/mstp/port', { instance: x.id, port: n.r.port, priority: n.priority, adminCost: n.adminCost }]));
+    } });
   }

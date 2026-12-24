@@ -337,7 +337,7 @@ func sortFloats(a []float64) {
 }
 
 // ClearCounters is clearCounters: what is queues, storm, poe, lldp, sflow
-// (every port), aclDenies, or the neighbours LLDP or CDP heard (lldpNeighbors,
+// (every port), aclDenies (none: also the global counter), or the neighbours LLDP or CDP heard (lldpNeighbors,
 // cdpNeighbors); ifIndex one port, or 0 / none for every port (storm and LLDP
 // take a list: ports).
 func (r *R) ClearCounters(what any, o map[string]any) (M, error) {
@@ -368,11 +368,12 @@ func (r *R) ClearCounters(what any, o map[string]any) (M, error) {
 		if err != nil {
 			return nil, err
 		}
-		oid := clearQueues
 		if w == "aclDenies" {
-			oid = clearACLDenies
+			err = r.clearAclDenies(p)
+		} else {
+			err = r.SetVarbinds(I(clearQueues, p))
 		}
-		if err := r.SetVarbinds(I(oid, p)); err != nil {
+		if err != nil {
 			return nil, err
 		}
 	case "sflow":
