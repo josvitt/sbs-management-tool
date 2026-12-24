@@ -511,7 +511,7 @@
       settingRow('user', 'Username', '', { cellNode: textSet(c.username || '', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { username: v }, 'Set the SSH client username'),
         'Username', { max: 70, size: 32, check: sshcTextCheck }), sig: 'u:' + c.username }),
       settingRow('pw', 'Password', 'Never shown. Default: anonymous.', { cellNode: textSet('', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { password: v }, 'Set the SSH client password'),
-        'Password', { max: 70, size: 32, secret: true, check: sshcTextCheck }), sig: 'pw' })
+        'Password', { max: 70, size: 32, secret: true, check: sshcTextCheck, warn: cleartextWarning(s, 'the password') }), sig: 'pw' })
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('SSH User Key Table').node);
     mountInto(body, s, p, 'sshc:keys', ['Key Type', 'Key Source', 'Fingerprint'], (c.keys || []).map((k) => ({

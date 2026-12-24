@@ -23769,7 +23769,11 @@
       see.addEventListener('click', () => opts.preview(box.value));
       wrap.appendChild(see);
     }
-    const count = () => { if (used) used.textContent = '(' + box.value.length + '/' + opts.max + ' characters used)'; };
+    if (opts.warn) wrap.appendChild(opts.warn); // shown once something is typed
+    const count = () => {
+      if (used) used.textContent = '(' + box.value.length + '/' + opts.max + ' characters used)';
+      if (opts.warn) opts.warn.hidden = !box.value;
+    };
     count();
     box.addEventListener('input', count);
     return staged(wrap, {
@@ -32187,6 +32191,8 @@
       sec.body.appendChild(field('Key ID', id));
       const secret = secretBox('Secret', 160);
       sec.body.appendChild(field('Secret', secret));
+      const warn = cleartextWarning(s, 'the secret');
+      if (warn) sec.body.appendChild(warn);
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Set key');
       apply.addEventListener('click', (e) => adminxWrite(s, e.currentTarget, '/api/dashboard',
@@ -32849,7 +32855,7 @@
       settingRow('user', 'Username', '', { cellNode: textSet(c.username || '', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { username: v }, 'Set the SSH client username'),
         'Username', { max: 70, size: 32, check: sshcTextCheck }), sig: 'u:' + c.username }),
       settingRow('pw', 'Password', 'Never shown. Default: anonymous.', { cellNode: textSet('', (v, btn) => asWrite(s, btn, '/api/advsec/ssh-client', { password: v }, 'Set the SSH client password'),
-        'Password', { max: 70, size: 32, secret: true, check: sshcTextCheck }), sig: 'pw' })
+        'Password', { max: 70, size: 32, secret: true, check: sshcTextCheck, warn: cleartextWarning(s, 'the password') }), sig: 'pw' })
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('SSH User Key Table').node);
     mountInto(body, s, p, 'sshc:keys', ['Key Type', 'Key Source', 'Fingerprint'], (c.keys || []).map((k) => ({

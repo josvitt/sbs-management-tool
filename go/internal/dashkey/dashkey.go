@@ -9,6 +9,7 @@
 package dashkey
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -29,6 +30,8 @@ const (
 	EnvName = "SBS_DASHBOARD_KEY"
 	// Header carries the key on a program's request.
 	Header = "X-SBS-Key"
+	// NotifyHeader carries the notifications token (NotifyToken).
+	NotifyHeader = "X-SBS-Notify"
 	// Query carries the key in the address that opens the dashboard.
 	Query = "key"
 	// UserFolder is the folder under the person's own settings folder
@@ -58,6 +61,24 @@ func FromRequest(r *http.Request, key string) bool {
 	}
 	c, err := r.Cookie(CookieName(key))
 	return err == nil && Equal(c.Value, key)
+}
+
+// NotifyToken is what the icon by the clock asks for notifications with. It
+// is made from the key but does not give it away, and it opens nothing but
+// GET /api/notifications: the icon asks every few seconds, also while the
+// app is stopped, when any program on the PC could be answering on its port.
+func NotifyToken(key string) string {
+	if key == "" {
+		return ""
+	}
+	m := hmac.New(sha256.New, []byte(key))
+	m.Write([]byte("GET /api/notifications"))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// NotifyRequest says whether r asks for the notifications with key's token.
+func NotifyRequest(r *http.Request, key string) bool {
+	return r.Method == http.MethodGet && r.URL.Path == "/api/notifications" && Equal(r.Header.Get(NotifyHeader), NotifyToken(key))
 }
 
 // Load is the server's key: SBS_DASHBOARD_KEY when set, else the one saved

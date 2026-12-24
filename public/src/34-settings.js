@@ -383,7 +383,11 @@
       see.addEventListener('click', () => opts.preview(box.value));
       wrap.appendChild(see);
     }
-    const count = () => { if (used) used.textContent = '(' + box.value.length + '/' + opts.max + ' characters used)'; };
+    if (opts.warn) wrap.appendChild(opts.warn); // shown once something is typed
+    const count = () => {
+      if (used) used.textContent = '(' + box.value.length + '/' + opts.max + ' characters used)';
+      if (opts.warn) opts.warn.hidden = !box.value;
+    };
     count();
     box.addEventListener('input', count);
     return staged(wrap, {

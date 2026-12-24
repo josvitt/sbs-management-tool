@@ -142,6 +142,8 @@
       sec.body.appendChild(field('Key ID', id));
       const secret = secretBox('Secret', 160);
       sec.body.appendChild(field('Secret', secret));
+      const warn = cleartextWarning(s, 'the secret');
+      if (warn) sec.body.appendChild(warn);
       pane.appendChild(sec.sec);
       const { actions, apply } = applyActions('Set key');
       apply.addEventListener('click', (e) => adminxWrite(s, e.currentTarget, '/api/dashboard',

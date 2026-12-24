@@ -71,7 +71,8 @@ func (a *app) fetchNotifications(boot string, seq int64) (notify.Page, error) {
 	if err != nil {
 		return p, err
 	}
-	req.Header.Set(dashkey.Header, dashkey.Find(a.dir, a.env))
+	// Never the key itself: another program may hold the port.
+	req.Header.Set(dashkey.NotifyHeader, dashkey.NotifyToken(dashkey.Find(a.dir, a.env)))
 	c := http.Client{Timeout: 5 * time.Second}
 	r, err := c.Do(req)
 	if err != nil {

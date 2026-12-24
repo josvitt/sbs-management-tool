@@ -96,7 +96,7 @@ func (s *Server) keyGate(w http.ResponseWriter, r *http.Request) bool {
 		http.Redirect(w, r, to, http.StatusSeeOther)
 		return true
 	}
-	ok := dashkey.FromRequest(r, s.key)
+	ok := dashkey.FromRequest(r, s.key) || dashkey.NotifyRequest(r, s.key)
 	if !ok && (strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/internal/") || terminal.IsUpgrade(r)) {
 		w.Header().Set("Cache-Control", "no-store")
 		fail(w, http.StatusUnauthorized, "This needs the dashboard key. Open the dashboard from the app's icon by the clock, "+

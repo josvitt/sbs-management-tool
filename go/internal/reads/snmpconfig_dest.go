@@ -544,7 +544,8 @@ func (b *scBundle) planAddCommunity(r map[string]any, self SnmpSelf) ([]scPlan, 
 	was := cat([]byte("SNR-"), cb, c.id)
 	for _, row := range tableRows(b.walk(scCommunity), scCommunity) {
 		if sec := valBytes(row.cols[3]); joinIdx(row.idx) == ci || row.has(3) && (bytes.Equal(sec, c.sec) || bytes.Equal(sec, was)) {
-			return nil, Fail("The community " + name + " is already on the switch for this station.")
+			// Without its name: the server writes a refusal to its log.
+			return nil, Fail("This community is already on the switch for this station.")
 		}
 	}
 	cvb := []snmpx.SetVB{vbOctet(scCommunity+".2."+ci, cb), vbOctet(scCommunity+".3."+ci, c.sec)}
