@@ -185,31 +185,59 @@
   }
 
   // Writes from one Apply, one after another, through runButtonAction: steps
-  // is [[url, payload], ...] and the first refusal stops them. When they land
+  // is [[url, payload, name?], ...] (name: the row, where the payload does not
+  // say it by ifIndex or VLAN) and the first refusal stops them. When they land
   // the config is marked unsaved and the panel re-reads; onApplied gets the
   // last reply. Every settings write changes the running config, so every one
   // marks it unsaved - except the few in CLEAN_WRITES, which change something
   // the config does not hold (the clock, a counter or log, the dashboard probe's database).
   const CLEAN_WRITES = ['/api/system/clock', '/api/advsec/locked/unlock', '/api/advsec/radius-server/clear', '/api/dashboard/clear-probe'];
+  // What went through before a refusal is on the switch, so it marks the
+  // config and re-reads the panel all the same. Steps on several ports or
+  // VLANs name them in the error (partialText).
   function panelWriteAll(key, btn, s, steps, failLabel, onApplied) {
+    const mark = (sent) => { if (sent.some(([url]) => CLEAN_WRITES.indexOf(url) < 0)) markConfigDirty(s); };
+    const settle = () => { if (!applyBatch) return panelLoad(s, key); applyBatch.set(key, () => panelLoad(s, key)); return null; };
     return runButtonAction(btn, {
       failLabel,
       run: async () => {
         s.writeBusy = true;
         try {
           let r = { ok: true };
-          for (const [url, payload] of steps) {
+          for (let i = 0; i < steps.length; i++) {
+            const [url, payload] = steps[i];
             r = await sidePost(url, Object.assign({ target: s.target }, payload));
-            if (!r || !r.ok) return r;
+            if (r && r.ok) continue;
+            if (i) { mark(steps.slice(0, i)); await settle(); }
+            return Object.assign({}, r, { ok: false, stopped: i });
           }
           return r;
         } finally { s.writeBusy = false; }
       },
       ok: (r) => r && r.ok,
       error: (r) => (r && r.error) || 'the switch gave no reason',
-      onApplied: (r) => { if (steps.some(([url]) => CLEAN_WRITES.indexOf(url) < 0)) markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => { if (!applyBatch) return panelLoad(s, key); applyBatch.set(key, () => panelLoad(s, key)); return null; }
+      failText: (r) => stoppedText(s, steps, r, failLabel),
+      onApplied: (r) => { mark(steps); if (onApplied) onApplied(r); },
+      settle
     });
+  }
+  /** The port or VLAN a step writes, in words, or ''. */
+  function stepRow(s, p) {
+    const ifx = p.ifIndex != null ? p.ifIndex : p.port;
+    if (ifx != null) return portNameOf(s, ifx).replace(/^vlan\s*(\d+)$/i, 'VLAN $1');
+    return p.vlan != null ? 'VLAN ' + p.vlan : '';
+  }
+  // The error of steps that stopped at step r.stopped; '' leaves the usual one.
+  function stoppedText(s, steps, r, failLabel) {
+    const at = r ? r.stopped : null;
+    if (at == null || steps.length < 2) return '';
+    const why = r.error || 'the switch gave no reason';
+    const rows = steps.map(([, p, name]) => name || stepRow(s, p));
+    const names = Array.from(new Set(rows));
+    if (names.length > 1 && !names.includes('')) return partialText('Changed', names, names.indexOf(rows[at]), why);
+    // Several settings of one thing.
+    if (names[0] || !at) return '';
+    return failLabel + ' failed: ' + why.replace(/[.\s]+$/, '') + '. ' + at + ' of ' + steps.length + ' changes went through.';
   }
   const panelWrite = (key, btn, s, url, payload, failLabel, onApplied) =>
     panelWriteAll(key, btn, s, [[url, payload]], failLabel, onApplied);

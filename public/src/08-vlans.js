@@ -326,7 +326,7 @@
     if (info.id === 1) { td.appendChild(el('span', 'card-sub', '\u2014')); return; }
     const paint = () => {
       clear(td);
-      // Two-tap confirm: first tap arms ("Tap again to delete"), second deletes. The title
+      // Two-tap confirm: first tap arms ("Confirm"), second deletes. The title
       // carries the warning about ports losing the VLAN.
       td.appendChild(actGroup([actBtnConfirm('Delete', () => {
         clear(td); td.appendChild(el('span', 'card-sub', 'Deleting\u2026'));

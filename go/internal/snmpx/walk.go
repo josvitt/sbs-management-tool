@@ -76,7 +76,7 @@ func take(vb Varbind, base, current string, o WalkOpts, rows *[]Varbind, size *i
 	if OIDCompare(vb.OID, current) <= 0 {
 		return "end", ""
 	}
-	if len(strings.Split(vb.OID, ".")) > o.oidLength() {
+	if strings.Count(vb.OID, ".")+1 > o.oidLength() {
 		return "truncated", truncNote(true, 0)
 	}
 	*rows = append(*rows, vb)
@@ -224,6 +224,9 @@ func WalkColumns(s *Session, bases []string, o WalkOpts) ([]Varbind, string, err
 		if first {
 			reps = 1
 			first = false
+		}
+		if o.MaxRepetitions > 0 {
+			reps = min(reps, o.MaxRepetitions)
 		}
 		oids := make([]string, len(open))
 		for i, c := range open {

@@ -197,7 +197,7 @@
   function queueScrollRegions() {
     if (scrollRegionsQueued) return;
     scrollRegionsQueued = true;
-    requestAnimationFrame(() => { scrollRegionsQueued = false; markScrollRegions(); for (const s of switches.values()) if (s.grid) placeTableTools(s.grid); paintApplyBars(); });
+    requestAnimationFrame(() => { scrollRegionsQueued = false; for (const s of switches.values()) if (s.grid) placeTableTools(s.grid); paintApplyBars(); markScrollRegions(); });
   }
   if (typeof MutationObserver === 'function' && document.body) {
     new MutationObserver(queueScrollRegions).observe(document.body, { childList: true, subtree: true });

@@ -86,7 +86,7 @@
       if (def.kind === 'syn') cells.push({ v: dosPortWords(r.port) });
       if (def.kind === 'rate') cells.push({ v: String(r.rate) });
       cells.push({ cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dos-filter/remove', id, 'Delete'), 'danger',
-        'Delete this filter', { confirmText: 'Tap again to delete' })]), sig: 'rm' });
+        'Delete this filter')]), sig: 'rm' });
       return { key: [r.ifIndex, r.ip, r.mask, r.port || 0].join(':'), cells };
     }));
   }

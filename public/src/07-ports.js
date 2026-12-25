@@ -760,9 +760,6 @@
     // Apply asks first and names what goes; an ordinary mode/VLAN change
     // applies on the first tap, as before.
     const categoryChanges = () => (modeSel.value === 'routed') !== (sw.l2l3 === 'L3');
-    const confirmText = () => {
-      return modeSel.value !== 'routed' ? 'Tap again to make it a switchport' : 'Tap again to make it routed';
-    };
     const confirmExplain = () => {
       if (modeSel.value !== 'routed') return 'This removes the IPv4 address from ' + detail.name + '.';
       const vl = Array.from(new Set([].concat(sw.untagged || [], sw.tagged || []).map(String))).filter(Boolean);
@@ -813,7 +810,7 @@
         },
         settle: () => new Promise((res) => setTimeout(() => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'sviAddrs', 'portAccessVlan', 'portNativeVlan']).then(res, res), 1200))
       });
-    }, { when: categoryChanges, confirmText, explain: confirmExplain, danger: true });
+    }, { when: categoryChanges, explain: confirmExplain, danger: true });
 
     return box;
   }
@@ -1351,7 +1348,6 @@
           down ? 'danger' : '',
           (down ? 'Shut down ' : 'Turn on ') + info.name,
           risky ? {
-            confirmText: 'Tap again to shut down the uplink',
             explain: info.name + ' faces ' + info.uplink + '. If this PC reaches the switch through it, the app loses the switch, and only the console or someone at the switch can turn the port back on.'
           } : null);
         group.push(b);

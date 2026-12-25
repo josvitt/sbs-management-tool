@@ -86,7 +86,7 @@
           actBtn('Edit', () => openTabbedPopout(s, 'MAC group ' + g.mac + ' in VLAN ' + g.vlan,
             [{ label: 'MAC Group Address', fill: (pane) => mcMacForm(s, d, g, pane) }], []), null, 'Change this group’s ports'),
           actBtnConfirm('Delete', (e) => panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/mac/remove', { vlan: g.vlan, mac: g.mac }, 'Delete'),
-            'danger', 'Delete this MAC group address', { confirmText: 'Tap again to delete' })]),
+            'danger', 'Delete this MAC group address')]),
         sig: 'm:' + JSON.stringify([g.static, g.forbidden]) }]
     })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'MAC Group Address', kind: 'mac' }] });
   }
@@ -145,7 +145,7 @@
           actBtn('Edit', () => openTabbedPopout(s, 'IP group ' + g.group + ' in VLAN ' + g.vlan,
             [{ label: 'IP Multicast Group Address', fill: (pane) => mcIpForm(s, d, g, pane) }], []), null, 'Change this group’s ports'),
           actBtnConfirm('Delete', (e) => panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/ip/remove',
-            { vlan: g.vlan, group: g.group, source: g.source }, 'Delete'), 'danger', 'Delete this IP multicast group address', { confirmText: 'Tap again to delete' })]),
+            { vlan: g.vlan, group: g.group, source: g.source }, 'Delete'), 'danger', 'Delete this IP multicast group address')]),
         sig: 'i:' + JSON.stringify([g.static, g.forbidden]) }]
     })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'IP Version', kind: 'select', of: (r) => (r.v6 ? 'Version 6' : 'Version 4'), options: ['Version 4', 'Version 6'] },
       { label: 'IP Multicast Group Address', kind: 'text' }, { label: 'Source IP Address', kind: 'text' }] });

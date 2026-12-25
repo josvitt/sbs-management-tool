@@ -648,11 +648,12 @@
               try {
                 const vbs = vbsOf(suffix, await readIfAclBinding(s, ifxs[i], type), want);
                 if (vbs.length) { await setIfAclBinding(s, suffix, vbs); changed++; }
-              } catch (e) { if (changed) { markConfigDirty(s); aclRefresh(s); } return { ok: false, error: names[i] + ': ' + e.message + (changed ? ' (' + changed + ' before it changed)' : '') }; }
+              } catch (e) { if (changed) { markConfigDirty(s); aclRefresh(s); } return { ok: false, error: e.message, stopped: i }; }
             }
             return { ok: true };
           },
           ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
+          failText: (r) => (r && r.stopped != null && names.length > 1 ? partialText('Changed', names.map((n) => (vlan ? 'VLAN ' + n : n)), r.stopped, r.error) : ''),
           onApplied: () => { if (changed) markConfigDirty(s); else toast('Nothing changed.', 'ok'); },
           settle: () => aclRefresh(s)
         });

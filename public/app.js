@@ -157,6 +157,7 @@
   //     settle: () => refreshOnePort(s, ifIndex),         // the UI refresh; returns a promise
   //     ok:     (res) => true,          // optional: did it succeed? (default: res.ok && !res.body.error)
   //     error:  (res) => 'message',     // optional: error text for a toast
+  //     failText: (res) => 'sentence',  // optional: the whole error, in place of "<failLabel> failed: <error>"
   //     find:   () => theNewButton,     // optional: locate the button after a reconcile replaced it
   //     spinLabel, doneHoldMs, onDone   // optional extras
   //   })
@@ -173,6 +174,7 @@
   // its promise.
   let applyBatch = null;
   let lastAction = null;
+  let heldErrors = null;   // errors kept back while one press makes several changes (runInTurn)
   function runButtonAction(btn, spec) {
     const okOf = (spec && spec.ok) || ((res) => res && res.ok && !(res.body && res.body.error));
     const made = runButtonActionNow(btn, spec);
@@ -204,7 +206,7 @@
 
     return runPromise.then((res) => {
       if (!okOf(res)) {
-        toast((spec.failLabel || restLabel || 'Action') + ' failed: ' + errOf(res), 'error');
+        toast((spec.failText && spec.failText(res)) || (spec.failLabel || restLabel || 'Action') + ' failed: ' + errOf(res), 'error');
         restore();
         return res;
       }
@@ -226,6 +228,84 @@
       restore();
       throw e;
     });
+  }
+
+  // ---- one press that makes several changes ----
+  // The first that fails stops the rest, and one error says what was done,
+  // what failed and what was not tried: "Deleted 2 of 5. VLAN 12 failed:
+  // <the switch's reason>. Not tried: VLAN 13, 14."
+
+  /** Names in a line: a kind the next one shares is said once ("VLAN 13, 14"), and a long list ends in "and 7 more". */
+  function nameList(names) {
+    const shown = names.length > 6 ? names.slice(0, 5) : names;
+    let kind = '';
+    const words = shown.map((n) => {
+      const m = /^(\S+ )(\d+)$/.exec(n);
+      const again = !!m && m[1] === kind;
+      kind = m ? m[1] : '';
+      return again ? m[2] : n;
+    });
+    return words.join(', ') + (shown.length < names.length ? ' and ' + (names.length - shown.length) + ' more' : '');
+  }
+  /**
+   * The error for a change of several things that stopped part way. past: what
+   * was done to them ("Deleted"); names: all of them, in order; done: how many
+   * went through, so names[done] is the one that failed; why: the reason, or
+   * the whole message it came in ("Delete failed: ...").
+   */
+  function partialText(past, names, done, why) {
+    const text = String(why || 'the switch gave no reason').trim();
+    const at = text.indexOf(' failed: ');
+    const name = names[done];
+    const failed = at < 0 && text.includes(name) ? text : name + ' failed: ' + (at < 0 ? text : text.slice(at + 9));
+    const left = names.slice(done + 1);
+    return past + ' ' + done + ' of ' + names.length + '. ' + failed.replace(/[.\s]+$/, '') + '.' + (left.length ? ' Not tried: ' + nameList(left) + '.' : '');
+  }
+  /**
+   * Run the changes of one press one after the other. jobs: [{ name, run(),
+   * done() }]; run goes through runButtonAction, done (optional) hears that it
+   * went through. opts: past ("Deleted"); silentOk, whether a job that started
+   * no runButtonAction counts as done; batch, to read the cards again once,
+   * at the end (applyBatch). Resolves to whether all went. The errors of several are held
+   * and said as one (partialText), under the button that was pressed; a lone
+   * change says its own.
+   */
+  async function runInTurn(jobs, opts) {
+    const many = jobs.length > 1;
+    const pressed = lastPressed;
+    const others = [];   // said by a change that went through all the same
+    let done = 0, why = '';
+    if (opts.batch) applyBatch = new Map();
+    try {
+      for (const j of jobs) {
+        lastAction = null;
+        const held = heldErrors = many ? [] : null;
+        const made = j.run();
+        if (made && typeof made.then === 'function') await made.catch(() => null);
+        const ok = lastAction ? await lastAction : !!opts.silentOk && !(held && held.length);
+        if (!ok) { why = (held && held.pop()) || ''; break; }
+        if (held) others.push(...held);
+        if (j.done) j.done();
+        done += 1;
+      }
+    } finally {
+      heldErrors = null;
+      if (opts.batch) {
+        const reads = Array.from(applyBatch.values());
+        applyBatch = null;
+        await Promise.all(reads.map((f) => Promise.resolve(f()).catch(() => null)));
+      }
+    }
+    if (many) {
+      // A form's own button is pressed for it on the way: the error goes under the one the person pressed.
+      lastPressed = pressed; lastPressedAt = Date.now();
+      for (const m of others) toast(m, 'error');
+      if (done < jobs.length) {
+        if (jobs[done].failed) jobs[done].failed();
+        toast(partialText(opts.past, jobs.map((j) => j.name), done, why), 'error');
+      }
+    }
+    return done === jobs.length;
   }
 
   // Highlight an element (a table cell, a display value) so a change is felt as
@@ -640,6 +720,14 @@
     }, true);
   }
 
+  // The error line a form wrote by itself, right after its buttons or in the
+  // message box that follows them.
+  function ownErrLine(host) {
+    const next = host && host.nextElementSibling;
+    const own = next && next.classList && (next.classList.contains('sw-err') ? next : next.querySelector && next.querySelector('.sw-err'));
+    return own && !own.classList.contains('said-here') && own.textContent ? own : null;
+  }
+
   // Say an error in place: a line under the row of buttons the user just
   // pressed, announced to a screen reader, staying until the next press.
   // Returns false when there is no such button on screen (the dialog closed,
@@ -649,11 +737,8 @@
     if (!b || !b.isConnected || Date.now() - lastPressedAt > 60000) return false;
     const host = b.closest('.tbl-acts, .snmp-form-actions, .maint-row, .tbl-add, .set-ctl') || b;
     if (!host.parentNode) return false;
-    const next = host.nextElementSibling;
-    // The caller already wrote its own error line here, right after the
-    // buttons or in the message box that follows them: don't say it twice.
-    const own = next && next.classList && (next.classList.contains('sw-err') ? next : next.querySelector && next.querySelector('.sw-err'));
-    if (own && !own.classList.contains('said-here') && own.textContent) return true;
+    // The caller already wrote its own error line here: don't say it twice.
+    if (ownErrLine(host)) return true;
     const line = el('div', 'sw-err said-here', plainError(message));
     for (const go of pageLinksFor(message)) { line.appendChild(document.createTextNode(' ')); line.appendChild(go); }
     line.setAttribute('role', 'alert');
@@ -667,6 +752,7 @@
   // A success ('ok') always floats, briefly. kind: 'error' | 'ok'. The
   // floating notice is announced to a screen reader and dismisses on a click.
   function toast(message, kind) {
+    if (kind !== 'ok' && heldErrors) { heldErrors.push(String(message)); return; }
     if (kind !== 'ok') message = plainError(message);
     if (kind !== 'ok' && sayErrorHere(message)) return;
     let host = document.querySelector('.toast-host');
@@ -687,38 +773,24 @@
     setTimeout(dismiss, kind === 'ok' ? Math.min(9000, Math.max(2600, len * 60)) : 9000);
   }
 
-  // The words an armed button shows: always "Tap again to <what happens>",
-  // made from the button's own label ("Delete" -> "Tap again to delete").
-  function tapAgainText(label) {
-    const what = String(label || '').replace(/^\+\s*/, '').trim();
-    if (!what) return 'Tap again to confirm';
-    // Keep a leading acronym or name as written (PoE, SNMP, VLAN 10).
-    const first = what.split(/\s+/)[0];
-    const keep = /[A-Z].*[A-Z]|\d/.test(first);
-    return 'Tap again to ' + (keep ? what : what.charAt(0).toLowerCase() + what.slice(1));
-  }
-
   // Two-tap confirmation, modern and inline: the first click arms the button
-  // (it morphs to "Tap again to <its label>" with a warning tint, see
-  // tapAgainText); a second click within a few
+  // (it reads "Confirm", with a warning tint); a second click within a few
   // seconds runs the action; otherwise it disarms and returns to its label.
   // Wrap a click handler with this to require confirmation. `danger` tints red.
   // opts.when (optional) decides per click whether this click needs the
   // confirm at all: when it returns false the action runs on the first tap
-  // (an editor whose Apply only sometimes does something drastic). confirmText
-  // may be a function, so the armed label can name what the click will do.
+  // (an editor whose Apply only sometimes does something drastic).
   // opts.explain (optional, string or function returning one or '') is the
   // consequence, said in words beside the armed button and announced to a
   // screen reader: a title tooltip is never seen on touch or keyboard, so a
   // risk that matters (shutting the port this PC reaches the switch through)
   // must be visible text. An explained confirm stays armed longer, so there is
   // time to read it. A control that changes what the second tap would do calls
-  // btn._disarm(), so the button never does something else than it says.
+  // btn._disarm(), so the button never does something else than was asked.
   function withConfirm(btn, run, opts) {
     opts = opts || {};
     // A form's own button is always Apply (applyActions).
     const label = btn.classList.contains('apply-btn') ? btn.textContent : (opts.label || btn.textContent);
-    const textOf = () => (typeof opts.confirmText === 'function' ? opts.confirmText() : opts.confirmText) || tapAgainText(label);
     const explainOf = () => (typeof opts.explain === 'function' ? opts.explain() : opts.explain) || '';
     btn._confirm = opts;
     btn._armed = false;
@@ -736,7 +808,7 @@
       if (!btn._armed) {
         btn._armed = true;
         btn.classList.add(opts.danger ? 'is-arming-danger' : 'is-arming');
-        btn.textContent = textOf();
+        btn.textContent = 'Confirm';
         const why = explainOf();
         if (why && btn.parentNode) {
           btn._explainEl = el('div', 'confirm-explain' + (opts.danger ? ' danger' : ''), why);
@@ -763,8 +835,8 @@
     return b;
   }
   // A table action button that requires a second tap to confirm (for deletes
-  // and other destructive actions). First tap -> "Tap again to ..."; second runs it.
-  // confirm (optional) is passed on to withConfirm: { confirmText, explain }.
+  // and other destructive actions). First tap -> "Confirm"; second runs it.
+  // confirm (optional) is passed on to withConfirm: { explain }.
   function actBtnConfirm(label, onClick, variant, title, confirm) {
     const b = el('button', 'tbl-act-btn' + (variant ? ' ' + variant : ''), label);
     b.type = 'button';
@@ -981,13 +1053,20 @@
   // Times and dates, the same everywhere: 24-hour, and the day written out so
   // no one has to know which order the numbers come in ("1 Dec 2026, 16:30").
   // The Date argument may be a Date, a time in ms or an ISO string.
+  // One formatter per form: making one is what costs, and the Events list writes hundreds of times.
+  const DATE_FORMS = new Map();
+  function dateForm(opts) {
+    const k = JSON.stringify(opts);
+    if (!DATE_FORMS.has(k)) DATE_FORMS.set(k, new Intl.DateTimeFormat([], opts));
+    return DATE_FORMS.get(k);
+  }
   function timeOf(t, secs, utc) {
     const d = new Date(t);
-    return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: secs ? '2-digit' : undefined, hourCycle: 'h23', timeZone: utc ? 'UTC' : undefined });
+    return isNaN(d) ? '' : dateForm({ hour: '2-digit', minute: '2-digit', second: secs ? '2-digit' : undefined, hourCycle: 'h23', timeZone: utc ? 'UTC' : undefined }).format(d);
   }
   function dateTimeOf(t) {
     const d = new Date(t);
-    return isNaN(d) ? '' : d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + timeOf(d);
+    return isNaN(d) ? '' : dateForm({ day: 'numeric', month: 'short', year: 'numeric' }).format(d) + ', ' + timeOf(d);
   }
   /** A count with its noun: nOf(1, 'port') "1 port", nOf(3, 'port') "3 ports"; n may be a formatted number. */
   function nOf(n, one, many) {
@@ -1636,9 +1715,9 @@
     if (!changed && !force) return;
     rateStop(s);
     s.renderedIds = null;
+    if (s.mainCol) s.mainCol.scrollTop = 0;   // before the page is rebuilt: after it, this would force a layout
     if (page === 'config' || page === 'cfghist') loadConfigPage(s);
     renderSwitch(s);
-    if (s.mainCol) s.mainCol.scrollTop = 0;
   }
 
   function selectCredCard(s, which) {
@@ -2567,11 +2646,9 @@
     // Traps drive refreshes, so the stream opens with the switch rather
     // than with the panel: a linkDown while the Events panel is folded is
     // exactly the one that should still update the dashboard.
-    startTrapStream(s);
-    startSyslogStream(s);
+    startLive(s);
     saveState();
     repaintConfig(s);
-    startSyslogStream(s);
     loadSyslog(s);
     // First view: read the server's latest snapshot - no switch traffic. The
     // server owns the recurring collection, so opening a switch just displays
@@ -2777,6 +2854,7 @@
         sw._saved = JSON.stringify(savedEntry(sw));
         setSubtabMode(sw, 'ready');
         startProbe(sw);
+        startLive(sw);
         // Reopen = display the server's last poll (no SNMP); syncView
         // auto-polls only if there is no snapshot for this switch yet.
         restoreLayout(sw).then(() => syncView(sw).then(() => { if (!sw.autoTimer) startAuto(sw); }).catch(() => { if (!sw.autoTimer) startAuto(sw); }));
@@ -2986,16 +3064,23 @@
     const since = (windowMs === 0)
       ? 0
       : (Number.isFinite(windowMs) && windowMs > 0 ? windowMs : 24 * 60 * 60 * 1000);
-    return fetch('/api/history?host=' + encodeURIComponent(s.host) + '&since=' + since)
+    // Once the window is here, only what came after it is asked for: a week
+    // is 20,000 samples, and this runs every 30 s.
+    const held = s._histHeld;
+    const more = held && held.host === s.host && (held.since === 0 || (since && since <= held.since));
+    return fetch('/api/history?host=' + encodeURIComponent(s.host) + (more ? '&after=' + held.newest : '&since=' + since))
       .then((r) => r.json())
       .then((body) => {
-        const kept = (body.samples || []).filter((x) => Number.isFinite(x.t));
-        if (!kept.length) return;
-        // Anything already sampled in this tab wins: it is the same data
-        // and merging duplicates would draw the same minute twice.
-        const newest = kept[kept.length - 1].t;
-        const mine = (s.history || []).filter((x) => x.t > newest);
-        s.history = kept.concat(mine);
+        const got = (body.samples || []).filter((x) => Number.isFinite(x.t));
+        if (!got.length || (more && s._histHeld !== held)) return;
+        const newest = got[got.length - 1].t;
+        const from = more ? held.since : since;
+        const have = s.history || [];
+        // A sample this tab took itself (recordSample) stays until the
+        // server has a later one: the server records the same reading.
+        s.history = (more ? have.filter((x) => !x.own && (!from || x.t >= newest - from)).concat(got) : got)
+          .concat(have.filter((x) => x.own && x.t > newest));
+        s._histHeld = { host: s.host, since: from, newest };
         repaintPanel(s, 'metrics');
       })
       .catch(() => { /* graphs simply start from now */ });
@@ -3004,7 +3089,7 @@
   function recordSample(s, values) {
     const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
     const sample = {
-      t: Date.now(),
+      t: Date.now(), own: true,
       cpu: num(values.cpu), poeW: num(values.poeW), cpuPps: num(values.cpuPps)
     };
     if (sample.cpu === null && sample.poeW === null && sample.cpuPps === null) return;
@@ -3020,6 +3105,7 @@
     const cutoff = sample.t - HISTORY_MS;
     while (s.history.length && (s.history[0].t < cutoff || s.history.length > HISTORY_MAX)) {
       s.history.shift();
+      s._histHeld = null;   // the start is gone: the next load asks for the whole window again
     }
     repaintPanel(s, 'metrics');
   }
@@ -3088,37 +3174,28 @@
    * answers the same kind of question and there is no reason for it to
    * look different.
    */
-  /** Live delivery, so a trap appears the moment the switch sends it. */
-  function startTrapStream(s) {
-    if (s.trapStream || !s.host) return;
-    try {
-      s.trapStream = new EventSource('/api/traps/stream?host=' + encodeURIComponent(s.host));
-    } catch (e) { return; }
-    s.trapStream.onmessage = (ev) => {
-      let m;
-      try { m = JSON.parse(ev.data); } catch (e) { return; }
-
-      // Keep the held copy current, not just the table. The trap-driven
-      // refresh repaints the panel a moment later, and a repaint from a
-      // stale copy would erase the very trap that caused it.
-      if (s.traps && Array.isArray(s.traps.messages)) {
-        s.traps.messages.unshift(m);
-        s.traps.total = (s.traps.total || 0) + 1;
-        if (s.traps.messages.length > 300) s.traps.messages.pop();
-      }
-      // Traps are off by default in the Events view. The held copy above is
-      // kept current regardless (so the count is right and ticking Traps on
-      // shows them immediately), but a live row is only inserted into the table
-      // when traps are actually being shown - otherwise a hidden trap would pop
-      // in and then vanish on the next repaint.
-      // The list pages (30 a page), so a shown trap repaints it rather than
-      // slipping a row into the page on screen.
-      const showTraps = !s.eventSources || s.eventSources.trap;
-      if (showTraps && s.traps) repaintSyslog(s);
-      // A trap is the switch saying something changed; act on it regardless of
-      // whether it is shown.
-      onTrap(s, m);
-    };
+  /** A trap from the live stream, the moment the switch sends it. */
+  function onTrapMessage(s, m) {
+    // Keep the held copy current, not just the table. The trap-driven
+    // refresh repaints the panel a moment later, and a repaint from a
+    // stale copy would erase the very trap that caused it.
+    if (s.traps && Array.isArray(s.traps.messages)) {
+      s.traps.messages.unshift(m);
+      s.traps.total = (s.traps.total || 0) + 1;
+      if (s.traps.messages.length > 300) s.traps.messages.pop();
+    }
+    // Traps are off by default in the Events view. The held copy above is
+    // kept current regardless (so the count is right and ticking Traps on
+    // shows them immediately), but a live row is only inserted into the table
+    // when traps are actually being shown - otherwise a hidden trap would pop
+    // in and then vanish on the next repaint.
+    // The list pages (30 a page), so a shown trap repaints it rather than
+    // slipping a row into the page on screen.
+    const showTraps = !s.eventSources || s.eventSources.trap;
+    if (showTraps && s.traps) repaintSyslog(s);
+    // A trap is the switch saying something changed; act on it regardless of
+    // whether it is shown.
+    onTrap(s, m);
   }
 
   /**
@@ -3337,8 +3414,9 @@
     // for different setting types (fast for interface settings, lagging for
     // 802.1X), so a confirming read could momentarily return "saved" and revert
     // the badge - exactly the inconsistency seen. The badge stays "unsaved"
-    // until a save (which sets it back optimistically), which is always correct:
+    // until the switch confirms a save (syncConfigs), which is always correct:
     // a write cannot leave running identical to startup.
+    s.cfgWrites = (s.cfgWrites || 0) + 1;   // a save under way may not hold this one
     if (s.health && s.health.scalars) {
       s.health.scalars.rlRunningCDBequalToStartupCDB = { value: 2, display: 'false', oid: '1.3.6.1.4.1.9.6.1.101.1.13.0' };
       repaintBadge();
@@ -4253,7 +4331,7 @@
   function queueScrollRegions() {
     if (scrollRegionsQueued) return;
     scrollRegionsQueued = true;
-    requestAnimationFrame(() => { scrollRegionsQueued = false; markScrollRegions(); for (const s of switches.values()) if (s.grid) placeTableTools(s.grid); paintApplyBars(); });
+    requestAnimationFrame(() => { scrollRegionsQueued = false; for (const s of switches.values()) if (s.grid) placeTableTools(s.grid); paintApplyBars(); markScrollRegions(); });
   }
   if (typeof MutationObserver === 'function' && document.body) {
     new MutationObserver(queueScrollRegions).observe(document.body, { childList: true, subtree: true });
@@ -4547,17 +4625,18 @@
     const chosen = () => trs().filter((tr) => picked.has(tr._ktKey));
     const nameOf = (tr) => { const td = Array.from(tr.children).find((x) => !x.classList.contains('tbl-pick') && x.textContent.trim()); return td ? td.textContent.trim() : 'this row'; };
 
-    // What a waiting "Tap again" says, for one row: "delete VLAN 998", or "delete
-    // the gi1/0/3 row" in a table of interfaces, where the port itself stays.
-    function deleteText(tr) {
+    // A row as a sentence names it: "VLAN 998", "gi1/0/3". Empty when nothing
+    // short names it.
+    function rowName(tr) {
       const name = nameOf(tr);
-      if (name.length > 28 || name === 'this row') return tapAgainText('Delete');
+      if (name.length > 28 || name === 'this row') return '';
       const td = Array.from(tr.children).find((x) => x.textContent.trim() === name);
       const head = ((kt.htr.children[Array.from(tr.children).indexOf(td)] || {}).textContent || '').trim();
-      if (IFACE_COL.test(head)) return tapAgainText('Delete') + ' the ' + name + ' row';
-      const kind = /^\d+$/.test(name) ? head.replace(/\s+(ID|Number)$/, '') + ' ' : '';
-      return tapAgainText('Delete') + ' ' + kind + name;
+      if (IFACE_COL.test(head)) return name;
+      return (/^\d+$/.test(name) ? head.replace(/\s+(ID|Number)$/, '') + ' ' : '') + name;
     }
+    // A row in a list of several, where every one needs some name.
+    const listName = (tr) => { const n = nameOf(tr); return rowName(tr) || (n.length > 28 ? n.slice(0, 27).trim() + '\u2026' : 'a row'); };
     // Other rows chosen: a button waiting for its second tap goes back to rest,
     // since the tap would now act on them.
     const disarm = () => { for (const b of btns.values()) if (b._disarm) b._disarm(); };
@@ -4642,13 +4721,12 @@
           return;
         }
         b._busy = true;
-        await runChosen(list.map((x) => x.act), b);
+        await runChosen(list.map((x) => ({ act: x.act, name: listName(x.tr) })), b);
         b._busy = false;
         sync();
       }, {
         label: word, when: () => { const x = first(); return !!(x && x.act._sure && !x.act._sure.oneTap); },
         get danger() { const x = first(); return !!(x && x.act._sure && x.act._sure.danger); },
-        confirmText: () => { const l = acts(); const o = l[0].act._sure; const t = textOf(o.confirmText); return l.length > 1 ? 'Tap again to ' + word.toLowerCase() + ' ' + l.length + ' rows' : (t || (word === 'Delete' ? deleteText(l[0].tr) : tapAgainText(word))); },
         explain: () => { const l = acts(); return l.length === 1 ? textOf(l[0].act._sure.explain) : Array.from(new Set(l.map((x) => textOf(x.act._sure.explain)).filter(Boolean))).join(' '); }
       });
       return b;
@@ -4689,28 +4767,23 @@
     return api;
   }
 
-  /** Run the confirmed acts of several rows one after the other; a failure stops the rest. */
+  /**
+   * Run the confirmed acts of several rows, [{ act, name }], one after the
+   * other; a failure stops the rest, which stay ticked (runInTurn).
+   */
   async function runChosen(acts, btn) {
-    const jobs = acts.map((a) => a._sure.run);
+    const word = btn.dataset.restLabel;
+    const jobs = acts.map(({ act, name }) => {
+      const run = act._sure.run;
+      return { name, run: () => {
+        const proxy = el('button', '', word);
+        return run({ currentTarget: proxy, target: proxy, stopPropagation() {}, preventDefault() {} });
+      } };
+    });
     buttonSpin(btn);
-    applyBatch = new Map();
-    let ok = true;
-    try {
-      for (const run of jobs) {
-        lastAction = null;
-        const proxy = el('button', '', btn.dataset.restLabel);
-        const made = run({ currentTarget: proxy, target: proxy, stopPropagation() {}, preventDefault() {} });
-        if (made && typeof made.then === 'function') await made.catch(() => null);
-        ok = lastAction ? await lastAction : true;
-        if (!ok) break;
-      }
-    } finally {
-      const reads = Array.from(applyBatch.values());
-      applyBatch = null;
-      await Promise.all(reads.map((f) => Promise.resolve(f()).catch(() => null)));
-    }
+    const ok = await runInTurn(jobs, { past: word === 'Delete' ? 'Deleted' : (word === 'Unlock' ? 'Unlocked' : 'Done:'), silentOk: true, batch: true });
     if (ok) flashButtonOk(btn);
-    else { btn.disabled = false; clear(btn); btn.appendChild(document.createTextNode(btn.dataset.restLabel)); }
+    else { btn.disabled = false; clear(btn); btn.appendChild(document.createTextNode(word)); }
     return ok;
   }
 
@@ -4901,8 +4974,13 @@
     // (routing's scalar-driven status pills update in place during reconcile -
     // see paintRoutingPanel - so it does not need a forced full repaint.)
   };
+  /** A panel of a page that is not open: opening the page paints it. (A closed switch's pane keeps its panels.) */
+  function panelPutAway(s, p) {
+    return !p._body.isConnected && !s.pane.contains(p._body);
+  }
   function reconcilePanelInPlace(s, p) {
     if (!p || !p._body || p.collapsed) return false;
+    if (panelPutAway(s, p)) return true;
     if (!KEYED_PANELS.has(p.key)) return false;
     if (holdsChanges(p._body)) return true;   // changes wait for Apply: painted once they are sent or dropped
     const prev = s._ktReconcile, prevSeen = s._ktSeen, prevStruct = s._ktStructural;
@@ -4931,7 +5009,7 @@
   // ambiguous whether a panel was showing the switch now or an hour ago.
   // The single source of truth for "what alerts are active right now". The
   // switch's baked-in alerts (h.alerts) are a snapshot from collection time, but
-  // the saved-config state changes live (an optimistic save, a light refresh) -
+  // the saved-config state changes live (a confirmed save, a light refresh) -
   // so the CONFIG alert must be re-derived from the current scalar rather than
   // trusted from the snapshot. EVERY consumer - the Attention badge severity AND
   // the findings list the user reads - goes through here, so the badge can never
@@ -5096,7 +5174,7 @@
           s.renderedIds = null;
           saveLayout(s);
           renderSwitch(s);
-        }, { danger: true, confirmText: 'Tap again to remove' });
+        }, { danger: true });
         head.appendChild(rm);
       }
       box.appendChild(head);
@@ -6262,9 +6340,6 @@
     // Apply asks first and names what goes; an ordinary mode/VLAN change
     // applies on the first tap, as before.
     const categoryChanges = () => (modeSel.value === 'routed') !== (sw.l2l3 === 'L3');
-    const confirmText = () => {
-      return modeSel.value !== 'routed' ? 'Tap again to make it a switchport' : 'Tap again to make it routed';
-    };
     const confirmExplain = () => {
       if (modeSel.value !== 'routed') return 'This removes the IPv4 address from ' + detail.name + '.';
       const vl = Array.from(new Set([].concat(sw.untagged || [], sw.tagged || []).map(String))).filter(Boolean);
@@ -6315,7 +6390,7 @@
         },
         settle: () => new Promise((res) => setTimeout(() => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'sviAddrs', 'portAccessVlan', 'portNativeVlan']).then(res, res), 1200))
       });
-    }, { when: categoryChanges, confirmText, explain: confirmExplain, danger: true });
+    }, { when: categoryChanges, explain: confirmExplain, danger: true });
 
     return box;
   }
@@ -6853,7 +6928,6 @@
           down ? 'danger' : '',
           (down ? 'Shut down ' : 'Turn on ') + info.name,
           risky ? {
-            confirmText: 'Tap again to shut down the uplink',
             explain: info.name + ' faces ' + info.uplink + '. If this PC reaches the switch through it, the app loses the switch, and only the console or someone at the switch can turn the port back on.'
           } : null);
         group.push(b);
@@ -7221,7 +7295,7 @@
     if (info.id === 1) { td.appendChild(el('span', 'card-sub', '\u2014')); return; }
     const paint = () => {
       clear(td);
-      // Two-tap confirm: first tap arms ("Tap again to delete"), second deletes. The title
+      // Two-tap confirm: first tap arms ("Confirm"), second deletes. The title
       // carries the warning about ports losing the VLAN.
       td.appendChild(actGroup([actBtnConfirm('Delete', () => {
         clear(td); td.appendChild(el('span', 'card-sub', 'Deleting\u2026'));
@@ -7611,7 +7685,7 @@
 
     // Turning port-based sign-in off opens every 802.1X port, so it asks twice (B8).
     const onRow = settingRow('on', 'Port-based authentication', toggleCell(isOn, (btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.sysAuth.oid + '.0', type: 'Integer', value: isOn ? 2 : 1 }],
-        isOn ? 'Turn off 802.1X' : 'Turn on 802.1X'), { danger: true, label: 'Port-based authentication', confirmText: 'Tap again to turn off 802.1X' }));
+        isOn ? 'Turn off 802.1X' : 'Turn on 802.1X'), { danger: true, label: 'Port-based authentication' }));
     // Hidden until on (A5): with 802.1X off, its guest VLAN, MAC
     // authentication and traps are not drawn.
     const kept = isOn ? [] : [curGuest !== '0' && 'guest VLAN ' + curGuest];
@@ -8017,7 +8091,7 @@
   function openAaaDefaultKey(s, word, write) {
     const key = el('input'); key.type = 'password'; key.maxLength = 128; key.autocomplete = 'new-password'; key.setAttribute('aria-label', 'Key string');
     fieldsDialog(s, 'Default ' + word + ' key string', [['Key string', key, '(Up to 128 characters)']], (btn) => write(btn, { key: key.value }, 'Set the default key string'),
-      { confirm: { when: () => !!key.value && !aaaIsV3Priv(s), confirmText: 'Tap again to send the key as plain text' } });
+      { confirm: { when: () => !!key.value && !aaaIsV3Priv(s), explain: 'The key is sent as plain text.' } });
   }
 
   // Open a server (its row's index) or the add form (null) in the standard pop-out,
@@ -8188,7 +8262,7 @@
         run: () => aaaWrite(s, '/api/aaa/' + kind, payload),
         ok: (r) => r && r.ok,
         error: (r) => {
-          if (r && r.warning) { warned = true; msg.appendChild(el('div', 'sw-warn', r.warning + ' Tap ' + apply.dataset.restLabel + ' again to send it anyway.')); return 'the key would be sent in cleartext'; }
+          if (r && r.warning) { warned = true; msg.appendChild(el('div', 'sw-warn', r.warning)); return 'the key would be sent in cleartext'; }
           const e = (r && r.error) || 'the switch rejected it';
           msg.appendChild(errLine(label + ' failed: ' + e));
           return e;
@@ -8196,7 +8270,7 @@
         onApplied: () => markConfigDirty(s),
         settle: () => aaaRefresh(s).then(() => close())
       });
-    }, { when: () => keyTyped() && !v3Priv && !warned, confirmText: 'Tap again to send the key as plain text' });
+    }, { when: () => warned || (keyTyped() && !v3Priv), explain: 'The key is sent as plain text.' });
     apply.dataset.restLabel = 'Apply';
     form.appendChild(actions); form.appendChild(msg);
     pane.appendChild(form);
@@ -10270,28 +10344,59 @@
   };
 
   /**
-   * Live tail. Server-sent events rather than polling: messages arrive as
-   * the switch emits them, and the browser reconnects on its own if the
-   * link drops. New rows are inserted into the existing table rather than
-   * repainting the panel, so a busy switch does not make the page flicker
-   * or fight whatever the user is reading.
+   * Live tail: traps, syslog and new rows in the switches' own logs, over one
+   * stream for every switch this page holds. The browser allows six
+   * connections to one address, and a stream keeps its own for good, so a
+   * stream per switch leaves none for anything else once a few are open.
+   *
+   * A stream names its switches when it opens. When they change, the new one
+   * opens before the old one closes, so nothing sent in between is missed.
+   * Whatever both carried is taken once (`seen`).
    */
-  function startSyslogStream(s) {
-    if (!s.host || s.syslogStream) return;
-    try {
-      const es = new EventSource('/api/syslog/stream?host=' + encodeURIComponent(s.host));
-      s.syslogStream = es;
-      es.onopen = () => { s.syslogLive = true; paintSyslogLiveState(s); };
-      es.onerror = () => { s.syslogLive = false; paintSyslogLiveState(s); };
-      es.onmessage = (ev) => {
-        let payload;
-        try { payload = JSON.parse(ev.data); } catch (e) { return; }
-        onSyslogMessage(s, payload);
-      };
-      appLog('info', 'Syslog live stream opened', { host: s.host });
-    } catch (e) {
-      appLog('warn', 'Could not open the syslog stream', { message: e.message });
-    }
+  let live = null;        // { es, hosts, seen }: the stream in use
+  let liveNext = null;    // the one opening in its place
+  let liveTimer = null;
+
+  function startLive(s) {
+    if (!s.host) return;
+    s.live = true;
+    if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; syncLive(); }, 100);
+  }
+
+  function syncLive() {
+    const hosts = Array.from(new Set(allSwitches().filter((s) => s.live && s.host).map((s) => s.host))).sort().join(',');
+    if (!hosts || hosts === (liveNext || live || {}).hosts) return;
+    if (liveNext) liveNext.es.close();
+    if (live) live.seen = [];
+    const next = liveNext = { es: new EventSource('/api/live?hosts=' + encodeURIComponent(hosts)), hosts, seen: null, skip: [] };
+    next.es.onopen = () => {
+      if (liveNext !== next) return;   // the same stream reconnecting
+      if (live) { live.es.close(); next.skip = live.seen; }
+      live = next;
+      liveNext = null;
+      appLog('info', 'Live stream opened', { hosts });
+    };
+    // The browser opens a dropped stream again by itself, but gives up on
+    // one the server refused.
+    next.es.onerror = () => {
+      if (next.es.readyState !== EventSource.CLOSED || (next !== liveNext && next !== live)) return;
+      appLog('warn', 'Live stream refused; trying again', { hosts });
+      if (next === liveNext) liveNext = null; else live = null;
+      if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; syncLive(); }, 3000);
+    };
+    next.es.onmessage = (ev) => {
+      if (next.seen) next.seen.push(ev.data);
+      const at = next.skip.indexOf(ev.data);
+      if (at >= 0) { next.skip.splice(at, 1); return; }
+      let m;
+      try { m = JSON.parse(ev.data); } catch (e) { return; }
+      for (const s of allSwitches()) {
+        if (!s.live || s.host !== m.host) continue;
+        if (m.trap || m.message) (s._lately = (s._lately || []).slice(-299)).push({ at: Date.now(), trap: !!m.trap, m: m.trap || m.message });
+        if (m.trap) onTrapMessage(s, m.trap);
+        else onSyslogMessage(s, m);
+      }
+    };
   }
 
   /** Does an incoming message survive the filters currently on screen? */
@@ -10303,6 +10408,17 @@
       if (String(m.raw || '').toLowerCase().indexOf(String(s.syslogSearch).toLowerCase()) < 0) return false;
     }
     return true;
+  }
+
+  /** A list of messages asked for at `from`, with the live ones that came while its answer was on its way. */
+  function withLately(s, body, from, trap) {
+    if (!body || !Array.isArray(body.messages)) return body;
+    const has = new Set(body.messages.map((m) => JSON.stringify(m)));
+    const missed = (s._lately || []).filter((x) => x.at >= from && x.trap === trap && (trap || syslogMatches(s, x.m)) && !has.has(JSON.stringify(x.m)));
+    for (const x of missed) body.messages.unshift(x.m);
+    body.total = (body.total || 0) + missed.length;
+    if (!trap) body.matched = (body.matched || 0) + missed.length;
+    return body;
   }
 
   function onSyslogMessage(s, payload) {
@@ -10354,6 +10470,7 @@
 
   /** Just the fetch, so the merged panel can await it without repainting. */
   function fetchSyslog(s, listOnly) {
+    const from = Date.now();
     const body = { host: s.host, limit: 300, maxSeverity: s.syslogSeverity, search: s.syslogSearch };
     return Promise.all([
       fetch('/api/syslog/messages', {
@@ -10366,12 +10483,13 @@
           }).then((r) => r.json()).catch((e) => ({ error: e.message }))
         : Promise.resolve(null)
     ]).then(([messages, collectors]) => {
-      s.syslog = messages;
+      s.syslog = withLately(s, messages, from, false);
       if (collectors) s.syslogCollectors = collectors;
     }).catch((e) => { s.syslogError = e.message; });
   }
 
   function loadSyslog(s, panel) {
+    const from = Date.now();
     s.syslogBusy = true;
     repaintSyslog(s);
     const body = { host: s.host, limit: 300, maxSeverity: s.syslogSeverity, search: s.syslogSearch };
@@ -10387,7 +10505,7 @@
         : Promise.resolve(null)
     ]).then(([messages, collectors]) => {
       s.syslogBusy = false;
-      s.syslog = messages;
+      s.syslog = withLately(s, messages, from, false);
       if (collectors) s.syslogCollectors = collectors;
       repaintSyslog(s);
     }).catch((e) => {
@@ -10397,9 +10515,14 @@
     });
   }
 
+  // Messages come in bursts: one repaint a frame, and none for a page that is not open.
   function repaintSyslog(s) {
+    if (s._syslogDue) return;
+    s._syslogDue = requestAnimationFrame(() => { s._syslogDue = 0; repaintSyslogNow(s); });
+  }
+  function repaintSyslogNow(s) {
     const panel = s.panels.find((p) => p.kind === 'builtin' && p.key === 'events');
-    if (panel && panel._body) {
+    if (panel && panel._body && !panelPutAway(s, panel)) {
       const keep = panel._body.scrollTop;
       paintPanelBody(s, panel);
       panel._body.scrollTop = keep;
@@ -10407,18 +10530,19 @@
   }
 
   /**
-   * Events: syslog and traps in one list.
+   * Events: syslog, traps and the app's own records in one list.
    *
-   * They answer the same question over two transports -- one is what the
-   * switch wrote down, the other what it interrupted us about -- and
-   * keeping them apart meant reading two panels to reconstruct one
-   * sequence. Merged by time, with a column saying which arrived how.
+   * They answer the same question from three sides -- what the switch wrote
+   * down, what it interrupted us about, and what this app saw happen to it
+   * -- and keeping them apart meant reading several panels to reconstruct
+   * one sequence. Merged by time, with a column saying which arrived how.
    */
   function loadEvents(s, p, listOnly) {
+    const from = Date.now();
     // listOnly (a search, a severity) asks the app alone: where the switch
     // sends its messages has not changed.
-    // Both sources, then paint once they are both in: two half-populated
-    // repaints in quick succession is worse than one complete one.
+    // Every source, then paint once they are all in: half-populated
+    // repaints in quick succession are worse than one complete one.
     Promise.all([
       fetchSyslog(s, listOnly),
       fetch('/api/traps/messages', {
@@ -10430,11 +10554,89 @@
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ target: s.target })
           }).then((r) => r.json()).catch((e) => ({ error: e.message }))
-        : Promise.resolve(null)
+        : Promise.resolve(null),
+      loadAppEvents(s)
     ]).then(([, trapData, recipient]) => {
-      s.traps = trapData;
+      s.traps = withLately(s, trapData, from, true);
       if (recipient) s.trapRecipient = recipient;
       if (p._body) paintPanelBody(s, p);
+    });
+  }
+
+  // What the app itself recorded about the switch (the collector's event
+  // log, docs/STORAGE.md): it stopped answering, restarted, had an alert
+  // raised or cleared, its configuration changed. A Windows notification is
+  // gone once dismissed; this is where it can be looked up. Their times are
+  // the app's, so real UTC. The newest are kept, about as many as the page
+  // holds of each other source.
+  const APP_EVENTS_KEPT = 300;
+
+  // Why a switch stopped answering, when it is more than silence: worked out
+  // once for each wording (plainError logs what it rewrites).
+  const DOWN_REASONS = {};
+  function downReason(error) {
+    if (!error || /^unreachable$|timed out|no response/i.test(error)) return '';
+    if (DOWN_REASONS[error] === undefined) DOWN_REASONS[error] = ' ' + sentenceCase(plainError(error));
+    return DOWN_REASONS[error];
+  }
+
+  /** One of the app's records as a row, in words; null for one that is no news. */
+  function appEventRow(e) {
+    const row = (severity, what, detail) => ({ at: e.at, kind: 'app', severity, what, detail });
+    switch (e.type) {
+      case 'reachability':
+        if (e.state === 'up') return row('info', 'Answering again', 'The switch answers again.');
+        return row('critical', 'Not answering', 'The switch stopped answering.' + downReason(e.error));
+      case 'reboot': {
+        const up = uptimeNumber(e.fromTicks);
+        return row('warning', 'Restarted', 'The switch restarted' + (up ? ' after ' + up.join(' ') + ' up.' : '.'));
+      }
+      case 'alert':
+        // The first look after the app starts finds what was already there
+        // (initial), and "ok" is the verdict that nothing is wrong.
+        if (e.initial || e.severity === 'ok') return null;
+        return e.state === 'cleared' ? row('info', e.area || 'Alert', 'Cleared: ' + e.message)
+          : row(e.severity || 'warning', e.area || 'Alert', e.message);
+      case 'config-change': return row('notice', 'Running config', 'The running configuration changed.');
+    }
+    return null;
+  }
+
+  /** Read the app's records (nothing is asked of the switch). Resolves to whether there is a new one. */
+  function loadAppEvents(s) {
+    const st = s._appEvents = s._appEvents || { rows: [] };
+    if (st.busy) return st.busy;
+    st.at = Date.now();
+    st.reachable = s.reachable;
+    const newest = () => !!st.loaded + ' ' + st.rows.length + JSON.stringify(st.rows[0] || null) + (st.error || '');
+    const had = newest();
+    // More than are kept, for the ones left out; one older file, so the list
+    // does not empty when the log starts a new one.
+    st.busy = fetch('/api/events?limit=1000&generations=1&host=' + encodeURIComponent(s.host))
+      .then((r) => r.json())
+      .then((b) => {
+        if (!b || !Array.isArray(b.events)) throw new Error((b && b.error) || 'no answer.');
+        st.rows = b.events.map(appEventRow).filter(Boolean).slice(-APP_EVENTS_KEPT).reverse();
+        st.error = null;
+      })
+      .catch((e) => { st.error = e.message; })
+      .then(() => { st.busy = null; st.loaded = true; return newest() !== had; });
+    return st.busy;
+  }
+
+  /**
+   * Keep the lists that show the app's records current: called when they are
+   * drawn and with every 30-second check (paintShell), at once when the
+   * switch stops answering or answers again.
+   */
+  function followAppEvents(s) {
+    const st = s._appEvents;
+    if (!s.host || (st && st.busy)) return;
+    if (st && st.reachable === s.reachable && Date.now() - st.at < 10000) return;
+    loadAppEvents(s).then((changed) => {
+      if (!changed) return;
+      repaintPanel(s, 'events');
+      paintRecentEvents(s);
     });
   }
 
@@ -10458,10 +10660,12 @@
 
   /** One row shape for every source, so the list reads as a single sequence. */
   function eventRows(s) {
-    // Which sources to show. Default: syslog only — traps are off until the
-    // user ticks them. Initialised once so the choice persists across repaints.
-    if (!s.eventSources) s.eventSources = { syslog: true, trap: false };
+    // Which sources to show. Traps are off until the user ticks them.
+    // Initialised once so the choice persists across repaints.
+    if (!s.eventSources) s.eventSources = { syslog: true, app: true, trap: false };
     const rows = [];
+    const most = s.syslogSeverity !== undefined && s.syslogSeverity !== null && s.syslogSeverity !== '' ? Number(s.syslogSeverity) : null;
+    const search = String(s.syslogSearch || '').toLowerCase();
     if (s.eventSources.syslog) {
       const sys = (s.syslog && s.syslog.messages) || [];
       const heard = [];
@@ -10474,8 +10678,6 @@
         heard.push({ t: new Date(m.at).getTime(), text: bareText(m.message) });
       }
       const log = (s._logs && s._logs.data && !s._logs.data.error && s._logs.data.entries) || [];
-      const most = s.syslogSeverity !== undefined && s.syslogSeverity !== null && s.syslogSeverity !== '' ? Number(s.syslogSeverity) : null;
-      const search = String(s.syslogSearch || '').toLowerCase();
       for (const e of log) {
         const at = switchLogTime(e.time, eventsInUTC(s));
         const text = String(e.text || '').replace(/^%[A-Z0-9_]+-[A-Z]-[A-Za-z0-9_]+:\s*/, '');
@@ -10493,6 +10695,13 @@
         });
       }
     }
+    if (s.eventSources.app) {
+      for (const r of (s._appEvents && s._appEvents.rows) || []) {
+        if (most !== null && SEVERITY_NUMBER[r.severity] > most) continue;
+        if (search && (r.what + ' ' + r.detail).toLowerCase().indexOf(search) < 0) continue;
+        rows.push(r);
+      }
+    }
     if (s.eventSources.trap) {
       const traps = (s.traps && s.traps.messages) || [];
       for (const m of traps) {
@@ -10507,15 +10716,19 @@
     return rows;
   }
 
-  /** The time of an event, in UTC or local time as the switch's Log timestamp timezone says: the clock alone today, with the day before that. */
-  function eventTime(at, utc) {
+  /** The day of a time, with the year when it is not this one. */
+  function dayWords(d, utc) {
+    const other = (utc ? d.getUTCFullYear() : d.getFullYear()) !== new Date().getFullYear();
+    return dateForm(Object.assign({ day: 'numeric', month: 'short' }, other && { year: 'numeric' }, utc && { timeZone: 'UTC' })).format(d);
+  }
+
+  /** A time as the page shows it, in local time or UTC: the clock alone today, with the day before that. */
+  function eventTime(at, utc, noSecs) {
     if (!at) return '';
-    const d = new Date(at);
+    const d = new Date(at), now = new Date();
     if (isNaN(d)) return '';
-    const zone = utc ? { timeZone: 'UTC' } : {};
-    const day = (x) => x.toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short', year: 'numeric' }, zone));
-    const clock = timeOf(d, true, utc);
-    return day(d) === day(new Date()) ? clock : d.toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short' }, zone)) + ', ' + clock;
+    const today = utc ? d.toISOString().slice(0, 10) === now.toISOString().slice(0, 10) : d.toDateString() === now.toDateString();
+    return (today ? '' : dayWords(d, utc) + ', ') + timeOf(d, !noSecs, utc);
   }
 
   // The search box is one box for as long as the switch is open: the list is
@@ -10543,8 +10756,7 @@
   }
 
   function paintEventsPanel(s, body) {
-    startSyslogStream(s);
-    startTrapStream(s);
+    startLive(s);
 
     // Painting is not fetching. Expanding the panel calls straight in
     // here, so without this it draws an empty list from data nobody asked
@@ -10564,6 +10776,7 @@
     // The switch's own log rides the logs reader; Events repaints when it
     // lands (ALSO_READS).
     if (s.target) panelEnsure(s, 'logs');
+    followAppEvents(s);
 
     const rows = eventRows(s);
     const receiver = (s.syslog && s.syslog.receiver) || null;
@@ -10574,8 +10787,10 @@
     const inMemory = (s._logs && s._logs.data && s._logs.data.entries) || [];
     if (inMemory.length) counts.push(nOf(inMemory.length.toLocaleString(), 'message') + ' in the switch\u2019s log');
     if (s.traps && s.traps.total) counts.push(nOf(s.traps.total.toLocaleString(), 'trap'));
-    bar.appendChild(el('span', 'card-sub', counts.length
-      ? counts.join('  \u00b7  ') + '  from ' + s.host : ''));
+    const said = counts.length ? [counts.join('  \u00b7  ') + '  from ' + s.host] : [];
+    const ours = s._appEvents || { rows: [] };
+    if (ours.rows.length) said.push(nOf(ours.rows.length, 'app record'));
+    bar.appendChild(el('span', 'card-sub', said.join('  \u00b7  ')));
     body.appendChild(bar);
 
     // The offer to point the switch at us belongs here, since this is
@@ -10590,12 +10805,12 @@
     if (tr && !tr.error && (!tr.configured || trapKindsOff(tr))) {
       body.appendChild(buildTrapOffer(s, tr));
     }
+    if (ours.error) body.appendChild(errLine('Could not read the app\u2019s own records: ' + ours.error));
     if (s.trapConfigError) body.appendChild(errLine('Could not point the switch\u2019s traps here: ' + s.trapConfigError));
 
     const tools = el('div', 'event-tools');
 
-    // Source selector: syslog on by default, traps opt-in.
-    if (!s.eventSources) s.eventSources = { syslog: true, trap: false };
+    // Source selector (eventRows sets the defaults): traps opt-in.
     const srcWrap = el('span', 'event-sources');
     const srcBox = (key, labelText) => {
       const lab = el('label', 'check-label');
@@ -10610,6 +10825,7 @@
       return lab;
     };
     srcWrap.appendChild(srcBox('syslog', 'Syslog'));
+    srcWrap.appendChild(srcBox('app', 'App'));
     srcWrap.appendChild(srcBox('trap', 'Traps'));
     tools.appendChild(srcWrap);
 
@@ -10636,8 +10852,8 @@
 
     if (!rows.length) {
       body.appendChild(el('div', 'empty-state', receiver && receiver.listening
-        ? 'Nothing from ' + s.host + ' yet \u2014 syslog and traps appear here as they arrive.'
-        : 'Neither receiver is running, so nothing can arrive.'));
+        ? 'No events from ' + s.host + '.'
+        : 'No events from ' + s.host + '. The syslog and trap receivers are not running.'));
       return;
     }
 
@@ -10687,10 +10903,7 @@
     const go = el('button', 'btn', 'Configure this switch');
     go.type = 'button'; go.style.width = 'auto';
     // Two taps (B8): the first arms the button, the second writes.
-    withConfirm(go, () => configureSyslog(s, sev.value), {
-      danger: true,
-      confirmText: () => 'Tap again to add ' + cfg.ourAddress + ':' + ((cfg.receiver && cfg.receiver.port) || 514) + ' to ' + s.host
-    });
+    withConfirm(go, () => configureSyslog(s, sev.value), { danger: true });
     row.appendChild(go);
     box.appendChild(row);
     return box;
@@ -10722,12 +10935,7 @@
     go.type = 'button'; go.style.width = 'auto';
     go.disabled = !!s.trapConfigBusy;
     // Two taps (B8): the first arms the button, the second writes.
-    withConfirm(go, () => configureTraps(s), {
-      danger: true,
-      confirmText: () => tr.configured
-        ? 'Tap again to turn on LLDP and PoE traps on ' + s.host
-        : 'Tap again to send ' + s.host + '\u2019s traps to ' + tr.ourAddress + ':' + (tr.port || 162)
-    });
+    withConfirm(go, () => configureTraps(s), { danger: true });
     row.appendChild(go);
     box.appendChild(row);
     return box;
@@ -10879,7 +11087,7 @@
     }
     if (s.cfgError) {
       // Say what it means first; what the switch said is one tap away.
-      const saveFailed = /^Could not save/.test(s.cfgError);
+      const saveFailed = /^(Could not save|The switch reported)/.test(s.cfgError);
       const err = el('div', 'panel-err', saveFailed ? 'The switch did not save the configuration. Its changes are still unsaved.'
         : 'The app could not fetch the configurations, so it cannot show which lines changed.');
       err.setAttribute('role', 'alert');
@@ -10888,13 +11096,13 @@
       out.appendChild(switchSaid(s.cfgError));
       // The save does not need the files: offer it here, since this page
       // has no unsaved bar of its own.
-      if (switchSaysUnsaved(s)) {
+      if (switchSaysUnsaved(s) && !(s.cfgView === 'diff' && s.cfgDiff)) {   // the differences carry their own
         const bar = el('div', 'cfg-sync');
         bar.appendChild(el('div', 'card-sub', 'The switch reports unsaved changes. You can still save them without seeing the lines: a restart would lose them otherwise.'));
         const go = el('button', 'btn', 'Save running to startup');
         go.type = 'button'; go.style.width = 'auto';
         go.title = 'Copies running-config over startup-config on the switch';
-        withConfirm(go, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
+        withConfirm(go, () => syncConfigs(s), { danger: true });
         bar.appendChild(go);
         out.appendChild(bar);
       }
@@ -10931,11 +11139,15 @@
     }
   }
 
+  /** Whose history: the server finds the switch by the address it answers on. */
+  const historyOf = (s) => 'host=' + encodeURIComponent(s.host) + '&port=' + encodeURIComponent((s.target && s.target.port) || 161);
+  const versionText = async (s, id) => getJson('/api/config/history/version?' + historyOf(s) + '&id=' + encodeURIComponent(id));
+
   async function loadConfigHistory(s) {
     s.cfgHist = Object.assign(s.cfgHist || {}, { busy: 'Loading stored versions\u2026', error: null, storeFailed: null });
     repaintConfig(s);
     try {
-      const body = await getJson('/api/config/history?host=' + encodeURIComponent(s.host));
+      const body = await getJson('/api/config/history?' + historyOf(s));
       s.cfgHist.versions = body.versions || [];
     } catch (e) {
       s.cfgHist.error = 'Could not load the stored versions: ' + e.message;
@@ -10952,8 +11164,7 @@
     h.error = null;
     repaintConfig(s);
     try {
-      const url = (id) => '/api/config/history/version?host=' + encodeURIComponent(s.host) + '&id=' + encodeURIComponent(id);
-      const picked = await getJson(url(v.id));
+      const picked = await versionText(s, v.id);
       let against = null;
       if (mode === 'compare') {
         const running = s.docs && s.docs.running;
@@ -10961,7 +11172,7 @@
           against = { label: 'the running configuration fetched at ' + timeOf(running.at, true), text: running.text };
         } else {
           const newest = h.versions[0];
-          const n = await getJson(url(newest.id));
+          const n = await versionText(s, newest.id);
           against = { label: 'the newest stored version (' + dateTimeOf(newest.at) + ')', text: n.text };
         }
       }
@@ -10972,6 +11183,38 @@
     }
     h.busy = null;
     repaintConfig(s);
+  }
+
+  // Why a version was stored, as the server names it (confighist).
+  const WHY_STORED = {
+    app: 'Changed in this app', outside: 'Changed outside this app', restart: 'After a restart',
+    first: 'First check after the app started', fetch: 'Fetched here'
+  };
+
+  /** One stored version as a file, named by the switch and when it was stored. */
+  async function downloadVersion(s, v) {
+    try {
+      const got = await versionText(s, v.id);
+      download('running-' + safeHost(s.host) + '-' + String(v.at).replace(/[:.]/g, '-') + '.txt', got.text);
+      appLog('info', 'Stored version downloaded', { host: s.host, id: v.id });
+    } catch (e) {
+      s.cfgHist.error = 'Could not download that version: ' + e.message;
+      appLog('error', 'Config history download failed', { host: s.host, id: v.id, message: e.message });
+      repaintConfig(s);
+    }
+  }
+
+  /**
+   * What a configuration this app fetches costs whoever counts on it: the
+   * switch leaves its secrets out unless asked (cfgcopy/secrets.go), and File
+   * Operations is where they can be asked for.
+   */
+  function leftOutWarning(s) {
+    const w = el('div', 'sw-warn', 'A downloaded configuration has no passwords, SNMP communities or keys in it, so a switch rebuilt from it would be without them. ');
+    const go = openPageLink(s, 'fileops');
+    go.title = 'Backup File there takes them along when Sensitive data handling is Encrypt';
+    w.appendChild(go);
+    return w;
   }
 
   // Why a configuration copy fails, in the words both config pages use.
@@ -11024,8 +11267,10 @@
     }
     const canCompareNewest = !!(s.docs && s.docs.running && s.docs.running.text);
     host.appendChild(el('div', 'card-sub', nOf(versions.length, 'stored version') + ', newest first.'));
+    host.appendChild(leftOutWarning(s));
     const rows = versions.map((v, i) => [
       dateTimeOf(v.at) + (i === 0 ? ' (newest)' : ''),
+      WHY_STORED[v.reason] || '',
       v.hash,
       actGroup([
         actBtn('View', () => showConfigVersion(s, v, 'view'), null, 'Show this version'),
@@ -11033,10 +11278,11 @@
         (i > 0 || canCompareNewest)
           ? actBtn('Compare', () => showConfigVersion(s, v, 'compare'), null, 'What changed since this version')
           : null,
+        actBtn('Download', () => downloadVersion(s, v), null, 'Save this version as a file'),
         s.target ? restoreButton(s, v) : null
       ])
     ]);
-    host.appendChild(plainTable(s, ['Stored', 'Fingerprint', ''], rows));
+    host.appendChild(plainTable(s, ['Stored', 'Reason', 'Fingerprint', ''], rows));
     if (h.restored) host.appendChild(restoredNote(s, h.restored));
 
     const shown = h.shown;
@@ -11079,7 +11325,7 @@
         s.cfgHist.restored = Object.assign({ when: dateTimeOf(v.at) }, r);
         repaintConfig(s);
       }
-    }), { danger: true, confirmText: 'Tap again to overwrite startup',
+    }), { danger: true,
       explain: 'Replaces the startup configuration with the version of ' + dateTimeOf(v.at) + '. The running configuration stays as it is until the switch restarts. Passwords and keys are not in a stored version, so the switch keeps its present ones.' });
     return btn;
   }
@@ -11108,7 +11354,7 @@
     }
     const actions = el('div', 'maint-row');
     const now = el('button', 'btn', 'Restart the switch now'); now.type = 'button';
-    withConfirm(now, (e) => rebootAction(e.currentTarget, s, { seconds: 0 }), { danger: true, confirmText: () => 'Tap again to restart ' + switchLabel(s) });
+    withConfirm(now, (e) => rebootAction(e.currentTarget, s, { seconds: 0 }), { danger: true });
     actions.appendChild(now);
     box.appendChild(actions);
     return box;
@@ -11136,7 +11382,7 @@
     if (!s.target) return;
     s.cfgDone = null;
     // Pause background polling while fetching configs over TFTP (the config
-    // check). If syncConfigs already set the flag, leave it for that caller
+    // check). If saveLeft (a save) already set the flag, leave it for that caller
     // to clear; only this call owns it when it set it itself.
     const ownsBusy = !s.writeBusy;
     if (ownsBusy) s.writeBusy = true;
@@ -11194,126 +11440,99 @@
     repaintConfigBadge(s);
   }
 
+  const SAVED_FLAG = '1.3.6.1.4.1.9.6.1.101.1.13';   // rlRunningCDBequalToStartupCDB
+  /** What the page holds for the switch's saved flag: running equals startup, or not. */
+  function setSavedFlag(s, saved) {
+    if (!s.health || !s.health.scalars) return;
+    s.health.scalars.rlRunningCDBequalToStartupCDB = { value: saved ? 1 : 2, display: String(saved), oid: SAVED_FLAG + '.0' };
+  }
+
   /**
-   * Save the running configuration over startup, then re-read both so the
-   * page proves the result rather than asserting it: after a successful
-   * sync the diff should be empty, and if it is not the user needs to see
-   * that immediately.
+   * The unsaved bar while the switch saves: a "Saving…" button stands in for
+   * Save to startup, whose own label and state other code sets (withConfirm,
+   * paintStaleBar). The bar itself stays, as the changes are not saved yet.
+   */
+  function paintSaving(s) {
+    const btn = s.unsavedSave;
+    if (!btn) return;
+    if (s._savingBtn) { s._savingBtn.remove(); s._savingBtn = null; }
+    btn.hidden = !!s.cfgSaving;
+    if (!s.cfgSaving) return;
+    s._savingBtn = el('button', 'btn primary', 'Save to startup');
+    s._savingBtn.type = 'button';
+    btn.parentNode.insertBefore(s._savingBtn, btn.nextSibling);
+  }
+
+  /**
+   * Save the running configuration over startup. Everything that says
+   * "unsaved" goes on saying it until the switch confirms the copy: a save
+   * takes seconds, and one that fails leaves the changes to be lost.
    */
   async function syncConfigs(s) {
-    if (!s.target) return;
+    if (!s.target || s.cfgSaving) return;
     // Suspend background polling for the whole save: a config copy is heavy on
     // the switch and must not share the agent with health walks or probes.
     s.writeBusy = true;
-    // Held for the whole write, including the re-read that proves it: the
-    // window stays put until there is an answer to show.
     s.cfgSaving = true;
     s.cfgBusy = 'Saving the running configuration to startup\u2026';
-    s.cfgError = null; s.cfgDone = null;
+    s.cfgError = null; s.cfgDone = null; s.cfgSaveFailed = false;
+    const writes = s.cfgWrites || 0;
+    paintSaving(s);
     repaintConfig(s);
     appLog('info', 'Saving running-config to startup', { host: s.host });
-    // Optimistic badge: the user asked to save, so show "saved" at once rather
-    // than waiting the ~3-4s the switch takes to write flash. If the save fails
-    // the catch below reverts it. This makes the dashboard feel instant.
-    const prevSavedScalar = s.health && s.health.scalars ? s.health.scalars.rlRunningCDBequalToStartupCDB : undefined;
-    if (s.health && s.health.scalars) {
-      s.health.scalars.rlRunningCDBequalToStartupCDB = { value: 1, display: 'true', oid: '1.3.6.1.4.1.9.6.1.101.1.13.0' };
-      repaintConfigBadge(s);
-    }
-    // Close the config overlay NOW so the user actually SEES the badge flip -
-    // it sits on the dashboard behind the overlay, so keeping the overlay open
-    // during the ~3-4s flash write hid the update. The save proceeds in the
-    // background; a failure re-opens with the error (handled in catch).
-    s.cfgSaving = false; s.cfgBusy = null;
-    closeOverlays(s);
+    let failed = null;
     try {
-      const r = await fetch('/api/config/sync', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target: s.target, from: 'running', to: 'startup' })
-      });
-      const body = await r.json();
-      if (!r.ok || body.error) throw new Error(body.error || 'sync failed');
-      appLog('info', 'Running configuration saved to startup', {
-        host: s.host, state: body.state, method: body.method, shape: body.shape
-      });
-      // The switch's own response is the authoritative confirmation: when it
-      // says startup now matches running, trust it rather than pulling BOTH
-      // configs over TFTP again just to re-diff (two switch copy operations per
-      // save - the dominant load). Mark the local diff clean and move on. If the
-      // switch did NOT report a clean match, fall back to the re-fetch so the
-      // user can see what did not take.
-      const switchConfirmsClean = body.state && /match|equal|same/i.test(String(body.state));
-      let left;
-      if (switchConfirmsClean) {
-        // Startup == running now: reflect that locally without a TFTP pull.
-        if (s.docs && s.docs.running && s.docs.startup) { s.docs.startup = Object.assign({}, s.docs.running, { label: s.docs.startup.label, key: 'startup' }); }
-        s.cfgDiff = (s.docs && s.docs.running && s.docs.startup) ? diffLines(s.docs.startup.text, s.docs.running.text) : s.cfgDiff;
-        s.cfgStale = false;
-        left = 0;
-      } else {
-        s.cfgBusy = 'Saved. Re-reading both configurations to confirm\u2026';
-        repaintConfig(s);
-        await fetchConfigs(s, true);
-        s.cfgView = 'diff';
-        left = s.cfgDiff ? s.cfgDiff.filter((d) => d.t !== ' ').length : 0;
-      }
-      if (left) {
-        // Still differing after a reported success: the optimistic "saved" was
-        // wrong, so revert the badge and re-open the viewer with the detail.
-        if (s.health && s.health.scalars && prevSavedScalar !== undefined) {
-          s.health.scalars.rlRunningCDBequalToStartupCDB = prevSavedScalar;
-          const hpr = s.panels && s.panels.find((p) => p.kind === 'builtin' && p.key === 'health');
-          repaintConfigBadge(s);
+      await runButtonAction(s._savingBtn, {
+        failLabel: 'Save to startup', spinLabel: 'Saving\u2026',
+        run: () => apiPost('/api/config/sync', { target: s.target, from: 'running', to: 'startup' }),
+        settle: async ({ body }) => {
+          appLog('info', 'Running configuration saved to startup', { host: s.host, state: body.state, method: body.method, shape: body.shape });
+          failed = await saveLeft(s, body);
         }
-        s.cfgError = 'The switch reported the copy finished, but the two configurations ' +
-          'still differ by ' + nOf(left, 'line') + '. Check the differences below.';
-        s.writeBusy = false; s.cfgSaving = false; s.cfgBusy = null;
-        openConfigDiff(s);   // re-open so the user sees what did not take
-        repaintConfig(s);
-      } else {
-        // Clean save confirmed by the switch. The overlay was already closed on
-        // click and the badge already shows "saved" optimistically, so there is
-        // nothing more to do here but settle the flags and confirm the badge.
-        s.writeBusy = false;
-        // The switch already confirmed "startup now matches running" in its sync
-        // response, so update the saved-state badge INSTANTLY from that - set the
-        // scalar locally and repaint, with ZERO extra traffic to the switch. (A
-        // confirming scalar read is unnecessary when the switch just told us.)
-        if (s.health && s.health.scalars) {
-          s.health.scalars.rlRunningCDBequalToStartupCDB = { value: 1, display: 'true', oid: '1.3.6.1.4.1.9.6.1.101.1.13.0' };
-        }
-        repaintConfigBadge(s);
-        // The Unsaved changes page is where the save was pressed: it still
-        // reads "Saving..." until it is painted again, so paint it with the
-        // answer. A fetch error from before the save no longer applies.
-        s.cfgError = null;
-        s.cfgDone = 'Saved. Startup now matches running.';
-        repaintConfig(s);
-        return;
-      }
+      }).then((r) => { if (!r.ok || (r.body && r.body.error)) throw new Error((r.body && r.body.error) || 'the switch gave no reason'); });
+      // A setting changed while the switch was saving may not be in startup.
+      if (!failed) setSavedFlag(s, (s.cfgWrites || 0) === writes);
     } catch (e) {
-      s.cfgBusy = null;
-      s.cfgError = 'Could not save the configuration: ' + e.message;
+      failed = 'Could not save the configuration: ' + e.message;
       appLog('error', 'Configuration sync failed', { host: s.host, message: e.message });
-      // The save failed, so undo the optimistic "saved" badge and bring the
-      // overlay back (it was closed on click) with the error visible.
-      if (s.health && s.health.scalars && prevSavedScalar !== undefined) {
-        s.health.scalars.rlRunningCDBequalToStartupCDB = prevSavedScalar;
-        const hpf = s.panels && s.panels.find((p) => p.kind === 'builtin' && p.key === 'health');
-        repaintConfigBadge(s);
-      }
-      if (typeof toast === 'function') toast('Could not save the configuration: ' + e.message, 'error');
-      s.cfgSaving = false; s.cfgBusy = null; s.writeBusy = false;
-      openConfigDiff(s);
-      repaintConfig(s);
-      return;
     }
-    s.cfgSaving = false;
-    s.cfgBusy = null;
-    s.writeBusy = false;
+    s.cfgSaving = false; s.cfgBusy = null; s.writeBusy = false;
+    s.cfgError = failed;
+    if (!failed) s.cfgDone = 'Saved. Startup now matches running.';
+    paintSaving(s);
+    repaintConfigBadge(s);
+    if (failed) { s.cfgSaveFailed = true; openConfigDiff(s); }
     repaintConfig(s);
     // No full health walk after a save: a save changes only the saved-vs-running
     // state (already reflected in the badge), not interfaces/VLANs/etc.
+  }
+
+  /**
+   * After a copy the switch finished: null when startup holds running, else
+   * what is wrong. The answer says so itself, or the switch's saved flag does
+   * (one GET); only when neither does are both files fetched and compared.
+   */
+  async function saveLeft(s, body) {
+    let saved = body.alreadyEqual || /match|equal|same/i.test(String(body.state || ''));
+    if (!saved) {
+      await refreshScalars(s, { rlRunningCDBequalToStartupCDB: SAVED_FLAG });
+      saved = !switchSaysUnsaved(s);
+    }
+    if (saved) {
+      if (s.docs && s.docs.running && s.docs.startup) {
+        s.docs.startup = Object.assign({}, s.docs.running, { label: s.docs.startup.label, key: 'startup' });
+        s.cfgDiff = diffLines(s.docs.startup.text, s.docs.running.text);
+      }
+      s.cfgStale = false;
+      return null;
+    }
+    s.cfgBusy = 'Re-reading both configurations to confirm\u2026';
+    repaintConfig(s);
+    await fetchConfigs(s, true);
+    if (s.cfgError) return 'The switch reported the copy finished, but it still reports unsaved changes.';
+    s.cfgView = 'diff';
+    const left = s.cfgDiff.filter((d) => d.t !== ' ').length;
+    return left ? 'The switch reported the copy finished, but the two configurations still differ by ' + nOf(left, 'line') + '.' : null;
   }
 
   /** Fetch one configuration and save it straight to disk. */
@@ -11354,6 +11573,7 @@
     if (s.subMode === 'ready') { showPage(s, 'config', true); return; }
     openOverlay(s, 'cfgOverlay');
     repaintConfig(s);
+    if (s.cfgSaveFailed) { s.cfgSaveFailed = false; return; }   // it opened to say so
     const have = s.docs && s.docs.running && s.docs.startup;
     // Always re-fetch when opening this from the "not saved" card: the whole
     // point is to show the CURRENT difference, and the configs on file may be
@@ -11493,7 +11713,7 @@
       go.type = 'button'; go.style.width = 'auto';
       go.title = 'Copies running-config over startup-config on the switch';
       // Two taps (B8): the first arms the button, the second overwrites startup.
-      withConfirm(go, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
+      withConfirm(go, () => syncConfigs(s), { danger: true });
 
       bar.appendChild(go);
       host.appendChild(bar);
@@ -12231,11 +12451,12 @@
               try {
                 const vbs = vbsOf(suffix, await readIfAclBinding(s, ifxs[i], type), want);
                 if (vbs.length) { await setIfAclBinding(s, suffix, vbs); changed++; }
-              } catch (e) { if (changed) { markConfigDirty(s); aclRefresh(s); } return { ok: false, error: names[i] + ': ' + e.message + (changed ? ' (' + changed + ' before it changed)' : '') }; }
+              } catch (e) { if (changed) { markConfigDirty(s); aclRefresh(s); } return { ok: false, error: e.message, stopped: i }; }
             }
             return { ok: true };
           },
           ok: (r) => r && r.ok, error: (r) => (r && r.error) || 'the switch gave no reason',
+          failText: (r) => (r && r.stopped != null && names.length > 1 ? partialText('Changed', names.map((n) => (vlan ? 'VLAN ' + n : n)), r.stopped, r.error) : ''),
           onApplied: () => { if (changed) markConfigDirty(s); else toast('Nothing changed.', 'ok'); },
           settle: () => aclRefresh(s)
         });
@@ -13260,7 +13481,7 @@
         onApplied: () => { markConfigDirty(s, [modeSel, ipIn, prefIn]); if (iface.vlanId != null) s._vlanFlash = iface.vlanId; },
         settle: () => refreshSvi(s).then(() => { if (done) done(); })
       });
-    }, { when: () => !!(cur || dhcpOn), confirmText: 'Tap again to change the address' });
+    }, { when: () => !!(cur || dhcpOn) });
     form.appendChild(actions); form.appendChild(msg);
     // Remove button when something is configured.
     if (cur || dhcpOn) {
@@ -14242,31 +14463,59 @@
   }
 
   // Writes from one Apply, one after another, through runButtonAction: steps
-  // is [[url, payload], ...] and the first refusal stops them. When they land
+  // is [[url, payload, name?], ...] (name: the row, where the payload does not
+  // say it by ifIndex or VLAN) and the first refusal stops them. When they land
   // the config is marked unsaved and the panel re-reads; onApplied gets the
   // last reply. Every settings write changes the running config, so every one
   // marks it unsaved - except the few in CLEAN_WRITES, which change something
   // the config does not hold (the clock, a counter or log, the dashboard probe's database).
   const CLEAN_WRITES = ['/api/system/clock', '/api/advsec/locked/unlock', '/api/advsec/radius-server/clear', '/api/dashboard/clear-probe'];
+  // What went through before a refusal is on the switch, so it marks the
+  // config and re-reads the panel all the same. Steps on several ports or
+  // VLANs name them in the error (partialText).
   function panelWriteAll(key, btn, s, steps, failLabel, onApplied) {
+    const mark = (sent) => { if (sent.some(([url]) => CLEAN_WRITES.indexOf(url) < 0)) markConfigDirty(s); };
+    const settle = () => { if (!applyBatch) return panelLoad(s, key); applyBatch.set(key, () => panelLoad(s, key)); return null; };
     return runButtonAction(btn, {
       failLabel,
       run: async () => {
         s.writeBusy = true;
         try {
           let r = { ok: true };
-          for (const [url, payload] of steps) {
+          for (let i = 0; i < steps.length; i++) {
+            const [url, payload] = steps[i];
             r = await sidePost(url, Object.assign({ target: s.target }, payload));
-            if (!r || !r.ok) return r;
+            if (r && r.ok) continue;
+            if (i) { mark(steps.slice(0, i)); await settle(); }
+            return Object.assign({}, r, { ok: false, stopped: i });
           }
           return r;
         } finally { s.writeBusy = false; }
       },
       ok: (r) => r && r.ok,
       error: (r) => (r && r.error) || 'the switch gave no reason',
-      onApplied: (r) => { if (steps.some(([url]) => CLEAN_WRITES.indexOf(url) < 0)) markConfigDirty(s); if (onApplied) onApplied(r); },
-      settle: () => { if (!applyBatch) return panelLoad(s, key); applyBatch.set(key, () => panelLoad(s, key)); return null; }
+      failText: (r) => stoppedText(s, steps, r, failLabel),
+      onApplied: (r) => { mark(steps); if (onApplied) onApplied(r); },
+      settle
     });
+  }
+  /** The port or VLAN a step writes, in words, or ''. */
+  function stepRow(s, p) {
+    const ifx = p.ifIndex != null ? p.ifIndex : p.port;
+    if (ifx != null) return portNameOf(s, ifx).replace(/^vlan\s*(\d+)$/i, 'VLAN $1');
+    return p.vlan != null ? 'VLAN ' + p.vlan : '';
+  }
+  // The error of steps that stopped at step r.stopped; '' leaves the usual one.
+  function stoppedText(s, steps, r, failLabel) {
+    const at = r ? r.stopped : null;
+    if (at == null || steps.length < 2) return '';
+    const why = r.error || 'the switch gave no reason';
+    const rows = steps.map(([, p, name]) => name || stepRow(s, p));
+    const names = Array.from(new Set(rows));
+    if (names.length > 1 && !names.includes('')) return partialText('Changed', names, names.indexOf(rows[at]), why);
+    // Several settings of one thing.
+    if (names[0] || !at) return '';
+    return failLabel + ' failed: ' + why.replace(/[.\s]+$/, '') + '. ' + at + ' of ' + steps.length + ' changes went through.';
   }
   const panelWrite = (key, btn, s, url, payload, failLabel, onApplied) =>
     panelWriteAll(key, btn, s, [[url, payload]], failLabel, onApplied);
@@ -17883,7 +18132,8 @@
   }
 
   /** scalar | column | table, decided from the MIB tree rather than the name. */
-  function mibShapeOf(e) {
+  function mibShapeOf(e) { return e._shape || (e._shape = mibShapeNow(e)); }
+  function mibShapeNow(e) {
     if (/Table$/.test(e.name)) return 'table';
     if (/Entry$/.test(e.name)) return 'table';
     return isColumnar(e) ? 'column' : 'scalar';
@@ -17907,14 +18157,14 @@
       let score = 0;
       if (!terms.length) score = 1;
       for (const t of terms) {
-        const n = e.name.toLowerCase();
+        const n = e._ln || (e._ln = e.name.toLowerCase());
         // Name matches outrank description matches: searching "fan" should
         // put rlEnvMonFanState above every object that merely mentions fans.
         if (n === t) score += 100;
         else if (n.indexOf(t) === 0) score += 50;
         else if (n.indexOf(t) >= 0) score += 25;
         else if (e.oid.indexOf(t) === 0) score += 20;
-        else if ((e.description || '').toLowerCase().indexOf(t) >= 0) score += 6;
+        else if ((e._ld || (e._ld = (e.description || '').toLowerCase())).indexOf(t) >= 0) score += 6;
         else if ((e.mib || '').toLowerCase().indexOf(t) >= 0) score += 3;
         else { score = 0; break; }          // every term must match somewhere
       }
@@ -18679,7 +18929,7 @@
     go.type = 'button';
     const what = () => rebootWhen(pick.value(), date.value, time.value, days.sel.value, hours.sel.value, minutes.sel.value);
     withConfirm(go, (e) => rebootAction(e.currentTarget, s, what()),
-      { danger: true, confirmText: () => (pick.value() === 'now' ? 'Tap again to reboot ' : 'Tap again to schedule ') + switchLabel(s) });
+      { danger: true });
     // Another choice, date, time or delay is asked about afresh.
     for (const ev of ['input', 'change']) pick.node.addEventListener(ev, () => go._disarm());
     const wrap = el('div', 'set-ctl reboot-pick');
@@ -19188,7 +19438,7 @@
       panelWrite('system', btn, s, '/api/system/sntp/key/add',
         { id: Number(id.value), key: key.input.value, algorithm: alg.value, trusted: trusted.on() }, 'Add key');
       // A key typed without SNMPv3 privacy takes a second tap (B8).
-    }, { warn: cleartextWarning(s, 'the key'), confirm: { when: () => !sessionHasPrivacy(s), confirmText: 'Tap again to send it as plain text' } });
+    }, { warn: cleartextWarning(s, 'the key'), confirm: { when: () => !sessionHasPrivacy(s) } });
   }
 
   // An algorithm's name as the add row shows it.
@@ -20528,7 +20778,7 @@
       if (!steps.length && !turn.length) { toast('Nothing changed.', 'ok'); return; }
       if (turn.length) { turnPorts(s, btn, turn, l3, steps); return; }
       panelWriteAll('portfeatures', btn, s, steps, 'Edit interface settings', () => { if (moved) { panelLoad(s, 'vlanmore'); refreshTables(s, ['portModes', 'portAccessVlan', 'portNativeVlan', 'vlansCurrent']); } });
-    }, { ready: sync, confirm: { when: () => turned().length > 0, danger: true, confirmText: () => 'Tap again to make ' + (turned().length > 1 ? 'them' : 'it') + (l23.value() === '3' ? ' Layer 3' : ' Layer 2'),
+    }, { ready: sync, confirm: { when: () => turned().length > 0, danger: true,
       explain: () => (l23.value() === '3' ? 'This removes ' + names(turned()) + ' from ' + (turned().length > 1 ? 'their' : 'its') + ' VLANs.' : 'This removes the IPv4 address from ' + names(turned()) + '.') } });
   }
 
@@ -20549,7 +20799,7 @@
           for (const x of xs) {
             const p = E.list.concat(E.lags).find((y) => y.ifx === x.ifIndex);
             const r = await applySwitchportConfig(s, { ifIndex: x.ifIndex, mode: l3 ? 'routed' : 'switchport', wasRouted: !l3, before: p ? switchportBefore(s, p.detail) : {} });
-            if (!r.ok) return { ok: false, error: portNameOf(s, x.ifIndex) + ': ' + (r.log || []).filter((l) => !/: (ok|sent)$/.test(l))[0] + (r.restored ? ' (put back as it was)' : r.restored === false ? ' (it could not be put back; check this port)' : '') };
+            if (!r.ok) return { ok: false, turned: done, error: (r.log || []).filter((l) => !/: (ok|sent)$/.test(l))[0] + (r.restored ? ' (put back as it was)' : r.restored === false ? ' (it could not be put back; check this port)' : '') };
             done++;
           }
           for (const [url, payload] of steps) {
@@ -20561,6 +20811,12 @@
         } finally { s.writeBusy = false; }
       },
       ok: (r) => r && r.ok,
+      failText: (r) => {
+        if (!r || r.turned == null) return '';
+        if (done) { markConfigDirty(s); settle(); }
+        const names = xs.map((x) => portNameOf(s, x.ifIndex));
+        return names.length > 1 ? partialText('Changed', names, r.turned, r.error) : 'Edit interface settings failed: ' + names[0] + ': ' + r.error;
+      },
       error: (r) => { if (done) { markConfigDirty(s); settle(); } return (r && r.error) || 'the switch gave no reason'; },
       onApplied: () => markConfigDirty(s),
       settle
@@ -21195,7 +21451,7 @@
     // The switch's radio buttons, in its order. A new mode rebuilds every
     // switch's tree: Set asks twice.
     const modeCtl = choiceSet(modeOpts, d.mode || '', (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/mode', { mode: v }, 'Change the mode'), 'STP operation mode',
-      { confirm: { danger: true, confirmText: 'Tap again to change the mode', explain: 'Traffic stops for a few seconds while the switch works the tree out again.' } });
+      { confirm: { danger: true, explain: 'Traffic stops for a few seconds while the switch works the tree out again.' } });
     // Hidden until on (A5): with spanning tree off, its mode and bridge
     // priorities are not drawn. The ports stay: BPDU guard works without it.
     const stpOff = d.enabled === false;
@@ -21447,7 +21703,7 @@
       if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
       panelWriteAll('security', e.currentTarget, s, steps, 'Apply', closePopoutOf(pane));
     }, { when: () => !ipsgOn && ipsg.value === '1', danger: true,
-      confirmText: 'Tap again to apply', explain: 'Devices on this port with a fixed address lose their connection.' });
+      explain: 'Devices on this port with a fixed address lose their connection.' });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
     if (d.dhcp && !d.dhcp.enabled && d.arp && !d.arp.enabled) {
@@ -21557,7 +21813,7 @@
         const steps = dvSteps(read(), r.on(), d1.on());
         if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
         both(btn, steps, 'Apply');
-      }, { confirm: { when: () => (rOn.has(read()) && !r.on()) || (dOn.has(read()) && !d1.on()), danger: true, confirmText: 'Tap again to turn off', explain: 'Devices on a VLAN that stops relaying get no address from a server on another network.' } }];
+      }, { confirm: { when: () => (rOn.has(read()) && !r.on()) || (dOn.has(read()) && !d1.on()), danger: true, explain: 'Devices on a VLAN that stops relaying get no address from a server on another network.' } }];
     };
     if (vlans.length) addDialog(s, body, ...dvForm(null, 'Add interface'));
     const dv = vlans.filter((v) => rOn.has(v) || dOn.has(v));
@@ -21568,7 +21824,7 @@
         cells: [{ v: vlanLabel(s, v) }, { v: svi.get(99999 + v) || 'None', mono: svi.has(99999 + v) }, onOffCell(rOn.has(v)), onOffCell(dOn.has(v)),
           { cellNode: actGroup([actBtn('Edit', () => fieldsDialog(s, ...dvForm(v, 'VLAN ' + v)), null, 'Change DHCP on this VLAN'),
             actBtnConfirm('Delete', (e) => both(e.currentTarget, dvSteps(v, false, false), 'Delete'), 'danger', 'Turn DHCP relay and snooping off on this VLAN',
-              { confirmText: 'Tap again to turn off', explain: 'Devices on a VLAN that stops relaying get no address from a server on another network.' })]), sig: 'chg:' + rOn.has(v) + dOn.has(v) }]
+              { explain: 'Devices on a VLAN that stops relaying get no address from a server on another network.' })]), sig: 'chg:' + rOn.has(v) + dOn.has(v) }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No VLAN relays or snoops on DHCP.'));
     // DHCP Snooping Binding Database: the addresses handed out, with Add,
@@ -21579,7 +21835,7 @@
     secSub(s, body, 'Binding Database Table', '',
       s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add a DHCP snooping binding', [secBindTab(s)], []), 'Add a binding by hand'),
         actBtnConfirm('Clear dynamic', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/clear', {}, 'Clear the dynamic bindings'),
-          'danger', 'Clear every binding DHCP snooping learned', { confirmText: 'Tap again to clear' })] : []);
+          'danger', 'Clear every binding DHCP snooping learned')] : []);
     if (!bindList.length) {
       if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No bindings yet.'));
     } else {
@@ -21588,7 +21844,7 @@
         cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: sentenceCase(b.type || '') },
           { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) },
           s.target ? { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/delete',
-            { vlan: b.vlan, mac: b.mac }, 'Delete the binding'), 'danger', 'Delete this binding', { confirmText: 'Tap again to delete' })]), sig: 'del' } : { v: '' }]
+            { vlan: b.vlan, mac: b.mac }, 'Delete the binding'), 'danger', 'Delete this binding')]), sig: 'del' } : { v: '' }]
       })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'MAC Address', kind: 'mac', col: 'MAC address' }, { label: 'IP Address', kind: 'text', col: 'IP address' }, { label: 'Interface', kind: 'select' }] });
     }
 
@@ -21801,7 +22057,7 @@
         if (wantA && lSel.value !== ((a && a.list) || '')) steps.push(['/api/security/arp-vlan', { vlan, list: lSel.value }]);
         if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
         panelWriteAll('security', e.currentTarget, s, steps, 'Apply', closePopoutOf(pane));
-      }, { when: turningOff, danger: true, confirmText: 'Tap again to turn off' });
+      }, { when: turningOff, danger: true });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
     }) };
@@ -22665,8 +22921,8 @@
     return v && v !== '(empty)' ? String(v) : null;
   };
 
-  /** A time as the operator's clock shows it, hours and minutes. */
-  const clockTime = (t) => timeOf(t);
+  /** A time as the operator's clock shows it, hours and minutes, with the day when it is not today (eventTime). */
+  const clockTime = (t) => eventTime(t, false, true);
 
   /** The state word a tab and the header both show: "OK", "1 fault", "2 warnings". */
   function stateWords(s) {
@@ -22782,12 +23038,15 @@
     paintSwitchHeader(s);
     paintUnsavedBar(s);
     paintStaleBar(s);
+    // Every 30-second check comes through here: the app may have recorded
+    // something since the open list was drawn.
+    if (s.panels && s.panels.some((p) => (p.key === 'events' || p.key === 'recent') && p._body && p._body.isConnected)) followAppEvents(s);
   }
 
   function initShell(s) {
     if (s.unsavedReview) s.unsavedReview.addEventListener('click', () => showPage(s, 'config'));
     if (s.unsavedSave) {
-      withConfirm(s.unsavedSave, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
+      withConfirm(s.unsavedSave, () => syncConfigs(s), { danger: true });
     }
     if (s.staleRetry) s.staleRetry.addEventListener('click', () => refreshAll(s));
     if (s.shEdit) s.shEdit.addEventListener('click', () => editSysIdentity(s));
@@ -22842,7 +23101,7 @@
   // Severity words a syslog message carries, as tag colours.
   const EV_TAG = { emerg: 'crit', alert: 'crit', crit: 'crit', critical: 'crit', err: 'crit', error: 'crit', warning: 'warn', warn: 'warn' };
 
-  /** The last few messages the switch logged, from this app's receiver (no SNMP): Health's Recent events card. */
+  /** The last few messages the switch logged, from this app's receiver, and the app's own records (no SNMP): Health's Recent events card. */
   function paintRecentEvents(s, body, p) {
     if (p) {
       s._recentBody = body;
@@ -22861,20 +23120,23 @@
         .catch(() => { s._recent = { at: Date.now(), list: [], error: true }; })
         .then(() => { s._recentLoading = false; paintRecentEvents(s); });
     }
+    followAppEvents(s);
     clear(body);
-    if (!s._recent) { body.appendChild(el('div', 'card-sub side-empty', 'Reading events…')); return; }
-    const list = s._recent.list.slice().sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5);
+    const ours = s._appEvents || {};
+    if (!s._recent || !ours.loaded) { body.appendChild(el('div', 'card-sub side-empty', 'Reading events…')); return; }
+    const list = s._recent.list.map((m) => ({ at: m.at, severity: m.severityName, detail: m.message || m.mnemonic }))
+      .concat(ours.rows).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5);
     if (!list.length) {
-      body.appendChild(el('div', 'card-sub side-empty', s._recent.error
+      body.appendChild(el('div', 'card-sub side-empty', s._recent.error || ours.error
         ? 'Could not read the event log.' : 'Nothing logged yet.'));
       return;
     }
     for (const m of list) {
       const row = el('div', 'ev');
       row.appendChild(el('span', 'ev-time', clockTime(m.at)));
-      const sev = String(m.severityName || 'info');
+      const sev = String(m.severity || 'info');
       row.appendChild(el('span', 'tag ' + (EV_TAG[sev.toLowerCase()] || 'off'), sev.charAt(0).toUpperCase() + sev.slice(1)));
-      row.appendChild(el('span', 'ev-text', m.message || m.mnemonic || ''));
+      row.appendChild(el('span', 'ev-text', m.detail || ''));
       body.appendChild(row);
     }
   }
@@ -23285,7 +23547,7 @@
       cancel.disabled = true;
       sendStaged(list, apply).finally(() => { node._busy = false; syncApplyBars(); });
     }, {
-      label: 'Apply', danger: true, when: () => warnings().length > 0, confirmText: 'Tap again to apply',
+      label: 'Apply', danger: true, when: () => warnings().length > 0,
       explain: () => warnings().map((w) => w.explain).filter(Boolean).join(' ')
     });
     cancel.addEventListener('click', () => {
@@ -23359,32 +23621,32 @@
   /** Whether an open popout holds changes that are not applied. */
   const popoutHolds = (pop) => !!pop && (holdsChanges(pop) || !!(pop._changed && pop._changed()));
 
+  // What a control that waits for Apply is called: its setting row's title,
+  // else its table row's first words, else its own label.
+  function stagedName(n) {
+    const tr = n.closest('tr');
+    const td = tr && (tr.querySelector('.set-title') || Array.from(tr.children).find((x) => !x.contains(n) && !x.classList.contains('tbl-pick') && x.textContent.trim()));
+    const own = n.matches('[aria-label]') ? n : n.querySelector('[aria-label]');
+    const row = td ? td.textContent.trim() : '', label = (own && own.getAttribute('aria-label')) || '';
+    // A row with several of them: which one, too.
+    if (row && label && label !== row && tr.querySelectorAll('.staged').length > 1) return label.includes(row) ? label : row + ' (' + label + ')';
+    return row || label || 'A setting';
+  }
+
   /**
    * Send the changes one after the other. A write that fails stops the rest,
-   * which stay on the page to be tried again. Cards read again once, after
-   * the last one (applyBatch, panelWriteAll).
+   * which stay on the page to be tried again (runInTurn). Cards read again
+   * once, after the last one (applyBatch, panelWriteAll).
    */
   async function sendStaged(list, btn) {
-    const jobs = list.map((n) => ({ spec: n._staged, go: n._staged.send }));
+    const jobs = list.map((n) => {
+      const spec = n._staged, go = spec.send;
+      return { spec, name: stagedName(n), run: () => go(el('button', '', 'Apply')), done: () => { spec.sent = true; } };
+    });
     const cards = [];
     for (const s of switches.values()) for (const p of s.panels || []) if (p._body && list.some((n) => p._body.contains(n))) cards.push([s, p.key]);
     buttonSpin(btn);
-    applyBatch = new Map();
-    let ok = true;
-    try {
-      for (const j of jobs) {
-        lastAction = null;
-        const made = j.go(el('button', '', 'Apply'));
-        if (made && typeof made.then === 'function') await made.catch(() => null);
-        ok = lastAction ? await lastAction : false;
-        if (!ok) break;
-        j.spec.sent = true;
-      }
-    } finally {
-      const reads = Array.from(applyBatch.values());
-      applyBatch = null;
-      await Promise.all(reads.map((f) => Promise.resolve(f()).catch(() => null)));
-    }
+    const ok = await runInTurn(jobs, { past: 'Applied', batch: true });
     // A value the switch kept as it was: the control shows it again. The
     // cards are drawn once more, since one that still held a change was left
     // alone while its write was read back.
@@ -23571,7 +23833,7 @@
   // The "Restore default ..." button of a table's heading; it asks twice.
   function restoreBtn(label, explain, run) {
     const b = el('button', 'btn head-btn', label); b.type = 'button';
-    return withConfirm(b, run, { label, danger: true, confirmText: 'Tap again to restore', explain });
+    return withConfirm(b, run, { label, danger: true, explain });
   }
 
   /**
@@ -23734,21 +23996,31 @@
       apply._joint = true;
       actions.classList.add('joint-apply');
       const changed = () => forms.filter((b) => touched.has(b));
+      // A form by its own heading, else by what its button applies.
+      const formName = (b) => {
+        const t = b.closest('.acl-fsec') && b.closest('.acl-fsec').querySelector('.acl-fsec-title');
+        return (t && t.textContent.trim()) || sentenceCase(b.title.replace(/^(Apply|Save|Set) /, '')) || 'A form';
+      };
       // A form that asks for a second tap has it asked on this button.
       const asks = () => changed().filter((b) => b._confirm && (!b._confirm.when || b._confirm.when()));
       withConfirm(apply, async () => {
         const go = changed();
         if (!go.length) { toast('Nothing changed.', 'ok'); return; }
         buttonSpin(apply);
-        for (const b of go) {
-          lastAction = null;
-          if (b._confirm) b._armed = true;
-          b.click();
-          if (lastAction && !(await lastAction)) break;
-        }
+        // A form closes the window once it is applied. With more to send, the
+        // window waits for the last one, so one that fails can be tried again.
+        const pop = pane.closest('.port-detail-back');
+        let shut = false;
+        if (pop && go.length > 1) pop.remove = () => { shut = true; };
+        const all = await runInTurn(go.map((b) => ({ name: formName(b), run: () => { if (b._confirm) b._armed = true; b.click(); },
+          // Applied: a second try sends only the rest.
+          done: () => { if (go.length > 1) touched.delete(b); },
+          // The form's own line says the same reason.
+          failed: () => { const own = ownErrLine(b.closest('.snmp-form-actions')); if (own) own.remove(); } })), { past: 'Applied', silentOk: true });
+        if (pop) { delete pop.remove; if (shut && all) pop.remove(); }
         apply.disabled = false; clear(apply); apply.appendChild(document.createTextNode('Apply'));
       }, { when: () => asks().length > 0, danger: true,
-        confirmText: () => textOf(asks()[0]._confirm.confirmText) || tapAgainText('Apply'), explain: () => asks().map((b) => textOf(b._confirm.explain)).filter(Boolean).join(' ') });
+        explain: () => asks().map((b) => textOf(b._confirm.explain)).filter(Boolean).join(' ') });
       pane.appendChild(actions);
       closeBeside(pane);
     };
@@ -24618,7 +24890,6 @@
         return { ok: true };
       }, () => Promise.all([refreshTables(s, ['interfaces']), want.protected || want.range ? panelLoad(s, 'portfeatures') : null]), done);
     }, { when: () => { const w = picked(); return w.admin === 'down' || !!(w.autoneg || w.speed || w.duplex); }, danger: true,
-      confirmText: () => (picked().admin === 'down' ? 'Tap again to set them Down' : 'Tap again to apply'),
       explain: 'The links on these ports drop while the change is made.' });
     return finish();
   }
@@ -24672,7 +24943,7 @@
           if ((x.detail.sw || {}).l2l3 === 'L3') return Promise.resolve({ skip: true });
           return applySwitchportConfig(s, cfgOf(x)).then((r) => (r.ok ? { ok: true } : { ok: false, error: (r.restored ? 'put back as it was. ' : '') + (r.log || []).slice(-1)[0] }));
         }, () => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'portAccessVlan', 'portNativeVlan']), done);
-      }, { danger: true, confirmText: 'Tap again to change the VLANs', explain: 'The links on these ports may drop for a moment.' });
+      }, { danger: true, explain: 'The links on these ports may drop for a moment.' });
       return finish();
     }
 
@@ -24699,7 +24970,7 @@
         }
       }
       bulkRun(s, e.currentTarget, 'Change ' + def.what, ports, async (x) => def.write(s, x, v), () => def.settle(s), done);
-    }, { when: () => !!(def.risky && def.risky(picked())), danger: true, confirmText: 'Tap again to apply', explain: def.risk });
+    }, { when: () => !!(def.risky && def.risky(picked())), danger: true, explain: def.risk });
     return finish();
   }
 
@@ -25395,13 +25666,26 @@
     const rail = s.rail;
     if (!rail) return;
     const page = pageKey(s);
-    const keep = rail.scrollTop;
     s._railOpen = s._railOpen || new Set();
     if (s._railPage !== page) {
       const at = navOf(page);
       if (at) at.path.forEach((_, i) => s._railOpen.add(at.path.slice(0, i + 1).join('/')));
       s._railPage = page;
     }
+    // Same folders open: only the entry marked as open can have changed.
+    const openKey = Array.from(s._railOpen).sort().join('|');
+    if (s._railKey === openKey && rail.firstChild) {
+      if (s._railShown !== page) {
+        for (const b of rail.querySelectorAll('.rail-item')) {
+          if (b.dataset.page) { if (b.dataset.page === page) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
+          else b.classList.toggle('open', s._railOpen.has(b.dataset.folder) || b.dataset.pages.split(' ').includes(page));
+        }
+        s._railShown = page;
+      }
+      return;
+    }
+    s._railKey = openKey; s._railShown = page;
+    const keep = rail.scrollTop;
     clear(rail);
     // Page names only, no counts: the tab's colour, the header and the
     // unsaved bar already say the switch's state, once each.
@@ -25841,6 +26125,14 @@
     return 'every ' + (min >= 1 ? nOf(min, 'minute') : sec + ' seconds');
   }
 
+  // "2 supplies normal", counting only the parts that are there: an empty bay
+  // is no fault and no part (alerts.go leaves out the same ones).
+  function partsNormal(rows, col, absent, one, many) {
+    const here = (rows || []).filter((r) => !absent.test(String(dvc(r[col]))));
+    if (here.length) return nOf(here.length, one, many) + ' normal';
+    return (rows || []).length ? 'None present' : 'Not reported';
+  }
+
   /**
    * Every check as the Health page judges it now: { id, label, rule, value,
    * level, place }, in the order the card lists them, then anything the
@@ -25868,8 +26160,8 @@
       poeBudget: sm.poeBudgetW ? Math.round(((sm.poeUsedW || 0) / sm.poeBudgetW) * 100) + '%' : 'No PoE',
       cpu5: h && h.scalars && h.scalars.rlCpuUtilDuringLast5Minutes ? cellValue(h.scalars.rlCpuUtilDuringLast5Minutes) + '%' : 'OK',
       temp: sm.maxTempC != null ? sm.maxTempC + ' °C' : 'Not reported',
-      psu: h ? nOf((h.psus || []).length, 'supply', 'supplies') + ' normal' : null,
-      fans: h ? nOf((h.fans || []).length, 'fan') + ' normal' : null,
+      psu: h ? partsNormal(h.psus, 'rlEnvMonSupplyState', /notPresent/i, 'supply', 'supplies') : null,
+      fans: h ? partsNormal(h.fans, 'rlEnvMonFanState', /notPresent|notAvailable/i, 'fan') : null,
       flash: sm.flashFreePct != null ? Math.round(sm.flashFreePct) + '%' : 'Not reported',
       stp: sm.stpPorts ? 'Stable' : 'Not running',
       dot1x: 'None',
@@ -26012,7 +26304,7 @@
       const reset = el('button', 'btn danger', 'Put back the usual checks');
       reset.type = 'button';
       withConfirm(reset, (e) => save(e.currentTarget, { reset: true }, 'Put back the usual checks'),
-        { danger: true, confirmText: 'Tap again to put them back', explain: 'Every check goes back to its usual preset.' });
+        { danger: true, explain: 'Every check goes back to its usual preset.' });
       const foot = el('div', 'pd-foot');
       foot.appendChild(reset);
       pane.appendChild(foot);
@@ -26058,7 +26350,7 @@
       paint();
       const reset = el('button', 'btn danger', 'Reset this page');
       reset.type = 'button';
-      withConfirm(reset, () => { resetLayout(s); if (pop) pop.close(); }, { danger: true, confirmText: 'Tap again to reset this page', explain: 'Readings you added are removed.' });
+      withConfirm(reset, () => { resetLayout(s); if (pop) pop.close(); }, { danger: true, explain: 'Readings you added are removed.' });
       const foot = el('div', 'pd-foot');
       foot.appendChild(reset);
       pane.appendChild(foot);
@@ -26088,6 +26380,7 @@
     if (s.page !== 'config') return;
     if (s.cfgView === 'history') s.cfgView = s.cfgDiff ? 'diff' : 'running';
     const have = s.docs && s.docs.running && s.docs.startup;
+    if (s.cfgSaveFailed) { s.cfgSaveFailed = false; repaintConfig(s); return; }   // opened to say so
     if (!s.cfgBusy && !s.cfgSaving && (!have || s.cfgStale || switchSaysUnsaved(s))) {
       s.cfgPendingFromTool = false;
       fetchConfigs(s, true).then(() => { if (s.cfgDiff) { s.cfgView = 'diff'; repaintConfig(s); } });
@@ -26123,6 +26416,7 @@
       ? 'Running and startup differ.' : 'Running and startup are the same.', unsaved
       ? [mk('Download running-config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy), mk('Download startup-config', () => backupConfig(s, 'startup'), '', s.cfgBusy)]
       : [mk('Download config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy)]);
+    body.appendChild(leftOutWarning(s));
     if (s.cfgBusy) { const w = el('div', 'card-sub', s.cfgBusy); w.setAttribute('role', 'status'); body.appendChild(w); }
     row('show tech-support', '',
       [mk(s.tech ? 'Read again' : 'Read and open', () => startTechCollect(s), s.tech ? '' : 'primary', s.techBusy, 'Runs show tech-support over SSH'),
@@ -26197,25 +26491,39 @@
   // command line's word, the other makers' word, the everyday word. Find
   // matches them as whole words (findMatches); they are never shown.
   const FIND_WORDS = {
-    home: 'dashboard status overview',
+    home: 'dashboard status overview uptime',
     activity: 'syslog log logging traps',
     logset: 'syslog logging severity',
     logsrv: 'syslog collector',
     hwres: 'tcam policy based routes pbr vlan mapping limit hardware routing',
+    etherlike: 'errors crc fcs collisions counters',
+    ifstats: 'errors counters traffic bytes packets',
+    rmonstats: 'errors crc collisions counters',
     healthpower: 'dying gasp power savings redundant fan temperature energy',
     aclstats: 'access list packets denied trapped deny drops',
     optical: 'sfp fiber fibre transceiver ddm light',
     poestats: 'poe watts consumption overload denied absent invalid signature',
-    ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters link flap prevention',
+    ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters link flap prevention port name port description',
     lag: 'port channel port-channel etherchannel lacp bundle',
     lacp: 'lacp system priority port priority timeout link aggregation',
     vlanif: 'frame type ingress filtering admit tagged untagged ethertype pvid',
     vlanports: 'trunk access port switchport tagged untagged native',
     vlans: 'vlan database create add new',
-    voice: 'phones',
+    voice: 'phone voip ip phone telephone',
+    autovoice: 'phone voip',
+    voiceoui: 'phone voip',
+    asvgen: 'camera surveillance video ip camera',
+    asvif: 'camera surveillance video ip camera',
+    lldpmed: 'phone voip',
+    lldpnbr: 'who is connected what is connected connected devices',
+    cdpnbr: 'who is connected what is connected connected devices',
+    ipdtmap: 'who is connected connected devices',
+    locate: 'find device find switch blink led beacon',
+    storm: 'threshold',
+    monitor: 'threshold rising falling alert',
     stp: 'stp rstp mstp pvst root bridge',
-    mac: 'fdb forwarding database clear',
-    ipv4: 'ip address svi management ip routing',
+    mac: 'fdb forwarding database clear find device who is connected connected devices',
+    ipv4: 'ip address svi management ip management vlan routing',
     ipv4routes: 'gateway',
     dhcpsrv: 'dhcp snooping relay',
     opt82: 'option 82 circuit-id remote-id',
@@ -26279,35 +26587,50 @@
     udldnbr: 'udld neighbour neighbours neighbor unidirectional',
     capture: 'pcap sniffer',
     cli: 'terminal console ssh telnet',
-    connection: 'connection credentials settings preferences refresh reload'
+    connection: 'connection credentials settings preferences refresh reload',
+    // Cards, by 'card:' and their key.
+    'card:checks': 'alerts warnings faults findings thresholds',
+    'card:hardware': 'serial number model part number inventory power supply fan temperature',
+    'card:restarts': 'uptime reboot history restart history last reboot crash'
   };
 
   /**
    * Find's matching, best first (lower rank is better): the label itself,
    * a label that starts with the words, a whole word of the label, the start
    * of one, a whole search word (FIND_WORDS), every typed word somewhere, then
-   * the words inside a longer one ("ping" in "snooping") last.
+   * the words inside a longer one ("ping" in "snooping") last. A plural finds
+   * the singular ("neighbors", "LLDP Neighbor Information"), after the labels
+   * that hold the word as typed.
    */
   function findMatches(all, q) {
     const norm = (t) => String(t || '').toLowerCase();
     const wordsOf = (t) => norm(t).split(/[^a-z0-9./+-]+/).filter(Boolean);
     q = norm(q).trim();
     if (!q) return all.filter((x) => !/^Port,/.test(x.where));
+    const single = (w) => {
+      if (w.length < 4 || !/[a-z]s$/.test(w) || /(ss|us|is)$/.test(w)) return w;
+      return w.replace(/ies$/, 'y').replace(/(ss|sh|ch|x)es$/, '$1').replace(/([^s])s$/, '$1');
+    };
     const toks = wordsOf(q);
     const hits = [];
+    const rankOf = (typed, words, label, lw, kw, ww) => {
+      const run = ' ' + words.join(' ') + ' ';
+      if (label === typed) return 0;
+      if (label.startsWith(typed)) return 1;
+      if ((' ' + lw.join(' ') + ' ').includes(run)) return 2;
+      if (words.every((t) => lw.some((w) => w.startsWith(t)))) return 3;
+      if ((' ' + kw.join(' ') + ' ').includes(run)) return 4;
+      if (words.every((t) => lw.concat(kw, ww).some((w) => w.startsWith(t)))) return 5;
+      return Infinity;
+    };
+    const one = toks.map(single), oneQ = one.join(' ');
     all.forEach((x, i) => {
-      const label = norm(x.label), lw = wordsOf(x.label);
-      const kw = wordsOf(x.words), ww = wordsOf(x.where);
-      const kwText = ' ' + kw.join(' ') + ' ';
-      let rank = -1;
-      if (label === q) rank = 0;
-      else if (label.startsWith(q)) rank = 1;
-      else if ((' ' + lw.join(' ') + ' ').includes(' ' + toks.join(' ') + ' ')) rank = 2;
-      else if (toks.every((t) => lw.some((w) => w.startsWith(t)))) rank = 3;
-      else if (kwText.includes(' ' + toks.join(' ') + ' ')) rank = 4;
-      else if (toks.every((t) => lw.concat(kw, ww).some((w) => w.startsWith(t)))) rank = 5;
-      else if ((label + ' ' + norm(x.where)).includes(q)) rank = 6;
-      if (rank >= 0) hits.push({ x, rank, i });
+      const label = norm(x.label), lw = wordsOf(x.label), kw = wordsOf(x.words), ww = wordsOf(x.where);
+      const lw1 = lw.map(single);
+      const plural = toks.length ? rankOf(oneQ, one, lw1.join(' '), lw1, kw.map(single), ww.map(single)) : Infinity;
+      const rank = Math.min(rankOf(q, toks, label, lw, kw, ww), plural < 4 ? 3.1 + plural / 10 : plural + 0.5,
+        (label + ' ' + norm(x.where)).includes(q) ? 6 : Infinity);
+      if (rank < Infinity) hits.push({ x, rank, i });
     });
     hits.sort((a, b) => a.rank - b.rank || a.i - b.i);
     return hits.map((h) => h.x);
@@ -26316,6 +26639,7 @@
   /** Everything Find can go to on the open switch: pages, cards, ports and VLANs. */
   function findIndex(s) {
     const out = [];
+    const toCard = (pg, key) => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); };
     for (const x of navLeaves()) {
       out.push({ label: x.title, where: [x.group].concat(x.path).join(', '), words: FIND_WORDS[x.key], go: () => showPage(s, x.key) });
     }
@@ -26324,9 +26648,10 @@
       for (const pg of pages) {
         if (!PAGES[pg]) continue;
         const t = (b.pages && b.pages[pg] && b.pages[pg].title) || b.title;
+        const words = [b.words, FIND_WORDS['card:' + b.key]].filter(Boolean).join(' ');
         const where = (navOf(pg) || {}).label || PAGES[pg].title;
-        const go = () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); };
-        if (t !== PAGES[pg].title) out.push({ label: t, where, words: b.words, go });
+        const go = () => toCard(pg, b.key);
+        if (t !== PAGES[pg].title) out.push({ label: t, where, words, go });
         for (const a of b.also || []) out.push({ label: a, where, go });
       }
     }
@@ -26336,7 +26661,8 @@
       ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'macstatic'], ['Storm control', 'storm'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mld'], ['Phone makers (OUI)', 'voiceoui'], ['Trusted ports', 'dhcptrust'], ['ARP inspection', 'arpinsp'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'ipsg'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dossynp'], ['Martian addresses', 'dosmartian'], ['RA guard', 'fhsra'], ['DHCPv6 guard', 'fhsdhcp'], ['ND inspection', 'fhsnd'], ['Neighbor binding', 'fhsnb'], ['IPv6 source guard', 'fhssg'],
       ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Scheduled reboot', 'reboot', 'reboot later date time'], ['USB drive', 'flash', 'usb stick files'], ['Restore to factory defaults', 'reboot', 'factory reset wipe erase'], ['Clear startup configuration', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'rmonhist'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
-      ['SNMP sign-in', 'connection'], ['Read everything now', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
+      ['SNMP sign-in', 'connection'], ['Read everything now', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports', 'disable port enable port turn off port'],
+      ['IP address', 'ipv4'], ['Change password', 'users'], ['Errors on the ports', 'etherlike'],
       ['Logging levels', 'logset'], ['Log buffer', 'logset'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'optical'], ['SFP light levels', 'optical'], ['Transceiver temperature', 'optical'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poeset'], ['LLDP-MED network policies', 'lldpmed'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'idle'],
@@ -26345,6 +26671,15 @@
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, words, go: () => showPage(s, pg) });
     }
+    // On a port's Diagnostics tab, from the front panel.
+    out.push({ label: 'Cable test', where: 'Health, Front panel, a port\u2019s Diagnostics', words: 'copper test tdr cable length', go: () => toCard('home', 'frontpanel') });
+    // The app's own buttons: `app` ones belong to no switch.
+    const press = (id) => () => document.getElementById(id).click();
+    out.push({ label: 'Forget this switch', where: (navOf('connection') || {}).label, words: 'remove switch delete switch',
+      go: () => { showPage(s, 'connection'); setTimeout(() => s.forgetBtn.scrollIntoView({ block: 'center' }), 50); } });
+    out.push({ label: 'Add a switch', where: 'The app', words: 'add switch new switch', app: true, go: press('new-switch') });
+    out.push({ label: 'App updates', where: 'The app', words: 'update app upgrade app app version', app: true, go: press('update-toggle') });
+    out.push({ label: 'Switch between light and dark', where: 'The app', words: 'dark mode light mode theme', app: true, go: press('theme-toggle') });
     out.push({ label: 'Name, location and contact', where: 'The switch', words: 'hostname system name rename identity', go: () => editSysIdentity(s) });
     if (s.health && (s.health.interfaces || []).length) {
       try {
@@ -26387,7 +26722,7 @@
       s = Array.from(switches.values()).find((x) => x.subMode === 'ready' && !closedSwitches.has(x.id)) || null;
       if (s) {
         const other = s, name = other.label.textContent;
-        all = findIndex(other).map((x) => Object.assign({}, x, { where: x.where + ' \u00b7 ' + name, go: () => { goToSwitch(other); x.go(); } }));
+        all = findIndex(other).map((x) => (x.app ? x : Object.assign({}, x, { where: x.where + ' \u00b7 ' + name, go: () => { goToSwitch(other); x.go(); } })));
       }
     }
     let shown = [], at = 0;
@@ -26490,7 +26825,7 @@
 
     mountSettings(body, s, p, 'dhcp:sw', [
       settingRow('r:on', 'DHCP relay', toggleCell(relay.enabled, (btn) => panelWrite('dhcp', btn, s, '/api/dhcp/relay', { enabled: !relay.enabled }, (relay.enabled ? 'Turn off' : 'Turn on') + ' DHCP relay'),
-          { danger: true, label: 'DHCP relay', confirmText: 'Tap again to turn off', explain: 'Devices on relayed VLANs stop getting addresses.' }))
+          { danger: true, label: 'DHCP relay', explain: 'Devices on relayed VLANs stop getting addresses.' }))
     ]);
     // Hidden until on (A5): with relay off, its servers and VLANs are not drawn.
     if (relay.enabled === false) {
@@ -26508,7 +26843,7 @@
       key: 's:' + ip,
       cells: [{ v: ip, mono: true },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('dhcp', e.currentTarget, s, '/api/dhcp/relay-server/remove', { ip }, 'Remove'), 'danger', null,
-          { confirmText: 'Tap again to remove', explain: 'The switch stops passing requests to ' + ip + '.' })]), sig: 'rm' }]
+          { explain: 'The switch stops passing requests to ' + ip + '.' })]), sig: 'rm' }]
     })));
     addRow(s, body, [['DHCP server IP address', '192.0.2.67', 16]], 'Add server', (btn, [ip]) => {
       if (!isIpv4(ip)) { toast('Enter the server as an IPv4 address like 192.0.2.67.', 'error'); return; }
@@ -26582,8 +26917,7 @@
     mountInto(body, s, p, 'dos:martians', ['IP address', 'Mask', ''], mars.map((m) => ({
       key: 'm:' + m.ip + '/' + m.mask,
       cells: [{ v: m.ip, mono: true }, { v: m.mask, mono: true },
-        { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/martian/remove', { ip: m.ip, mask: m.mask }, 'Remove'), 'danger', null,
-          { confirmText: 'Tap again to remove' })]), sig: 'rm' }]
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/martian/remove', { ip: m.ip, mask: m.mask }, 'Remove'), 'danger', null)]), sig: 'rm' }]
     })));
     addRow(s, body, [['IP address', '203.0.113.0', 16], ['Mask', '255.255.255.0', 16]], 'Add range', (btn, [ip, mask]) => {
       if (!isIpv4(ip) || !isIpv4(mask)) { toast('Enter the range as an address and a mask, like 203.0.113.0 and 255.255.255.0.', 'error'); return; }
@@ -28121,7 +28455,7 @@
         days: Number(days.value), keyBits: Number(bits.value), inUse
       }, 'Make the certificate', closePopoutOf(pane));
       // Always two taps: the old key cannot be got back.
-      withConfirm(apply, run, { label: 'Make certificate', danger: true, confirmText: 'Tap again to replace it',
+      withConfirm(apply, run, { label: 'Make certificate', danger: true,
         explain: 'A new key replaces certificate ' + id + '’s for good.' + (inUse ? ' HTTPS uses this one, so browsers will warn about the new certificate.' : '') });
       pane.appendChild(actions);
     } };
@@ -28175,7 +28509,7 @@
       const { actions, apply } = applyActions('Install certificate');
       const run = (e) => panelWrite('access', e.currentTarget, s, '/api/access/certificate/import',
         { id, certificate: box.value, inUse }, 'Install the certificate', closePopoutOf(pane));
-      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true, confirmText: 'Tap again to install',
+      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true,
         explain: 'HTTPS uses certificate ' + id + ', so the switch’s web page switches to the new certificate at once.' });
       else apply.addEventListener('click', run);
       pane.appendChild(actions);
@@ -28232,9 +28566,9 @@
       const extra = rsa ? ' The app’s own terminal is updated for you.' : '';
       const acts = !s.target || (rsa && off) || !(rsa || k.type === 'DSA') ? [] : [
         actBtnConfirm('Generate', run('new', 'Generate a new SSH ' + k.type + ' host key'), 'danger', 'Give the switch’s SSH server a new ' + k.type + ' host key',
-          { label: 'Generate a new ' + k.type + ' key', confirmText: 'Tap again to replace the key', explain: 'The switch makes a new ' + k.type + ' key, which takes a few seconds.' + warn + extra }),
+          { label: 'Generate a new ' + k.type + ' key', explain: 'The switch makes a new ' + k.type + ' key, which takes a few seconds.' + warn + extra }),
         own ? null : actBtnConfirm('Delete', run('default', 'Delete the SSH ' + k.type + ' host key made on request'), 'danger', 'Delete the key made on request',
-          { label: 'Delete the ' + k.type + ' key', confirmText: 'Tap again to delete the key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn + extra })
+          { label: 'Delete the ' + k.type + ' key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn + extra })
       ];
       return {
         key: 'hostkey:' + k.type,
@@ -28473,7 +28807,7 @@
           const steps = SSH_KINDS.filter(([k]) => (algs[k] || []).some((n) => old.includes(n)))
             .map(([k]) => ['/api/access/ssh-algorithms', { kind: k, list: algs[k].filter((n) => !old.includes(n)) }]);
           panelWriteAll('access', e.currentTarget, s, steps, 'Turn off old SSH algorithms');
-        }, { label: 'Turn off old algorithms', confirmText: 'Tap again to turn them off',
+        }, { label: 'Turn off old algorithms',
           explain: 'SSH clients too old for SHA-2 (some from before 2016) will no longer connect. The app’s own terminal keeps working.' });
       }
       sub('SSH Server Algorithm', srv.on === false ? 'SSH is off.' : srv.port && srv.port !== 22 ? 'On port ' + srv.port + '.' : '', tighten ? [tighten] : null);
@@ -29543,7 +29877,7 @@
             actBtn('Edit', () => openTabbedPopout(s, FHS_TYPE_WORDS[a.feature] + ' policy ' + a.name,
               [{ label: 'Policy Attachment', fill: (pane) => fhsAttachVlanForm(s, d, a, pane) }], []), null, 'Change the VLANs'),
             actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/policy/vlans', { feature: a.feature, name: a.name, vlans: '' }, 'Delete'),
-              'danger', 'Detach this policy from every VLAN', { confirmText: 'Tap again to detach' })]),
+              'danger', 'Detach this policy from every VLAN')]),
           sig: 'av:' + vlanRangeText(a.vlans) }]
       })), { filter: [{ label: 'Policy Type', kind: 'select' }] });
       return;
@@ -29556,7 +29890,7 @@
           actBtn('Edit', () => openTabbedPopout(s, FHS_TYPE_WORDS[a.feature] + ' policy ' + a.policy + ' on ' + portNameOf(s, a.ifIndex),
             [{ label: 'Policy Attachment', fill: (pane) => fhsAttachPortForm(s, d, a, pane) }], []), null, 'Change the VLANs'),
           actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/port-policy/remove', { feature: a.feature, ifIndex: a.ifIndex, name: a.policy }, 'Delete'),
-            'danger', 'Detach this policy from the port', { confirmText: 'Tap again to detach' })]),
+            'danger', 'Detach this policy from the port')]),
         sig: 'ap:' + (a.allVlans ? 'all' : vlanRangeText(a.vlans)) }]
     })), { filter: [{ label: 'Policy Type', kind: 'select' }] });
   }
@@ -30077,7 +30411,7 @@
       if (def.kind === 'syn') cells.push({ v: dosPortWords(r.port) });
       if (def.kind === 'rate') cells.push({ v: String(r.rate) });
       cells.push({ cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dos-filter/remove', id, 'Delete'), 'danger',
-        'Delete this filter', { confirmText: 'Tap again to delete' })]), sig: 'rm' });
+        'Delete this filter')]), sig: 'rm' });
       return { key: [r.ifIndex, r.ip, r.mask, r.port || 0].join(':'), cells };
     }));
   }
@@ -30700,7 +31034,7 @@
     const ports = g.ports || [];
     mountSettings(body, s, p, 'gvrp:global', [
       settingRow('on', 'GVRP Global Status', toggleCell(g.on, (btn) => panelWrite('vlanextras', btn, s, '/api/vlan-extras/gvrp', { on: !g.on }, g.on ? 'On' : 'Off'),
-          { label: 'GVRP Global Status', danger: true, confirmText: 'Tap again to turn GVRP off', explain: 'VLANs learned over GVRP are dropped.' }))
+          { label: 'GVRP Global Status', danger: true, explain: 'VLANs learned over GVRP are dropped.' }))
     ]);
     // Hidden until on (A5): the per-port settings do nothing while GVRP is off.
     const on = g.on === true;
@@ -30767,7 +31101,7 @@
         : [{ v: vgFrameWords(g.frame) }, { v: '0x' + g.value, mono: true }];
       cells.push({ v: String(g.group) });
       cells.push({ cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('vlanextras', e.currentTarget, s, '/api/vlan-extras/group/remove', id, 'Delete'), 'danger',
-        'Delete this group row', { confirmText: 'Tap again to delete' })]), sig: 'rm' });
+        'Delete this group row')]), sig: 'rm' });
       return { key: Object.values(id).join(':'), cells };
     }));
   }
@@ -30794,7 +31128,7 @@
             actBtn('Edit', () => openTabbedPopout(s, 'Change the VLAN of group ' + m.group + ' on ' + portNameOf(s, m.ifIndex),
               [{ label: def.page, fill: (pane, close) => buildVlanGroupMapForm(s, def, ids, m, pane, close) }], []), null, 'Change the VLAN of this mapping'),
             actBtnConfirm('Delete', (e) => panelWrite('vlanextras', e.currentTarget, s, '/api/vlan-extras/map/remove', id, 'Delete'), 'danger',
-              'Delete this mapping', { confirmText: 'Tap again to delete' })]), sig: 'acts' }]
+              'Delete this mapping')]), sig: 'acts' }]
       };
     }));
   }
@@ -31128,7 +31462,7 @@
         { id: 'adminCost', label: 'Path Cost (0 = the switch’s own)', min: 0, max: 200000000, dflt: 0 }],
       (want) => rows.map((r) => ({ r, priority: Number(want.priority == null ? (r.priority == null ? 128 : r.priority) : want.priority), adminCost: want.adminCost == null ? r.adminCost || 0 : want.adminCost }))
         .filter((n) => n.priority !== (n.r.priority == null ? 128 : n.r.priority) || n.adminCost !== (n.r.adminCost || 0))
-        .map((n) => ['/api/stp/mstp/port', { instance: x.id, port: n.r.port, priority: n.priority, adminCost: n.adminCost }]));
+        .map((n) => ['/api/stp/mstp/port', { instance: x.id, port: n.r.port, priority: n.priority, adminCost: n.adminCost }, portNameOf(s, n.r.ifIndex)]));
     } });
   }
 
@@ -31380,7 +31714,7 @@
           actBtn('Edit', () => openTabbedPopout(s, 'Change private VLAN ' + v.primary,
             [{ label: 'Private VLAN', fill: (pane, close) => buildPrivateVlanForm(s, d, v, pane, close) }], []), null, 'Change this private VLAN'),
           actBtnConfirm('Delete', (e) => panelWrite('vlanmore', e.currentTarget, s, '/api/vlan-more/private/remove', { primary: v.primary }, 'Delete'), 'danger',
-            'Delete this private VLAN (the VLANs stay)', { confirmText: 'Tap again to delete' })]), sig: 'acts:' + v.isolated + ':' + v.shared.join(',') }]
+            'Delete this private VLAN (the VLANs stay)')]), sig: 'acts:' + v.isolated + ':' + v.shared.join(',') }]
     })));
   }
 
@@ -31438,7 +31772,7 @@
       cells: [{ v: String(g.vlan), title: have.has(g.vlan) ? '' : 'Inactive: there is no VLAN ' + g.vlan + ' on the switch' },
         { v: g.start, mono: true }, { v: g.end, mono: true }, { v: String(g.size) },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('vlanmore', e.currentTarget, s, '/api/vlan-more/tv-group/remove', { vlan: g.vlan, start: g.start }, 'Delete'), 'danger',
-          'Delete this group range', { confirmText: 'Tap again to delete' })]), sig: 'rm' }]
+          'Delete this group range')]), sig: 'rm' }]
     })));
   }
 
@@ -31535,7 +31869,7 @@
       key: String(r.cpe),
       cells: [{ v: String(r.cpe) }, { v: String(r.vlan) },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('vlanmore', e.currentTarget, s, '/api/vlan-more/cpe/remove', { cpe: r.cpe }, 'Delete'), 'danger',
-          'Delete this mapping', { confirmText: 'Tap again to delete' })]), sig: 'rm:' + r.vlan }]
+          'Delete this mapping')]), sig: 'rm:' + r.vlan }]
     })));
   }
 
@@ -33253,7 +33587,7 @@
     if (sv.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch says it cannot be a DHCP server.')); return; }
     mountSettings(body, s, p, 'dhcpsrv:props', [
       settingRow('on', 'DHCP Server Status', toggleCell(sv.enabled, (btn) => panelWrite(DHCPS, btn, s, '/api/dhcp-server/enable', { enabled: !sv.enabled }, (sv.enabled ? 'Turn off' : 'Turn on') + ' the DHCP server'),
-          { danger: true, label: 'DHCP Server Status', confirmText: 'Tap again to turn off', explain: 'Devices stop getting addresses from this switch when their lease runs out.' }))
+          { danger: true, label: 'DHCP Server Status', explain: 'Devices stop getting addresses from this switch when their lease runs out.' }))
     ]);
   }
 
@@ -33362,7 +33696,7 @@
         { cellNode: actGroup([
           actBtn('Edit', () => openTabbedPopout(s, 'Network pool ' + r.name, [poolTab(s, r)], []), null, 'Change this pool'),
           actBtnConfirm('Delete', (e) => panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/pool/delete', { name: r.name }, 'Delete network pool ' + r.name), 'danger', 'Delete this pool',
-            { confirmText: 'Tap again to delete', explain: 'Devices with an address from it keep it until the lease runs out, then get none from this switch.' })]), sig: 'pool:' + JSON.stringify(r) }]
+            { explain: 'Devices with an address from it keep it until the lease runs out, then get none from this switch.' })]), sig: 'pool:' + JSON.stringify(r) }]
     })));
     if (!s._ktReconcile) { p._poolNone = el('div', 'card-sub', 'No network pool yet.'); body.appendChild(p._poolNone); }
     if (p._poolNone) p._poolNone.hidden = list.length > 0;
@@ -34370,7 +34704,7 @@
       rows.push(settingRow('src', 'Source IPv4 address', { cellNode: actGroup([el('span', 'set-value', src), actBtn('Edit', () => v6cTunnelForm(s, d, t), null, 'Change the tunnel')]), sig: 'src:' + src }));
       rows.push(settingRow('name', 'ISATAP router name', { v: t.routerName || 'ISATAP', sig: 'n:' + t.routerName }));
       rows.push(settingRow('del', 'Delete tunnel', { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'tunnel/delete', {}, 'Delete the ISATAP tunnel'), 'danger',
-          'Delete the ISATAP tunnel', { confirmText: 'Tap again to delete' })]), sig: 'del' }));
+          'Delete the ISATAP tunnel')]), sig: 'del' }));
     }
     mountSettings(body, s, p, 'v6tunnel:rows', rows);
     if (!s._ktReconcile) body.appendChild(subHead('Parameters', '').node);
@@ -34527,7 +34861,7 @@
         { v: (V6C_STATUS.find((o) => o.value === x.status) || { label: x.status || '' }).label },
         { cellNode: actGroup([actBtn('Edit', () => v6cPrefixForm(s, d, x), null, 'Change this prefix'),
           x.isDefault ? null : actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix/delete', { ifIndex: x.ifIndex, prefix: x.prefix, length: x.length },
-            'Delete the prefix'), 'danger', 'Delete this prefix', { confirmText: 'Tap again to delete' })]), sig: 'a:' + JSON.stringify(x) }]
+            'Delete the prefix'), 'danger', 'Delete this prefix')]), sig: 'a:' + JSON.stringify(x) }]
     })), { filter: [{ label: 'Interface', kind: 'select' }] });
   }
 
@@ -34577,7 +34911,7 @@
       key: r.key,
       cells: [{ v: r.ifIndex ? v6cName(s, r.ifIndex) : 'Auto' }, { v: r.address, mono: true }, { v: r.type === 'dynamic' ? 'Dynamic' : 'Static' }, { v: r.metric == null ? '' : String(r.metric) },
         { cellNode: r.type === 'dynamic' ? el('span') : actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'default-router/delete', { key: r.key },
-          'Delete the default router'), 'danger', 'Delete this default router', { confirmText: 'Tap again to delete' })]), sig: 'd:' + r.type }]
+          'Delete the default router'), 'danger', 'Delete this default router')]), sig: 'd:' + r.type }]
     })));
   }
 
@@ -34626,7 +34960,7 @@
       key: n.key,
       cells: [{ v: v6cName(s, n.ifIndex) }, { v: n.address, mono: true }, { v: n.mac || '', mono: true }, { v: word(n.type) }, { v: word(n.state) }, { v: v6cYes(n.router, 'Yes', 'No') },
         { cellNode: n.type === 'static' ? actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'neighbor/delete', { key: n.key }, 'Delete the neighbor'),
-          'danger', 'Delete this neighbor', { confirmText: 'Tap again to delete' })]) : el('span'), sig: 't:' + n.type }]
+          'danger', 'Delete this neighbor')]) : el('span'), sig: 't:' + n.type }]
     })), { filter: [{ label: 'Interface', kind: 'select' }] });
   }
 
@@ -34667,14 +35001,14 @@
       if (x.desc) {
         return { key: name + ':d', cells: [{ v: name }, { v: String(x.seq || '') }, { v: 'Description' }, { v: x.list.description }, { v: '' }, { v: '' }, { v: '' },
           { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix-list/description', { name, description: '' }, 'Delete the description'),
-            'danger', 'Delete this description', { confirmText: 'Tap again to delete' })]), sig: 'd' }] };
+            'danger', 'Delete this description')]), sig: 'd' }] };
       }
       const r = x.rule;
       return { key: name + ':' + r.seq, cells: [{ v: name }, { v: String(r.seq) }, { v: r.action === 'permit' ? 'Permit' : 'Deny' }, { v: r.prefix, mono: true }, { v: String(r.length) },
         { v: lim(r.ge) }, { v: lim(r.le) },
         { cellNode: actGroup([actBtn('Edit', () => v6cPrefixListForm(s, d, x.list, r), null, 'Change this rule'),
           actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix-list/delete', { name, seq: r.seq }, 'Delete the rule'),
-            'danger', 'Delete this rule', { confirmText: 'Tap again to delete' })]), sig: 'r:' + JSON.stringify(r) }] };
+            'danger', 'Delete this rule')]), sig: 'r:' + JSON.stringify(r) }] };
     }), { filter: [{ label: 'List Name', kind: 'select' }] });
   }
 
@@ -34738,7 +35072,7 @@
       key: x.name + ':' + x.a.ace,
       cells: [{ v: x.name }, { v: x.a.any ? 'Any' : x.a.prefix, mono: !x.a.any }, { v: x.a.any ? '' : String(x.a.length) }, { v: x.a.action === 'permit' ? 'Permit' : 'Deny' },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'access-list/delete', { name: x.name, ace: x.a.ace }, 'Delete the rule'),
-          'danger', 'Delete this rule', { confirmText: 'Tap again to delete' })]), sig: 'a:' + JSON.stringify(x.a) }]
+          'danger', 'Delete this rule')]), sig: 'a:' + JSON.stringify(x.a) }]
     })), { filter: [{ label: 'Access List Name', kind: 'select' }] });
   }
 
@@ -34820,7 +35154,7 @@
       key: r.key,
       cells: [{ v: r.address, mono: true }, { v: r.ifIndex ? v6cName(s, r.ifIndex) : '' },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'relay/global/delete', { key: r.key }, 'Delete the relay destination'),
-          'danger', 'Delete this destination', { confirmText: 'Tap again to delete' })]), sig: 'd' }]
+          'danger', 'Delete this destination')]), sig: 'd' }]
     })));
   }
 
@@ -34840,7 +35174,7 @@
       key: dst ? dst.key : String(x.ifIndex),
       cells: [{ v: v6cName(s, x.ifIndex) }, { v: dst ? dst.address : 'Global destinations only', mono: !!dst }, { v: dst && dst.ifIndex ? v6cName(s, dst.ifIndex) : '' },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'relay/interface/delete', dst ? { key: x.ifIndex + '.' + dst.key } : { ifIndex: x.ifIndex },
-          'Delete the relay setting'), 'danger', dst ? 'Delete this destination' : 'Stop relaying on this interface', { confirmText: 'Tap again to delete' })]), sig: 'd' }]
+          'Delete the relay setting'), 'danger', dst ? 'Delete this destination' : 'Stop relaying on this interface')]), sig: 'd' }]
     })), { filter: [{ label: 'Interface', kind: 'select' }] });
   }
 
@@ -35237,7 +35571,7 @@
           actBtn('Edit', () => openTabbedPopout(s, 'MAC group ' + g.mac + ' in VLAN ' + g.vlan,
             [{ label: 'MAC Group Address', fill: (pane) => mcMacForm(s, d, g, pane) }], []), null, 'Change this group’s ports'),
           actBtnConfirm('Delete', (e) => panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/mac/remove', { vlan: g.vlan, mac: g.mac }, 'Delete'),
-            'danger', 'Delete this MAC group address', { confirmText: 'Tap again to delete' })]),
+            'danger', 'Delete this MAC group address')]),
         sig: 'm:' + JSON.stringify([g.static, g.forbidden]) }]
     })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'MAC Group Address', kind: 'mac' }] });
   }
@@ -35296,7 +35630,7 @@
           actBtn('Edit', () => openTabbedPopout(s, 'IP group ' + g.group + ' in VLAN ' + g.vlan,
             [{ label: 'IP Multicast Group Address', fill: (pane) => mcIpForm(s, d, g, pane) }], []), null, 'Change this group’s ports'),
           actBtnConfirm('Delete', (e) => panelWrite('mcastgroups', e.currentTarget, s, '/api/mcast-groups/ip/remove',
-            { vlan: g.vlan, group: g.group, source: g.source }, 'Delete'), 'danger', 'Delete this IP multicast group address', { confirmText: 'Tap again to delete' })]),
+            { vlan: g.vlan, group: g.group, source: g.source }, 'Delete'), 'danger', 'Delete this IP multicast group address')]),
         sig: 'i:' + JSON.stringify([g.static, g.forbidden]) }]
     })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'IP Version', kind: 'select', of: (r) => (r.v6 ? 'Version 6' : 'Version 4'), options: ['Version 4', 'Version 6'] },
       { label: 'IP Multicast Group Address', kind: 'text' }, { label: 'Source IP Address', kind: 'text' }] });
@@ -35402,7 +35736,7 @@
     const on = d.bridgeFiltering;
     mountSettings(body, s, p, 'mcprops:global', [
       settingRow('bridge', 'Bridge Multicast Filtering Status', toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/bridge-filtering', { enabled: !on }, on ? 'Turn off bridge multicast filtering' : 'Turn on bridge multicast filtering'),
-          { label: 'Bridge Multicast Filtering Status', danger: true, confirmText: 'Tap again to turn filtering off', explain: 'Multicast floods every port of its VLAN again.' }))
+          { label: 'Bridge Multicast Filtering Status', danger: true, explain: 'Multicast floods every port of its VLAN again.' }))
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('Forwarding Method').node);
     mountInto(body, s, p, 'mcprops:vlans', ['VLAN ID', 'Forwarding Method for IPv6', 'Forwarding Method for IPv4', ''], (d.vlans || []).map((v) => ({
@@ -35662,7 +35996,7 @@
     mountSettings(body, s, p, fam + 'proxy:global', [
       settingRow('routing', what, on == null ? { v: 'Not reported' } : toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-routing', { family: fam, enabled: !on },
           (on ? 'Turn off ' : 'Turn on ') + pr.name + ' multicast routing'),
-        { label: what, danger: true, confirmText: 'Tap again to turn the proxy off', explain: 'Hosts behind the downstream interfaces stop getting their streams.' })),
+        { label: what, danger: true, explain: 'Hosts behind the downstream interfaces stop getting their streams.' })),
       settingRow('protection', 'Downstream Protection', fd.downstreamProtection == null ? { v: 'Not reported' } : toggleCell(fd.downstreamProtection, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-global',
           { family: fam, downstreamProtection: !fd.downstreamProtection }, 'Change downstream protection'), { label: 'Downstream Protection' }))
     ].concat(mcSsmRows(s, fam, fd)));
@@ -36245,7 +36579,7 @@
     mountSettings(body, s, p, 'spt:props', [
       settingRow('admin', 'Administrative Auto Smartport', d.admin == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Disable', value: 'disabled' }, { label: 'Enable', value: 'enabled' },
           { label: 'Enable by Auto Voice VLAN', value: 'controlled' }], d.admin, set((v) => ({ admin: v }), 'Set Auto Smartport'), 'Administrative Auto Smartport',
-          { confirm: { danger: true, confirmText: 'Tap again to set it', explain: 'Turning Auto Smartport on runs a macro on every port whose device it knows, the uplink to another switch included. That can change the uplink and cut this app off from the switch.' } }), sig: 'adm:' + d.admin }),
+          { confirm: { danger: true, explain: 'Turning Auto Smartport on runs a macro on every port whose device it knows, the uplink to another switch included. That can change the uplink and cut this app off from the switch.' } }), sig: 'adm:' + d.admin }),
       settingRow('oper', 'Operational Auto Smartport', { v: onWord(d.oper) }),
       settingRow('learning', 'Auto Smartport Device Detection Method', { cellNode: checksSet([{ label: 'CDP', value: 'cdp' }, { label: 'LLDP', value: 'lldp' }], learning,
           set((v) => ({ learning: { cdp: v.indexOf('cdp') >= 0, lldp: v.indexOf('lldp') >= 0 } }), 'Set the detection method'), 'Auto Smartport Device Detection Method'), sig: 'learn:' + learning.join(',') }),
@@ -36253,7 +36587,7 @@
       settingRow('lldp', 'Operational LLDP Status', { v: onWord(d.lldpOn) }),
       settingRow('detect', 'Auto Smartport Device Detection', { cellNode: checksSet(SPT_DETECT.map((t) => ({ label: sptWord(t), value: t })), detect,
           set((v) => { const o = {}; for (const t of SPT_DETECT) o[t] = v.indexOf(t) >= 0; return { detect: o }; }, 'Set the devices Auto Smartport detects'),
-          'Auto Smartport Device Detection', { confirm: { danger: true, confirmText: 'Tap again to set it', explain: 'While Auto Smartport is on, a device type turned on here gets its macro on every port where one is found, an uplink to another switch included.' } }), sig: 'det:' + detect.join(',') })
+          'Auto Smartport Device Detection', { confirm: { danger: true, explain: 'While Auto Smartport is on, a device type turned on here gets its macro on every port where one is found, an uplink to another switch included.' } }), sig: 'det:' + detect.join(',') })
     ]);
   }
 

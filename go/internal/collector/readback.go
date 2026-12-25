@@ -26,6 +26,17 @@ type readBack struct {
 	timer *time.Timer
 }
 
+// onlyCopyRow says whether every OID is in rlCopyTable, the row a file copy
+// is asked for with.
+func onlyCopyRow(oids []string) bool {
+	for _, o := range oids {
+		if !strings.HasPrefix(o, "1.3.6.1.4.1.9.6.1.101.87.2.1.") {
+			return false
+		}
+	}
+	return true
+}
+
 // AfterWrite is told of each successful write from the app (snmp-core's
 // write listener): the OIDs it set.
 func (c *Collector) AfterWrite(host string, oids []string) {
@@ -34,6 +45,9 @@ func (c *Collector) AfterWrite(host string, oids []string) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if _, pulling := c.pulls[host]; pulling && onlyCopyRow(oids) {
+		return // the pull's own request for a copy: it changes no setting
+	}
 	c.flagSettingsLocked(host)
 	c.forgetTargetedLocked(host)
 	if !c.running || c.d.ReadBack == nil || len(oids) == 0 {

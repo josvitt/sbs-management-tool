@@ -1,6 +1,8 @@
 package collector
 
 import (
+	"sync/atomic"
+
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
 	"github.com/josvitt/sbs-management-tool/go/internal/reads"
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
@@ -85,7 +87,7 @@ func CollectModules(db *mib.DB, target map[string]any, keys []string) (out map[s
 // CollectModulesUntil is CollectModules as the collector runs it: in the
 // background (a page's read or a write on the switch goes first), and
 // ending when stop closes, the modules not yet read left out and err
-// snmpx.ErrStopped.
+// snmpx.ErrStopped, or when the switch stops answering, err snmpx.ErrSilent.
 func CollectModulesUntil(db *mib.DB, target map[string]any, keys []string, stop <-chan struct{}) (out map[string]any, cols map[string][]string, err error) {
 	return collectModules(db, target, keys, stop, true)
 }
@@ -109,6 +111,9 @@ func collectModules(db *mib.DB, target map[string]any, keys []string, stop <-cha
 	defer s.Close()
 	s.Stop = stop
 	s.Background = background
+	if background {
+		s.Silent = new(atomic.Int32)
+	}
 	r := reads.New(s, db)
 	var seen map[string]bool
 	s.Seen = func(oid string) {
@@ -125,6 +130,9 @@ func collectModules(db *mib.DB, target map[string]any, keys []string, stop <-cha
 		}
 		seen = map[string]bool{}
 		v, err := readerOf(k)(r, target)
+		if s.GoneSilent() {
+			return out, cols, snmpx.ErrSilent
+		}
 		if s.Stopped() {
 			// Cut off part-way: what it read is not the module.
 			return out, cols, snmpx.ErrStopped

@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 var (
@@ -112,6 +113,11 @@ func times(n float64) string {
 	return numStr(n) + " times"
 }
 
+// minutes is a time in whole minutes, rounded up: "1 minute", "5 minutes".
+func minutes(d time.Duration) string {
+	return countOf(int(math.Max(1, math.Ceil(d.Minutes()))), "minute", "minutes")
+}
+
 // poePortName is a PoE port row's port name (gi1/0/5), or its index when the
 // row was not given one.
 func poePortName(row Row) string {
@@ -203,6 +209,8 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 	}
 	type fault struct{ port, status string }
 	var faults []fault
+	// Power refused lately (PoeDeniedRecent), not since the switch started.
+	refused, _ := h["poeDeniedRecent"].(map[string]Rise)
 	for _, port := range rowsOf(h, "poePorts") {
 		status := dispOr(port, "pethPsePortDetectionStatus")
 		var portIf string
@@ -215,8 +223,9 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 		if reFault.MatchString(status) && !linkUp[portIf] {
 			faults = append(faults, fault{poePortName(port), status})
 		}
-		if denied := num(port, "pethPsePortPowerDeniedCounter"); finite(denied) && denied > 0 {
-			add("warning", "PoE", "Port "+poePortName(port)+": the switch refused power "+times(denied)+
+		if r, ok := refused[indexOf(port)]; ok {
+			add("warning", "PoE", "Port "+poePortName(port)+": the switch refused power "+times(r.N)+
+				" in the last "+minutes(r.Span)+
 				", because the device asked for more than the port or the power budget allows.")
 		}
 	}
@@ -256,11 +265,8 @@ func buildAlerts(h map[string]any, previousErrors map[string]float64) []Alert {
 	// Churn, not one change: the count of changes over the last few reads
 	// (StpRecent). Without an earlier read to compare, nothing is said yet.
 	if recent, ok := h["stpRecentChanges"].(float64); ok && recent >= stpChurn {
-		mins := 1.0
-		if ms, ok := h["stpRecentMs"].(float64); ok {
-			mins = math.Max(1, math.Ceil(ms/60000))
-		}
-		add("warning", "Spanning tree", "The spanning tree changed "+numStr(recent)+" times in the last "+countOf(int(mins), "minute", "minutes")+". "+
+		ms, _ := h["stpRecentMs"].(float64)
+		add("warning", "Spanning tree", "The spanning tree changed "+numStr(recent)+" times in the last "+minutes(time.Duration(ms)*time.Millisecond)+". "+
 			"A link may be going up and down, or a device keeps joining and leaving.")
 	}
 	var broken []string

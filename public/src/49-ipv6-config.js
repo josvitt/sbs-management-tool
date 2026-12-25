@@ -112,7 +112,7 @@
       rows.push(settingRow('src', 'Source IPv4 address', { cellNode: actGroup([el('span', 'set-value', src), actBtn('Edit', () => v6cTunnelForm(s, d, t), null, 'Change the tunnel')]), sig: 'src:' + src }));
       rows.push(settingRow('name', 'ISATAP router name', { v: t.routerName || 'ISATAP', sig: 'n:' + t.routerName }));
       rows.push(settingRow('del', 'Delete tunnel', { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'tunnel/delete', {}, 'Delete the ISATAP tunnel'), 'danger',
-          'Delete the ISATAP tunnel', { confirmText: 'Tap again to delete' })]), sig: 'del' }));
+          'Delete the ISATAP tunnel')]), sig: 'del' }));
     }
     mountSettings(body, s, p, 'v6tunnel:rows', rows);
     if (!s._ktReconcile) body.appendChild(subHead('Parameters', '').node);
@@ -269,7 +269,7 @@
         { v: (V6C_STATUS.find((o) => o.value === x.status) || { label: x.status || '' }).label },
         { cellNode: actGroup([actBtn('Edit', () => v6cPrefixForm(s, d, x), null, 'Change this prefix'),
           x.isDefault ? null : actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix/delete', { ifIndex: x.ifIndex, prefix: x.prefix, length: x.length },
-            'Delete the prefix'), 'danger', 'Delete this prefix', { confirmText: 'Tap again to delete' })]), sig: 'a:' + JSON.stringify(x) }]
+            'Delete the prefix'), 'danger', 'Delete this prefix')]), sig: 'a:' + JSON.stringify(x) }]
     })), { filter: [{ label: 'Interface', kind: 'select' }] });
   }
 
@@ -319,7 +319,7 @@
       key: r.key,
       cells: [{ v: r.ifIndex ? v6cName(s, r.ifIndex) : 'Auto' }, { v: r.address, mono: true }, { v: r.type === 'dynamic' ? 'Dynamic' : 'Static' }, { v: r.metric == null ? '' : String(r.metric) },
         { cellNode: r.type === 'dynamic' ? el('span') : actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'default-router/delete', { key: r.key },
-          'Delete the default router'), 'danger', 'Delete this default router', { confirmText: 'Tap again to delete' })]), sig: 'd:' + r.type }]
+          'Delete the default router'), 'danger', 'Delete this default router')]), sig: 'd:' + r.type }]
     })));
   }
 
@@ -368,7 +368,7 @@
       key: n.key,
       cells: [{ v: v6cName(s, n.ifIndex) }, { v: n.address, mono: true }, { v: n.mac || '', mono: true }, { v: word(n.type) }, { v: word(n.state) }, { v: v6cYes(n.router, 'Yes', 'No') },
         { cellNode: n.type === 'static' ? actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'neighbor/delete', { key: n.key }, 'Delete the neighbor'),
-          'danger', 'Delete this neighbor', { confirmText: 'Tap again to delete' })]) : el('span'), sig: 't:' + n.type }]
+          'danger', 'Delete this neighbor')]) : el('span'), sig: 't:' + n.type }]
     })), { filter: [{ label: 'Interface', kind: 'select' }] });
   }
 
@@ -409,14 +409,14 @@
       if (x.desc) {
         return { key: name + ':d', cells: [{ v: name }, { v: String(x.seq || '') }, { v: 'Description' }, { v: x.list.description }, { v: '' }, { v: '' }, { v: '' },
           { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix-list/description', { name, description: '' }, 'Delete the description'),
-            'danger', 'Delete this description', { confirmText: 'Tap again to delete' })]), sig: 'd' }] };
+            'danger', 'Delete this description')]), sig: 'd' }] };
       }
       const r = x.rule;
       return { key: name + ':' + r.seq, cells: [{ v: name }, { v: String(r.seq) }, { v: r.action === 'permit' ? 'Permit' : 'Deny' }, { v: r.prefix, mono: true }, { v: String(r.length) },
         { v: lim(r.ge) }, { v: lim(r.le) },
         { cellNode: actGroup([actBtn('Edit', () => v6cPrefixListForm(s, d, x.list, r), null, 'Change this rule'),
           actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'prefix-list/delete', { name, seq: r.seq }, 'Delete the rule'),
-            'danger', 'Delete this rule', { confirmText: 'Tap again to delete' })]), sig: 'r:' + JSON.stringify(r) }] };
+            'danger', 'Delete this rule')]), sig: 'r:' + JSON.stringify(r) }] };
     }), { filter: [{ label: 'List Name', kind: 'select' }] });
   }
 
@@ -480,7 +480,7 @@
       key: x.name + ':' + x.a.ace,
       cells: [{ v: x.name }, { v: x.a.any ? 'Any' : x.a.prefix, mono: !x.a.any }, { v: x.a.any ? '' : String(x.a.length) }, { v: x.a.action === 'permit' ? 'Permit' : 'Deny' },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'access-list/delete', { name: x.name, ace: x.a.ace }, 'Delete the rule'),
-          'danger', 'Delete this rule', { confirmText: 'Tap again to delete' })]), sig: 'a:' + JSON.stringify(x.a) }]
+          'danger', 'Delete this rule')]), sig: 'a:' + JSON.stringify(x.a) }]
     })), { filter: [{ label: 'Access List Name', kind: 'select' }] });
   }
 
@@ -562,7 +562,7 @@
       key: r.key,
       cells: [{ v: r.address, mono: true }, { v: r.ifIndex ? v6cName(s, r.ifIndex) : '' },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'relay/global/delete', { key: r.key }, 'Delete the relay destination'),
-          'danger', 'Delete this destination', { confirmText: 'Tap again to delete' })]), sig: 'd' }]
+          'danger', 'Delete this destination')]), sig: 'd' }]
     })));
   }
 
@@ -582,7 +582,7 @@
       key: dst ? dst.key : String(x.ifIndex),
       cells: [{ v: v6cName(s, x.ifIndex) }, { v: dst ? dst.address : 'Global destinations only', mono: !!dst }, { v: dst && dst.ifIndex ? v6cName(s, dst.ifIndex) : '' },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => v6cWrite(e.currentTarget, s, 'relay/interface/delete', dst ? { key: x.ifIndex + '.' + dst.key } : { ifIndex: x.ifIndex },
-          'Delete the relay setting'), 'danger', dst ? 'Delete this destination' : 'Stop relaying on this interface', { confirmText: 'Tap again to delete' })]), sig: 'd' }]
+          'Delete the relay setting'), 'danger', dst ? 'Delete this destination' : 'Stop relaying on this interface')]), sig: 'd' }]
     })), { filter: [{ label: 'Interface', kind: 'select' }] });
   }
 

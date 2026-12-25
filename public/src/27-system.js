@@ -303,7 +303,7 @@
       panelWrite('system', btn, s, '/api/system/sntp/key/add',
         { id: Number(id.value), key: key.input.value, algorithm: alg.value, trusted: trusted.on() }, 'Add key');
       // A key typed without SNMPv3 privacy takes a second tap (B8).
-    }, { warn: cleartextWarning(s, 'the key'), confirm: { when: () => !sessionHasPrivacy(s), confirmText: 'Tap again to send it as plain text' } });
+    }, { warn: cleartextWarning(s, 'the key'), confirm: { when: () => !sessionHasPrivacy(s) } });
   }
 
   // An algorithm's name as the add row shows it.

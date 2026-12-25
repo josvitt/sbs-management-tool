@@ -49,17 +49,18 @@
     const chosen = () => trs().filter((tr) => picked.has(tr._ktKey));
     const nameOf = (tr) => { const td = Array.from(tr.children).find((x) => !x.classList.contains('tbl-pick') && x.textContent.trim()); return td ? td.textContent.trim() : 'this row'; };
 
-    // What a waiting "Tap again" says, for one row: "delete VLAN 998", or "delete
-    // the gi1/0/3 row" in a table of interfaces, where the port itself stays.
-    function deleteText(tr) {
+    // A row as a sentence names it: "VLAN 998", "gi1/0/3". Empty when nothing
+    // short names it.
+    function rowName(tr) {
       const name = nameOf(tr);
-      if (name.length > 28 || name === 'this row') return tapAgainText('Delete');
+      if (name.length > 28 || name === 'this row') return '';
       const td = Array.from(tr.children).find((x) => x.textContent.trim() === name);
       const head = ((kt.htr.children[Array.from(tr.children).indexOf(td)] || {}).textContent || '').trim();
-      if (IFACE_COL.test(head)) return tapAgainText('Delete') + ' the ' + name + ' row';
-      const kind = /^\d+$/.test(name) ? head.replace(/\s+(ID|Number)$/, '') + ' ' : '';
-      return tapAgainText('Delete') + ' ' + kind + name;
+      if (IFACE_COL.test(head)) return name;
+      return (/^\d+$/.test(name) ? head.replace(/\s+(ID|Number)$/, '') + ' ' : '') + name;
     }
+    // A row in a list of several, where every one needs some name.
+    const listName = (tr) => { const n = nameOf(tr); return rowName(tr) || (n.length > 28 ? n.slice(0, 27).trim() + '\u2026' : 'a row'); };
     // Other rows chosen: a button waiting for its second tap goes back to rest,
     // since the tap would now act on them.
     const disarm = () => { for (const b of btns.values()) if (b._disarm) b._disarm(); };
@@ -144,13 +145,12 @@
           return;
         }
         b._busy = true;
-        await runChosen(list.map((x) => x.act), b);
+        await runChosen(list.map((x) => ({ act: x.act, name: listName(x.tr) })), b);
         b._busy = false;
         sync();
       }, {
         label: word, when: () => { const x = first(); return !!(x && x.act._sure && !x.act._sure.oneTap); },
         get danger() { const x = first(); return !!(x && x.act._sure && x.act._sure.danger); },
-        confirmText: () => { const l = acts(); const o = l[0].act._sure; const t = textOf(o.confirmText); return l.length > 1 ? 'Tap again to ' + word.toLowerCase() + ' ' + l.length + ' rows' : (t || (word === 'Delete' ? deleteText(l[0].tr) : tapAgainText(word))); },
         explain: () => { const l = acts(); return l.length === 1 ? textOf(l[0].act._sure.explain) : Array.from(new Set(l.map((x) => textOf(x.act._sure.explain)).filter(Boolean))).join(' '); }
       });
       return b;
@@ -191,28 +191,23 @@
     return api;
   }
 
-  /** Run the confirmed acts of several rows one after the other; a failure stops the rest. */
+  /**
+   * Run the confirmed acts of several rows, [{ act, name }], one after the
+   * other; a failure stops the rest, which stay ticked (runInTurn).
+   */
   async function runChosen(acts, btn) {
-    const jobs = acts.map((a) => a._sure.run);
+    const word = btn.dataset.restLabel;
+    const jobs = acts.map(({ act, name }) => {
+      const run = act._sure.run;
+      return { name, run: () => {
+        const proxy = el('button', '', word);
+        return run({ currentTarget: proxy, target: proxy, stopPropagation() {}, preventDefault() {} });
+      } };
+    });
     buttonSpin(btn);
-    applyBatch = new Map();
-    let ok = true;
-    try {
-      for (const run of jobs) {
-        lastAction = null;
-        const proxy = el('button', '', btn.dataset.restLabel);
-        const made = run({ currentTarget: proxy, target: proxy, stopPropagation() {}, preventDefault() {} });
-        if (made && typeof made.then === 'function') await made.catch(() => null);
-        ok = lastAction ? await lastAction : true;
-        if (!ok) break;
-      }
-    } finally {
-      const reads = Array.from(applyBatch.values());
-      applyBatch = null;
-      await Promise.all(reads.map((f) => Promise.resolve(f()).catch(() => null)));
-    }
+    const ok = await runInTurn(jobs, { past: word === 'Delete' ? 'Deleted' : (word === 'Unlock' ? 'Unlocked' : 'Done:'), silentOk: true, batch: true });
     if (ok) flashButtonOk(btn);
-    else { btn.disabled = false; clear(btn); btn.appendChild(document.createTextNode(btn.dataset.restLabel)); }
+    else { btn.disabled = false; clear(btn); btn.appendChild(document.createTextNode(word)); }
     return ok;
   }
 

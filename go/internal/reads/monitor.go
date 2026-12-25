@@ -46,6 +46,11 @@ func ifIndexOfSource(v any) any {
 	return n
 }
 
+// sfPort begins the index of a port's sampler and poller: its data source,
+// ifIndex.<port>, with its length first. The instance after it is 1: the
+// switch has one of each a port.
+const sfPort = "11.1.3.6.1.2.1.2.2.1.1."
+
 func samplerIndex(a []int) M {
 	var source string
 	if len(a) > 2 && a[0] == len(a)-2 {
@@ -137,13 +142,13 @@ func (r *R) readSflow() M {
 			"maxDatagram": Num(w.Cols[4]), "address": monInetText(w.Cols[5], addr[w.Key]), "port": Num(w.Cols[7]), "version": Num(w.Cols[8])})
 	}
 	samplers := L{}
-	for _, w := range noErr(r.WalkColumns(sfFS, []int{3, 4, 5})) {
+	for _, w := range noErr(r.perPort(sfFS, []int{3, 4, 5}, sfPort, ".1")) {
 		m := samplerIndex(w.Index)
 		m["key"], m["receiver"], m["rate"], m["headerSize"] = w.Key, Num(w.Cols[3]), Num(w.Cols[4]), Num(w.Cols[5])
 		samplers = append(samplers, m)
 	}
 	pollers := L{}
-	for _, w := range noErr(r.WalkColumns(sfCP, []int{3, 4})) {
+	for _, w := range noErr(r.perPort(sfCP, []int{3, 4}, sfPort, ".1")) {
 		m := samplerIndex(w.Index)
 		m["key"], m["receiver"], m["intervalSec"] = w.Key, Num(w.Cols[3]), Num(w.Cols[4])
 		pollers = append(pollers, m)

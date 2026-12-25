@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -20,35 +21,71 @@ const (
 // SampleKeys are the numbers a sample may carry, in order.
 var SampleKeys = []string{"cpu", "poeW", "cpuPps", "temp", "fan"}
 
-// Sample is one point: its time (ms) and the numbers read then.
+// Sample is one point: its time (ms) and the numbers read then:
+// V in SampleKeys order, Has a bit for each it has.
 type Sample struct {
-	T    float64
-	Vals map[string]float64
+	T   float64
+	V   [5]float64
+	Has uint8
 }
 
-// MarshalJSON writes { t, cpu, poeW, cpuPps, temp, fan } with only the
-// numbers it has.
-func (s Sample) MarshalJSON() ([]byte, error) {
-	o := Obj{{K: "t", V: s.T}}
-	for _, k := range SampleKeys {
-		if v, ok := s.Vals[k]; ok {
-			o = append(o, Field{K: k, V: v})
+// appendNum writes a number as JSON; whole ones the quick way.
+func appendNum(b []byte, f float64) []byte {
+	if f == math.Trunc(f) && math.Abs(f) < 1e15 {
+		return strconv.AppendInt(b, int64(f), 10)
+	}
+	x, _ := json.Marshal(f)
+	return append(b, x...)
+}
+
+// append writes { t, cpu, poeW, cpuPps, temp, fan } with only the numbers
+// it has.
+func (s Sample) append(b []byte) []byte {
+	b = append(b, `{"t":`...)
+	b = appendNum(b, s.T)
+	for i, k := range SampleKeys {
+		if s.Has&(1<<i) != 0 {
+			b = append(b, ',', '"')
+			b = append(b, k...)
+			b = append(b, '"', ':')
+			b = appendNum(b, s.V[i])
 		}
 	}
-	return o.MarshalJSON()
+	return append(b, '}')
+}
+
+// MarshalJSON writes the sample as history.json holds it.
+func (s Sample) MarshalJSON() ([]byte, error) { return s.append(nil), nil }
+
+// Samples marshals as one array.
+type Samples []Sample
+
+// MarshalJSON writes the array in one go: a month is over 40,000 samples.
+func (l Samples) MarshalJSON() ([]byte, error) {
+	b := make([]byte, 0, len(l)*76+2)
+	b = append(b, '[')
+	for i, s := range l {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = s.append(b)
+	}
+	return append(b, ']'), nil
 }
 
 // UnmarshalJSON reads a sample as history.json holds it.
 func (s *Sample) UnmarshalJSON(b []byte) error {
-	var m map[string]any
+	var m struct {
+		T                            float64
+		Cpu, PoeW, CpuPps, Temp, Fan *float64
+	}
 	if err := json.Unmarshal(b, &m); err != nil {
 		return err
 	}
-	s.T, _ = m["t"].(float64)
-	s.Vals = map[string]float64{}
-	for _, k := range SampleKeys {
-		if v, ok := m[k].(float64); ok {
-			s.Vals[k] = v
+	*s = Sample{T: m.T}
+	for i, p := range []*float64{m.Cpu, m.PoeW, m.CpuPps, m.Temp, m.Fan} {
+		if p != nil {
+			s.V[i], s.Has = *p, s.Has|1<<i
 		}
 	}
 	return nil
@@ -56,13 +93,16 @@ func (s *Sample) UnmarshalJSON(b []byte) error {
 
 // History is the metric history: per switch, samples kept at
 // full resolution for a week, one per five minutes to a month, one an hour
-// beyond. Written to history.json, batched.
+// beyond. New samples are appended to a backlog, batched; history.json is
+// written whole once an hour and on shutdown.
 type History struct {
 	file   string
 	mu     sync.Mutex
 	order  []string
 	series map[string][]Sample
 	dirty  bool
+	log    backlog
+	write  sync.Mutex // one write at a time
 	timer  *time.Timer
 	// Now is the clock (tests set it).
 	Now func() time.Time
@@ -70,8 +110,10 @@ type History struct {
 
 // NewHistory loads appDir/history.json.
 func NewHistory(appDir string) *History {
-	h := &History{file: filepath.Join(appDir, "history.json"), series: map[string][]Sample{}, Now: time.Now}
+	h := &History{file: filepath.Join(appDir, "history.json"), series: map[string][]Sample{}, Now: time.Now,
+		log: newBacklog(appDir, "metrics.log")}
 	h.load()
+	h.log.replay(h.Now(), h.replayed)
 	return h
 }
 
@@ -118,26 +160,60 @@ func (h *History) load() {
 	log.Printf("[history] Loaded metric history: %d switches, %d samples", len(h.series), total)
 }
 
-func (h *History) writeNow() {
-	h.mu.Lock()
-	if !h.dirty {
-		h.mu.Unlock()
+// replayed takes a backlog line, [host, sample], unless history.json has it.
+func (h *History) replayed(v []json.RawMessage) {
+	var host string
+	var s Sample
+	if len(v) != 2 || json.Unmarshal(v[0], &host) != nil || json.Unmarshal(v[1], &s) != nil {
 		return
 	}
-	h.dirty = false
-	series := Obj{}
-	for _, host := range h.order {
-		series = append(series, Field{K: host, V: append([]Sample{}, h.series[host]...)})
+	l, ok := h.series[host]
+	if len(l) > 0 && l[len(l)-1].T >= s.T {
+		return
 	}
-	out := Obj{{K: "savedAt", V: ISO(h.Now())}, {K: "series", V: series}}
+	if !ok {
+		h.order = append(h.order, host)
+	}
+	h.series[host] = append(l, s)
+}
+
+// writeNow appends the new samples to the backlog, and writes history.json
+// when whole says so or its hour is up.
+func (h *History) writeNow(whole bool) {
+	h.write.Lock()
+	defer h.write.Unlock()
+	h.mu.Lock()
+	lines := h.log.lines
+	h.log.lines = nil
+	whole = h.dirty && (whole || h.log.due(h.Now()))
+	var out Obj
+	if whole {
+		h.dirty, h.log.forgot, h.log.wholeAt = false, false, h.Now()
+		series := Obj{}
+		for _, host := range h.order {
+			series = append(series, Field{K: host, V: append(Samples{}, h.series[host]...)})
+		}
+		out = Obj{{K: "savedAt", V: ISO(h.Now())}, {K: "series", V: series}}
+	}
 	h.mu.Unlock()
+	if err := h.log.write(lines); err != nil {
+		log.Printf("[history] Could not write the new samples: %v", err)
+	}
+	if !whole {
+		return
+	}
 	b, err := Marshal(out)
 	if err == nil {
 		err = WriteFileAtomic(h.file, b, 0)
 	}
 	if err != nil {
 		log.Printf("[history] Could not write the history file: %v", err)
+		h.mu.Lock() // the backlog still has the samples
+		h.dirty, h.log.wholeAt = true, time.Time{}
+		h.mu.Unlock()
+		return
 	}
+	h.log.clear()
 }
 
 // schedule batches the write: one every 20 s at most. Holds h.mu.
@@ -150,7 +226,7 @@ func (h *History) schedule() {
 		h.mu.Lock()
 		h.timer = nil
 		h.mu.Unlock()
-		h.writeNow()
+		h.writeNow(false)
 	})
 }
 
@@ -162,7 +238,7 @@ func (h *History) Flush() {
 		h.timer = nil
 	}
 	h.mu.Unlock()
-	h.writeNow()
+	h.writeNow(true)
 }
 
 func thin(samples []Sample, now float64) []Sample {
@@ -209,18 +285,20 @@ func (h *History) Append(host string, samples []map[string]any, num func(any) fl
 		if math.IsNaN(t) || math.IsInf(t, 0) || t <= known {
 			continue
 		}
-		s := Sample{T: t, Vals: map[string]float64{}}
-		for _, k := range SampleKeys {
+		s := Sample{T: t}
+		for i, k := range SampleKeys {
 			v, ok := raw[k]
 			if !ok || v == nil {
 				continue
 			}
 			if n := num(v); !math.IsNaN(n) && !math.IsInf(n, 0) {
-				s.Vals[k] = n
+				s.V[i], s.Has = n, s.Has|1<<i
 			}
 		}
-		if len(s.Vals) > 0 {
+		if s.Has != 0 {
 			list = append(list, s)
+			name, _ := json.Marshal(host)
+			h.log.add(append(s.append(append(append([]byte{'['}, name...), ',')), ']'))
 			added++
 		}
 	}
@@ -237,11 +315,11 @@ func (h *History) Append(host string, samples []map[string]any, num func(any) fl
 }
 
 // Get is get: a switch's samples, only the last sinceMs when given.
-func (h *History) Get(host string, sinceMs float64) []Sample {
+func (h *History) Get(host string, sinceMs float64) Samples {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	list := h.series[host]
-	out := []Sample{}
+	out := Samples{}
 	cutoff := nowMs(h.Now()) - sinceMs
 	for _, s := range list {
 		if sinceMs == 0 || s.T >= cutoff {
@@ -249,6 +327,14 @@ func (h *History) Get(host string, sinceMs float64) []Sample {
 		}
 	}
 	return out
+}
+
+// After is a switch's samples later than t.
+func (h *History) After(host string, t float64) Samples {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	list := h.series[host]
+	return append(Samples{}, list[sort.Search(len(list), func(i int) bool { return list[i].T > t }):]...)
 }
 
 // Hosts is hosts: each switch with its sample count and first time.
@@ -271,6 +357,7 @@ func (h *History) Hosts() []Obj {
 func (h *History) Forget(host string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.log.forgot = true
 	if host != "" {
 		if _, ok := h.series[host]; ok {
 			delete(h.series, host)

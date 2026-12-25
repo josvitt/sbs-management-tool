@@ -14,7 +14,7 @@ import (
 type Previous struct {
 	At         time.Time
 	Interfaces []PrevIf
-	Stp        []StpSample // topology change counts over the last reads (StpRecent)
+	Stp        []CountSample // topology change counts over the last reads (StpRecent)
 }
 
 // PrevIf is one interface's error and byte counters then (nil: not read).
@@ -41,6 +41,7 @@ type Opts struct {
 // collector is one collection in progress.
 type collector struct {
 	c     *conn
+	key   string                // the switch, host:port
 	extra func() (*conn, error) // a second session for the second worker
 	o     Opts
 
@@ -48,7 +49,7 @@ type collector struct {
 	h      map[string]any
 	failed []any
 
-	stpHist    []StpSample // the history StpRecent kept, for the next Previous
+	stpHist    []CountSample // the history StpRecent kept, for the next Previous
 	carried    []string
 	present    []string
 	bridgeList []string
@@ -610,7 +611,7 @@ func (k *collector) collect() map[string]any {
 	}
 	k.h["complete"] = true
 	if n := scNum(k.h, "dot1dStpTopChanges"); finite(n) {
-		var hist []StpSample
+		var hist []CountSample
 		if p := k.o.Previous; p != nil {
 			hist = p.Stp
 		}
@@ -619,7 +620,11 @@ func (k *collector) collect() map[string]any {
 		k.stpHist, changes, span = StpRecent(hist, time.Now(), n)
 		noteStpChurn(k.h, changes, span)
 	}
+	now := time.Now()
+	notePoeDenied(k.key, k.rows("poePorts"), now)
+	k.h["poeDeniedRecent"] = poeDenied(k.key, now)
 	alerts := buildAlerts(k.h, prevErrors)
+	delete(k.h, "poeDeniedRecent")
 	delete(k.h, "stpRecentChanges")
 	delete(k.h, "stpRecentMs")
 	k.h["alerts"] = alerts
@@ -801,6 +806,7 @@ func (k *collector) partial() map[string]any {
 	if wanted.has["poe"] {
 		dropSmallPse(k.h)
 	}
+	notePoeDenied(k.key, k.rows("poePorts"), time.Now())
 	k.h["partial"] = true
 	keys := []string{}
 	for _, s := range jobs {

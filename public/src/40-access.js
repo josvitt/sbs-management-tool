@@ -243,7 +243,7 @@
         days: Number(days.value), keyBits: Number(bits.value), inUse
       }, 'Make the certificate', closePopoutOf(pane));
       // Always two taps: the old key cannot be got back.
-      withConfirm(apply, run, { label: 'Make certificate', danger: true, confirmText: 'Tap again to replace it',
+      withConfirm(apply, run, { label: 'Make certificate', danger: true,
         explain: 'A new key replaces certificate ' + id + '’s for good.' + (inUse ? ' HTTPS uses this one, so browsers will warn about the new certificate.' : '') });
       pane.appendChild(actions);
     } };
@@ -297,7 +297,7 @@
       const { actions, apply } = applyActions('Install certificate');
       const run = (e) => panelWrite('access', e.currentTarget, s, '/api/access/certificate/import',
         { id, certificate: box.value, inUse }, 'Install the certificate', closePopoutOf(pane));
-      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true, confirmText: 'Tap again to install',
+      if (inUse) withConfirm(apply, run, { label: 'Install certificate', danger: true,
         explain: 'HTTPS uses certificate ' + id + ', so the switch’s web page switches to the new certificate at once.' });
       else apply.addEventListener('click', run);
       pane.appendChild(actions);
@@ -354,9 +354,9 @@
       const extra = rsa ? ' The app’s own terminal is updated for you.' : '';
       const acts = !s.target || (rsa && off) || !(rsa || k.type === 'DSA') ? [] : [
         actBtnConfirm('Generate', run('new', 'Generate a new SSH ' + k.type + ' host key'), 'danger', 'Give the switch’s SSH server a new ' + k.type + ' host key',
-          { label: 'Generate a new ' + k.type + ' key', confirmText: 'Tap again to replace the key', explain: 'The switch makes a new ' + k.type + ' key, which takes a few seconds.' + warn + extra }),
+          { label: 'Generate a new ' + k.type + ' key', explain: 'The switch makes a new ' + k.type + ' key, which takes a few seconds.' + warn + extra }),
         own ? null : actBtnConfirm('Delete', run('default', 'Delete the SSH ' + k.type + ' host key made on request'), 'danger', 'Delete the key made on request',
-          { label: 'Delete the ' + k.type + ' key', confirmText: 'Tap again to delete the key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn + extra })
+          { label: 'Delete the ' + k.type + ' key', explain: 'The switch drops the key made on request and makes a new one of its own (not the one it had before).' + warn + extra })
       ];
       return {
         key: 'hostkey:' + k.type,
@@ -595,7 +595,7 @@
           const steps = SSH_KINDS.filter(([k]) => (algs[k] || []).some((n) => old.includes(n)))
             .map(([k]) => ['/api/access/ssh-algorithms', { kind: k, list: algs[k].filter((n) => !old.includes(n)) }]);
           panelWriteAll('access', e.currentTarget, s, steps, 'Turn off old SSH algorithms');
-        }, { label: 'Turn off old algorithms', confirmText: 'Tap again to turn them off',
+        }, { label: 'Turn off old algorithms',
           explain: 'SSH clients too old for SHA-2 (some from before 2016) will no longer connect. The app’s own terminal keeps working.' });
       }
       sub('SSH Server Algorithm', srv.on === false ? 'SSH is off.' : srv.port && srv.port !== 22 ? 'On port ' + srv.port + '.' : '', tighten ? [tighten] : null);

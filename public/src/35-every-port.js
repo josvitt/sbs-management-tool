@@ -597,7 +597,6 @@
         return { ok: true };
       }, () => Promise.all([refreshTables(s, ['interfaces']), want.protected || want.range ? panelLoad(s, 'portfeatures') : null]), done);
     }, { when: () => { const w = picked(); return w.admin === 'down' || !!(w.autoneg || w.speed || w.duplex); }, danger: true,
-      confirmText: () => (picked().admin === 'down' ? 'Tap again to set them Down' : 'Tap again to apply'),
       explain: 'The links on these ports drop while the change is made.' });
     return finish();
   }
@@ -651,7 +650,7 @@
           if ((x.detail.sw || {}).l2l3 === 'L3') return Promise.resolve({ skip: true });
           return applySwitchportConfig(s, cfgOf(x)).then((r) => (r.ok ? { ok: true } : { ok: false, error: (r.restored ? 'put back as it was. ' : '') + (r.log || []).slice(-1)[0] }));
         }, () => refreshTables(s, ['interfaces', 'portModes', 'portL2L3', 'vlansCurrent', 'vlans', 'portAccessVlan', 'portNativeVlan']), done);
-      }, { danger: true, confirmText: 'Tap again to change the VLANs', explain: 'The links on these ports may drop for a moment.' });
+      }, { danger: true, explain: 'The links on these ports may drop for a moment.' });
       return finish();
     }
 
@@ -678,7 +677,7 @@
         }
       }
       bulkRun(s, e.currentTarget, 'Change ' + def.what, ports, async (x) => def.write(s, x, v), () => def.settle(s), done);
-    }, { when: () => !!(def.risky && def.risky(picked())), danger: true, confirmText: 'Tap again to apply', explain: def.risk });
+    }, { when: () => !!(def.risky && def.risky(picked())), danger: true, explain: def.risk });
     return finish();
   }
 

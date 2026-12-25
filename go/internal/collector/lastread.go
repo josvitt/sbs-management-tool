@@ -16,7 +16,16 @@ func (c *Collector) keepLastLocked(key string, data map[string]any) {
 	if c.d.SaveLast == nil {
 		return
 	}
-	js, err := json.Marshal(data)
+	// moduleCols goes along, so a write made before the next run's first
+	// full read is over still finds the panels it touched (runReadBack).
+	kept := make(map[string]any, len(data)+1)
+	for k, v := range data {
+		kept[k] = v
+	}
+	if st := c.state[key]; st != nil && len(st.moduleCols) > 0 {
+		kept["moduleCols"] = st.moduleCols
+	}
+	js, err := json.Marshal(kept)
 	if err != nil {
 		logf("Could not keep the last read: %s: %v", key, err)
 		return
@@ -52,6 +61,11 @@ func (c *Collector) restoreLast(order []string, m map[string]map[string]any) {
 		if err := json.Unmarshal(js, &data); err != nil || data == nil {
 			continue
 		}
+		var cols struct {
+			ModuleCols map[string][]string `json:"moduleCols"`
+		}
+		_ = json.Unmarshal(js, &cols)
+		delete(data, "moduleCols")
 		data["restored"] = map[string]any{"at": isoNow(at)}
 		c.mu.Lock()
 		if _, has := c.snapshots[key]; !has {
@@ -62,6 +76,11 @@ func (c *Collector) restoreLast(order []string, m map[string]map[string]any) {
 			}
 			if st.lastData == nil {
 				st.restored = data
+				for k, v := range cols.ModuleCols {
+					if st.moduleCols[k] == nil {
+						st.moduleCols[k] = v
+					}
+				}
 				c.setSnapshot(key, &Snapshot{At: at.UnixMilli(), Host: host, Target: target, Data: data})
 			}
 		}

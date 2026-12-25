@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/mib"
@@ -30,27 +31,34 @@ func Collect(db *mib.DB, target map[string]any, mode string, o Opts) (map[string
 	defer s.Close()
 	s.Stop = o.Stop
 	s.Background = o.Background
+	if o.Background {
+		s.Silent = new(atomic.Int32)
+	}
 	c := &conn{s: s, db: db, mode: mode}
 	if _, err := c.get([]string{"sysUpTime.0"}); err != nil {
 		return nil, errors.New("The switch did not answer SNMP (" + err.Error() + "). " +
 			"Check the community or v3 credentials, and that the switch allows SNMP from this computer.")
 	}
-	key := t.Host + ":" + itoa(t.Port)
+	key := switchKey(t)
 	lastMu.Lock()
 	o.Previous = lastCollection[key]
 	lastMu.Unlock()
-	k := &collector{c: c, o: o, extra: func() (*conn, error) {
+	k := &collector{c: c, key: key, o: o, extra: func() (*conn, error) {
 		s2, err := snmpx.Open(t)
 		if err != nil {
 			return nil, err
 		}
 		s2.Stop = o.Stop
 		s2.Background = o.Background
+		s2.Silent = s.Silent
 		return &conn{s: s2, db: db, mode: mode}, nil
 	}}
 	data := k.collect()
 	if s.Stopped() {
 		return nil, snmpx.ErrStopped
+	}
+	if s.GoneSilent() {
+		return nil, snmpx.ErrSilent
 	}
 	if data["partial"] != true {
 		prev := &Previous{At: time.Now(), Stp: k.stpHist}

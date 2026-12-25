@@ -145,6 +145,7 @@
   //     settle: () => refreshOnePort(s, ifIndex),         // the UI refresh; returns a promise
   //     ok:     (res) => true,          // optional: did it succeed? (default: res.ok && !res.body.error)
   //     error:  (res) => 'message',     // optional: error text for a toast
+  //     failText: (res) => 'sentence',  // optional: the whole error, in place of "<failLabel> failed: <error>"
   //     find:   () => theNewButton,     // optional: locate the button after a reconcile replaced it
   //     spinLabel, doneHoldMs, onDone   // optional extras
   //   })
@@ -161,6 +162,7 @@
   // its promise.
   let applyBatch = null;
   let lastAction = null;
+  let heldErrors = null;   // errors kept back while one press makes several changes (runInTurn)
   function runButtonAction(btn, spec) {
     const okOf = (spec && spec.ok) || ((res) => res && res.ok && !(res.body && res.body.error));
     const made = runButtonActionNow(btn, spec);
@@ -192,7 +194,7 @@
 
     return runPromise.then((res) => {
       if (!okOf(res)) {
-        toast((spec.failLabel || restLabel || 'Action') + ' failed: ' + errOf(res), 'error');
+        toast((spec.failText && spec.failText(res)) || (spec.failLabel || restLabel || 'Action') + ' failed: ' + errOf(res), 'error');
         restore();
         return res;
       }
@@ -214,6 +216,84 @@
       restore();
       throw e;
     });
+  }
+
+  // ---- one press that makes several changes ----
+  // The first that fails stops the rest, and one error says what was done,
+  // what failed and what was not tried: "Deleted 2 of 5. VLAN 12 failed:
+  // <the switch's reason>. Not tried: VLAN 13, 14."
+
+  /** Names in a line: a kind the next one shares is said once ("VLAN 13, 14"), and a long list ends in "and 7 more". */
+  function nameList(names) {
+    const shown = names.length > 6 ? names.slice(0, 5) : names;
+    let kind = '';
+    const words = shown.map((n) => {
+      const m = /^(\S+ )(\d+)$/.exec(n);
+      const again = !!m && m[1] === kind;
+      kind = m ? m[1] : '';
+      return again ? m[2] : n;
+    });
+    return words.join(', ') + (shown.length < names.length ? ' and ' + (names.length - shown.length) + ' more' : '');
+  }
+  /**
+   * The error for a change of several things that stopped part way. past: what
+   * was done to them ("Deleted"); names: all of them, in order; done: how many
+   * went through, so names[done] is the one that failed; why: the reason, or
+   * the whole message it came in ("Delete failed: ...").
+   */
+  function partialText(past, names, done, why) {
+    const text = String(why || 'the switch gave no reason').trim();
+    const at = text.indexOf(' failed: ');
+    const name = names[done];
+    const failed = at < 0 && text.includes(name) ? text : name + ' failed: ' + (at < 0 ? text : text.slice(at + 9));
+    const left = names.slice(done + 1);
+    return past + ' ' + done + ' of ' + names.length + '. ' + failed.replace(/[.\s]+$/, '') + '.' + (left.length ? ' Not tried: ' + nameList(left) + '.' : '');
+  }
+  /**
+   * Run the changes of one press one after the other. jobs: [{ name, run(),
+   * done() }]; run goes through runButtonAction, done (optional) hears that it
+   * went through. opts: past ("Deleted"); silentOk, whether a job that started
+   * no runButtonAction counts as done; batch, to read the cards again once,
+   * at the end (applyBatch). Resolves to whether all went. The errors of several are held
+   * and said as one (partialText), under the button that was pressed; a lone
+   * change says its own.
+   */
+  async function runInTurn(jobs, opts) {
+    const many = jobs.length > 1;
+    const pressed = lastPressed;
+    const others = [];   // said by a change that went through all the same
+    let done = 0, why = '';
+    if (opts.batch) applyBatch = new Map();
+    try {
+      for (const j of jobs) {
+        lastAction = null;
+        const held = heldErrors = many ? [] : null;
+        const made = j.run();
+        if (made && typeof made.then === 'function') await made.catch(() => null);
+        const ok = lastAction ? await lastAction : !!opts.silentOk && !(held && held.length);
+        if (!ok) { why = (held && held.pop()) || ''; break; }
+        if (held) others.push(...held);
+        if (j.done) j.done();
+        done += 1;
+      }
+    } finally {
+      heldErrors = null;
+      if (opts.batch) {
+        const reads = Array.from(applyBatch.values());
+        applyBatch = null;
+        await Promise.all(reads.map((f) => Promise.resolve(f()).catch(() => null)));
+      }
+    }
+    if (many) {
+      // A form's own button is pressed for it on the way: the error goes under the one the person pressed.
+      lastPressed = pressed; lastPressedAt = Date.now();
+      for (const m of others) toast(m, 'error');
+      if (done < jobs.length) {
+        if (jobs[done].failed) jobs[done].failed();
+        toast(partialText(opts.past, jobs.map((j) => j.name), done, why), 'error');
+      }
+    }
+    return done === jobs.length;
   }
 
   // Highlight an element (a table cell, a display value) so a change is felt as
@@ -628,6 +708,14 @@
     }, true);
   }
 
+  // The error line a form wrote by itself, right after its buttons or in the
+  // message box that follows them.
+  function ownErrLine(host) {
+    const next = host && host.nextElementSibling;
+    const own = next && next.classList && (next.classList.contains('sw-err') ? next : next.querySelector && next.querySelector('.sw-err'));
+    return own && !own.classList.contains('said-here') && own.textContent ? own : null;
+  }
+
   // Say an error in place: a line under the row of buttons the user just
   // pressed, announced to a screen reader, staying until the next press.
   // Returns false when there is no such button on screen (the dialog closed,
@@ -637,11 +725,8 @@
     if (!b || !b.isConnected || Date.now() - lastPressedAt > 60000) return false;
     const host = b.closest('.tbl-acts, .snmp-form-actions, .maint-row, .tbl-add, .set-ctl') || b;
     if (!host.parentNode) return false;
-    const next = host.nextElementSibling;
-    // The caller already wrote its own error line here, right after the
-    // buttons or in the message box that follows them: don't say it twice.
-    const own = next && next.classList && (next.classList.contains('sw-err') ? next : next.querySelector && next.querySelector('.sw-err'));
-    if (own && !own.classList.contains('said-here') && own.textContent) return true;
+    // The caller already wrote its own error line here: don't say it twice.
+    if (ownErrLine(host)) return true;
     const line = el('div', 'sw-err said-here', plainError(message));
     for (const go of pageLinksFor(message)) { line.appendChild(document.createTextNode(' ')); line.appendChild(go); }
     line.setAttribute('role', 'alert');
@@ -655,6 +740,7 @@
   // A success ('ok') always floats, briefly. kind: 'error' | 'ok'. The
   // floating notice is announced to a screen reader and dismisses on a click.
   function toast(message, kind) {
+    if (kind !== 'ok' && heldErrors) { heldErrors.push(String(message)); return; }
     if (kind !== 'ok') message = plainError(message);
     if (kind !== 'ok' && sayErrorHere(message)) return;
     let host = document.querySelector('.toast-host');
@@ -675,38 +761,24 @@
     setTimeout(dismiss, kind === 'ok' ? Math.min(9000, Math.max(2600, len * 60)) : 9000);
   }
 
-  // The words an armed button shows: always "Tap again to <what happens>",
-  // made from the button's own label ("Delete" -> "Tap again to delete").
-  function tapAgainText(label) {
-    const what = String(label || '').replace(/^\+\s*/, '').trim();
-    if (!what) return 'Tap again to confirm';
-    // Keep a leading acronym or name as written (PoE, SNMP, VLAN 10).
-    const first = what.split(/\s+/)[0];
-    const keep = /[A-Z].*[A-Z]|\d/.test(first);
-    return 'Tap again to ' + (keep ? what : what.charAt(0).toLowerCase() + what.slice(1));
-  }
-
   // Two-tap confirmation, modern and inline: the first click arms the button
-  // (it morphs to "Tap again to <its label>" with a warning tint, see
-  // tapAgainText); a second click within a few
+  // (it reads "Confirm", with a warning tint); a second click within a few
   // seconds runs the action; otherwise it disarms and returns to its label.
   // Wrap a click handler with this to require confirmation. `danger` tints red.
   // opts.when (optional) decides per click whether this click needs the
   // confirm at all: when it returns false the action runs on the first tap
-  // (an editor whose Apply only sometimes does something drastic). confirmText
-  // may be a function, so the armed label can name what the click will do.
+  // (an editor whose Apply only sometimes does something drastic).
   // opts.explain (optional, string or function returning one or '') is the
   // consequence, said in words beside the armed button and announced to a
   // screen reader: a title tooltip is never seen on touch or keyboard, so a
   // risk that matters (shutting the port this PC reaches the switch through)
   // must be visible text. An explained confirm stays armed longer, so there is
   // time to read it. A control that changes what the second tap would do calls
-  // btn._disarm(), so the button never does something else than it says.
+  // btn._disarm(), so the button never does something else than was asked.
   function withConfirm(btn, run, opts) {
     opts = opts || {};
     // A form's own button is always Apply (applyActions).
     const label = btn.classList.contains('apply-btn') ? btn.textContent : (opts.label || btn.textContent);
-    const textOf = () => (typeof opts.confirmText === 'function' ? opts.confirmText() : opts.confirmText) || tapAgainText(label);
     const explainOf = () => (typeof opts.explain === 'function' ? opts.explain() : opts.explain) || '';
     btn._confirm = opts;
     btn._armed = false;
@@ -724,7 +796,7 @@
       if (!btn._armed) {
         btn._armed = true;
         btn.classList.add(opts.danger ? 'is-arming-danger' : 'is-arming');
-        btn.textContent = textOf();
+        btn.textContent = 'Confirm';
         const why = explainOf();
         if (why && btn.parentNode) {
           btn._explainEl = el('div', 'confirm-explain' + (opts.danger ? ' danger' : ''), why);
@@ -751,8 +823,8 @@
     return b;
   }
   // A table action button that requires a second tap to confirm (for deletes
-  // and other destructive actions). First tap -> "Tap again to ..."; second runs it.
-  // confirm (optional) is passed on to withConfirm: { confirmText, explain }.
+  // and other destructive actions). First tap -> "Confirm"; second runs it.
+  // confirm (optional) is passed on to withConfirm: { explain }.
   function actBtnConfirm(label, onClick, variant, title, confirm) {
     const b = el('button', 'tbl-act-btn' + (variant ? ' ' + variant : ''), label);
     b.type = 'button';
@@ -969,13 +1041,20 @@
   // Times and dates, the same everywhere: 24-hour, and the day written out so
   // no one has to know which order the numbers come in ("1 Dec 2026, 16:30").
   // The Date argument may be a Date, a time in ms or an ISO string.
+  // One formatter per form: making one is what costs, and the Events list writes hundreds of times.
+  const DATE_FORMS = new Map();
+  function dateForm(opts) {
+    const k = JSON.stringify(opts);
+    if (!DATE_FORMS.has(k)) DATE_FORMS.set(k, new Intl.DateTimeFormat([], opts));
+    return DATE_FORMS.get(k);
+  }
   function timeOf(t, secs, utc) {
     const d = new Date(t);
-    return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: secs ? '2-digit' : undefined, hourCycle: 'h23', timeZone: utc ? 'UTC' : undefined });
+    return isNaN(d) ? '' : dateForm({ hour: '2-digit', minute: '2-digit', second: secs ? '2-digit' : undefined, hourCycle: 'h23', timeZone: utc ? 'UTC' : undefined }).format(d);
   }
   function dateTimeOf(t) {
     const d = new Date(t);
-    return isNaN(d) ? '' : d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + timeOf(d);
+    return isNaN(d) ? '' : dateForm({ day: 'numeric', month: 'short', year: 'numeric' }).format(d) + ', ' + timeOf(d);
   }
   /** A count with its noun: nOf(1, 'port') "1 port", nOf(3, 'port') "3 ports"; n may be a formatted number. */
   function nOf(n, one, many) {

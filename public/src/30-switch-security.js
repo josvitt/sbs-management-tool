@@ -162,7 +162,7 @@
       if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
       panelWriteAll('security', e.currentTarget, s, steps, 'Apply', closePopoutOf(pane));
     }, { when: () => !ipsgOn && ipsg.value === '1', danger: true,
-      confirmText: 'Tap again to apply', explain: 'Devices on this port with a fixed address lose their connection.' });
+      explain: 'Devices on this port with a fixed address lose their connection.' });
     sec.body.appendChild(actions);
     pane.appendChild(sec.sec);
     if (d.dhcp && !d.dhcp.enabled && d.arp && !d.arp.enabled) {
@@ -272,7 +272,7 @@
         const steps = dvSteps(read(), r.on(), d1.on());
         if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
         both(btn, steps, 'Apply');
-      }, { confirm: { when: () => (rOn.has(read()) && !r.on()) || (dOn.has(read()) && !d1.on()), danger: true, confirmText: 'Tap again to turn off', explain: 'Devices on a VLAN that stops relaying get no address from a server on another network.' } }];
+      }, { confirm: { when: () => (rOn.has(read()) && !r.on()) || (dOn.has(read()) && !d1.on()), danger: true, explain: 'Devices on a VLAN that stops relaying get no address from a server on another network.' } }];
     };
     if (vlans.length) addDialog(s, body, ...dvForm(null, 'Add interface'));
     const dv = vlans.filter((v) => rOn.has(v) || dOn.has(v));
@@ -283,7 +283,7 @@
         cells: [{ v: vlanLabel(s, v) }, { v: svi.get(99999 + v) || 'None', mono: svi.has(99999 + v) }, onOffCell(rOn.has(v)), onOffCell(dOn.has(v)),
           { cellNode: actGroup([actBtn('Edit', () => fieldsDialog(s, ...dvForm(v, 'VLAN ' + v)), null, 'Change DHCP on this VLAN'),
             actBtnConfirm('Delete', (e) => both(e.currentTarget, dvSteps(v, false, false), 'Delete'), 'danger', 'Turn DHCP relay and snooping off on this VLAN',
-              { confirmText: 'Tap again to turn off', explain: 'Devices on a VLAN that stops relaying get no address from a server on another network.' })]), sig: 'chg:' + rOn.has(v) + dOn.has(v) }]
+              { explain: 'Devices on a VLAN that stops relaying get no address from a server on another network.' })]), sig: 'chg:' + rOn.has(v) + dOn.has(v) }]
       })));
     } else if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No VLAN relays or snoops on DHCP.'));
     // DHCP Snooping Binding Database: the addresses handed out, with Add,
@@ -294,7 +294,7 @@
     secSub(s, body, 'Binding Database Table', '',
       s.target ? [headBtn('+ Add', () => openTabbedPopout(s, 'Add a DHCP snooping binding', [secBindTab(s)], []), 'Add a binding by hand'),
         actBtnConfirm('Clear dynamic', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/clear', {}, 'Clear the dynamic bindings'),
-          'danger', 'Clear every binding DHCP snooping learned', { confirmText: 'Tap again to clear' })] : []);
+          'danger', 'Clear every binding DHCP snooping learned')] : []);
     if (!bindList.length) {
       if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'No bindings yet.'));
     } else {
@@ -303,7 +303,7 @@
         cells: [{ v: String(b.vlan) }, { v: b.mac }, { v: b.ip || '' }, { v: b.ifIndex ? portNameOf(s, b.ifIndex) : '' }, { v: sentenceCase(b.type || '') },
           { v: b.lease == null || b.lease === 4294967295 ? 'Never ends' : durWords(b.lease) },
           s.target ? { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/dhcp-binding/delete',
-            { vlan: b.vlan, mac: b.mac }, 'Delete the binding'), 'danger', 'Delete this binding', { confirmText: 'Tap again to delete' })]), sig: 'del' } : { v: '' }]
+            { vlan: b.vlan, mac: b.mac }, 'Delete the binding'), 'danger', 'Delete this binding')]), sig: 'del' } : { v: '' }]
       })), { filter: [{ label: 'VLAN ID', kind: 'vlan' }, { label: 'MAC Address', kind: 'mac', col: 'MAC address' }, { label: 'IP Address', kind: 'text', col: 'IP address' }, { label: 'Interface', kind: 'select' }] });
     }
 
@@ -516,7 +516,7 @@
         if (wantA && lSel.value !== ((a && a.list) || '')) steps.push(['/api/security/arp-vlan', { vlan, list: lSel.value }]);
         if (!steps.length) { toast('Nothing changed.', 'ok'); return; }
         panelWriteAll('security', e.currentTarget, s, steps, 'Apply', closePopoutOf(pane));
-      }, { when: turningOff, danger: true, confirmText: 'Tap again to turn off' });
+      }, { when: turningOff, danger: true });
       sec.body.appendChild(actions);
       pane.appendChild(sec.sec);
     }) };

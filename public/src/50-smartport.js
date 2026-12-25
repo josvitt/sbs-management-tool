@@ -67,7 +67,7 @@
     mountSettings(body, s, p, 'spt:props', [
       settingRow('admin', 'Administrative Auto Smartport', d.admin == null ? { v: 'Not reported' } : { cellNode: choiceSet([{ label: 'Disable', value: 'disabled' }, { label: 'Enable', value: 'enabled' },
           { label: 'Enable by Auto Voice VLAN', value: 'controlled' }], d.admin, set((v) => ({ admin: v }), 'Set Auto Smartport'), 'Administrative Auto Smartport',
-          { confirm: { danger: true, confirmText: 'Tap again to set it', explain: 'Turning Auto Smartport on runs a macro on every port whose device it knows, the uplink to another switch included. That can change the uplink and cut this app off from the switch.' } }), sig: 'adm:' + d.admin }),
+          { confirm: { danger: true, explain: 'Turning Auto Smartport on runs a macro on every port whose device it knows, the uplink to another switch included. That can change the uplink and cut this app off from the switch.' } }), sig: 'adm:' + d.admin }),
       settingRow('oper', 'Operational Auto Smartport', { v: onWord(d.oper) }),
       settingRow('learning', 'Auto Smartport Device Detection Method', { cellNode: checksSet([{ label: 'CDP', value: 'cdp' }, { label: 'LLDP', value: 'lldp' }], learning,
           set((v) => ({ learning: { cdp: v.indexOf('cdp') >= 0, lldp: v.indexOf('lldp') >= 0 } }), 'Set the detection method'), 'Auto Smartport Device Detection Method'), sig: 'learn:' + learning.join(',') }),
@@ -75,7 +75,7 @@
       settingRow('lldp', 'Operational LLDP Status', { v: onWord(d.lldpOn) }),
       settingRow('detect', 'Auto Smartport Device Detection', { cellNode: checksSet(SPT_DETECT.map((t) => ({ label: sptWord(t), value: t })), detect,
           set((v) => { const o = {}; for (const t of SPT_DETECT) o[t] = v.indexOf(t) >= 0; return { detect: o }; }, 'Set the devices Auto Smartport detects'),
-          'Auto Smartport Device Detection', { confirm: { danger: true, confirmText: 'Tap again to set it', explain: 'While Auto Smartport is on, a device type turned on here gets its macro on every port where one is found, an uplink to another switch included.' } }), sig: 'det:' + detect.join(',') })
+          'Auto Smartport Device Detection', { confirm: { danger: true, explain: 'While Auto Smartport is on, a device type turned on here gets its macro on every port where one is found, an uplink to another switch included.' } }), sig: 'det:' + detect.join(',') })
     ]);
   }
 

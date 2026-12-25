@@ -279,7 +279,29 @@ func claim(host string) (func(), error) {
 		}
 	}
 	var once sync.Once
-	return func() { once.Do(func() { <-ch }) }, nil
+	return func() {
+		once.Do(func() {
+			copyEnded.Store(host, time.Now())
+			<-ch
+		})
+	}, nil
+}
+
+// copyEnded is when each switch's last copy ended.
+var copyEnded sync.Map // host -> time.Time
+
+// intoGap is the least time between the end of a copy and a request that
+// makes the switch take a configuration in. .253 crashed once on such a
+// request sent the moment another copy had ended (SWITCH-NOTES,
+// "crashed taking a file").
+var intoGap = 3 * time.Second
+
+// restBeforeInto waits until host's last copy is intoGap ago. The caller
+// holds the slot.
+func restBeforeInto(host string) {
+	if at, ok := copyEnded.Load(host); ok {
+		time.Sleep(intoGap - time.Since(at.(time.Time)))
+	}
 }
 
 func closeR(r *reads.R) {
@@ -1046,6 +1068,7 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 		return nil, err
 	}
 	defer release()
+	restBeforeInto(c.Host)
 	c.TFTP.Offer(fileName, p.Buffer, timeout+time.Minute)
 	defer c.TFTP.Withdraw(fileName)
 

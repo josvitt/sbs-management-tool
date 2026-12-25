@@ -177,9 +177,20 @@ func colonHex(v any) string {
 	return wsRe.ReplaceAllString(jsTrim(String(v)), ":")
 }
 
+// certificateRows is the two certificates a switch has, by GET: the switch
+// works each value out from the certificate (37 ms a value on .253), and a
+// walk also asks past the second one.
+func (r *R) certificateRows() []Row {
+	cols := []int{6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17}
+	if rows, err := r.GetRows(certsT, cols, []string{"1.0", "2.0"}); err == nil && len(rows) > 0 {
+		return rows
+	}
+	return noErr(r.WalkColumns(certsT, cols))
+}
+
 func (r *R) readCertificates() L {
 	out := L{}
-	for _, w := range noErr(r.WalkColumns(certsT, []int{6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17})) {
+	for _, w := range r.certificateRows() {
 		if !(At(w.Index, 1) == 0 || len(w.Index) == 1) {
 			continue
 		}
@@ -290,10 +301,12 @@ func (r *R) readSshKeys() (L, error) {
 var hostKeyOwn = map[int]map[string]bool{1: {"RSA": true}, 2: {"DSA": true}, 3: {"RSA": true, "DSA": true}, 99: {"RSA": true, "DSA": true}, 100: {}}
 
 // readSshSessions is the SSH Active User Table: who is signed in over SSH
-// now, from where, with which client version, cipher and MAC.
+// now, from where, with which client version, cipher and MAC. One row a
+// request: the table after it is the export of the switch's own keys, which
+// the switch makes when asked (0.1 s a value on .253).
 func (r *R) readSshSessions() L {
 	out := L{}
-	for _, w := range noErr(r.WalkColumns(sshSessionsT, []int{3, 5, 6, 7, 8})) {
+	for _, w := range noErr(r.walkRows(sshSessionsT, []int{3, 5, 6, 7, 8})) {
 		var addr any = ipOf(w.Cols[3])
 		if b, ok := w.Cols[3].([]byte); ok && len(b) == 16 {
 			addr = net.IP(b).String()

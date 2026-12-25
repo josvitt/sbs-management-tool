@@ -17,8 +17,13 @@
     // (routing's scalar-driven status pills update in place during reconcile -
     // see paintRoutingPanel - so it does not need a forced full repaint.)
   };
+  /** A panel of a page that is not open: opening the page paints it. (A closed switch's pane keeps its panels.) */
+  function panelPutAway(s, p) {
+    return !p._body.isConnected && !s.pane.contains(p._body);
+  }
   function reconcilePanelInPlace(s, p) {
     if (!p || !p._body || p.collapsed) return false;
+    if (panelPutAway(s, p)) return true;
     if (!KEYED_PANELS.has(p.key)) return false;
     if (holdsChanges(p._body)) return true;   // changes wait for Apply: painted once they are sent or dropped
     const prev = s._ktReconcile, prevSeen = s._ktSeen, prevStruct = s._ktStructural;
@@ -47,7 +52,7 @@
   // ambiguous whether a panel was showing the switch now or an hour ago.
   // The single source of truth for "what alerts are active right now". The
   // switch's baked-in alerts (h.alerts) are a snapshot from collection time, but
-  // the saved-config state changes live (an optimistic save, a light refresh) -
+  // the saved-config state changes live (a confirmed save, a light refresh) -
   // so the CONFIG alert must be re-derived from the current scalar rather than
   // trusted from the snapshot. EVERY consumer - the Attention badge severity AND
   // the findings list the user reads - goes through here, so the badge can never
@@ -212,7 +217,7 @@
           s.renderedIds = null;
           saveLayout(s);
           renderSwitch(s);
-        }, { danger: true, confirmText: 'Tap again to remove' });
+        }, { danger: true });
         head.appendChild(rm);
       }
       box.appendChild(head);

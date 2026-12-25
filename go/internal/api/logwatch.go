@@ -214,7 +214,7 @@ func (w *logWatch) look(host string, h *watchedLog, target map[string]any, last 
 		if r != nil {
 			w.s.reReadFor(host, "Switch log entry", mn, r)
 		}
-		out := map[string]any{"logEntry": m}
+		out := map[string]any{"host": host, "logEntry": m}
 		if r != nil {
 			out["refresh"] = r
 		}

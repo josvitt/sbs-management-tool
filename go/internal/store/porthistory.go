@@ -25,7 +25,34 @@ type PortSample struct {
 // MarshalJSON writes the sample as port-history/<host>.json holds it:
 // [t, secs, rx, tx, rxMax, txMax, speed].
 func (p PortSample) MarshalJSON() ([]byte, error) {
-	return json.Marshal([7]float64{p.T, p.Secs, p.Rx, p.Tx, p.RxMax, p.TxMax, p.Speed})
+	return p.append(nil), nil
+}
+
+// append writes [t, secs, rx, tx, rxMax, txMax, speed].
+func (p PortSample) append(b []byte) []byte {
+	b = append(b, '[')
+	for i, f := range [7]float64{p.T, p.Secs, p.Rx, p.Tx, p.RxMax, p.TxMax, p.Speed} {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = appendNum(b, f)
+	}
+	return append(b, ']')
+}
+
+// portList marshals as one array, in one go.
+type portList []PortSample
+
+func (l portList) MarshalJSON() ([]byte, error) {
+	b := make([]byte, 0, len(l)*48+2)
+	b = append(b, '[')
+	for i, s := range l {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = s.append(b)
+	}
+	return append(b, ']'), nil
 }
 
 // UnmarshalJSON reads [t, secs, rx, tx, rxMax, txMax, speed].
@@ -58,12 +85,16 @@ var portTiers = []struct{ upTo, bucket float64 }{
 }
 
 // PortHistory is each switch's per-port traffic over time, one file per
-// switch under port-history/, written at most once a minute.
+// switch under port-history/. New samples are appended to a backlog, at
+// most once a minute; the files are written whole once an hour and on
+// shutdown.
 type PortHistory struct {
 	dir   string
 	mu    sync.Mutex
-	ports map[string]map[string][]PortSample // host -> ifIndex -> samples, oldest first
+	ports map[string]map[string]portList // host -> ifIndex -> samples, oldest first
 	dirty map[string]bool
+	log   backlog
+	write sync.Mutex // one write at a time
 	timer *time.Timer
 	// Now is the clock (tests set it).
 	Now func() time.Time
@@ -71,9 +102,10 @@ type PortHistory struct {
 
 // NewPortHistory loads appDir/port-history/*.json.
 func NewPortHistory(appDir string) *PortHistory {
-	h := &PortHistory{dir: filepath.Join(appDir, "port-history"), ports: map[string]map[string][]PortSample{},
-		dirty: map[string]bool{}, Now: time.Now}
+	h := &PortHistory{dir: filepath.Join(appDir, "port-history"), ports: map[string]map[string]portList{},
+		dirty: map[string]bool{}, Now: time.Now, log: newBacklog(appDir, "ports.log")}
 	h.load()
+	h.log.replay(h.Now(), h.replayed)
 	return h
 }
 
@@ -86,9 +118,9 @@ func (h *PortHistory) portFile(host string) string {
 }
 
 type portFileJSON struct {
-	Host    string                  `json:"host"`
-	SavedAt string                  `json:"savedAt"`
-	Ports   map[string][]PortSample `json:"ports"`
+	Host    string              `json:"host"`
+	SavedAt string              `json:"savedAt"`
+	Ports   map[string]portList `json:"ports"`
 }
 
 func (h *PortHistory) load() {
@@ -105,7 +137,7 @@ func (h *PortHistory) load() {
 			continue
 		}
 		if f.Ports == nil {
-			f.Ports = map[string][]PortSample{}
+			f.Ports = map[string]portList{}
 		}
 		h.ports[f.Host] = f.Ports
 		for _, l := range f.Ports {
@@ -117,9 +149,43 @@ func (h *PortHistory) load() {
 	}
 }
 
-func (h *PortHistory) writeNow() {
+// replayed takes a backlog line, [host, ifIndex, sample], unless the
+// switch's file has it.
+func (h *PortHistory) replayed(v []json.RawMessage) {
+	var host, ix string
+	var s PortSample
+	if len(v) != 3 || json.Unmarshal(v[0], &host) != nil || json.Unmarshal(v[1], &ix) != nil || json.Unmarshal(v[2], &s) != nil {
+		return
+	}
+	ports := h.ports[host]
+	if ports == nil {
+		ports = map[string]portList{}
+		h.ports[host] = ports
+	}
+	if old := ports[ix]; len(old) == 0 || old[len(old)-1].T < s.T {
+		ports[ix] = consolidate(append(old, s), s.T)
+		h.dirty[host] = true
+	}
+}
+
+// writeNow appends the new samples to the backlog, and writes the files of
+// the switches that changed when whole says so or their hour is up.
+func (h *PortHistory) writeNow(whole bool) {
+	h.write.Lock()
+	defer h.write.Unlock()
 	h.mu.Lock()
+	lines := h.log.lines
+	h.log.lines = nil
+	if !whole && !h.log.due(h.Now()) {
+		h.mu.Unlock()
+		if err := h.log.write(lines); err != nil {
+			log.Printf("[history] Could not write the new port samples: %v", err)
+		}
+		return
+	}
+	h.log.forgot, h.log.wholeAt = false, h.Now()
 	type job struct {
+		host string
 		file string
 		out  []byte
 		gone bool
@@ -128,29 +194,44 @@ func (h *PortHistory) writeNow() {
 	for host := range h.dirty {
 		ports, ok := h.ports[host]
 		if !ok {
-			jobs = append(jobs, job{file: h.portFile(host), gone: true})
+			jobs = append(jobs, job{host: host, file: h.portFile(host), gone: true})
 			continue
 		}
 		b, err := json.Marshal(portFileJSON{Host: host, SavedAt: ISO(h.Now()), Ports: ports})
 		if err == nil {
-			jobs = append(jobs, job{file: h.portFile(host), out: b})
+			jobs = append(jobs, job{host: host, file: h.portFile(host), out: b})
 		}
 	}
 	h.dirty = map[string]bool{}
 	h.mu.Unlock()
+	if err := h.log.write(lines); err != nil {
+		log.Printf("[history] Could not write the new port samples: %v", err)
+	}
+	failed := []string{}
 	for _, j := range jobs {
 		if j.gone {
 			os.Remove(j.file)
 			continue
 		}
-		if err := os.MkdirAll(h.dir, 0o755); err != nil {
-			log.Printf("[history] Could not make the port history folder: %v", err)
-			return
+		err := os.MkdirAll(h.dir, 0o755)
+		if err == nil {
+			err = WriteFileAtomic(j.file, j.out, 0)
 		}
-		if err := WriteFileAtomic(j.file, j.out, 0); err != nil {
+		if err != nil {
 			log.Printf("[history] Could not write the port history: %v", err)
+			failed = append(failed, j.host)
 		}
 	}
+	if len(failed) == 0 {
+		h.log.clear()
+		return
+	}
+	h.mu.Lock() // the backlog still has the samples
+	h.log.wholeAt = time.Time{}
+	for _, host := range failed {
+		h.dirty[host] = true
+	}
+	h.mu.Unlock()
 }
 
 // schedule batches the writes: one a minute at most. Holds h.mu.
@@ -163,7 +244,7 @@ func (h *PortHistory) schedule(host string) {
 		h.mu.Lock()
 		h.timer = nil
 		h.mu.Unlock()
-		h.writeNow()
+		h.writeNow(false)
 	})
 }
 
@@ -175,7 +256,7 @@ func (h *PortHistory) Flush() {
 		h.timer = nil
 	}
 	h.mu.Unlock()
-	h.writeNow()
+	h.writeNow(true)
 }
 
 func finiteNum(v any) (float64, bool) {
@@ -201,10 +282,11 @@ func (h *PortHistory) Append(host string, util map[string]any, at time.Time) int
 	defer h.mu.Unlock()
 	ports := h.ports[host]
 	if ports == nil {
-		ports = map[string][]PortSample{}
+		ports = map[string]portList{}
 		h.ports[host] = ports
 	}
 	added := 0
+	name, _ := json.Marshal(host)
 	for _, x := range list {
 		m, _ := x.(map[string]any)
 		ix, _ := m["index"].(string)
@@ -220,6 +302,7 @@ func (h *PortHistory) Append(host string, util map[string]any, at time.Time) int
 		}
 		s := PortSample{T: t, Secs: secs, Rx: rx, Tx: tx, RxMax: rx, TxMax: tx, Speed: speed}
 		ports[ix] = consolidate(append(old, s), t)
+		h.log.add(append(s.append(append(append(append(append([]byte{'['}, name...), ',', '"'), ix...), '"', ',')), ']'))
 		added++
 	}
 	if added > 0 {
@@ -324,6 +407,7 @@ func (h *PortHistory) Ports(host string) []Obj {
 func (h *PortHistory) Forget(host string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.log.forgot = true
 	if host != "" {
 		if _, ok := h.ports[host]; ok {
 			delete(h.ports, host)

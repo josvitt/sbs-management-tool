@@ -49,7 +49,7 @@
       cancel.disabled = true;
       sendStaged(list, apply).finally(() => { node._busy = false; syncApplyBars(); });
     }, {
-      label: 'Apply', danger: true, when: () => warnings().length > 0, confirmText: 'Tap again to apply',
+      label: 'Apply', danger: true, when: () => warnings().length > 0,
       explain: () => warnings().map((w) => w.explain).filter(Boolean).join(' ')
     });
     cancel.addEventListener('click', () => {
@@ -123,32 +123,32 @@
   /** Whether an open popout holds changes that are not applied. */
   const popoutHolds = (pop) => !!pop && (holdsChanges(pop) || !!(pop._changed && pop._changed()));
 
+  // What a control that waits for Apply is called: its setting row's title,
+  // else its table row's first words, else its own label.
+  function stagedName(n) {
+    const tr = n.closest('tr');
+    const td = tr && (tr.querySelector('.set-title') || Array.from(tr.children).find((x) => !x.contains(n) && !x.classList.contains('tbl-pick') && x.textContent.trim()));
+    const own = n.matches('[aria-label]') ? n : n.querySelector('[aria-label]');
+    const row = td ? td.textContent.trim() : '', label = (own && own.getAttribute('aria-label')) || '';
+    // A row with several of them: which one, too.
+    if (row && label && label !== row && tr.querySelectorAll('.staged').length > 1) return label.includes(row) ? label : row + ' (' + label + ')';
+    return row || label || 'A setting';
+  }
+
   /**
    * Send the changes one after the other. A write that fails stops the rest,
-   * which stay on the page to be tried again. Cards read again once, after
-   * the last one (applyBatch, panelWriteAll).
+   * which stay on the page to be tried again (runInTurn). Cards read again
+   * once, after the last one (applyBatch, panelWriteAll).
    */
   async function sendStaged(list, btn) {
-    const jobs = list.map((n) => ({ spec: n._staged, go: n._staged.send }));
+    const jobs = list.map((n) => {
+      const spec = n._staged, go = spec.send;
+      return { spec, name: stagedName(n), run: () => go(el('button', '', 'Apply')), done: () => { spec.sent = true; } };
+    });
     const cards = [];
     for (const s of switches.values()) for (const p of s.panels || []) if (p._body && list.some((n) => p._body.contains(n))) cards.push([s, p.key]);
     buttonSpin(btn);
-    applyBatch = new Map();
-    let ok = true;
-    try {
-      for (const j of jobs) {
-        lastAction = null;
-        const made = j.go(el('button', '', 'Apply'));
-        if (made && typeof made.then === 'function') await made.catch(() => null);
-        ok = lastAction ? await lastAction : false;
-        if (!ok) break;
-        j.spec.sent = true;
-      }
-    } finally {
-      const reads = Array.from(applyBatch.values());
-      applyBatch = null;
-      await Promise.all(reads.map((f) => Promise.resolve(f()).catch(() => null)));
-    }
+    const ok = await runInTurn(jobs, { past: 'Applied', batch: true });
     // A value the switch kept as it was: the control shows it again. The
     // cards are drawn once more, since one that still held a change was left
     // alone while its write was read back.
@@ -335,7 +335,7 @@
   // The "Restore default ..." button of a table's heading; it asks twice.
   function restoreBtn(label, explain, run) {
     const b = el('button', 'btn head-btn', label); b.type = 'button';
-    return withConfirm(b, run, { label, danger: true, confirmText: 'Tap again to restore', explain });
+    return withConfirm(b, run, { label, danger: true, explain });
   }
 
   /**
@@ -498,21 +498,31 @@
       apply._joint = true;
       actions.classList.add('joint-apply');
       const changed = () => forms.filter((b) => touched.has(b));
+      // A form by its own heading, else by what its button applies.
+      const formName = (b) => {
+        const t = b.closest('.acl-fsec') && b.closest('.acl-fsec').querySelector('.acl-fsec-title');
+        return (t && t.textContent.trim()) || sentenceCase(b.title.replace(/^(Apply|Save|Set) /, '')) || 'A form';
+      };
       // A form that asks for a second tap has it asked on this button.
       const asks = () => changed().filter((b) => b._confirm && (!b._confirm.when || b._confirm.when()));
       withConfirm(apply, async () => {
         const go = changed();
         if (!go.length) { toast('Nothing changed.', 'ok'); return; }
         buttonSpin(apply);
-        for (const b of go) {
-          lastAction = null;
-          if (b._confirm) b._armed = true;
-          b.click();
-          if (lastAction && !(await lastAction)) break;
-        }
+        // A form closes the window once it is applied. With more to send, the
+        // window waits for the last one, so one that fails can be tried again.
+        const pop = pane.closest('.port-detail-back');
+        let shut = false;
+        if (pop && go.length > 1) pop.remove = () => { shut = true; };
+        const all = await runInTurn(go.map((b) => ({ name: formName(b), run: () => { if (b._confirm) b._armed = true; b.click(); },
+          // Applied: a second try sends only the rest.
+          done: () => { if (go.length > 1) touched.delete(b); },
+          // The form's own line says the same reason.
+          failed: () => { const own = ownErrLine(b.closest('.snmp-form-actions')); if (own) own.remove(); } })), { past: 'Applied', silentOk: true });
+        if (pop) { delete pop.remove; if (shut && all) pop.remove(); }
         apply.disabled = false; clear(apply); apply.appendChild(document.createTextNode('Apply'));
       }, { when: () => asks().length > 0, danger: true,
-        confirmText: () => textOf(asks()[0]._confirm.confirmText) || tapAgainText('Apply'), explain: () => asks().map((b) => textOf(b._confirm.explain)).filter(Boolean).join(' ') });
+        explain: () => asks().map((b) => textOf(b._confirm.explain)).filter(Boolean).join(' ') });
       pane.appendChild(actions);
       closeBeside(pane);
     };

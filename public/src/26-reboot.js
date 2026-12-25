@@ -78,7 +78,7 @@
     go.type = 'button';
     const what = () => rebootWhen(pick.value(), date.value, time.value, days.sel.value, hours.sel.value, minutes.sel.value);
     withConfirm(go, (e) => rebootAction(e.currentTarget, s, what()),
-      { danger: true, confirmText: () => (pick.value() === 'now' ? 'Tap again to reboot ' : 'Tap again to schedule ') + switchLabel(s) });
+      { danger: true });
     // Another choice, date, time or delay is asked about afresh.
     for (const ev of ['input', 'change']) pick.node.addEventListener(ev, () => go._disarm());
     const wrap = el('div', 'set-ctl reboot-pick');

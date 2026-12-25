@@ -501,9 +501,9 @@
     if (!changed && !force) return;
     rateStop(s);
     s.renderedIds = null;
+    if (s.mainCol) s.mainCol.scrollTop = 0;   // before the page is rebuilt: after it, this would force a layout
     if (page === 'config' || page === 'cfghist') loadConfigPage(s);
     renderSwitch(s);
-    if (s.mainCol) s.mainCol.scrollTop = 0;
   }
 
   function selectCredCard(s, which) {

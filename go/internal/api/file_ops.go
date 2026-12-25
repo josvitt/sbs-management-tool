@@ -77,6 +77,9 @@ func (s *Server) fileRoutes(st *staging) {
 			fail(w, 502, err.Error())
 			return
 		}
+		if s.Collector != nil && (q.Op == "update" && q.File == "running" || q.Op == "duplicate" && q.To == "running") {
+			s.Collector.NoteChange(t["host"].(string), nil)
+		}
 		if id != "" {
 			st.mu.Lock()
 			st.drop(id)

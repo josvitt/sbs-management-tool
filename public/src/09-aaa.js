@@ -116,7 +116,7 @@
 
     // Turning port-based sign-in off opens every 802.1X port, so it asks twice (B8).
     const onRow = settingRow('on', 'Port-based authentication', toggleCell(isOn, (btn) => d1xWrite(s, btn, [{ oid: DOT1X_G.sysAuth.oid + '.0', type: 'Integer', value: isOn ? 2 : 1 }],
-        isOn ? 'Turn off 802.1X' : 'Turn on 802.1X'), { danger: true, label: 'Port-based authentication', confirmText: 'Tap again to turn off 802.1X' }));
+        isOn ? 'Turn off 802.1X' : 'Turn on 802.1X'), { danger: true, label: 'Port-based authentication' }));
     // Hidden until on (A5): with 802.1X off, its guest VLAN, MAC
     // authentication and traps are not drawn.
     const kept = isOn ? [] : [curGuest !== '0' && 'guest VLAN ' + curGuest];
@@ -522,7 +522,7 @@
   function openAaaDefaultKey(s, word, write) {
     const key = el('input'); key.type = 'password'; key.maxLength = 128; key.autocomplete = 'new-password'; key.setAttribute('aria-label', 'Key string');
     fieldsDialog(s, 'Default ' + word + ' key string', [['Key string', key, '(Up to 128 characters)']], (btn) => write(btn, { key: key.value }, 'Set the default key string'),
-      { confirm: { when: () => !!key.value && !aaaIsV3Priv(s), confirmText: 'Tap again to send the key as plain text' } });
+      { confirm: { when: () => !!key.value && !aaaIsV3Priv(s), explain: 'The key is sent as plain text.' } });
   }
 
   // Open a server (its row's index) or the add form (null) in the standard pop-out,
@@ -693,7 +693,7 @@
         run: () => aaaWrite(s, '/api/aaa/' + kind, payload),
         ok: (r) => r && r.ok,
         error: (r) => {
-          if (r && r.warning) { warned = true; msg.appendChild(el('div', 'sw-warn', r.warning + ' Tap ' + apply.dataset.restLabel + ' again to send it anyway.')); return 'the key would be sent in cleartext'; }
+          if (r && r.warning) { warned = true; msg.appendChild(el('div', 'sw-warn', r.warning)); return 'the key would be sent in cleartext'; }
           const e = (r && r.error) || 'the switch rejected it';
           msg.appendChild(errLine(label + ' failed: ' + e));
           return e;
@@ -701,7 +701,7 @@
         onApplied: () => markConfigDirty(s),
         settle: () => aaaRefresh(s).then(() => close())
       });
-    }, { when: () => keyTyped() && !v3Priv && !warned, confirmText: 'Tap again to send the key as plain text' });
+    }, { when: () => warned || (keyTyped() && !v3Priv), explain: 'The key is sent as plain text.' });
     apply.dataset.restLabel = 'Apply';
     form.appendChild(actions); form.appendChild(msg);
     pane.appendChild(form);

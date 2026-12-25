@@ -45,7 +45,7 @@
 
     mountSettings(body, s, p, 'dhcp:sw', [
       settingRow('r:on', 'DHCP relay', toggleCell(relay.enabled, (btn) => panelWrite('dhcp', btn, s, '/api/dhcp/relay', { enabled: !relay.enabled }, (relay.enabled ? 'Turn off' : 'Turn on') + ' DHCP relay'),
-          { danger: true, label: 'DHCP relay', confirmText: 'Tap again to turn off', explain: 'Devices on relayed VLANs stop getting addresses.' }))
+          { danger: true, label: 'DHCP relay', explain: 'Devices on relayed VLANs stop getting addresses.' }))
     ]);
     // Hidden until on (A5): with relay off, its servers and VLANs are not drawn.
     if (relay.enabled === false) {
@@ -63,7 +63,7 @@
       key: 's:' + ip,
       cells: [{ v: ip, mono: true },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('dhcp', e.currentTarget, s, '/api/dhcp/relay-server/remove', { ip }, 'Remove'), 'danger', null,
-          { confirmText: 'Tap again to remove', explain: 'The switch stops passing requests to ' + ip + '.' })]), sig: 'rm' }]
+          { explain: 'The switch stops passing requests to ' + ip + '.' })]), sig: 'rm' }]
     })));
     addRow(s, body, [['DHCP server IP address', '192.0.2.67', 16]], 'Add server', (btn, [ip]) => {
       if (!isIpv4(ip)) { toast('Enter the server as an IPv4 address like 192.0.2.67.', 'error'); return; }
@@ -137,8 +137,7 @@
     mountInto(body, s, p, 'dos:martians', ['IP address', 'Mask', ''], mars.map((m) => ({
       key: 'm:' + m.ip + '/' + m.mask,
       cells: [{ v: m.ip, mono: true }, { v: m.mask, mono: true },
-        { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/martian/remove', { ip: m.ip, mask: m.mask }, 'Remove'), 'danger', null,
-          { confirmText: 'Tap again to remove' })]), sig: 'rm' }]
+        { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('security', e.currentTarget, s, '/api/security/martian/remove', { ip: m.ip, mask: m.mask }, 'Remove'), 'danger', null)]), sig: 'rm' }]
     })));
     addRow(s, body, [['IP address', '203.0.113.0', 16], ['Mask', '255.255.255.0', 16]], 'Add range', (btn, [ip, mask]) => {
       if (!isIpv4(ip) || !isIpv4(mask)) { toast('Enter the range as an address and a mask, like 203.0.113.0 and 255.255.255.0.', 'error'); return; }

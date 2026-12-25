@@ -97,7 +97,7 @@
           actBtn('Edit', () => openTabbedPopout(s, 'Change private VLAN ' + v.primary,
             [{ label: 'Private VLAN', fill: (pane, close) => buildPrivateVlanForm(s, d, v, pane, close) }], []), null, 'Change this private VLAN'),
           actBtnConfirm('Delete', (e) => panelWrite('vlanmore', e.currentTarget, s, '/api/vlan-more/private/remove', { primary: v.primary }, 'Delete'), 'danger',
-            'Delete this private VLAN (the VLANs stay)', { confirmText: 'Tap again to delete' })]), sig: 'acts:' + v.isolated + ':' + v.shared.join(',') }]
+            'Delete this private VLAN (the VLANs stay)')]), sig: 'acts:' + v.isolated + ':' + v.shared.join(',') }]
     })));
   }
 
@@ -155,7 +155,7 @@
       cells: [{ v: String(g.vlan), title: have.has(g.vlan) ? '' : 'Inactive: there is no VLAN ' + g.vlan + ' on the switch' },
         { v: g.start, mono: true }, { v: g.end, mono: true }, { v: String(g.size) },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('vlanmore', e.currentTarget, s, '/api/vlan-more/tv-group/remove', { vlan: g.vlan, start: g.start }, 'Delete'), 'danger',
-          'Delete this group range', { confirmText: 'Tap again to delete' })]), sig: 'rm' }]
+          'Delete this group range')]), sig: 'rm' }]
     })));
   }
 
@@ -252,7 +252,7 @@
       key: String(r.cpe),
       cells: [{ v: String(r.cpe) }, { v: String(r.vlan) },
         { cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('vlanmore', e.currentTarget, s, '/api/vlan-more/cpe/remove', { cpe: r.cpe }, 'Delete'), 'danger',
-          'Delete this mapping', { confirmText: 'Tap again to delete' })]), sig: 'rm:' + r.vlan }]
+          'Delete this mapping')]), sig: 'rm:' + r.vlan }]
     })));
   }
 

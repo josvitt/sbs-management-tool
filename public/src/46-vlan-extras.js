@@ -43,7 +43,7 @@
     const ports = g.ports || [];
     mountSettings(body, s, p, 'gvrp:global', [
       settingRow('on', 'GVRP Global Status', toggleCell(g.on, (btn) => panelWrite('vlanextras', btn, s, '/api/vlan-extras/gvrp', { on: !g.on }, g.on ? 'On' : 'Off'),
-          { label: 'GVRP Global Status', danger: true, confirmText: 'Tap again to turn GVRP off', explain: 'VLANs learned over GVRP are dropped.' }))
+          { label: 'GVRP Global Status', danger: true, explain: 'VLANs learned over GVRP are dropped.' }))
     ]);
     // Hidden until on (A5): the per-port settings do nothing while GVRP is off.
     const on = g.on === true;
@@ -110,7 +110,7 @@
         : [{ v: vgFrameWords(g.frame) }, { v: '0x' + g.value, mono: true }];
       cells.push({ v: String(g.group) });
       cells.push({ cellNode: actGroup([actBtnConfirm('Delete', (e) => panelWrite('vlanextras', e.currentTarget, s, '/api/vlan-extras/group/remove', id, 'Delete'), 'danger',
-        'Delete this group row', { confirmText: 'Tap again to delete' })]), sig: 'rm' });
+        'Delete this group row')]), sig: 'rm' });
       return { key: Object.values(id).join(':'), cells };
     }));
   }
@@ -137,7 +137,7 @@
             actBtn('Edit', () => openTabbedPopout(s, 'Change the VLAN of group ' + m.group + ' on ' + portNameOf(s, m.ifIndex),
               [{ label: def.page, fill: (pane, close) => buildVlanGroupMapForm(s, def, ids, m, pane, close) }], []), null, 'Change the VLAN of this mapping'),
             actBtnConfirm('Delete', (e) => panelWrite('vlanextras', e.currentTarget, s, '/api/vlan-extras/map/remove', id, 'Delete'), 'danger',
-              'Delete this mapping', { confirmText: 'Tap again to delete' })]), sig: 'acts' }]
+              'Delete this mapping')]), sig: 'acts' }]
       };
     }));
   }

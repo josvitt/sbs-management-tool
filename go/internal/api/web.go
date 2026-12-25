@@ -46,6 +46,7 @@ type Server struct {
 	Collector  *collector.Collector
 	TFTP       *tftp.Server        // the app's TFTP server (tftp.js)
 	ConfigHist *confighist.History // config-history.js
+	idents     identities          // which switch is at which address (config_routes.go)
 	LastRead   *lastread.Store     // each switch's last full read, kept for a restart
 	deltas     *deltaCache         // the reads each page was sent (snapdelta.go)
 	Syslog     *streams.Syslog     // syslog.js
@@ -126,7 +127,10 @@ func New(appDir string) *Server {
 	s.newStreams()
 	// Every SET the switch takes is read back onto the snapshot (§3f).
 	c := s.Collector
-	snmpx.OnSwitchWrite(func(host string, oids []string) { c.AfterWrite(host, oids) })
+	snmpx.OnSwitchWrite(func(host string, oids []string) {
+		c.NoteChange(host, oids)
+		c.AfterWrite(host, oids)
+	})
 	s.mux = &routeMux{ServeMux: http.NewServeMux()}
 	s.routes()
 	if t := os.Getenv("SBS_TEST_TOKEN"); t != "" {

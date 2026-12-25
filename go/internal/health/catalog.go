@@ -107,7 +107,7 @@ var tableWalks = []spec{
 	{Key: "voiceOUI", Settings: true, OID: "vlanVoiceOUIBasedTable", MaxRows: 128, Columns: []string{
 		"vlanVoiceOUIBasedDescription", "vlanVoiceOUIBasedEntryRowStatus"}},
 	// Telephony OUI Interface: each port's part in the OUI voice VLAN.
-	{Key: "voicePorts", Settings: true, OID: "vlanVoiceOUIBasedPortTable", MaxRows: 1000, Columns: []string{
+	{Key: "voicePorts", Settings: true, PerPort: "ifIndex", OID: "vlanVoiceOUIBasedPortTable", MaxRows: 1000, Columns: []string{
 		"vlanVoiceOUIBasedPortEnable", "vlanVoiceOUIBasedPortSecure", "vlanVoiceOUIBasedPortQosMode",
 		"vlanVoiceOUIBasedPortCurrentMembership"}},
 	{Key: "voiceLocalSrc", OID: "vlanVoiceUcDeviceTable", MaxRows: 256, Columns: []string{

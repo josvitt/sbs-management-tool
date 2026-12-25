@@ -179,7 +179,7 @@ func (sf *staticFiles) compressed(w http.ResponseWriter, r *http.Request, file s
 			a.brBuilding = true
 			go func(a *asset, raw []byte) {
 				var b bytes.Buffer
-				bw := brotli.NewWriterLevel(&b, 11)
+				bw := brotli.NewWriterLevel(&b, 6)
 				_, err := bw.Write(raw)
 				if err == nil {
 					err = bw.Close()

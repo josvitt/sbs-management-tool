@@ -100,15 +100,15 @@ func (r *R) GetScalars(m []KV, chunk int) (M, error) {
 // boundedWalk is boundedWalkPromise: the rows, rejected only when nothing
 // came back. Values described unless raw.
 func (r *R) boundedWalk(bases []string, maxRows int, isRaw bool) ([]VB, error) {
-	return r.boundedWalkMode(bases, maxRows, isRaw, "")
+	return r.boundedWalkOpts(bases, isRaw, snmpx.WalkOpts{MaxRows: maxRows})
 }
 
 func (r *R) walkMode(base string, maxRows int, mode string) ([]VB, error) {
-	return r.boundedWalkMode([]string{base}, maxRows, false, mode)
+	return r.boundedWalkOpts([]string{base}, false, snmpx.WalkOpts{MaxRows: maxRows, Mode: mode})
 }
 
-func (r *R) boundedWalkMode(bases []string, maxRows int, isRaw bool, mode string) ([]VB, error) {
-	rows, _, err := snmpx.WalkColumns(r.S, bases, snmpx.WalkOpts{MaxRows: maxRows, Mode: mode})
+func (r *R) boundedWalkOpts(bases []string, isRaw bool, o snmpx.WalkOpts) ([]VB, error) {
+	rows, _, err := snmpx.WalkColumns(r.S, bases, o)
 	if err != nil && len(rows) == 0 {
 		return nil, err
 	}
@@ -220,6 +220,20 @@ func (r *R) WalkColumns(table string, cols []int) ([]Row, error) {
 				}
 			}
 		}
+	}
+	return rowsOf(vbs, bases, cols), nil
+}
+
+// walkRows is WalkColumns asking for one row a request, for a short table
+// before one that is slow to answer.
+func (r *R) walkRows(table string, cols []int) ([]Row, error) {
+	bases := make([]string, len(cols))
+	for i, c := range cols {
+		bases[i] = table + "." + strconv.Itoa(c)
+	}
+	vbs, err := r.boundedWalkOpts(bases, false, snmpx.WalkOpts{MaxRows: 600, MaxRepetitions: 1})
+	if err != nil {
+		return nil, err
 	}
 	return rowsOf(vbs, bases, cols), nil
 }
@@ -424,6 +438,28 @@ func (r *R) PortsAndLags() ([]int, error) {
 		return nil, err
 	}
 	return append(ports, lags...), nil
+}
+
+// perPort is a table with a row for every ifIndex the switch could have, for
+// the ports and port channels it does have: GETs of their rows, a tenth of
+// the time of the walk. A row's index is the ifIndex between before and
+// after. It is walked when there is no list of ports, or no row for the
+// first of them (an empty table).
+func (r *R) perPort(table string, cols []int, before, after string) ([]Row, error) {
+	ifs, err := r.PortsAndLags()
+	if err != nil || len(ifs) == 0 {
+		return r.WalkColumns(table, cols)
+	}
+	keys := make([]string, len(ifs))
+	for i, n := range ifs {
+		keys[i] = before + strconv.Itoa(n) + after
+	}
+	first, err := r.GetRows(table, cols, keys[:1])
+	if err != nil || len(first) == 0 {
+		return r.WalkColumns(table, cols)
+	}
+	rest, err := r.GetRows(table, cols, keys[1:])
+	return append(first, rest...), err
 }
 
 // Ifs are ints as answer values.

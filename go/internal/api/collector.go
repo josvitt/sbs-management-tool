@@ -102,6 +102,7 @@ func (s *Server) StartCollector() {
 	if v := os.Getenv("SBS_COLLECTOR"); v == "0" || v == "off" {
 		return
 	}
+	s.adoptOldVersions()
 	s.Collector.Start(true)
 }
 
@@ -168,7 +169,15 @@ func (s *Server) collectorRoutes() {
 			fail(w, 400, "host is required.")
 			return
 		}
-		writeJSON(w, 200, store.Obj{{K: "host", V: host}, {K: "samples", V: s.History.Get(host, numberOr(r.URL.Query().Get("since"), 0))}})
+		// after: only the samples later than that time (epoch ms), for a page
+		// that already holds the ones before it.
+		var list store.Samples
+		if after := numberOr(r.URL.Query().Get("after"), 0); after > 0 {
+			list = s.History.After(host, after)
+		} else {
+			list = s.History.Get(host, numberOr(r.URL.Query().Get("since"), 0))
+		}
+		writeJSON(w, 200, store.Obj{{K: "host", V: host}, {K: "samples", V: list}})
 	})
 	s.mux.HandleFunc("GET /api/history/hosts", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"hosts": s.History.Hosts()})

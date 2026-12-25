@@ -196,7 +196,7 @@
     // The switch's radio buttons, in its order. A new mode rebuilds every
     // switch's tree: Set asks twice.
     const modeCtl = choiceSet(modeOpts, d.mode || '', (v, btn) => panelWrite('stpsettings', btn, s, '/api/stp/mode', { mode: v }, 'Change the mode'), 'STP operation mode',
-      { confirm: { danger: true, confirmText: 'Tap again to change the mode', explain: 'Traffic stops for a few seconds while the switch works the tree out again.' } });
+      { confirm: { danger: true, explain: 'Traffic stops for a few seconds while the switch works the tree out again.' } });
     // Hidden until on (A5): with spanning tree off, its mode and bridge
     // priorities are not drawn. The ports stay: BPDU guard works without it.
     const stpOff = d.enabled === false;

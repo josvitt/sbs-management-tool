@@ -1,8 +1,10 @@
 package reads
 
 import (
+	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // The switch's own log, read from its newest end (the log watch). The
@@ -15,14 +17,16 @@ import (
 // and the rows newer than before, newest first, at most limit of them, in
 // the shape readEntries gives (index, counter, time, app, severity,
 // mnemonic, text). With before below 0 it reads the newest row alone.
-func (r *R) LogNewest(before, limit int) (int, L, error) {
+func (r *R) LogNewest(before, limit int) (int, L, error) { return r.logNewest(logT, before, limit) }
+
+func (r *R) logNewest(table string, before, limit int) (int, L, error) {
 	cols := seq(1, 12)
 	out := L{}
 	newest, prev := -1, -1
 	for len(out) < limit {
 		oids := make([]string, len(cols))
 		for i, c := range cols {
-			oids[i] = logT + "." + strconv.Itoa(c)
+			oids[i] = table + "." + strconv.Itoa(c)
 			if prev >= 0 {
 				oids[i] += "." + strconv.Itoa(prev)
 			}
@@ -38,7 +42,7 @@ func (r *R) LogNewest(before, limit int) (int, L, error) {
 		var msg strings.Builder
 		row := M{}
 		for i, vb := range vbs {
-			base := logT + "." + strconv.Itoa(cols[i]) + "."
+			base := table + "." + strconv.Itoa(cols[i]) + "."
 			if vb.Type >= 0x80 || !strings.HasPrefix(vb.OID, base) {
 				if i == 0 {
 					break // past the table's last row
@@ -85,4 +89,71 @@ func (r *R) LogNewest(before, limit int) (int, L, error) {
 		prev = next
 	}
 	return newest, out, nil
+}
+
+// logKeep is the most rows of a log a read answers (WalkColumns' limit).
+const logKeep = 600
+
+// logsRead is each switch's logs as last read, by switch and table. A row
+// never changes once written, so a read asks only for the rows since: on
+// .253 the 600 rows took 4.3 s each time, and what is new 15 ms.
+var (
+	logsReadMu sync.Mutex
+	logsRead   = map[string]L{}
+)
+
+// readEntries is a log's rows, newest first: the ones read before and the
+// new ones, or all of them when the log is not the one read before (it was
+// cleared, the switch restarted, or more came than logNews).
+func (r *R) readEntries(table string) L {
+	key := r.S.Key() + " " + table
+	logsReadMu.Lock()
+	old := logsRead[key]
+	logsReadMu.Unlock()
+	out, ok := r.logSince(table, old)
+	if !ok {
+		out = r.walkLog(table)
+	}
+	logsReadMu.Lock()
+	logsRead[key] = out
+	logsReadMu.Unlock()
+	return out
+}
+
+// logNews is the most new rows read one at a time; with more, the walk is
+// as quick.
+const logNews = 60
+
+// logSince is old with the rows logged since, false when it cannot tell.
+func (r *R) logSince(table string, old L) (L, bool) {
+	if len(old) == 0 {
+		return nil, false
+	}
+	known, _ := old[0].(M)
+	at, _ := known["index"].(int)
+	// Up to and with the newest row known: a log that was cleared can have
+	// come back to the same number with another row.
+	_, rows, err := r.logNewest(table, at+1, logNews)
+	if err != nil || len(rows) == 0 || !reflect.DeepEqual(rows[len(rows)-1], old[0]) {
+		return nil, false
+	}
+	if len(rows) == 1 {
+		return old, true
+	}
+	out := append(rows, old[1:]...)
+	out = out[:min(len(out), logKeep)]
+	// A full log drops its oldest rows as new ones come.
+	last := out[max(0, len(out)-30):]
+	oids := make([]string, len(last))
+	for i, x := range last {
+		oids[i] = table + ".1." + strconv.Itoa(x.(M)["index"].(int))
+	}
+	vbs, err := r.GetChunk(oids)
+	if err != nil || len(vbs) != len(oids) || vbs[0].IsErr() {
+		return nil, false
+	}
+	for n := len(vbs); vbs[n-1].IsErr(); n-- {
+		out = out[:len(out)-1]
+	}
+	return out, true
 }

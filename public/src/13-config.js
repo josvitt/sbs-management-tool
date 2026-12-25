@@ -93,7 +93,7 @@
     }
     if (s.cfgError) {
       // Say what it means first; what the switch said is one tap away.
-      const saveFailed = /^Could not save/.test(s.cfgError);
+      const saveFailed = /^(Could not save|The switch reported)/.test(s.cfgError);
       const err = el('div', 'panel-err', saveFailed ? 'The switch did not save the configuration. Its changes are still unsaved.'
         : 'The app could not fetch the configurations, so it cannot show which lines changed.');
       err.setAttribute('role', 'alert');
@@ -102,13 +102,13 @@
       out.appendChild(switchSaid(s.cfgError));
       // The save does not need the files: offer it here, since this page
       // has no unsaved bar of its own.
-      if (switchSaysUnsaved(s)) {
+      if (switchSaysUnsaved(s) && !(s.cfgView === 'diff' && s.cfgDiff)) {   // the differences carry their own
         const bar = el('div', 'cfg-sync');
         bar.appendChild(el('div', 'card-sub', 'The switch reports unsaved changes. You can still save them without seeing the lines: a restart would lose them otherwise.'));
         const go = el('button', 'btn', 'Save running to startup');
         go.type = 'button'; go.style.width = 'auto';
         go.title = 'Copies running-config over startup-config on the switch';
-        withConfirm(go, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
+        withConfirm(go, () => syncConfigs(s), { danger: true });
         bar.appendChild(go);
         out.appendChild(bar);
       }
@@ -145,11 +145,15 @@
     }
   }
 
+  /** Whose history: the server finds the switch by the address it answers on. */
+  const historyOf = (s) => 'host=' + encodeURIComponent(s.host) + '&port=' + encodeURIComponent((s.target && s.target.port) || 161);
+  const versionText = async (s, id) => getJson('/api/config/history/version?' + historyOf(s) + '&id=' + encodeURIComponent(id));
+
   async function loadConfigHistory(s) {
     s.cfgHist = Object.assign(s.cfgHist || {}, { busy: 'Loading stored versions\u2026', error: null, storeFailed: null });
     repaintConfig(s);
     try {
-      const body = await getJson('/api/config/history?host=' + encodeURIComponent(s.host));
+      const body = await getJson('/api/config/history?' + historyOf(s));
       s.cfgHist.versions = body.versions || [];
     } catch (e) {
       s.cfgHist.error = 'Could not load the stored versions: ' + e.message;
@@ -166,8 +170,7 @@
     h.error = null;
     repaintConfig(s);
     try {
-      const url = (id) => '/api/config/history/version?host=' + encodeURIComponent(s.host) + '&id=' + encodeURIComponent(id);
-      const picked = await getJson(url(v.id));
+      const picked = await versionText(s, v.id);
       let against = null;
       if (mode === 'compare') {
         const running = s.docs && s.docs.running;
@@ -175,7 +178,7 @@
           against = { label: 'the running configuration fetched at ' + timeOf(running.at, true), text: running.text };
         } else {
           const newest = h.versions[0];
-          const n = await getJson(url(newest.id));
+          const n = await versionText(s, newest.id);
           against = { label: 'the newest stored version (' + dateTimeOf(newest.at) + ')', text: n.text };
         }
       }
@@ -186,6 +189,38 @@
     }
     h.busy = null;
     repaintConfig(s);
+  }
+
+  // Why a version was stored, as the server names it (confighist).
+  const WHY_STORED = {
+    app: 'Changed in this app', outside: 'Changed outside this app', restart: 'After a restart',
+    first: 'First check after the app started', fetch: 'Fetched here'
+  };
+
+  /** One stored version as a file, named by the switch and when it was stored. */
+  async function downloadVersion(s, v) {
+    try {
+      const got = await versionText(s, v.id);
+      download('running-' + safeHost(s.host) + '-' + String(v.at).replace(/[:.]/g, '-') + '.txt', got.text);
+      appLog('info', 'Stored version downloaded', { host: s.host, id: v.id });
+    } catch (e) {
+      s.cfgHist.error = 'Could not download that version: ' + e.message;
+      appLog('error', 'Config history download failed', { host: s.host, id: v.id, message: e.message });
+      repaintConfig(s);
+    }
+  }
+
+  /**
+   * What a configuration this app fetches costs whoever counts on it: the
+   * switch leaves its secrets out unless asked (cfgcopy/secrets.go), and File
+   * Operations is where they can be asked for.
+   */
+  function leftOutWarning(s) {
+    const w = el('div', 'sw-warn', 'A downloaded configuration has no passwords, SNMP communities or keys in it, so a switch rebuilt from it would be without them. ');
+    const go = openPageLink(s, 'fileops');
+    go.title = 'Backup File there takes them along when Sensitive data handling is Encrypt';
+    w.appendChild(go);
+    return w;
   }
 
   // Why a configuration copy fails, in the words both config pages use.
@@ -238,8 +273,10 @@
     }
     const canCompareNewest = !!(s.docs && s.docs.running && s.docs.running.text);
     host.appendChild(el('div', 'card-sub', nOf(versions.length, 'stored version') + ', newest first.'));
+    host.appendChild(leftOutWarning(s));
     const rows = versions.map((v, i) => [
       dateTimeOf(v.at) + (i === 0 ? ' (newest)' : ''),
+      WHY_STORED[v.reason] || '',
       v.hash,
       actGroup([
         actBtn('View', () => showConfigVersion(s, v, 'view'), null, 'Show this version'),
@@ -247,10 +284,11 @@
         (i > 0 || canCompareNewest)
           ? actBtn('Compare', () => showConfigVersion(s, v, 'compare'), null, 'What changed since this version')
           : null,
+        actBtn('Download', () => downloadVersion(s, v), null, 'Save this version as a file'),
         s.target ? restoreButton(s, v) : null
       ])
     ]);
-    host.appendChild(plainTable(s, ['Stored', 'Fingerprint', ''], rows));
+    host.appendChild(plainTable(s, ['Stored', 'Reason', 'Fingerprint', ''], rows));
     if (h.restored) host.appendChild(restoredNote(s, h.restored));
 
     const shown = h.shown;
@@ -293,7 +331,7 @@
         s.cfgHist.restored = Object.assign({ when: dateTimeOf(v.at) }, r);
         repaintConfig(s);
       }
-    }), { danger: true, confirmText: 'Tap again to overwrite startup',
+    }), { danger: true,
       explain: 'Replaces the startup configuration with the version of ' + dateTimeOf(v.at) + '. The running configuration stays as it is until the switch restarts. Passwords and keys are not in a stored version, so the switch keeps its present ones.' });
     return btn;
   }
@@ -322,7 +360,7 @@
     }
     const actions = el('div', 'maint-row');
     const now = el('button', 'btn', 'Restart the switch now'); now.type = 'button';
-    withConfirm(now, (e) => rebootAction(e.currentTarget, s, { seconds: 0 }), { danger: true, confirmText: () => 'Tap again to restart ' + switchLabel(s) });
+    withConfirm(now, (e) => rebootAction(e.currentTarget, s, { seconds: 0 }), { danger: true });
     actions.appendChild(now);
     box.appendChild(actions);
     return box;
@@ -350,7 +388,7 @@
     if (!s.target) return;
     s.cfgDone = null;
     // Pause background polling while fetching configs over TFTP (the config
-    // check). If syncConfigs already set the flag, leave it for that caller
+    // check). If saveLeft (a save) already set the flag, leave it for that caller
     // to clear; only this call owns it when it set it itself.
     const ownsBusy = !s.writeBusy;
     if (ownsBusy) s.writeBusy = true;
@@ -408,126 +446,99 @@
     repaintConfigBadge(s);
   }
 
+  const SAVED_FLAG = '1.3.6.1.4.1.9.6.1.101.1.13';   // rlRunningCDBequalToStartupCDB
+  /** What the page holds for the switch's saved flag: running equals startup, or not. */
+  function setSavedFlag(s, saved) {
+    if (!s.health || !s.health.scalars) return;
+    s.health.scalars.rlRunningCDBequalToStartupCDB = { value: saved ? 1 : 2, display: String(saved), oid: SAVED_FLAG + '.0' };
+  }
+
   /**
-   * Save the running configuration over startup, then re-read both so the
-   * page proves the result rather than asserting it: after a successful
-   * sync the diff should be empty, and if it is not the user needs to see
-   * that immediately.
+   * The unsaved bar while the switch saves: a "Saving…" button stands in for
+   * Save to startup, whose own label and state other code sets (withConfirm,
+   * paintStaleBar). The bar itself stays, as the changes are not saved yet.
+   */
+  function paintSaving(s) {
+    const btn = s.unsavedSave;
+    if (!btn) return;
+    if (s._savingBtn) { s._savingBtn.remove(); s._savingBtn = null; }
+    btn.hidden = !!s.cfgSaving;
+    if (!s.cfgSaving) return;
+    s._savingBtn = el('button', 'btn primary', 'Save to startup');
+    s._savingBtn.type = 'button';
+    btn.parentNode.insertBefore(s._savingBtn, btn.nextSibling);
+  }
+
+  /**
+   * Save the running configuration over startup. Everything that says
+   * "unsaved" goes on saying it until the switch confirms the copy: a save
+   * takes seconds, and one that fails leaves the changes to be lost.
    */
   async function syncConfigs(s) {
-    if (!s.target) return;
+    if (!s.target || s.cfgSaving) return;
     // Suspend background polling for the whole save: a config copy is heavy on
     // the switch and must not share the agent with health walks or probes.
     s.writeBusy = true;
-    // Held for the whole write, including the re-read that proves it: the
-    // window stays put until there is an answer to show.
     s.cfgSaving = true;
     s.cfgBusy = 'Saving the running configuration to startup\u2026';
-    s.cfgError = null; s.cfgDone = null;
+    s.cfgError = null; s.cfgDone = null; s.cfgSaveFailed = false;
+    const writes = s.cfgWrites || 0;
+    paintSaving(s);
     repaintConfig(s);
     appLog('info', 'Saving running-config to startup', { host: s.host });
-    // Optimistic badge: the user asked to save, so show "saved" at once rather
-    // than waiting the ~3-4s the switch takes to write flash. If the save fails
-    // the catch below reverts it. This makes the dashboard feel instant.
-    const prevSavedScalar = s.health && s.health.scalars ? s.health.scalars.rlRunningCDBequalToStartupCDB : undefined;
-    if (s.health && s.health.scalars) {
-      s.health.scalars.rlRunningCDBequalToStartupCDB = { value: 1, display: 'true', oid: '1.3.6.1.4.1.9.6.1.101.1.13.0' };
-      repaintConfigBadge(s);
-    }
-    // Close the config overlay NOW so the user actually SEES the badge flip -
-    // it sits on the dashboard behind the overlay, so keeping the overlay open
-    // during the ~3-4s flash write hid the update. The save proceeds in the
-    // background; a failure re-opens with the error (handled in catch).
-    s.cfgSaving = false; s.cfgBusy = null;
-    closeOverlays(s);
+    let failed = null;
     try {
-      const r = await fetch('/api/config/sync', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target: s.target, from: 'running', to: 'startup' })
-      });
-      const body = await r.json();
-      if (!r.ok || body.error) throw new Error(body.error || 'sync failed');
-      appLog('info', 'Running configuration saved to startup', {
-        host: s.host, state: body.state, method: body.method, shape: body.shape
-      });
-      // The switch's own response is the authoritative confirmation: when it
-      // says startup now matches running, trust it rather than pulling BOTH
-      // configs over TFTP again just to re-diff (two switch copy operations per
-      // save - the dominant load). Mark the local diff clean and move on. If the
-      // switch did NOT report a clean match, fall back to the re-fetch so the
-      // user can see what did not take.
-      const switchConfirmsClean = body.state && /match|equal|same/i.test(String(body.state));
-      let left;
-      if (switchConfirmsClean) {
-        // Startup == running now: reflect that locally without a TFTP pull.
-        if (s.docs && s.docs.running && s.docs.startup) { s.docs.startup = Object.assign({}, s.docs.running, { label: s.docs.startup.label, key: 'startup' }); }
-        s.cfgDiff = (s.docs && s.docs.running && s.docs.startup) ? diffLines(s.docs.startup.text, s.docs.running.text) : s.cfgDiff;
-        s.cfgStale = false;
-        left = 0;
-      } else {
-        s.cfgBusy = 'Saved. Re-reading both configurations to confirm\u2026';
-        repaintConfig(s);
-        await fetchConfigs(s, true);
-        s.cfgView = 'diff';
-        left = s.cfgDiff ? s.cfgDiff.filter((d) => d.t !== ' ').length : 0;
-      }
-      if (left) {
-        // Still differing after a reported success: the optimistic "saved" was
-        // wrong, so revert the badge and re-open the viewer with the detail.
-        if (s.health && s.health.scalars && prevSavedScalar !== undefined) {
-          s.health.scalars.rlRunningCDBequalToStartupCDB = prevSavedScalar;
-          const hpr = s.panels && s.panels.find((p) => p.kind === 'builtin' && p.key === 'health');
-          repaintConfigBadge(s);
+      await runButtonAction(s._savingBtn, {
+        failLabel: 'Save to startup', spinLabel: 'Saving\u2026',
+        run: () => apiPost('/api/config/sync', { target: s.target, from: 'running', to: 'startup' }),
+        settle: async ({ body }) => {
+          appLog('info', 'Running configuration saved to startup', { host: s.host, state: body.state, method: body.method, shape: body.shape });
+          failed = await saveLeft(s, body);
         }
-        s.cfgError = 'The switch reported the copy finished, but the two configurations ' +
-          'still differ by ' + nOf(left, 'line') + '. Check the differences below.';
-        s.writeBusy = false; s.cfgSaving = false; s.cfgBusy = null;
-        openConfigDiff(s);   // re-open so the user sees what did not take
-        repaintConfig(s);
-      } else {
-        // Clean save confirmed by the switch. The overlay was already closed on
-        // click and the badge already shows "saved" optimistically, so there is
-        // nothing more to do here but settle the flags and confirm the badge.
-        s.writeBusy = false;
-        // The switch already confirmed "startup now matches running" in its sync
-        // response, so update the saved-state badge INSTANTLY from that - set the
-        // scalar locally and repaint, with ZERO extra traffic to the switch. (A
-        // confirming scalar read is unnecessary when the switch just told us.)
-        if (s.health && s.health.scalars) {
-          s.health.scalars.rlRunningCDBequalToStartupCDB = { value: 1, display: 'true', oid: '1.3.6.1.4.1.9.6.1.101.1.13.0' };
-        }
-        repaintConfigBadge(s);
-        // The Unsaved changes page is where the save was pressed: it still
-        // reads "Saving..." until it is painted again, so paint it with the
-        // answer. A fetch error from before the save no longer applies.
-        s.cfgError = null;
-        s.cfgDone = 'Saved. Startup now matches running.';
-        repaintConfig(s);
-        return;
-      }
+      }).then((r) => { if (!r.ok || (r.body && r.body.error)) throw new Error((r.body && r.body.error) || 'the switch gave no reason'); });
+      // A setting changed while the switch was saving may not be in startup.
+      if (!failed) setSavedFlag(s, (s.cfgWrites || 0) === writes);
     } catch (e) {
-      s.cfgBusy = null;
-      s.cfgError = 'Could not save the configuration: ' + e.message;
+      failed = 'Could not save the configuration: ' + e.message;
       appLog('error', 'Configuration sync failed', { host: s.host, message: e.message });
-      // The save failed, so undo the optimistic "saved" badge and bring the
-      // overlay back (it was closed on click) with the error visible.
-      if (s.health && s.health.scalars && prevSavedScalar !== undefined) {
-        s.health.scalars.rlRunningCDBequalToStartupCDB = prevSavedScalar;
-        const hpf = s.panels && s.panels.find((p) => p.kind === 'builtin' && p.key === 'health');
-        repaintConfigBadge(s);
-      }
-      if (typeof toast === 'function') toast('Could not save the configuration: ' + e.message, 'error');
-      s.cfgSaving = false; s.cfgBusy = null; s.writeBusy = false;
-      openConfigDiff(s);
-      repaintConfig(s);
-      return;
     }
-    s.cfgSaving = false;
-    s.cfgBusy = null;
-    s.writeBusy = false;
+    s.cfgSaving = false; s.cfgBusy = null; s.writeBusy = false;
+    s.cfgError = failed;
+    if (!failed) s.cfgDone = 'Saved. Startup now matches running.';
+    paintSaving(s);
+    repaintConfigBadge(s);
+    if (failed) { s.cfgSaveFailed = true; openConfigDiff(s); }
     repaintConfig(s);
     // No full health walk after a save: a save changes only the saved-vs-running
     // state (already reflected in the badge), not interfaces/VLANs/etc.
+  }
+
+  /**
+   * After a copy the switch finished: null when startup holds running, else
+   * what is wrong. The answer says so itself, or the switch's saved flag does
+   * (one GET); only when neither does are both files fetched and compared.
+   */
+  async function saveLeft(s, body) {
+    let saved = body.alreadyEqual || /match|equal|same/i.test(String(body.state || ''));
+    if (!saved) {
+      await refreshScalars(s, { rlRunningCDBequalToStartupCDB: SAVED_FLAG });
+      saved = !switchSaysUnsaved(s);
+    }
+    if (saved) {
+      if (s.docs && s.docs.running && s.docs.startup) {
+        s.docs.startup = Object.assign({}, s.docs.running, { label: s.docs.startup.label, key: 'startup' });
+        s.cfgDiff = diffLines(s.docs.startup.text, s.docs.running.text);
+      }
+      s.cfgStale = false;
+      return null;
+    }
+    s.cfgBusy = 'Re-reading both configurations to confirm\u2026';
+    repaintConfig(s);
+    await fetchConfigs(s, true);
+    if (s.cfgError) return 'The switch reported the copy finished, but it still reports unsaved changes.';
+    s.cfgView = 'diff';
+    const left = s.cfgDiff.filter((d) => d.t !== ' ').length;
+    return left ? 'The switch reported the copy finished, but the two configurations still differ by ' + nOf(left, 'line') + '.' : null;
   }
 
   /** Fetch one configuration and save it straight to disk. */
@@ -568,6 +579,7 @@
     if (s.subMode === 'ready') { showPage(s, 'config', true); return; }
     openOverlay(s, 'cfgOverlay');
     repaintConfig(s);
+    if (s.cfgSaveFailed) { s.cfgSaveFailed = false; return; }   // it opened to say so
     const have = s.docs && s.docs.running && s.docs.startup;
     // Always re-fetch when opening this from the "not saved" card: the whole
     // point is to show the CURRENT difference, and the configs on file may be
@@ -707,7 +719,7 @@
       go.type = 'button'; go.style.width = 'auto';
       go.title = 'Copies running-config over startup-config on the switch';
       // Two taps (B8): the first arms the button, the second overwrites startup.
-      withConfirm(go, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
+      withConfirm(go, () => syncConfigs(s), { danger: true });
 
       bar.appendChild(go);
       host.appendChild(bar);

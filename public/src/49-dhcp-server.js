@@ -54,7 +54,7 @@
     if (sv.supported === false) { if (!s._ktReconcile) body.appendChild(el('div', 'card-sub', 'This switch says it cannot be a DHCP server.')); return; }
     mountSettings(body, s, p, 'dhcpsrv:props', [
       settingRow('on', 'DHCP Server Status', toggleCell(sv.enabled, (btn) => panelWrite(DHCPS, btn, s, '/api/dhcp-server/enable', { enabled: !sv.enabled }, (sv.enabled ? 'Turn off' : 'Turn on') + ' the DHCP server'),
-          { danger: true, label: 'DHCP Server Status', confirmText: 'Tap again to turn off', explain: 'Devices stop getting addresses from this switch when their lease runs out.' }))
+          { danger: true, label: 'DHCP Server Status', explain: 'Devices stop getting addresses from this switch when their lease runs out.' }))
     ]);
   }
 
@@ -163,7 +163,7 @@
         { cellNode: actGroup([
           actBtn('Edit', () => openTabbedPopout(s, 'Network pool ' + r.name, [poolTab(s, r)], []), null, 'Change this pool'),
           actBtnConfirm('Delete', (e) => panelWrite(DHCPS, e.currentTarget, s, '/api/dhcp-server/pool/delete', { name: r.name }, 'Delete network pool ' + r.name), 'danger', 'Delete this pool',
-            { confirmText: 'Tap again to delete', explain: 'Devices with an address from it keep it until the lease runs out, then get none from this switch.' })]), sig: 'pool:' + JSON.stringify(r) }]
+            { explain: 'Devices with an address from it keep it until the lease runs out, then get none from this switch.' })]), sig: 'pool:' + JSON.stringify(r) }]
     })));
     if (!s._ktReconcile) { p._poolNone = el('div', 'card-sub', 'No network pool yet.'); body.appendChild(p._poolNone); }
     if (p._poolNone) p._poolNone.hidden = list.length > 0;

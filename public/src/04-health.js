@@ -803,11 +803,9 @@
     // Traps drive refreshes, so the stream opens with the switch rather
     // than with the panel: a linkDown while the Events panel is folded is
     // exactly the one that should still update the dashboard.
-    startTrapStream(s);
-    startSyslogStream(s);
+    startLive(s);
     saveState();
     repaintConfig(s);
-    startSyslogStream(s);
     loadSyslog(s);
     // First view: read the server's latest snapshot - no switch traffic. The
     // server owns the recurring collection, so opening a switch just displays
@@ -1013,6 +1011,7 @@
         sw._saved = JSON.stringify(savedEntry(sw));
         setSubtabMode(sw, 'ready');
         startProbe(sw);
+        startLive(sw);
         // Reopen = display the server's last poll (no SNMP); syncView
         // auto-polls only if there is no snapshot for this switch yet.
         restoreLayout(sw).then(() => syncView(sw).then(() => { if (!sw.autoTimer) startAuto(sw); }).catch(() => { if (!sw.autoTimer) startAuto(sw); }));
@@ -1222,16 +1221,23 @@
     const since = (windowMs === 0)
       ? 0
       : (Number.isFinite(windowMs) && windowMs > 0 ? windowMs : 24 * 60 * 60 * 1000);
-    return fetch('/api/history?host=' + encodeURIComponent(s.host) + '&since=' + since)
+    // Once the window is here, only what came after it is asked for: a week
+    // is 20,000 samples, and this runs every 30 s.
+    const held = s._histHeld;
+    const more = held && held.host === s.host && (held.since === 0 || (since && since <= held.since));
+    return fetch('/api/history?host=' + encodeURIComponent(s.host) + (more ? '&after=' + held.newest : '&since=' + since))
       .then((r) => r.json())
       .then((body) => {
-        const kept = (body.samples || []).filter((x) => Number.isFinite(x.t));
-        if (!kept.length) return;
-        // Anything already sampled in this tab wins: it is the same data
-        // and merging duplicates would draw the same minute twice.
-        const newest = kept[kept.length - 1].t;
-        const mine = (s.history || []).filter((x) => x.t > newest);
-        s.history = kept.concat(mine);
+        const got = (body.samples || []).filter((x) => Number.isFinite(x.t));
+        if (!got.length || (more && s._histHeld !== held)) return;
+        const newest = got[got.length - 1].t;
+        const from = more ? held.since : since;
+        const have = s.history || [];
+        // A sample this tab took itself (recordSample) stays until the
+        // server has a later one: the server records the same reading.
+        s.history = (more ? have.filter((x) => !x.own && (!from || x.t >= newest - from)).concat(got) : got)
+          .concat(have.filter((x) => x.own && x.t > newest));
+        s._histHeld = { host: s.host, since: from, newest };
         repaintPanel(s, 'metrics');
       })
       .catch(() => { /* graphs simply start from now */ });
@@ -1240,7 +1246,7 @@
   function recordSample(s, values) {
     const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
     const sample = {
-      t: Date.now(),
+      t: Date.now(), own: true,
       cpu: num(values.cpu), poeW: num(values.poeW), cpuPps: num(values.cpuPps)
     };
     if (sample.cpu === null && sample.poeW === null && sample.cpuPps === null) return;
@@ -1256,6 +1262,7 @@
     const cutoff = sample.t - HISTORY_MS;
     while (s.history.length && (s.history[0].t < cutoff || s.history.length > HISTORY_MAX)) {
       s.history.shift();
+      s._histHeld = null;   // the start is gone: the next load asks for the whole window again
     }
     repaintPanel(s, 'metrics');
   }
@@ -1324,37 +1331,28 @@
    * answers the same kind of question and there is no reason for it to
    * look different.
    */
-  /** Live delivery, so a trap appears the moment the switch sends it. */
-  function startTrapStream(s) {
-    if (s.trapStream || !s.host) return;
-    try {
-      s.trapStream = new EventSource('/api/traps/stream?host=' + encodeURIComponent(s.host));
-    } catch (e) { return; }
-    s.trapStream.onmessage = (ev) => {
-      let m;
-      try { m = JSON.parse(ev.data); } catch (e) { return; }
-
-      // Keep the held copy current, not just the table. The trap-driven
-      // refresh repaints the panel a moment later, and a repaint from a
-      // stale copy would erase the very trap that caused it.
-      if (s.traps && Array.isArray(s.traps.messages)) {
-        s.traps.messages.unshift(m);
-        s.traps.total = (s.traps.total || 0) + 1;
-        if (s.traps.messages.length > 300) s.traps.messages.pop();
-      }
-      // Traps are off by default in the Events view. The held copy above is
-      // kept current regardless (so the count is right and ticking Traps on
-      // shows them immediately), but a live row is only inserted into the table
-      // when traps are actually being shown - otherwise a hidden trap would pop
-      // in and then vanish on the next repaint.
-      // The list pages (30 a page), so a shown trap repaints it rather than
-      // slipping a row into the page on screen.
-      const showTraps = !s.eventSources || s.eventSources.trap;
-      if (showTraps && s.traps) repaintSyslog(s);
-      // A trap is the switch saying something changed; act on it regardless of
-      // whether it is shown.
-      onTrap(s, m);
-    };
+  /** A trap from the live stream, the moment the switch sends it. */
+  function onTrapMessage(s, m) {
+    // Keep the held copy current, not just the table. The trap-driven
+    // refresh repaints the panel a moment later, and a repaint from a
+    // stale copy would erase the very trap that caused it.
+    if (s.traps && Array.isArray(s.traps.messages)) {
+      s.traps.messages.unshift(m);
+      s.traps.total = (s.traps.total || 0) + 1;
+      if (s.traps.messages.length > 300) s.traps.messages.pop();
+    }
+    // Traps are off by default in the Events view. The held copy above is
+    // kept current regardless (so the count is right and ticking Traps on
+    // shows them immediately), but a live row is only inserted into the table
+    // when traps are actually being shown - otherwise a hidden trap would pop
+    // in and then vanish on the next repaint.
+    // The list pages (30 a page), so a shown trap repaints it rather than
+    // slipping a row into the page on screen.
+    const showTraps = !s.eventSources || s.eventSources.trap;
+    if (showTraps && s.traps) repaintSyslog(s);
+    // A trap is the switch saying something changed; act on it regardless of
+    // whether it is shown.
+    onTrap(s, m);
   }
 
   /**
@@ -1573,8 +1571,9 @@
     // for different setting types (fast for interface settings, lagging for
     // 802.1X), so a confirming read could momentarily return "saved" and revert
     // the badge - exactly the inconsistency seen. The badge stays "unsaved"
-    // until a save (which sets it back optimistically), which is always correct:
+    // until the switch confirms a save (syncConfigs), which is always correct:
     // a write cannot leave running identical to startup.
+    s.cfgWrites = (s.cfgWrites || 0) + 1;   // a save under way may not hold this one
     if (s.health && s.health.scalars) {
       s.health.scalars.rlRunningCDBequalToStartupCDB = { value: 2, display: 'false', oid: '1.3.6.1.4.1.9.6.1.101.1.13.0' };
       repaintBadge();

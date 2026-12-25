@@ -90,7 +90,7 @@
     const on = d.bridgeFiltering;
     mountSettings(body, s, p, 'mcprops:global', [
       settingRow('bridge', 'Bridge Multicast Filtering Status', toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/bridge-filtering', { enabled: !on }, on ? 'Turn off bridge multicast filtering' : 'Turn on bridge multicast filtering'),
-          { label: 'Bridge Multicast Filtering Status', danger: true, confirmText: 'Tap again to turn filtering off', explain: 'Multicast floods every port of its VLAN again.' }))
+          { label: 'Bridge Multicast Filtering Status', danger: true, explain: 'Multicast floods every port of its VLAN again.' }))
     ]);
     if (!s._ktReconcile) body.appendChild(subHead('Forwarding Method').node);
     mountInto(body, s, p, 'mcprops:vlans', ['VLAN ID', 'Forwarding Method for IPv6', 'Forwarding Method for IPv4', ''], (d.vlans || []).map((v) => ({
@@ -350,7 +350,7 @@
     mountSettings(body, s, p, fam + 'proxy:global', [
       settingRow('routing', what, on == null ? { v: 'Not reported' } : toggleCell(on, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-routing', { family: fam, enabled: !on },
           (on ? 'Turn off ' : 'Turn on ') + pr.name + ' multicast routing'),
-        { label: what, danger: true, confirmText: 'Tap again to turn the proxy off', explain: 'Hosts behind the downstream interfaces stop getting their streams.' })),
+        { label: what, danger: true, explain: 'Hosts behind the downstream interfaces stop getting their streams.' })),
       settingRow('protection', 'Downstream Protection', fd.downstreamProtection == null ? { v: 'Not reported' } : toggleCell(fd.downstreamProtection, (btn) => panelWrite('mcastcfg', btn, s, '/api/multicast/proxy-global',
           { family: fam, downstreamProtection: !fd.downstreamProtection }, 'Change downstream protection'), { label: 'Downstream Protection' }))
     ].concat(mcSsmRows(s, fam, fd)));

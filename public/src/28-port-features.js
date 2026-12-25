@@ -775,7 +775,7 @@
       if (!steps.length && !turn.length) { toast('Nothing changed.', 'ok'); return; }
       if (turn.length) { turnPorts(s, btn, turn, l3, steps); return; }
       panelWriteAll('portfeatures', btn, s, steps, 'Edit interface settings', () => { if (moved) { panelLoad(s, 'vlanmore'); refreshTables(s, ['portModes', 'portAccessVlan', 'portNativeVlan', 'vlansCurrent']); } });
-    }, { ready: sync, confirm: { when: () => turned().length > 0, danger: true, confirmText: () => 'Tap again to make ' + (turned().length > 1 ? 'them' : 'it') + (l23.value() === '3' ? ' Layer 3' : ' Layer 2'),
+    }, { ready: sync, confirm: { when: () => turned().length > 0, danger: true,
       explain: () => (l23.value() === '3' ? 'This removes ' + names(turned()) + ' from ' + (turned().length > 1 ? 'their' : 'its') + ' VLANs.' : 'This removes the IPv4 address from ' + names(turned()) + '.') } });
   }
 
@@ -796,7 +796,7 @@
           for (const x of xs) {
             const p = E.list.concat(E.lags).find((y) => y.ifx === x.ifIndex);
             const r = await applySwitchportConfig(s, { ifIndex: x.ifIndex, mode: l3 ? 'routed' : 'switchport', wasRouted: !l3, before: p ? switchportBefore(s, p.detail) : {} });
-            if (!r.ok) return { ok: false, error: portNameOf(s, x.ifIndex) + ': ' + (r.log || []).filter((l) => !/: (ok|sent)$/.test(l))[0] + (r.restored ? ' (put back as it was)' : r.restored === false ? ' (it could not be put back; check this port)' : '') };
+            if (!r.ok) return { ok: false, turned: done, error: (r.log || []).filter((l) => !/: (ok|sent)$/.test(l))[0] + (r.restored ? ' (put back as it was)' : r.restored === false ? ' (it could not be put back; check this port)' : '') };
             done++;
           }
           for (const [url, payload] of steps) {
@@ -808,6 +808,12 @@
         } finally { s.writeBusy = false; }
       },
       ok: (r) => r && r.ok,
+      failText: (r) => {
+        if (!r || r.turned == null) return '';
+        if (done) { markConfigDirty(s); settle(); }
+        const names = xs.map((x) => portNameOf(s, x.ifIndex));
+        return names.length > 1 ? partialText('Changed', names, r.turned, r.error) : 'Edit interface settings failed: ' + names[0] + ': ' + r.error;
+      },
       error: (r) => { if (done) { markConfigDirty(s); settle(); } return (r && r.error) || 'the switch gave no reason'; },
       onApplied: () => markConfigDirty(s),
       settle

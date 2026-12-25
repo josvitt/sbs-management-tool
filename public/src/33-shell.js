@@ -10,8 +10,8 @@
     return v && v !== '(empty)' ? String(v) : null;
   };
 
-  /** A time as the operator's clock shows it, hours and minutes. */
-  const clockTime = (t) => timeOf(t);
+  /** A time as the operator's clock shows it, hours and minutes, with the day when it is not today (eventTime). */
+  const clockTime = (t) => eventTime(t, false, true);
 
   /** The state word a tab and the header both show: "OK", "1 fault", "2 warnings". */
   function stateWords(s) {
@@ -127,12 +127,15 @@
     paintSwitchHeader(s);
     paintUnsavedBar(s);
     paintStaleBar(s);
+    // Every 30-second check comes through here: the app may have recorded
+    // something since the open list was drawn.
+    if (s.panels && s.panels.some((p) => (p.key === 'events' || p.key === 'recent') && p._body && p._body.isConnected)) followAppEvents(s);
   }
 
   function initShell(s) {
     if (s.unsavedReview) s.unsavedReview.addEventListener('click', () => showPage(s, 'config'));
     if (s.unsavedSave) {
-      withConfirm(s.unsavedSave, () => syncConfigs(s), { danger: true, confirmText: 'Tap again to overwrite startup' });
+      withConfirm(s.unsavedSave, () => syncConfigs(s), { danger: true });
     }
     if (s.staleRetry) s.staleRetry.addEventListener('click', () => refreshAll(s));
     if (s.shEdit) s.shEdit.addEventListener('click', () => editSysIdentity(s));
@@ -187,7 +190,7 @@
   // Severity words a syslog message carries, as tag colours.
   const EV_TAG = { emerg: 'crit', alert: 'crit', crit: 'crit', critical: 'crit', err: 'crit', error: 'crit', warning: 'warn', warn: 'warn' };
 
-  /** The last few messages the switch logged, from this app's receiver (no SNMP): Health's Recent events card. */
+  /** The last few messages the switch logged, from this app's receiver, and the app's own records (no SNMP): Health's Recent events card. */
   function paintRecentEvents(s, body, p) {
     if (p) {
       s._recentBody = body;
@@ -206,20 +209,23 @@
         .catch(() => { s._recent = { at: Date.now(), list: [], error: true }; })
         .then(() => { s._recentLoading = false; paintRecentEvents(s); });
     }
+    followAppEvents(s);
     clear(body);
-    if (!s._recent) { body.appendChild(el('div', 'card-sub side-empty', 'Reading events…')); return; }
-    const list = s._recent.list.slice().sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5);
+    const ours = s._appEvents || {};
+    if (!s._recent || !ours.loaded) { body.appendChild(el('div', 'card-sub side-empty', 'Reading events…')); return; }
+    const list = s._recent.list.map((m) => ({ at: m.at, severity: m.severityName, detail: m.message || m.mnemonic }))
+      .concat(ours.rows).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 5);
     if (!list.length) {
-      body.appendChild(el('div', 'card-sub side-empty', s._recent.error
+      body.appendChild(el('div', 'card-sub side-empty', s._recent.error || ours.error
         ? 'Could not read the event log.' : 'Nothing logged yet.'));
       return;
     }
     for (const m of list) {
       const row = el('div', 'ev');
       row.appendChild(el('span', 'ev-time', clockTime(m.at)));
-      const sev = String(m.severityName || 'info');
+      const sev = String(m.severity || 'info');
       row.appendChild(el('span', 'tag ' + (EV_TAG[sev.toLowerCase()] || 'off'), sev.charAt(0).toUpperCase() + sev.slice(1)));
-      row.appendChild(el('span', 'ev-text', m.message || m.mnemonic || ''));
+      row.appendChild(el('span', 'ev-text', m.detail || ''));
       body.appendChild(row);
     }
   }

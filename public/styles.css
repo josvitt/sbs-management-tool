@@ -933,8 +933,8 @@ input:-webkit-autofill, input:-webkit-autofill:focus {
 .port-confirm .card-sub { margin: 0; color: var(--text); }
 .port-warn { flex-basis: 100%; color: var(--warn); font-size: 12px; }
 
-.event-tools { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
-.event-tools .search-input { flex: 1; }
+.event-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.event-tools .search-input { flex: 1 1 200px; }
 .pill.idle { border-color: var(--panel-border); color: var(--muted); }
 .pill.info { border-color: var(--blue); color: var(--blue); }
 

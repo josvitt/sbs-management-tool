@@ -480,13 +480,26 @@
     const rail = s.rail;
     if (!rail) return;
     const page = pageKey(s);
-    const keep = rail.scrollTop;
     s._railOpen = s._railOpen || new Set();
     if (s._railPage !== page) {
       const at = navOf(page);
       if (at) at.path.forEach((_, i) => s._railOpen.add(at.path.slice(0, i + 1).join('/')));
       s._railPage = page;
     }
+    // Same folders open: only the entry marked as open can have changed.
+    const openKey = Array.from(s._railOpen).sort().join('|');
+    if (s._railKey === openKey && rail.firstChild) {
+      if (s._railShown !== page) {
+        for (const b of rail.querySelectorAll('.rail-item')) {
+          if (b.dataset.page) { if (b.dataset.page === page) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
+          else b.classList.toggle('open', s._railOpen.has(b.dataset.folder) || b.dataset.pages.split(' ').includes(page));
+        }
+        s._railShown = page;
+      }
+      return;
+    }
+    s._railKey = openKey; s._railShown = page;
+    const keep = rail.scrollTop;
     clear(rail);
     // Page names only, no counts: the tab's colour, the header and the
     // unsaved bar already say the switch's state, once each.
@@ -926,6 +939,14 @@
     return 'every ' + (min >= 1 ? nOf(min, 'minute') : sec + ' seconds');
   }
 
+  // "2 supplies normal", counting only the parts that are there: an empty bay
+  // is no fault and no part (alerts.go leaves out the same ones).
+  function partsNormal(rows, col, absent, one, many) {
+    const here = (rows || []).filter((r) => !absent.test(String(dvc(r[col]))));
+    if (here.length) return nOf(here.length, one, many) + ' normal';
+    return (rows || []).length ? 'None present' : 'Not reported';
+  }
+
   /**
    * Every check as the Health page judges it now: { id, label, rule, value,
    * level, place }, in the order the card lists them, then anything the
@@ -953,8 +974,8 @@
       poeBudget: sm.poeBudgetW ? Math.round(((sm.poeUsedW || 0) / sm.poeBudgetW) * 100) + '%' : 'No PoE',
       cpu5: h && h.scalars && h.scalars.rlCpuUtilDuringLast5Minutes ? cellValue(h.scalars.rlCpuUtilDuringLast5Minutes) + '%' : 'OK',
       temp: sm.maxTempC != null ? sm.maxTempC + ' °C' : 'Not reported',
-      psu: h ? nOf((h.psus || []).length, 'supply', 'supplies') + ' normal' : null,
-      fans: h ? nOf((h.fans || []).length, 'fan') + ' normal' : null,
+      psu: h ? partsNormal(h.psus, 'rlEnvMonSupplyState', /notPresent/i, 'supply', 'supplies') : null,
+      fans: h ? partsNormal(h.fans, 'rlEnvMonFanState', /notPresent|notAvailable/i, 'fan') : null,
       flash: sm.flashFreePct != null ? Math.round(sm.flashFreePct) + '%' : 'Not reported',
       stp: sm.stpPorts ? 'Stable' : 'Not running',
       dot1x: 'None',
@@ -1097,7 +1118,7 @@
       const reset = el('button', 'btn danger', 'Put back the usual checks');
       reset.type = 'button';
       withConfirm(reset, (e) => save(e.currentTarget, { reset: true }, 'Put back the usual checks'),
-        { danger: true, confirmText: 'Tap again to put them back', explain: 'Every check goes back to its usual preset.' });
+        { danger: true, explain: 'Every check goes back to its usual preset.' });
       const foot = el('div', 'pd-foot');
       foot.appendChild(reset);
       pane.appendChild(foot);
@@ -1143,7 +1164,7 @@
       paint();
       const reset = el('button', 'btn danger', 'Reset this page');
       reset.type = 'button';
-      withConfirm(reset, () => { resetLayout(s); if (pop) pop.close(); }, { danger: true, confirmText: 'Tap again to reset this page', explain: 'Readings you added are removed.' });
+      withConfirm(reset, () => { resetLayout(s); if (pop) pop.close(); }, { danger: true, explain: 'Readings you added are removed.' });
       const foot = el('div', 'pd-foot');
       foot.appendChild(reset);
       pane.appendChild(foot);
@@ -1173,6 +1194,7 @@
     if (s.page !== 'config') return;
     if (s.cfgView === 'history') s.cfgView = s.cfgDiff ? 'diff' : 'running';
     const have = s.docs && s.docs.running && s.docs.startup;
+    if (s.cfgSaveFailed) { s.cfgSaveFailed = false; repaintConfig(s); return; }   // opened to say so
     if (!s.cfgBusy && !s.cfgSaving && (!have || s.cfgStale || switchSaysUnsaved(s))) {
       s.cfgPendingFromTool = false;
       fetchConfigs(s, true).then(() => { if (s.cfgDiff) { s.cfgView = 'diff'; repaintConfig(s); } });
@@ -1208,6 +1230,7 @@
       ? 'Running and startup differ.' : 'Running and startup are the same.', unsaved
       ? [mk('Download running-config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy), mk('Download startup-config', () => backupConfig(s, 'startup'), '', s.cfgBusy)]
       : [mk('Download config', () => backupConfig(s, 'running'), 'primary', s.cfgBusy)]);
+    body.appendChild(leftOutWarning(s));
     if (s.cfgBusy) { const w = el('div', 'card-sub', s.cfgBusy); w.setAttribute('role', 'status'); body.appendChild(w); }
     row('show tech-support', '',
       [mk(s.tech ? 'Read again' : 'Read and open', () => startTechCollect(s), s.tech ? '' : 'primary', s.techBusy, 'Runs show tech-support over SSH'),
@@ -1282,25 +1305,39 @@
   // command line's word, the other makers' word, the everyday word. Find
   // matches them as whole words (findMatches); they are never shown.
   const FIND_WORDS = {
-    home: 'dashboard status overview',
+    home: 'dashboard status overview uptime',
     activity: 'syslog log logging traps',
     logset: 'syslog logging severity',
     logsrv: 'syslog collector',
     hwres: 'tcam policy based routes pbr vlan mapping limit hardware routing',
+    etherlike: 'errors crc fcs collisions counters',
+    ifstats: 'errors counters traffic bytes packets',
+    rmonstats: 'errors crc collisions counters',
     healthpower: 'dying gasp power savings redundant fan temperature energy',
     aclstats: 'access list packets denied trapped deny drops',
     optical: 'sfp fiber fibre transceiver ddm light',
     poestats: 'poe watts consumption overload denied absent invalid signature',
-    ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters link flap prevention',
+    ports: 'interface speed duplex description shutdown mtu negotiation etherlike counters link flap prevention port name port description',
     lag: 'port channel port-channel etherchannel lacp bundle',
     lacp: 'lacp system priority port priority timeout link aggregation',
     vlanif: 'frame type ingress filtering admit tagged untagged ethertype pvid',
     vlanports: 'trunk access port switchport tagged untagged native',
     vlans: 'vlan database create add new',
-    voice: 'phones',
+    voice: 'phone voip ip phone telephone',
+    autovoice: 'phone voip',
+    voiceoui: 'phone voip',
+    asvgen: 'camera surveillance video ip camera',
+    asvif: 'camera surveillance video ip camera',
+    lldpmed: 'phone voip',
+    lldpnbr: 'who is connected what is connected connected devices',
+    cdpnbr: 'who is connected what is connected connected devices',
+    ipdtmap: 'who is connected connected devices',
+    locate: 'find device find switch blink led beacon',
+    storm: 'threshold',
+    monitor: 'threshold rising falling alert',
     stp: 'stp rstp mstp pvst root bridge',
-    mac: 'fdb forwarding database clear',
-    ipv4: 'ip address svi management ip routing',
+    mac: 'fdb forwarding database clear find device who is connected connected devices',
+    ipv4: 'ip address svi management ip management vlan routing',
     ipv4routes: 'gateway',
     dhcpsrv: 'dhcp snooping relay',
     opt82: 'option 82 circuit-id remote-id',
@@ -1364,35 +1401,50 @@
     udldnbr: 'udld neighbour neighbours neighbor unidirectional',
     capture: 'pcap sniffer',
     cli: 'terminal console ssh telnet',
-    connection: 'connection credentials settings preferences refresh reload'
+    connection: 'connection credentials settings preferences refresh reload',
+    // Cards, by 'card:' and their key.
+    'card:checks': 'alerts warnings faults findings thresholds',
+    'card:hardware': 'serial number model part number inventory power supply fan temperature',
+    'card:restarts': 'uptime reboot history restart history last reboot crash'
   };
 
   /**
    * Find's matching, best first (lower rank is better): the label itself,
    * a label that starts with the words, a whole word of the label, the start
    * of one, a whole search word (FIND_WORDS), every typed word somewhere, then
-   * the words inside a longer one ("ping" in "snooping") last.
+   * the words inside a longer one ("ping" in "snooping") last. A plural finds
+   * the singular ("neighbors", "LLDP Neighbor Information"), after the labels
+   * that hold the word as typed.
    */
   function findMatches(all, q) {
     const norm = (t) => String(t || '').toLowerCase();
     const wordsOf = (t) => norm(t).split(/[^a-z0-9./+-]+/).filter(Boolean);
     q = norm(q).trim();
     if (!q) return all.filter((x) => !/^Port,/.test(x.where));
+    const single = (w) => {
+      if (w.length < 4 || !/[a-z]s$/.test(w) || /(ss|us|is)$/.test(w)) return w;
+      return w.replace(/ies$/, 'y').replace(/(ss|sh|ch|x)es$/, '$1').replace(/([^s])s$/, '$1');
+    };
     const toks = wordsOf(q);
     const hits = [];
+    const rankOf = (typed, words, label, lw, kw, ww) => {
+      const run = ' ' + words.join(' ') + ' ';
+      if (label === typed) return 0;
+      if (label.startsWith(typed)) return 1;
+      if ((' ' + lw.join(' ') + ' ').includes(run)) return 2;
+      if (words.every((t) => lw.some((w) => w.startsWith(t)))) return 3;
+      if ((' ' + kw.join(' ') + ' ').includes(run)) return 4;
+      if (words.every((t) => lw.concat(kw, ww).some((w) => w.startsWith(t)))) return 5;
+      return Infinity;
+    };
+    const one = toks.map(single), oneQ = one.join(' ');
     all.forEach((x, i) => {
-      const label = norm(x.label), lw = wordsOf(x.label);
-      const kw = wordsOf(x.words), ww = wordsOf(x.where);
-      const kwText = ' ' + kw.join(' ') + ' ';
-      let rank = -1;
-      if (label === q) rank = 0;
-      else if (label.startsWith(q)) rank = 1;
-      else if ((' ' + lw.join(' ') + ' ').includes(' ' + toks.join(' ') + ' ')) rank = 2;
-      else if (toks.every((t) => lw.some((w) => w.startsWith(t)))) rank = 3;
-      else if (kwText.includes(' ' + toks.join(' ') + ' ')) rank = 4;
-      else if (toks.every((t) => lw.concat(kw, ww).some((w) => w.startsWith(t)))) rank = 5;
-      else if ((label + ' ' + norm(x.where)).includes(q)) rank = 6;
-      if (rank >= 0) hits.push({ x, rank, i });
+      const label = norm(x.label), lw = wordsOf(x.label), kw = wordsOf(x.words), ww = wordsOf(x.where);
+      const lw1 = lw.map(single);
+      const plural = toks.length ? rankOf(oneQ, one, lw1.join(' '), lw1, kw.map(single), ww.map(single)) : Infinity;
+      const rank = Math.min(rankOf(q, toks, label, lw, kw, ww), plural < 4 ? 3.1 + plural / 10 : plural + 0.5,
+        (label + ' ' + norm(x.where)).includes(q) ? 6 : Infinity);
+      if (rank < Infinity) hits.push({ x, rank, i });
     });
     hits.sort((a, b) => a.rank - b.rank || a.i - b.i);
     return hits.map((h) => h.x);
@@ -1401,6 +1453,7 @@
   /** Everything Find can go to on the open switch: pages, cards, ports and VLANs. */
   function findIndex(s) {
     const out = [];
+    const toCard = (pg, key) => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); };
     for (const x of navLeaves()) {
       out.push({ label: x.title, where: [x.group].concat(x.path).join(', '), words: FIND_WORDS[x.key], go: () => showPage(s, x.key) });
     }
@@ -1409,9 +1462,10 @@
       for (const pg of pages) {
         if (!PAGES[pg]) continue;
         const t = (b.pages && b.pages[pg] && b.pages[pg].title) || b.title;
+        const words = [b.words, FIND_WORDS['card:' + b.key]].filter(Boolean).join(' ');
         const where = (navOf(pg) || {}).label || PAGES[pg].title;
-        const go = () => { showPage(s, pg); setTimeout(() => { const c = document.getElementById('card-b_' + b.key); if (c) c.scrollIntoView({ block: 'start' }); }, 50); };
-        if (t !== PAGES[pg].title) out.push({ label: t, where, words: b.words, go });
+        const go = () => toCard(pg, b.key);
+        if (t !== PAGES[pg].title) out.push({ label: t, where, words, go });
         for (const a of b.also || []) out.push({ label: a, where, go });
       }
     }
@@ -1421,7 +1475,8 @@
       ['Name servers', 'dns'], ['LLDP', 'neighbors'], ['CDP', 'cdp'], ['Energy saving (EEE)', 'green'], ['Error recovery', 'errrec'], ['Loopback detection', 'loopback'], ['Jumbo frames', 'ports'], ['MAC address table', 'mac'], ['Static MAC address', 'macstatic'], ['Storm control', 'storm'], ['Port lock', 'portsec'], ['Port VLAN membership', 'vlanports'],
       ['IGMP snooping', 'mcast'], ['MLD snooping', 'mld'], ['Phone makers (OUI)', 'voiceoui'], ['Trusted ports', 'dhcptrust'], ['ARP inspection', 'arpinsp'], ['DHCP snooping', 'dhcpsrv'], ['IP source guard', 'ipsg'], ['DHCP relay', 'dhcpsrv'], ['DHCP servers', 'dhcpsrv'], ['SYN flood', 'dossynp'], ['Martian addresses', 'dosmartian'], ['RA guard', 'fhsra'], ['DHCPv6 guard', 'fhsdhcp'], ['ND inspection', 'fhsnd'], ['Neighbor binding', 'fhsnb'], ['IPv6 source guard', 'fhssg'],
       ['CoS to queue', 'qoscos'], ['DSCP to queue', 'qosdscp'], ['Rate limit', 'qosvlanrate'], ['Class maps', 'qosclass'], ['Policy maps', 'qospolicy'], ['Policers', 'qospolicer'], ['Scheduled reboot', 'reboot', 'reboot later date time'], ['USB drive', 'flash', 'usb stick files'], ['Restore to factory defaults', 'reboot', 'factory reset wipe erase'], ['Clear startup configuration', 'reboot'], ['Wireshark capture', 'capture'], ['RMON alarms', 'monitor'], ['Port history', 'rmonhist'], ['sFlow', 'sflow'], ['SSH', 'connection'], ['Console cable', 'connection'],
-      ['SNMP sign-in', 'connection'], ['Read everything now', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports'],
+      ['SNMP sign-in', 'connection'], ['Read everything now', 'connection'], ['How often the switch is read', 'connection'], ['PoE', 'poe'], ['Shut down a port', 'ports', 'disable port enable port turn off port'],
+      ['IP address', 'ipv4'], ['Change password', 'users'], ['Errors on the ports', 'etherlike'],
       ['Logging levels', 'logset'], ['Log buffer', 'logset'], ['Failed sign-ins', 'who'], ['UDLD', 'udld'], ['Green Ethernet', 'green'], ['Protected ports', 'ports'],
       ['TCAM', 'drops'], ['Dropped packets', 'drops'], ['SFP modules', 'optical'], ['SFP light levels', 'optical'], ['Transceiver temperature', 'optical'], ['PoE faults', 'home'], ['Routes in hardware', 'drops'],
       ['PoE power limit', 'poeset'], ['LLDP-MED network policies', 'lldpmed'], ['Login banners', 'sysset'], ['Sign-in lockout', 'login'], ['HTTPS certificate', 'ssl'], ['Sign-in methods', 'mgmtauth'], ['Idle timeout', 'idle'],
@@ -1430,6 +1485,15 @@
       const where = (navOf(pg) || {}).label || PAGES[pg].title;
       if (!out.some((o) => o.label === t && o.where === where)) out.push({ label: t, where, words, go: () => showPage(s, pg) });
     }
+    // On a port's Diagnostics tab, from the front panel.
+    out.push({ label: 'Cable test', where: 'Health, Front panel, a port\u2019s Diagnostics', words: 'copper test tdr cable length', go: () => toCard('home', 'frontpanel') });
+    // The app's own buttons: `app` ones belong to no switch.
+    const press = (id) => () => document.getElementById(id).click();
+    out.push({ label: 'Forget this switch', where: (navOf('connection') || {}).label, words: 'remove switch delete switch',
+      go: () => { showPage(s, 'connection'); setTimeout(() => s.forgetBtn.scrollIntoView({ block: 'center' }), 50); } });
+    out.push({ label: 'Add a switch', where: 'The app', words: 'add switch new switch', app: true, go: press('new-switch') });
+    out.push({ label: 'App updates', where: 'The app', words: 'update app upgrade app app version', app: true, go: press('update-toggle') });
+    out.push({ label: 'Switch between light and dark', where: 'The app', words: 'dark mode light mode theme', app: true, go: press('theme-toggle') });
     out.push({ label: 'Name, location and contact', where: 'The switch', words: 'hostname system name rename identity', go: () => editSysIdentity(s) });
     if (s.health && (s.health.interfaces || []).length) {
       try {
@@ -1472,7 +1536,7 @@
       s = Array.from(switches.values()).find((x) => x.subMode === 'ready' && !closedSwitches.has(x.id)) || null;
       if (s) {
         const other = s, name = other.label.textContent;
-        all = findIndex(other).map((x) => Object.assign({}, x, { where: x.where + ' \u00b7 ' + name, go: () => { goToSwitch(other); x.go(); } }));
+        all = findIndex(other).map((x) => (x.app ? x : Object.assign({}, x, { where: x.where + ' \u00b7 ' + name, go: () => { goToSwitch(other); x.go(); } })));
       }
     }
     let shown = [], at = 0;

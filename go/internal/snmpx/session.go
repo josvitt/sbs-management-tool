@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gosnmp/gosnmp"
@@ -126,14 +127,17 @@ func under(oid, base string) bool { return oid == base || strings.HasPrefix(oid,
 
 // OIDCompare orders OIDs by their numbers (a missing number sorts first).
 func OIDCompare(a, b string) int {
-	x, y := strings.Split(a, "."), strings.Split(b, ".")
-	for i := 0; i < len(x) || i < len(y); i++ {
+	for a != "" || b != "" {
 		xi, yi := -1, -1
-		if i < len(x) {
-			xi = atoiLoose(x[i])
+		if a != "" {
+			var p string
+			p, a, _ = strings.Cut(a, ".")
+			xi = atoiLoose(p)
 		}
-		if i < len(y) {
-			yi = atoiLoose(y[i])
+		if b != "" {
+			var p string
+			p, b, _ = strings.Cut(b, ".")
+			yi = atoiLoose(p)
 		}
 		if xi != yi {
 			if xi < yi {
@@ -284,7 +288,24 @@ type Session struct {
 	// switch, so what a person is waiting for goes first. The switch answers
 	// one request at a time, so sharing it would make both slow.
 	Background bool
+	// Silent, when set, counts the requests in a row that got no answer;
+	// the sessions of one read share it. At silentMax the switch is asked
+	// for its uptime, and when that gets no answer either, the read's other
+	// requests fail unsent: a switch switched off part-way through a read
+	// is known in half a minute, not after every request left timed out.
+	Silent *atomic.Int32
 }
+
+// Key is the switch the session is to: host:port.
+func (s *Session) Key() string { return s.key }
+
+const silentMax = 3
+
+// ErrSilent is a read's outcome once GoneSilent.
+var ErrSilent = errors.New("The switch stopped answering during the read.")
+
+// GoneSilent says whether the switch stopped answering during the read.
+func (s *Session) GoneSilent() bool { return s.Silent != nil && s.Silent.Load() >= silentMax }
 
 // ErrStopped is a request's answer once the session's Stop closed.
 var ErrStopped = errors.New("The read was stopped for a write.")
@@ -452,6 +473,22 @@ func nodeOID(s string) string {
 	return out
 }
 
+// noAnswer counts a request with no answer. A table the switch never
+// answers for is no silence, so the last one of the count is settled by
+// asking for the uptime, which every switch answers at once.
+func (s *Session) noAnswer() {
+	if s.Silent.Load() < silentMax-1 {
+		s.Silent.Add(1)
+		return
+	}
+	wait(s.key)
+	if _, err := s.g.Get([]string{".1.3.6.1.2.1.1.3.0"}); err == nil {
+		s.Silent.Store(0)
+		return
+	}
+	s.Silent.Store(silentMax)
+}
+
 // request runs one request through the gate and turns its answer into
 // varbinds, or the error net-snmp would give.
 func (s *Session) request(do func() (*gosnmp.SnmpPacket, error)) ([]Varbind, error) {
@@ -467,10 +504,19 @@ func (s *Session) request(do func() (*gosnmp.SnmpPacket, error)) ([]Varbind, err
 		fgStart(s.key)
 		defer fgEnd(s.key)
 	}
+	if s.GoneSilent() {
+		return nil, errors.New("Request timed out")
+	}
 	wait(s.key)
 	pkt, err := do()
+	if err == nil && s.Silent != nil && !s.GoneSilent() {
+		s.Silent.Store(0)
+	}
 	if err != nil {
 		if strings.Contains(err.Error(), "timeout") {
+			if s.Silent != nil {
+				s.noAnswer()
+			}
 			return nil, errors.New("Request timed out")
 		}
 		return nil, err

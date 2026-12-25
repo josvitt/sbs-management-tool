@@ -47,7 +47,9 @@ func (r *R) ReadCdp() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ifRows, err := r.WalkColumns(cdpIf, []int{2})
+	// cdpInterfaceTable has a row for each of 416 ifIndexes on a C1300, most
+	// of them ports that do not exist.
+	ifRows, err := r.perPort(cdpIf, []int{2}, "", "")
 	if err != nil {
 		return nil, err
 	}

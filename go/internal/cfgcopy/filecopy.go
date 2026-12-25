@@ -495,6 +495,7 @@ func (c *Copier) runRow(p rowSpec) (rowOut, error) {
 	defer cancel()
 	var old map[string]bool
 	if p.intoConfig() {
+		restBeforeInto(c.Host)
 		old = clearCopyMessages(r)
 	}
 	free, err := historyIndex(r)

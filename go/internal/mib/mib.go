@@ -159,14 +159,19 @@ func (db *DB) Describe(oid string) string {
 
 // EntryFor is the definition an OID falls under, and its instance suffix.
 func (db *DB) EntryFor(oid string) (*Entry, string) {
-	if oid == "" {
-		return nil, ""
+	oid = strings.TrimPrefix(oid, ".")
+	end, arcs := len(oid), strings.Count(oid, ".")+1
+	for ; arcs > db.maxArcs && end > 0; arcs-- {
+		end = strings.LastIndexByte(oid[:end], '.')
 	}
-	parts := strings.Split(strings.TrimPrefix(oid, "."), ".")
-	for n := min(len(parts), db.maxArcs); n > 0; n-- { // as in Describe
-		if e, ok := db.byOIDEntry[strings.Join(parts[:n], ".")]; ok {
-			return e, strings.Join(parts[n:], ".")
+	for end > 0 {
+		if e, ok := db.byOIDEntry[oid[:end]]; ok {
+			if end == len(oid) {
+				return e, ""
+			}
+			return e, oid[end+1:]
 		}
+		end = strings.LastIndexByte(oid[:end], '.')
 	}
 	return nil, ""
 }

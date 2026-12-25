@@ -437,7 +437,7 @@
             actBtn('Edit', () => openTabbedPopout(s, FHS_TYPE_WORDS[a.feature] + ' policy ' + a.name,
               [{ label: 'Policy Attachment', fill: (pane) => fhsAttachVlanForm(s, d, a, pane) }], []), null, 'Change the VLANs'),
             actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/policy/vlans', { feature: a.feature, name: a.name, vlans: '' }, 'Delete'),
-              'danger', 'Detach this policy from every VLAN', { confirmText: 'Tap again to detach' })]),
+              'danger', 'Detach this policy from every VLAN')]),
           sig: 'av:' + vlanRangeText(a.vlans) }]
       })), { filter: [{ label: 'Policy Type', kind: 'select' }] });
       return;
@@ -450,7 +450,7 @@
           actBtn('Edit', () => openTabbedPopout(s, FHS_TYPE_WORDS[a.feature] + ' policy ' + a.policy + ' on ' + portNameOf(s, a.ifIndex),
             [{ label: 'Policy Attachment', fill: (pane) => fhsAttachPortForm(s, d, a, pane) }], []), null, 'Change the VLANs'),
           actBtnConfirm('Delete', (e) => panelWrite('fhs', e.currentTarget, s, '/api/fhs/port-policy/remove', { feature: a.feature, ifIndex: a.ifIndex, name: a.policy }, 'Delete'),
-            'danger', 'Detach this policy from the port', { confirmText: 'Tap again to detach' })]),
+            'danger', 'Detach this policy from the port')]),
         sig: 'ap:' + (a.allVlans ? 'all' : vlanRangeText(a.vlans)) }]
     })), { filter: [{ label: 'Policy Type', kind: 'select' }] });
   }

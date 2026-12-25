@@ -257,7 +257,7 @@ func sse(w http.ResponseWriter, r *http.Request, ping string, attach func(send f
 	h.Set("Connection", "keep-alive")
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(200)
-	out := make(chan string, 256)
+	out := make(chan string, 1024)
 	write := func(s string) {
 		select {
 		case out <- s:
@@ -291,6 +291,47 @@ func sse(w http.ResponseWriter, r *http.Request, ping string, attach func(send f
 }
 
 func (s *Server) streamRoutes() {
+	// ---- live, for every switch a page holds ----
+	// One stream for them all: a browser opens six connections to one
+	// address, and a stream keeps its own for as long as the page is open.
+	// Each event names its switch: { host, trap }, { host, message, total }
+	// for a syslog message, { host, logEntry, refresh } for a new row in the
+	// switch's own log, which is watched while a page asks for it.
+	s.mux.HandleFunc("GET /api/live", func(w http.ResponseWriter, r *http.Request) {
+		hosts := map[string]bool{}
+		for _, h := range strings.Split(r.URL.Query().Get("hosts"), ",") {
+			if h = strings.TrimSpace(h); h != "" {
+				hosts[h] = true
+			}
+		}
+		if len(hosts) == 0 {
+			fail(w, 400, "hosts is required.")
+			return
+		}
+		sse(w, r, "ping", func(send func(v any)) func() {
+			offs := []func(){
+				s.Traps.Subscribe(func(m streams.Trap) {
+					if hosts[m.Source] {
+						send(map[string]any{"host": m.Source, "trap": m})
+					}
+				}),
+				s.Syslog.Subscribe(func(e streams.Entry, total int) {
+					if hosts[e.From] {
+						send(map[string]any{"host": e.From, "message": e, "total": total})
+					}
+				}),
+			}
+			for h := range hosts {
+				offs = append(offs, s.logWatch.watch(h, send))
+			}
+			return func() {
+				for _, off := range offs {
+					off()
+				}
+			}
+		})
+	})
+
 	// ---- SNMP traps ----
 	s.mux.HandleFunc("GET /api/traps/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, s.Traps.Status())
@@ -302,17 +343,6 @@ func (s *Server) streamRoutes() {
 		}
 		writeJSON(w, 200, s.Traps.MessagesFor(reads.String(b["host"]), b["limit"], b["search"]))
 	}))
-	s.mux.HandleFunc("GET /api/traps/stream", func(w http.ResponseWriter, r *http.Request) {
-		host := r.URL.Query().Get("host")
-		sse(w, r, "ping", func(send func(v any)) func() {
-			return s.Traps.Subscribe(func(m streams.Trap) {
-				if host == "" || m.Source == host {
-					send(m)
-				}
-			})
-		})
-	})
-
 	// Is this switch sending its traps to us? Its notification recipients,
 	// whether one is this app's address, and how many traps have arrived.
 	s.mux.HandleFunc("POST /api/traps/recipient", s.post(func(w http.ResponseWriter, b map[string]any) {
@@ -416,20 +446,6 @@ func (s *Server) streamRoutes() {
 	// ---- syslog ----
 	s.mux.HandleFunc("GET /api/syslog/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, s.Syslog.Status())
-	})
-	s.mux.HandleFunc("GET /api/syslog/stream", func(w http.ResponseWriter, r *http.Request) {
-		host := r.URL.Query().Get("host")
-		sse(w, r, "keep-alive", func(send func(v any)) func() {
-			off := s.Syslog.Subscribe(func(e streams.Entry, total int) {
-				if host == "" || e.From == host {
-					send(map[string]any{"message": e, "total": total})
-				}
-			})
-			// The switch's own log, watched while this page is open: new
-			// rows come as { logEntry, refresh }.
-			unwatch := s.logWatch.watch(host, send)
-			return func() { unwatch(); off() }
-		})
 	})
 	s.mux.HandleFunc("POST /api/syslog/messages", s.post(func(w http.ResponseWriter, b map[string]any) {
 		if !reads.Truthy(b["host"]) {

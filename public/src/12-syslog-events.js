@@ -13,28 +13,59 @@
   };
 
   /**
-   * Live tail. Server-sent events rather than polling: messages arrive as
-   * the switch emits them, and the browser reconnects on its own if the
-   * link drops. New rows are inserted into the existing table rather than
-   * repainting the panel, so a busy switch does not make the page flicker
-   * or fight whatever the user is reading.
+   * Live tail: traps, syslog and new rows in the switches' own logs, over one
+   * stream for every switch this page holds. The browser allows six
+   * connections to one address, and a stream keeps its own for good, so a
+   * stream per switch leaves none for anything else once a few are open.
+   *
+   * A stream names its switches when it opens. When they change, the new one
+   * opens before the old one closes, so nothing sent in between is missed.
+   * Whatever both carried is taken once (`seen`).
    */
-  function startSyslogStream(s) {
-    if (!s.host || s.syslogStream) return;
-    try {
-      const es = new EventSource('/api/syslog/stream?host=' + encodeURIComponent(s.host));
-      s.syslogStream = es;
-      es.onopen = () => { s.syslogLive = true; paintSyslogLiveState(s); };
-      es.onerror = () => { s.syslogLive = false; paintSyslogLiveState(s); };
-      es.onmessage = (ev) => {
-        let payload;
-        try { payload = JSON.parse(ev.data); } catch (e) { return; }
-        onSyslogMessage(s, payload);
-      };
-      appLog('info', 'Syslog live stream opened', { host: s.host });
-    } catch (e) {
-      appLog('warn', 'Could not open the syslog stream', { message: e.message });
-    }
+  let live = null;        // { es, hosts, seen }: the stream in use
+  let liveNext = null;    // the one opening in its place
+  let liveTimer = null;
+
+  function startLive(s) {
+    if (!s.host) return;
+    s.live = true;
+    if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; syncLive(); }, 100);
+  }
+
+  function syncLive() {
+    const hosts = Array.from(new Set(allSwitches().filter((s) => s.live && s.host).map((s) => s.host))).sort().join(',');
+    if (!hosts || hosts === (liveNext || live || {}).hosts) return;
+    if (liveNext) liveNext.es.close();
+    if (live) live.seen = [];
+    const next = liveNext = { es: new EventSource('/api/live?hosts=' + encodeURIComponent(hosts)), hosts, seen: null, skip: [] };
+    next.es.onopen = () => {
+      if (liveNext !== next) return;   // the same stream reconnecting
+      if (live) { live.es.close(); next.skip = live.seen; }
+      live = next;
+      liveNext = null;
+      appLog('info', 'Live stream opened', { hosts });
+    };
+    // The browser opens a dropped stream again by itself, but gives up on
+    // one the server refused.
+    next.es.onerror = () => {
+      if (next.es.readyState !== EventSource.CLOSED || (next !== liveNext && next !== live)) return;
+      appLog('warn', 'Live stream refused; trying again', { hosts });
+      if (next === liveNext) liveNext = null; else live = null;
+      if (!liveTimer) liveTimer = setTimeout(() => { liveTimer = null; syncLive(); }, 3000);
+    };
+    next.es.onmessage = (ev) => {
+      if (next.seen) next.seen.push(ev.data);
+      const at = next.skip.indexOf(ev.data);
+      if (at >= 0) { next.skip.splice(at, 1); return; }
+      let m;
+      try { m = JSON.parse(ev.data); } catch (e) { return; }
+      for (const s of allSwitches()) {
+        if (!s.live || s.host !== m.host) continue;
+        if (m.trap || m.message) (s._lately = (s._lately || []).slice(-299)).push({ at: Date.now(), trap: !!m.trap, m: m.trap || m.message });
+        if (m.trap) onTrapMessage(s, m.trap);
+        else onSyslogMessage(s, m);
+      }
+    };
   }
 
   /** Does an incoming message survive the filters currently on screen? */
@@ -46,6 +77,17 @@
       if (String(m.raw || '').toLowerCase().indexOf(String(s.syslogSearch).toLowerCase()) < 0) return false;
     }
     return true;
+  }
+
+  /** A list of messages asked for at `from`, with the live ones that came while its answer was on its way. */
+  function withLately(s, body, from, trap) {
+    if (!body || !Array.isArray(body.messages)) return body;
+    const has = new Set(body.messages.map((m) => JSON.stringify(m)));
+    const missed = (s._lately || []).filter((x) => x.at >= from && x.trap === trap && (trap || syslogMatches(s, x.m)) && !has.has(JSON.stringify(x.m)));
+    for (const x of missed) body.messages.unshift(x.m);
+    body.total = (body.total || 0) + missed.length;
+    if (!trap) body.matched = (body.matched || 0) + missed.length;
+    return body;
   }
 
   function onSyslogMessage(s, payload) {
@@ -97,6 +139,7 @@
 
   /** Just the fetch, so the merged panel can await it without repainting. */
   function fetchSyslog(s, listOnly) {
+    const from = Date.now();
     const body = { host: s.host, limit: 300, maxSeverity: s.syslogSeverity, search: s.syslogSearch };
     return Promise.all([
       fetch('/api/syslog/messages', {
@@ -109,12 +152,13 @@
           }).then((r) => r.json()).catch((e) => ({ error: e.message }))
         : Promise.resolve(null)
     ]).then(([messages, collectors]) => {
-      s.syslog = messages;
+      s.syslog = withLately(s, messages, from, false);
       if (collectors) s.syslogCollectors = collectors;
     }).catch((e) => { s.syslogError = e.message; });
   }
 
   function loadSyslog(s, panel) {
+    const from = Date.now();
     s.syslogBusy = true;
     repaintSyslog(s);
     const body = { host: s.host, limit: 300, maxSeverity: s.syslogSeverity, search: s.syslogSearch };
@@ -130,7 +174,7 @@
         : Promise.resolve(null)
     ]).then(([messages, collectors]) => {
       s.syslogBusy = false;
-      s.syslog = messages;
+      s.syslog = withLately(s, messages, from, false);
       if (collectors) s.syslogCollectors = collectors;
       repaintSyslog(s);
     }).catch((e) => {
@@ -140,9 +184,14 @@
     });
   }
 
+  // Messages come in bursts: one repaint a frame, and none for a page that is not open.
   function repaintSyslog(s) {
+    if (s._syslogDue) return;
+    s._syslogDue = requestAnimationFrame(() => { s._syslogDue = 0; repaintSyslogNow(s); });
+  }
+  function repaintSyslogNow(s) {
     const panel = s.panels.find((p) => p.kind === 'builtin' && p.key === 'events');
-    if (panel && panel._body) {
+    if (panel && panel._body && !panelPutAway(s, panel)) {
       const keep = panel._body.scrollTop;
       paintPanelBody(s, panel);
       panel._body.scrollTop = keep;
@@ -150,18 +199,19 @@
   }
 
   /**
-   * Events: syslog and traps in one list.
+   * Events: syslog, traps and the app's own records in one list.
    *
-   * They answer the same question over two transports -- one is what the
-   * switch wrote down, the other what it interrupted us about -- and
-   * keeping them apart meant reading two panels to reconstruct one
-   * sequence. Merged by time, with a column saying which arrived how.
+   * They answer the same question from three sides -- what the switch wrote
+   * down, what it interrupted us about, and what this app saw happen to it
+   * -- and keeping them apart meant reading several panels to reconstruct
+   * one sequence. Merged by time, with a column saying which arrived how.
    */
   function loadEvents(s, p, listOnly) {
+    const from = Date.now();
     // listOnly (a search, a severity) asks the app alone: where the switch
     // sends its messages has not changed.
-    // Both sources, then paint once they are both in: two half-populated
-    // repaints in quick succession is worse than one complete one.
+    // Every source, then paint once they are all in: half-populated
+    // repaints in quick succession are worse than one complete one.
     Promise.all([
       fetchSyslog(s, listOnly),
       fetch('/api/traps/messages', {
@@ -173,11 +223,89 @@
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ target: s.target })
           }).then((r) => r.json()).catch((e) => ({ error: e.message }))
-        : Promise.resolve(null)
+        : Promise.resolve(null),
+      loadAppEvents(s)
     ]).then(([, trapData, recipient]) => {
-      s.traps = trapData;
+      s.traps = withLately(s, trapData, from, true);
       if (recipient) s.trapRecipient = recipient;
       if (p._body) paintPanelBody(s, p);
+    });
+  }
+
+  // What the app itself recorded about the switch (the collector's event
+  // log, docs/STORAGE.md): it stopped answering, restarted, had an alert
+  // raised or cleared, its configuration changed. A Windows notification is
+  // gone once dismissed; this is where it can be looked up. Their times are
+  // the app's, so real UTC. The newest are kept, about as many as the page
+  // holds of each other source.
+  const APP_EVENTS_KEPT = 300;
+
+  // Why a switch stopped answering, when it is more than silence: worked out
+  // once for each wording (plainError logs what it rewrites).
+  const DOWN_REASONS = {};
+  function downReason(error) {
+    if (!error || /^unreachable$|timed out|no response/i.test(error)) return '';
+    if (DOWN_REASONS[error] === undefined) DOWN_REASONS[error] = ' ' + sentenceCase(plainError(error));
+    return DOWN_REASONS[error];
+  }
+
+  /** One of the app's records as a row, in words; null for one that is no news. */
+  function appEventRow(e) {
+    const row = (severity, what, detail) => ({ at: e.at, kind: 'app', severity, what, detail });
+    switch (e.type) {
+      case 'reachability':
+        if (e.state === 'up') return row('info', 'Answering again', 'The switch answers again.');
+        return row('critical', 'Not answering', 'The switch stopped answering.' + downReason(e.error));
+      case 'reboot': {
+        const up = uptimeNumber(e.fromTicks);
+        return row('warning', 'Restarted', 'The switch restarted' + (up ? ' after ' + up.join(' ') + ' up.' : '.'));
+      }
+      case 'alert':
+        // The first look after the app starts finds what was already there
+        // (initial), and "ok" is the verdict that nothing is wrong.
+        if (e.initial || e.severity === 'ok') return null;
+        return e.state === 'cleared' ? row('info', e.area || 'Alert', 'Cleared: ' + e.message)
+          : row(e.severity || 'warning', e.area || 'Alert', e.message);
+      case 'config-change': return row('notice', 'Running config', 'The running configuration changed.');
+    }
+    return null;
+  }
+
+  /** Read the app's records (nothing is asked of the switch). Resolves to whether there is a new one. */
+  function loadAppEvents(s) {
+    const st = s._appEvents = s._appEvents || { rows: [] };
+    if (st.busy) return st.busy;
+    st.at = Date.now();
+    st.reachable = s.reachable;
+    const newest = () => !!st.loaded + ' ' + st.rows.length + JSON.stringify(st.rows[0] || null) + (st.error || '');
+    const had = newest();
+    // More than are kept, for the ones left out; one older file, so the list
+    // does not empty when the log starts a new one.
+    st.busy = fetch('/api/events?limit=1000&generations=1&host=' + encodeURIComponent(s.host))
+      .then((r) => r.json())
+      .then((b) => {
+        if (!b || !Array.isArray(b.events)) throw new Error((b && b.error) || 'no answer.');
+        st.rows = b.events.map(appEventRow).filter(Boolean).slice(-APP_EVENTS_KEPT).reverse();
+        st.error = null;
+      })
+      .catch((e) => { st.error = e.message; })
+      .then(() => { st.busy = null; st.loaded = true; return newest() !== had; });
+    return st.busy;
+  }
+
+  /**
+   * Keep the lists that show the app's records current: called when they are
+   * drawn and with every 30-second check (paintShell), at once when the
+   * switch stops answering or answers again.
+   */
+  function followAppEvents(s) {
+    const st = s._appEvents;
+    if (!s.host || (st && st.busy)) return;
+    if (st && st.reachable === s.reachable && Date.now() - st.at < 10000) return;
+    loadAppEvents(s).then((changed) => {
+      if (!changed) return;
+      repaintPanel(s, 'events');
+      paintRecentEvents(s);
     });
   }
 
@@ -201,10 +329,12 @@
 
   /** One row shape for every source, so the list reads as a single sequence. */
   function eventRows(s) {
-    // Which sources to show. Default: syslog only — traps are off until the
-    // user ticks them. Initialised once so the choice persists across repaints.
-    if (!s.eventSources) s.eventSources = { syslog: true, trap: false };
+    // Which sources to show. Traps are off until the user ticks them.
+    // Initialised once so the choice persists across repaints.
+    if (!s.eventSources) s.eventSources = { syslog: true, app: true, trap: false };
     const rows = [];
+    const most = s.syslogSeverity !== undefined && s.syslogSeverity !== null && s.syslogSeverity !== '' ? Number(s.syslogSeverity) : null;
+    const search = String(s.syslogSearch || '').toLowerCase();
     if (s.eventSources.syslog) {
       const sys = (s.syslog && s.syslog.messages) || [];
       const heard = [];
@@ -217,8 +347,6 @@
         heard.push({ t: new Date(m.at).getTime(), text: bareText(m.message) });
       }
       const log = (s._logs && s._logs.data && !s._logs.data.error && s._logs.data.entries) || [];
-      const most = s.syslogSeverity !== undefined && s.syslogSeverity !== null && s.syslogSeverity !== '' ? Number(s.syslogSeverity) : null;
-      const search = String(s.syslogSearch || '').toLowerCase();
       for (const e of log) {
         const at = switchLogTime(e.time, eventsInUTC(s));
         const text = String(e.text || '').replace(/^%[A-Z0-9_]+-[A-Z]-[A-Za-z0-9_]+:\s*/, '');
@@ -236,6 +364,13 @@
         });
       }
     }
+    if (s.eventSources.app) {
+      for (const r of (s._appEvents && s._appEvents.rows) || []) {
+        if (most !== null && SEVERITY_NUMBER[r.severity] > most) continue;
+        if (search && (r.what + ' ' + r.detail).toLowerCase().indexOf(search) < 0) continue;
+        rows.push(r);
+      }
+    }
     if (s.eventSources.trap) {
       const traps = (s.traps && s.traps.messages) || [];
       for (const m of traps) {
@@ -250,15 +385,19 @@
     return rows;
   }
 
-  /** The time of an event, in UTC or local time as the switch's Log timestamp timezone says: the clock alone today, with the day before that. */
-  function eventTime(at, utc) {
+  /** The day of a time, with the year when it is not this one. */
+  function dayWords(d, utc) {
+    const other = (utc ? d.getUTCFullYear() : d.getFullYear()) !== new Date().getFullYear();
+    return dateForm(Object.assign({ day: 'numeric', month: 'short' }, other && { year: 'numeric' }, utc && { timeZone: 'UTC' })).format(d);
+  }
+
+  /** A time as the page shows it, in local time or UTC: the clock alone today, with the day before that. */
+  function eventTime(at, utc, noSecs) {
     if (!at) return '';
-    const d = new Date(at);
+    const d = new Date(at), now = new Date();
     if (isNaN(d)) return '';
-    const zone = utc ? { timeZone: 'UTC' } : {};
-    const day = (x) => x.toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short', year: 'numeric' }, zone));
-    const clock = timeOf(d, true, utc);
-    return day(d) === day(new Date()) ? clock : d.toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short' }, zone)) + ', ' + clock;
+    const today = utc ? d.toISOString().slice(0, 10) === now.toISOString().slice(0, 10) : d.toDateString() === now.toDateString();
+    return (today ? '' : dayWords(d, utc) + ', ') + timeOf(d, !noSecs, utc);
   }
 
   // The search box is one box for as long as the switch is open: the list is
@@ -286,8 +425,7 @@
   }
 
   function paintEventsPanel(s, body) {
-    startSyslogStream(s);
-    startTrapStream(s);
+    startLive(s);
 
     // Painting is not fetching. Expanding the panel calls straight in
     // here, so without this it draws an empty list from data nobody asked
@@ -307,6 +445,7 @@
     // The switch's own log rides the logs reader; Events repaints when it
     // lands (ALSO_READS).
     if (s.target) panelEnsure(s, 'logs');
+    followAppEvents(s);
 
     const rows = eventRows(s);
     const receiver = (s.syslog && s.syslog.receiver) || null;
@@ -317,8 +456,10 @@
     const inMemory = (s._logs && s._logs.data && s._logs.data.entries) || [];
     if (inMemory.length) counts.push(nOf(inMemory.length.toLocaleString(), 'message') + ' in the switch\u2019s log');
     if (s.traps && s.traps.total) counts.push(nOf(s.traps.total.toLocaleString(), 'trap'));
-    bar.appendChild(el('span', 'card-sub', counts.length
-      ? counts.join('  \u00b7  ') + '  from ' + s.host : ''));
+    const said = counts.length ? [counts.join('  \u00b7  ') + '  from ' + s.host] : [];
+    const ours = s._appEvents || { rows: [] };
+    if (ours.rows.length) said.push(nOf(ours.rows.length, 'app record'));
+    bar.appendChild(el('span', 'card-sub', said.join('  \u00b7  ')));
     body.appendChild(bar);
 
     // The offer to point the switch at us belongs here, since this is
@@ -333,12 +474,12 @@
     if (tr && !tr.error && (!tr.configured || trapKindsOff(tr))) {
       body.appendChild(buildTrapOffer(s, tr));
     }
+    if (ours.error) body.appendChild(errLine('Could not read the app\u2019s own records: ' + ours.error));
     if (s.trapConfigError) body.appendChild(errLine('Could not point the switch\u2019s traps here: ' + s.trapConfigError));
 
     const tools = el('div', 'event-tools');
 
-    // Source selector: syslog on by default, traps opt-in.
-    if (!s.eventSources) s.eventSources = { syslog: true, trap: false };
+    // Source selector (eventRows sets the defaults): traps opt-in.
     const srcWrap = el('span', 'event-sources');
     const srcBox = (key, labelText) => {
       const lab = el('label', 'check-label');
@@ -353,6 +494,7 @@
       return lab;
     };
     srcWrap.appendChild(srcBox('syslog', 'Syslog'));
+    srcWrap.appendChild(srcBox('app', 'App'));
     srcWrap.appendChild(srcBox('trap', 'Traps'));
     tools.appendChild(srcWrap);
 
@@ -379,8 +521,8 @@
 
     if (!rows.length) {
       body.appendChild(el('div', 'empty-state', receiver && receiver.listening
-        ? 'Nothing from ' + s.host + ' yet \u2014 syslog and traps appear here as they arrive.'
-        : 'Neither receiver is running, so nothing can arrive.'));
+        ? 'No events from ' + s.host + '.'
+        : 'No events from ' + s.host + '. The syslog and trap receivers are not running.'));
       return;
     }
 
@@ -430,10 +572,7 @@
     const go = el('button', 'btn', 'Configure this switch');
     go.type = 'button'; go.style.width = 'auto';
     // Two taps (B8): the first arms the button, the second writes.
-    withConfirm(go, () => configureSyslog(s, sev.value), {
-      danger: true,
-      confirmText: () => 'Tap again to add ' + cfg.ourAddress + ':' + ((cfg.receiver && cfg.receiver.port) || 514) + ' to ' + s.host
-    });
+    withConfirm(go, () => configureSyslog(s, sev.value), { danger: true });
     row.appendChild(go);
     box.appendChild(row);
     return box;
@@ -465,12 +604,7 @@
     go.type = 'button'; go.style.width = 'auto';
     go.disabled = !!s.trapConfigBusy;
     // Two taps (B8): the first arms the button, the second writes.
-    withConfirm(go, () => configureTraps(s), {
-      danger: true,
-      confirmText: () => tr.configured
-        ? 'Tap again to turn on LLDP and PoE traps on ' + s.host
-        : 'Tap again to send ' + s.host + '\u2019s traps to ' + tr.ourAddress + ':' + (tr.port || 162)
-    });
+    withConfirm(go, () => configureTraps(s), { danger: true });
     row.appendChild(go);
     box.appendChild(row);
     return box;

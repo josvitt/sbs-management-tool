@@ -78,7 +78,8 @@
   }
 
   /** scalar | column | table, decided from the MIB tree rather than the name. */
-  function mibShapeOf(e) {
+  function mibShapeOf(e) { return e._shape || (e._shape = mibShapeNow(e)); }
+  function mibShapeNow(e) {
     if (/Table$/.test(e.name)) return 'table';
     if (/Entry$/.test(e.name)) return 'table';
     return isColumnar(e) ? 'column' : 'scalar';
@@ -102,14 +103,14 @@
       let score = 0;
       if (!terms.length) score = 1;
       for (const t of terms) {
-        const n = e.name.toLowerCase();
+        const n = e._ln || (e._ln = e.name.toLowerCase());
         // Name matches outrank description matches: searching "fan" should
         // put rlEnvMonFanState above every object that merely mentions fans.
         if (n === t) score += 100;
         else if (n.indexOf(t) === 0) score += 50;
         else if (n.indexOf(t) >= 0) score += 25;
         else if (e.oid.indexOf(t) === 0) score += 20;
-        else if ((e.description || '').toLowerCase().indexOf(t) >= 0) score += 6;
+        else if ((e._ld || (e._ld = (e.description || '').toLowerCase())).indexOf(t) >= 0) score += 6;
         else if ((e.mib || '').toLowerCase().indexOf(t) >= 0) score += 3;
         else { score = 0; break; }          // every term must match somewhere
       }

@@ -40,7 +40,7 @@ var (
 	nulToEndRe  = regexp.MustCompile(`\x00[\s\S]*$`)
 )
 
-func (r *R) readEntries(table string) L {
+func (r *R) walkLog(table string) L {
 	rows := noErr(r.WalkColumns(table, seq(1, 12)))
 	type e struct {
 		index int
