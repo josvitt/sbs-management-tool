@@ -495,7 +495,6 @@ func (c *Copier) runRow(p rowSpec) (rowOut, error) {
 	defer cancel()
 	var old map[string]bool
 	if p.intoConfig() {
-		restBeforeInto(c.Host)
 		old = clearCopyMessages(r)
 	}
 	free, err := historyIndex(r)
@@ -546,7 +545,7 @@ func (c *Copier) runRow(p rowSpec) (rowOut, error) {
 		if errors.Is(err, errPartly) {
 			err = nil
 		}
-		_ = r.SetVarbinds(ii(t.status(index), reads.RowDestroy))
+		endRow(r, t, index)
 		if hist > 0 {
 			_ = r.SetVarbinds(ii(t.hist(t.histRowStat, hist), reads.RowDestroy))
 		}

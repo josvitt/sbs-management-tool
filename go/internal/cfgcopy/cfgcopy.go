@@ -280,28 +280,8 @@ func claim(host string) (func(), error) {
 	}
 	var once sync.Once
 	return func() {
-		once.Do(func() {
-			copyEnded.Store(host, time.Now())
-			<-ch
-		})
+		once.Do(func() { <-ch })
 	}, nil
-}
-
-// copyEnded is when each switch's last copy ended.
-var copyEnded sync.Map // host -> time.Time
-
-// intoGap is the least time between the end of a copy and a request that
-// makes the switch take a configuration in. .253 crashed once on such a
-// request sent the moment another copy had ended (SWITCH-NOTES,
-// "crashed taking a file").
-var intoGap = 3 * time.Second
-
-// restBeforeInto waits until host's last copy is intoGap ago. The caller
-// holds the slot.
-func restBeforeInto(host string) {
-	if at, ok := copyEnded.Load(host); ok {
-		time.Sleep(intoGap - time.Since(at.(time.Time)))
-	}
 }
 
 func closeR(r *reads.R) {
@@ -329,8 +309,39 @@ func ii(o string, v int) snmpx.SetVB { return reads.I(o, v) }
 func ip(o, addr string) snmpx.SetVB  { return snmpx.SetVB{OID: o, Type: 64, Value: addr} }
 func oct(o, s string) snmpx.SetVB    { return reads.OCT(o, s) }
 
-func destroyRow(r *reads.R, index int) {
-	_ = r.SetVarbinds(ii(oid(colRowStatus, index), reads.RowDestroy))
+// rowEndWait is how long a copy's row gets to end before it is left to the
+// switch; rowRest how long a row that says it ended gets to go by itself.
+var rowEndWait, rowRest = 30 * time.Second, time.Second
+
+// endRow clears a copy's row once the switch is done with it, and never
+// before: the last byte of a file is not the end of its copy. A row
+// destroyed while the switch still finishes is logged there as a failed
+// copy, and with running as the source most likely crashed .253
+// (SWITCH-NOTES, "crashed ending a copy"). A finished row mostly goes by
+// itself. The caller holds the switch's copy slot.
+func endRow(r *reads.R, t rowTable, index int) {
+	var ended time.Time
+	for end := time.Now().Add(rowEndWait); time.Now().Before(end); time.Sleep(rowRest / 4) {
+		v, err := getValue(r, t.col(t.state, index))
+		if err != nil {
+			if isTimeout(err) {
+				continue
+			}
+			return // gone
+		}
+		if st := int(reads.Number(v)); st < 3 || st > 5 {
+			ended = time.Time{}
+			continue
+		}
+		if ended.IsZero() {
+			ended = time.Now()
+		}
+		if time.Since(ended) >= rowRest {
+			_ = r.SetVarbinds(ii(t.status(index), reads.RowDestroy))
+			return
+		}
+	}
+	log.Printf("[config] A copy's row did not end in %v and is left to the switch (row %d)", rowEndWait, index)
 }
 
 // Done is awaitCopyCompletion's answer.
@@ -751,15 +762,26 @@ func (c *Copier) FetchConfig(kind string, timeout time.Duration) (reads.M, error
 	if err != nil {
 		return nil, err
 	}
-	defer release()
+	// A pull given up hands the row, the session and the slot to the wait
+	// for its end.
+	handedOn := false
+	defer func() {
+		if !handedOn {
+			release()
+		}
+	}()
 	log.Printf("[config] Requesting configuration over TFTP: %s %s %s %s:%d (row %d)", c.Host, kind, fileName, localIP, port, index)
 
 	r, err := c.Open()
 	if err != nil {
 		return nil, err
 	}
-	defer closeR(r)
-	cleanup := func() { destroyRow(r, index) }
+	defer func() {
+		if !handedOn {
+			closeR(r)
+		}
+	}()
+	cleanup := func() { endRow(r, classicTable, index) }
 
 	columns := []snmpx.SetVB{
 		ii(oid(colSourceLocation, index), locLocal),
@@ -793,7 +815,12 @@ func (c *Copier) FetchConfig(kind string, timeout time.Duration) (reads.M, error
 	var last *string
 	var outcome *tftp.Got
 	gaveUp := func() (reads.M, error) {
-		cleanup()
+		handedOn = true
+		go func() {
+			defer release()
+			defer closeR(r)
+			cleanup()
+		}()
 		c.TFTP.Forget(fileName)
 		log.Printf("[config] Configuration pull dropped for a write: %s %s", c.Host, kind)
 		return nil, ErrGaveUp
@@ -955,7 +982,7 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 			// switch took while silent (.253, a stack, 10 Dec 2026): the
 			// saved flag is what counts.
 			cancel()
-			destroyRow(r, index)
+			endRow(r, classicTable, index)
 			log.Printf("[config] Configuration copied: %s %s -> %s (%s, via predicate, after %s)", c.Host, from, to, shape.name, err.Error())
 			return reads.M{"from": from, "to": to, "state": "startup equal to running", "shape": shape.name, "method": "unanswered", "via": "predicate"}, nil
 		}
@@ -972,7 +999,7 @@ func (c *Copier) CopyConfig(from, to string, unit int, timeout time.Duration) (r
 		}
 		done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, Saved: saved, RowGoneMeansDone: !saving, Ceiling: timeout, Poll: time.Second, Trap: trap})
 		cancel()
-		destroyRow(r, index)
+		endRow(r, classicTable, index)
 		var state any
 		if done.State != nil {
 			state = *done.State
@@ -1068,7 +1095,6 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 		return nil, err
 	}
 	defer release()
-	restBeforeInto(c.Host)
 	c.TFTP.Offer(fileName, p.Buffer, timeout+time.Minute)
 	defer c.TFTP.Withdraw(fileName)
 
@@ -1118,7 +1144,7 @@ func (c *Copier) PushFile(p Push) (reads.M, error) {
 		// A vanished row is only "done" once the switch has read the whole file.
 		done := AwaitCopyCompletion(AwaitOpts{R: r, Index: index, RowGoneMeansDone: true, Ceiling: timeout, Poll: 2 * time.Second, Trap: trap})
 		cancel()
-		destroyRow(r, index)
+		endRow(r, classicTable, index)
 		served := c.TFTP.WasServed(fileName)
 		state := "unknown"
 		if done.State != nil {
@@ -1412,7 +1438,7 @@ func (c *Copier) FetchFlashFile(flashFileName string, unit int, timeout time.Dur
 			last = &s
 		}
 		if st == 3 || st == 4 {
-			destroyRow(r, index)
+			endRow(r, classicTable, index)
 			c.TFTP.Forget(destName)
 			return nil, nil, fmt.Errorf("The switch reported %s copying %s. Check the file exists on flash and that the switch can reach %s:%d.", stateName(st), bare, localIP, port)
 		}
@@ -1426,7 +1452,7 @@ func (c *Copier) FetchFlashFile(flashFileName string, unit int, timeout time.Dur
 		g := <-file
 		outcome = &g
 	}
-	destroyRow(r, index)
+	endRow(r, classicTable, index)
 	if outcome.Err != nil {
 		ls := "unknown"
 		if last != nil {
@@ -1522,7 +1548,7 @@ func (c *Copier) CopyCaptureToFlash(captureName, flashFileName string, unit int,
 		state = *done.State
 	}
 	steps = append(steps, via)
-	destroyRow(r, index)
+	endRow(r, classicTable, index)
 	out := reads.M{"ok": done.Finished, "finished": done.Finished, "failed": done.Failed, "steps": steps, "flashFileName": flashName, "state": state}
 	if done.Failed {
 		s := "failed"
