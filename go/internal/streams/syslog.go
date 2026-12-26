@@ -64,8 +64,13 @@ var (
 	tagRe   = regexp.MustCompile(`(?s)^([\w.\-/]+)(?:\[(\d+)\])?:\s*(.*)$`)
 	// %FACILITY-S-MNEMONIC: the facility can be mixed case and the mnemonic
 	// can hold hyphens ("%Entity-I-SEND-ENT-CONF-CHANGE-TRAP:" on .253).
-	ciscoRe  = regexp.MustCompile(`(?s)%%?([A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*?)-([A-Z])-(\w+(?:-\w+)*)\s*:\s*(.*)$`)
-	trailNul = regexp.MustCompile("\x00+$")
+	ciscoRe = regexp.MustCompile(`(?s)%%?([A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*?)-([A-Z])-(\w+(?:-\w+)*)\s*:\s*(.*)$`)
+	// A switch names a community it makes or removes in its log ("%POLICYSNMP-I-
+	// COMMUNCR8: SNMP community <name> with ro access has been created", .253,
+	// 26 Dec 2026). It is as good as a password, and these messages are kept in
+	// a plain file, so the name is taken out as the message arrives.
+	communityRe = regexp.MustCompile(`(?is)(\bSNMP community )(.+?)( (?:with|has|was|is)\b|$)`)
+	trailNul    = regexp.MustCompile("\x00+$")
 )
 
 // severityLetter is the switch's own severity letter, when there is no PRI.
@@ -75,6 +80,7 @@ var severityLetter = map[string]int{"F": 0, "M": 0, "A": 1, "C": 2, "E": 3, "W":
 // switch's %FACILITY-S-MNEMONIC marker inside the message.
 func ParseMessage(text, from string) Entry {
 	raw := strings.TrimSpace(trailNul.ReplaceAllString(strings.ToValidUTF8(text, "�"), ""))
+	raw = communityRe.ReplaceAllString(raw, "${1}(hidden)${3}")
 	out := Entry{From: from, Raw: raw, At: nowISO(), SeverityName: "Unknown", Message: raw}
 
 	rest := raw

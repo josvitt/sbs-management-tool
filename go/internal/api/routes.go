@@ -5,6 +5,7 @@ import (
 	"github.com/josvitt/sbs-management-tool/go/internal/collector"
 	"log"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"github.com/josvitt/sbs-management-tool/go/internal/snmpx"
@@ -113,7 +114,18 @@ func withDeadlineOf(w http.ResponseWriter, d time.Duration, fn func() (int, any)
 		v  any
 	}
 	ch := make(chan res, 1)
-	go func() { st, v := fn(); ch <- res{st, v} }()
+	go func() {
+		// A panic here is on no request's own goroutine, so net/http would
+		// not catch it and the whole app would end.
+		defer func() {
+			if e := recover(); e != nil {
+				log.Printf("[server] A read failed: %v\n%s", e, debug.Stack())
+				ch <- res{500, map[string]any{"error": "The app could not read the switch's answer."}}
+			}
+		}()
+		st, v := fn()
+		ch <- res{st, v}
+	}()
 	select {
 	case x := <-ch:
 		writeJSON(w, x.st, x.v)

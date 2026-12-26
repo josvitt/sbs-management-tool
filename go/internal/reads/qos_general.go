@@ -65,7 +65,8 @@ func (r *R) SetVlanRate(vlan, cir, cbs any) (M, error) {
 		return nil, err
 	}
 	col := func(n int) string { return vlanRate + "." + strconv.Itoa(n) + "." + strconv.Itoa(v) }
-	have := r.GetOne(col(5)) != nil && Number(r.GetOne(col(5)).Value) != 0
+	was := r.GetOne(col(5))
+	have := was != nil && Number(was.Value) != 0
 	if c == 0 {
 		if have {
 			if err := r.SetVarbinds(I(col(5), RowDestroy)); err != nil {

@@ -461,7 +461,7 @@
     let sock;
     try {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      sock = new WebSocket(proto + '//' + window.location.host);
+      sock = new WebSocket(withPagePass(proto + '//' + window.location.host + '/'));
       s.ws = sock;
     } catch (e) {
       showErr(errBox, 'Could not open a connection to the local backend: ' + e.message);

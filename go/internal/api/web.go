@@ -60,8 +60,8 @@ type Server struct {
 	key string // the dashboard key, once RequireKey is called (internal/dashkey)
 }
 
-// RequireKey makes every API, terminal and stream call carry key, in the
-// dashboard's cookie or the X-SBS-Key header. The page and its files stay
+// RequireKey makes every API, terminal and stream call carry key: the
+// dashboard's cookie and its page's pass, or the X-SBS-Key header. The page and its files stay
 // open, so a browser without the key can say how to open the dashboard.
 func (s *Server) RequireKey(key string) { s.key = key }
 
@@ -70,29 +70,41 @@ func (s *Server) RequireKey(key string) { s.key = key }
 const keyCookieAge = 400 * 24 * 60 * 60
 
 func (s *Server) setKeyCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: dashkey.CookieName(s.key), Value: s.key, Path: "/",
+	http.SetCookie(w, &http.Cookie{Name: dashkey.CookieName(s.key), Value: dashkey.CookieValue(s.key), Path: "/",
 		MaxAge: keyCookieAge, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+}
+
+// giveHalves answers a browser that showed the whole key with its two
+// halves: the cookie, and after the # of the address it goes on to, the
+// page's pass (public/src/01-core.js keeps it).
+func (s *Server) giveHalves(w http.ResponseWriter, r *http.Request, to string) {
+	s.setKeyCookie(w)
+	if dashkey.HasOldCookie(r, s.key) {
+		http.SetCookie(w, &http.Cookie{Name: dashkey.OldCookieName(s.key), Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, to+"#"+dashkey.PageQuery+"="+dashkey.PagePass(s.key), http.StatusSeeOther)
 }
 
 // keyGate answers a request the key decides, and says whether it did: an
 // address with ?key= sets the cookie and goes on to the same address
-// without it; an API, terminal or stream call without the key is refused.
+// without it, the page's pass after its #; an API, terminal or stream call without the key is refused.
 func (s *Server) keyGate(w http.ResponseWriter, r *http.Request) bool {
 	if s.key == "" {
 		return false
 	}
 	q := r.URL.Query()
 	if got, ok := q[dashkey.Query]; ok && (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(r.URL.Path, "/api/") {
-		if len(got) == 1 && dashkey.Equal(got[0], s.key) {
-			s.setKeyCookie(w)
-		} else {
-			log.Printf("[guard] Wrong dashboard key in the address of %s", r.URL.Path)
-		}
 		q.Del(dashkey.Query)
 		to := r.URL.Path
 		if e := q.Encode(); e != "" {
 			to += "?" + e
 		}
+		if len(got) == 1 && dashkey.Equal(got[0], s.key) {
+			s.giveHalves(w, r, to)
+			return true
+		}
+		log.Printf("[guard] Wrong dashboard key in the address of %s", r.URL.Path)
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, to, http.StatusSeeOther)
 		return true
@@ -104,9 +116,15 @@ func (s *Server) keyGate(w http.ResponseWriter, r *http.Request) bool {
 			"or run the program with -link to print the address to open.")
 		return true
 	}
-	if ok && r.URL.Path == "/" && r.Method == http.MethodGet {
-		// The page opened with the key: keep it another 400 days.
-		s.setKeyCookie(w)
+	if r.URL.Path == "/" && r.Method == http.MethodGet {
+		if dashkey.HasOldCookie(r, s.key) {
+			s.giveHalves(w, r, r.URL.RequestURI())
+			return true
+		}
+		if dashkey.HasCookie(r, s.key) {
+			// The page opened: keep the cookie another 400 days.
+			s.setKeyCookie(w)
+		}
 	}
 	return false
 }

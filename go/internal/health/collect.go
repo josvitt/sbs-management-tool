@@ -1,8 +1,11 @@
 package health
 
 import (
+	"fmt"
+	"log"
 	"math"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -199,6 +202,38 @@ func (k *collector) readTable(c *conn, key string, s spec) ([]Row, error) {
 		}
 	}
 	return k.fetchTable(c, s)
+}
+
+// readTableSafely is readTable for the workers of readTables, which run on
+// goroutines of their own: an answer the app cannot take fails that table,
+// not the whole app.
+func (k *collector) readTableSafely(c *conn, key string, s spec) (rows []Row, err error) {
+	defer func() {
+		if e := recover(); e != nil {
+			log.Printf("[collector] Reading %s failed: %v\n%s", key, e, debug.Stack())
+			rows, err = nil, fmt.Errorf("the switch's answer could not be read: %v", e)
+		}
+	}()
+	rows, err = k.readTable(c, key, s)
+	hideKeys(rows)
+	return rows, err
+}
+
+// keyColumns are the keys shared with sign-in servers. A switch may answer
+// them in clear text, and the page only says whether one is set.
+var keyColumns = []string{"rlRadiusServerInetKey", "rlTacacsServerInetKey"}
+
+// hideKeys puts "set" in place of each key, so none is kept, sent to the
+// page or written to a report. An empty one, or all zeros, stays as it is.
+func hideKeys(rows []Row) {
+	for _, r := range rows {
+		for _, col := range keyColumns {
+			c, ok := r[col].(Cell)
+			if ok && strings.Trim(jsString(c["value"]), "0 :.-") != "" && c["value"] != nil {
+				r[col] = Cell{"value": "set"}
+			}
+		}
+	}
 }
 
 // portsOf is the indexes of the interfaces that the per-port tables (VLAN
@@ -673,7 +708,7 @@ func (k *collector) runJobs(jobs []spec) {
 			if !ok {
 				return
 			}
-			rows, err := k.readTable(c, s.Key, s)
+			rows, err := k.readTableSafely(c, s.Key, s)
 			if err != nil {
 				k.fail(s.OID, err.Error())
 				rows = []Row{}
@@ -785,7 +820,7 @@ func (k *collector) partial() map[string]any {
 			k.h["stack"] = k.stackRead
 			continue
 		}
-		rows, err := k.readTable(k.c, s.Key, s)
+		rows, err := k.readTableSafely(k.c, s.Key, s)
 		if err != nil {
 			k.fail(s.OID, err.Error())
 			rows = []Row{}

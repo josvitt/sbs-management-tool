@@ -3,6 +3,38 @@
   // =================================================================
 
   // =================================================================
+  // The page's pass
+  // =================================================================
+  // The app takes a call only with two halves of its key (go/internal/dashkey):
+  // the browser's cookie, and this page's pass. The browser sends the cookie to
+  // every web server on this PC, but the pass is kept in this page's own
+  // storage, which only pages of this same address and port can read. It comes
+  // once, after the # of the address the dashboard is opened with.
+  const PAGE_PASS_KEY = 'sbs-page-pass';
+  let pagePass = '';
+  (() => {
+    const hash = (window.location && window.location.hash) || '';
+    const given = /^#pass=([0-9a-f]{64})$/.exec(hash);
+    try {
+      if (given) localStorage.setItem(PAGE_PASS_KEY, given[1]);
+      pagePass = localStorage.getItem(PAGE_PASS_KEY) || '';
+    } catch (e) { /* this browser keeps nothing: the pass lasts until the page closes */ }
+    if (given) {
+      pagePass = given[1];
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  })();
+  /** The app's own address for path with the pass in it, for what takes no headers. */
+  const withPagePass = (path) => pagePass ? path + (path.includes('?') ? '&' : '?') + 'pass=' + pagePass : path;
+  /** fetch, with the pass on calls to the app itself. */
+  const fetch = (path, options) => {
+    if (!pagePass || !/^\/api\//.test(path)) return window.fetch(path, options);
+    const o = Object.assign({}, options);
+    o.headers = Object.assign({}, o.headers, { 'X-SBS-Page': pagePass });
+    return window.fetch(path, o);
+  };
+
+  // =================================================================
   // Logging
   // =================================================================
   // The page has no log view: each line goes to the browser console and to

@@ -37,7 +37,7 @@
     if (!hosts || hosts === (liveNext || live || {}).hosts) return;
     if (liveNext) liveNext.es.close();
     if (live) live.seen = [];
-    const next = liveNext = { es: new EventSource('/api/live?hosts=' + encodeURIComponent(hosts)), hosts, seen: null, skip: [] };
+    const next = liveNext = { es: new EventSource(withPagePass('/api/live?hosts=' + encodeURIComponent(hosts))), hosts, seen: null, skip: [] };
     next.es.onopen = () => {
       if (liveNext !== next) return;   // the same stream reconnecting
       if (live) { live.es.close(); next.skip = live.seen; }

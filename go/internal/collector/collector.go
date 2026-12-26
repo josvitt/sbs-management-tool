@@ -907,7 +907,14 @@ func (c *Collector) pollOnce(entry map[string]any, full bool) *Snapshot {
 			c.mu.Unlock()
 			// Not waited for: with the switch's TFTP blocked the copy takes up
 			// to 100 s to give up, and the read is on the page already.
-			go c.maybeConfigDiff(host, target, st, rebooted)
+			go func() {
+				defer func() {
+					if r := recover(); r != nil {
+						logf("Configuration check failed: %s: %v", host, r)
+					}
+				}()
+				c.maybeConfigDiff(host, target, st, rebooted)
+			}()
 		} else {
 			c.mu.Lock()
 			c.setSnapshot(key, &Snapshot{At: c.nowMs(), Host: host, Target: target, Probe: p, Data: shown(st)})

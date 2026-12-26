@@ -3,9 +3,13 @@
 // another program or another person signed in to the same PC cannot use
 // the app's local server. The app keeps it in the install folder
 // (.dashboard-key); the tray, -run -open and -link open the dashboard with it
-// in the address (?key=), and the server swaps that for a cookie
-// the browser then sends on every call. A program sends it in the X-SBS-Key
-// header instead.
+// in the address (?key=), and the server swaps that for two halves, neither
+// of any use alone: a cookie the page cannot read, and a pass the page keeps
+// and sends with every call. A browser sends a cookie to every web server on
+// this PC, whatever its port, so a cookie alone would hand the dashboard to
+// any other program with a page open in the same browser (found by the lab
+// test security-live, 26 Dec 2026). A program sends the key itself in the
+// X-SBS-Key header instead.
 package dashkey
 
 import (
@@ -32,6 +36,10 @@ const (
 	Header = "X-SBS-Key"
 	// NotifyHeader carries the notifications token (NotifyToken).
 	NotifyHeader = "X-SBS-Notify"
+	// PageHeader carries the page's half on the page's calls, and PageQuery
+	// on its event streams and the terminal, which take no headers.
+	PageHeader = "X-SBS-Page"
+	PageQuery  = "pass"
 	// Query carries the key in the address that opens the dashboard.
 	Query = "key"
 	// UserFolder is the folder under the person's own settings folder
@@ -42,24 +50,65 @@ const (
 	minLen = 16
 )
 
-// CookieName is the cookie that holds key. It is named after the key, so
-// two installs on the same PC (on different ports) keep a cookie each.
-func CookieName(key string) string {
+// CookieName is the cookie that holds the browser's half of key. It is
+// named after the key, so two installs on the same PC (on different ports)
+// keep a cookie each.
+func CookieName(key string) string { return "sbs_browser_" + short(key) }
+
+// OldCookieName is the cookie 2.133.1 and older kept the key itself in. The
+// page swaps it for the two halves when it next opens.
+func OldCookieName(key string) string { return "sbs_key_" + short(key) }
+
+func short(key string) string {
 	sum := sha256.Sum256([]byte(key))
-	return "sbs_key_" + hex.EncodeToString(sum[:4])
+	return hex.EncodeToString(sum[:4])
 }
+
+// part is a secret made from key that does not give key away.
+func part(key, what string) string {
+	if key == "" {
+		return ""
+	}
+	m := hmac.New(sha256.New, []byte(key))
+	m.Write([]byte(what))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// CookieValue is the browser's half of key, and PagePass the page's.
+func CookieValue(key string) string { return part(key, "browser cookie") }
+
+// PagePass is the page's half: the server gives it after the # of the
+// address, which a browser sends to no server, and the page keeps it in its
+// own storage, which no page of another port can read.
+func PagePass(key string) string { return part(key, "page pass") }
 
 // Equal compares a key a request carries with the install's, in constant time.
 func Equal(got, key string) bool {
 	return key != "" && subtle.ConstantTimeCompare([]byte(got), []byte(key)) == 1
 }
 
-// FromRequest says whether r carries key, in its header or its cookie.
+// FromRequest says whether r may use the app: it carries key in its header,
+// both halves of it, or the older cookie that holds it whole.
 func FromRequest(r *http.Request, key string) bool {
-	if Equal(r.Header.Get(Header), key) {
+	if Equal(r.Header.Get(Header), key) || HasOldCookie(r, key) {
 		return true
 	}
+	pass := r.Header.Get(PageHeader)
+	if pass == "" {
+		pass = r.URL.Query().Get(PageQuery)
+	}
+	return HasCookie(r, key) && Equal(pass, PagePass(key))
+}
+
+// HasCookie says whether r carries the browser's half of key.
+func HasCookie(r *http.Request, key string) bool {
 	c, err := r.Cookie(CookieName(key))
+	return err == nil && Equal(c.Value, CookieValue(key))
+}
+
+// HasOldCookie says whether r carries key in the cookie 2.133.1 kept.
+func HasOldCookie(r *http.Request, key string) bool {
+	c, err := r.Cookie(OldCookieName(key))
 	return err == nil && Equal(c.Value, key)
 }
 
@@ -67,14 +116,7 @@ func FromRequest(r *http.Request, key string) bool {
 // is made from the key but does not give it away, and it opens nothing but
 // GET /api/notifications: the icon asks every few seconds, also while the
 // app is stopped, when any program on the PC could be answering on its port.
-func NotifyToken(key string) string {
-	if key == "" {
-		return ""
-	}
-	m := hmac.New(sha256.New, []byte(key))
-	m.Write([]byte("GET /api/notifications"))
-	return hex.EncodeToString(m.Sum(nil))
-}
+func NotifyToken(key string) string { return part(key, "GET /api/notifications") }
 
 // NotifyRequest says whether r asks for the notifications with key's token.
 func NotifyRequest(r *http.Request, key string) bool {

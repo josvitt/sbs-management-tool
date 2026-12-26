@@ -130,7 +130,7 @@ func (r *R) SetSmartportType(b map[string]any) (M, error) {
 		}
 		idx := strconv.Itoa(n) + ".1." + spNameIndex(name)
 		vo, oo := spMacroPar+".4."+idx, spMacroPar+".3."+idx
-		if r.GetOne(vo) == nil || r.GetOne(vo).IsErr() || r.GetOne(vo).Value == nil {
+		if vb := r.GetOne(vo); vb == nil || vb.IsErr() || vb.Value == nil {
 			return nil, Fail("The " + spTypeNames[n] + " macro has no parameter " + name + ".")
 		}
 		before := r.GetBytes(vo)
@@ -162,7 +162,7 @@ func (r *R) SetSmartportInterface(b map[string]any) (M, error) {
 		return nil, err
 	}
 	k := strconv.Itoa(ifx)
-	if r.GetOne(spPorts+".3."+k) == nil || r.GetOne(spPorts+".3."+k).IsErr() {
+	if vb := r.GetOne(spPorts + ".3." + k); vb == nil || vb.IsErr() {
 		return nil, Fail("The switch has no Smartport row for this interface.")
 	}
 	out := M{"ifIndex": ifx}
